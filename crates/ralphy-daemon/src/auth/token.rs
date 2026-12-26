@@ -5,6 +5,9 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
+use zeroize::Zeroizing;
+
+use crate::sealed::{self, Secret};
 
 /// Env override for the access token: when set non-empty it wins over the
 /// on-disk token (a spawned daemon can be handed its token this way). Removed
@@ -45,7 +48,7 @@ pub fn same_dir(a: &Path, b: &Path) -> bool {
 /// The `daemon-token` path inside `dir`. Path-explicit so the security routes and
 /// tests can point it at a temp dir without touching the process-global env.
 pub fn token_path_in(dir: &Path) -> PathBuf {
-    dir.join("daemon-token")
+    Secret::DaemonToken.path_in(dir)
 }
 
 /// The production path of `daemon-token`. Mirrors `identity::daemon_toml_path`.
@@ -57,19 +60,18 @@ pub fn token_path() -> Result<PathBuf> {
 /// (an un-minted token). Trims a trailing newline so an editor-touched file
 /// still compares equal.
 pub fn load_token_from(path: &Path) -> Result<Option<String>> {
-    match std::fs::read_to_string(path) {
-        Ok(text) => Ok(Some(text.trim_end_matches(['\r', '\n']).to_owned())),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(e).with_context(|| format!("reading {}", path.display())),
-    }
+    let token = sealed::open_text(path, &Secret::DaemonToken, |text| Some(trimmed(text)))?;
+    Ok(token)
+}
+
+fn trimmed(text: &str) -> String {
+    text.trim_end_matches(['\r', '\n']).to_owned()
 }
 
 /// Write `token` to `path` owner-only, creating the parent directory.
 pub fn save_token_to(token: &str, path: &Path) -> Result<()> {
-    if let Some(parent) = path.parent() {
-        crate::owner_only::create_owner_only_dir(parent)?;
-    }
-    crate::owner_only::write_owner_only(path, token.as_bytes())
+    sealed::seal_owner_only_at(path, &Secret::DaemonToken, token.as_bytes())?;
+    Ok(())
 }
 
 /// Generate a fresh access token: 32 CSPRNG bytes (256 bits) hex-encoded to 64
@@ -84,17 +86,20 @@ pub fn generate_token() -> String {
     crate::lower_hex(&bytes)
 }
 
+/// Replace the access token of the store `dir`, and record it, so the daemon does not replace
+/// it once more after the first sealing.
+pub fn rotate_token_in(dir: &Path) -> Result<()> {
+    crate::routes::remint_token_at(dir)
+}
+
 /// Mint-once at `path`: return the existing token with `false`, or generate,
 /// save, and return a fresh one with `true`. The `bool` is "was newly minted",
 /// so `daemon setup` can show it exactly once.
 pub fn ensure_token_at(path: &Path) -> Result<(String, bool)> {
-    if let Some(token) = load_token_from(path)?.filter(|t| !t.is_empty()) {
-        Ok((token, false))
-    } else {
-        let token = generate_token();
-        save_token_to(&token, path)?;
-        Ok((token, true))
-    }
+    let secret = Secret::DaemonToken;
+    let mint = || Zeroizing::new(generate_token().into_bytes());
+    let parse = |text: &str| Some(trimmed(text));
+    Ok(sealed::open_or_mint_text(path, &secret, mint, parse)?)
 }
 
 /// Load the current access token from its production path.
@@ -102,10 +107,22 @@ pub fn load_token() -> Result<Option<String>> {
     load_token_from(&token_path()?)
 }
 
-/// The effective token: a non-empty [`TOKEN_ENV`] override wins, else the
-/// on-disk token. `None` when neither resolves.
-pub fn effective_token() -> Result<Option<String>> {
-    effective_token_from(env_token())
+/// The token that a command on this computer sends to the daemon of `store`, only when that
+/// daemon asks for one on 127.0.0.1. In any other case `None`, and the stored token stays closed.
+pub fn loopback_token(store: &Path) -> Result<Option<String>> {
+    if !super::boot::loopback_asks_for_the_token(store)? {
+        return Ok(None);
+    }
+    stored_token(store)
+}
+
+/// The token of the daemon of `store`, also when its policy asks for none: a daemon that runs
+/// with an older policy still asks for it. [`TOKEN_ENV`] wins.
+pub fn stored_token(store: &Path) -> Result<Option<String>> {
+    match env_token() {
+        Some(token) => Ok(Some(token)),
+        None => load_token_from(&token_path_in(store)),
+    }
 }
 
 /// The non-empty value of [`TOKEN_ENV`] in this process's environment.
@@ -115,8 +132,8 @@ pub fn env_token() -> Option<String> {
         .filter(|v| !v.is_empty())
 }
 
-/// [`effective_token`] over a [`TOKEN_ENV`] value read earlier: the daemon
-/// reads it at boot, before it removes it from its environment.
+/// The token of the daemon: a non-empty [`TOKEN_ENV`] value wins, else the on-disk token. The
+/// daemon reads that value at boot, before it removes it from its environment.
 pub fn effective_token_from(env_token: Option<String>) -> Result<Option<String>> {
     match env_token.filter(|v| !v.is_empty()) {
         Some(v) => Ok(Some(v)),

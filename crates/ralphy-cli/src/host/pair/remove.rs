@@ -1,35 +1,56 @@
 //! `ralphy host remove`: delete this computer's key line on the host and forget the descriptor.
 
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use anyhow::{Context, Result};
-use ralphy_daemon::peer::key::{key_body, key_path_in};
+use ralphy_daemon::peer::key::{current_public_line, key_body, replacement};
 use ralphy_daemon::peer::tunnel::by_name_options;
-use ralphy_daemon::peer::PeerDescriptor;
+use ralphy_daemon::peer::{remove_descriptor, PeerDescriptor};
 
 use super::super::report::Report;
-use super::super::shell::{render, HostOp, HostOs};
+use super::super::shell::{render, HostOp};
 use super::super::ssh::{classify, ssh_error, HostOutput, HostShell, SshFailure};
 use super::connect::{changed_host, detect_os, unknown_host};
+use super::keys_file::{remove_key, KeyLine};
+use super::replace_key::identity_of;
 use super::Session;
 
-/// The peer key's public line, when this computer has a peer key.
-fn peer_public_line(store: &Path) -> Result<Option<String>> {
-    let public = PathBuf::from(format!("{}.pub", key_path_in(store).display()));
-    match std::fs::read_to_string(&public) {
-        Ok(text) => Ok(Some(text.trim().to_owned())),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(e).with_context(|| format!("reading {}", public.display())),
-    }
+/// What a host can hold of a replacement of the peer key.
+struct OtherKeys {
+    /// The key lines other than the one of the key in use.
+    lines: Vec<String>,
+    /// Whether the record of the replacement reads. One that does not stays as it is.
+    reads: bool,
 }
 
-fn forget(store: &Path, host: &PeerDescriptor) -> Result<()> {
-    let path = store.join("peers").join(format!("{}.toml", host.daemon_id));
-    match std::fs::remove_file(&path) {
-        Ok(()) => Ok(()),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(e) => Err(e).with_context(|| format!("deleting {}", path.display())),
+impl OtherKeys {
+    /// A record that does not read does not keep a person from removing a host.
+    fn of(store: &Path, name: &str, out: &mut Report<impl Write>) -> Result<OtherKeys> {
+        match replacement::other_lines(store) {
+            Ok(lines) => Ok(OtherKeys { lines, reads: true }),
+            Err(why) => {
+                out.note(&format!(
+                    "Ralphy cannot read which other SSH keys of this computer {name} has, so it \
+                     removes only the one in use: {why:#}"
+                ))?;
+                let lines = Vec::new();
+                Ok(OtherKeys {
+                    lines,
+                    reads: false,
+                })
+            }
+        }
+    }
+
+    /// Forgets `host`. `has_lines` says that this computer's lines stay on it.
+    fn forget(&self, store: &Path, host: &PeerDescriptor, has_lines: bool) -> Result<()> {
+        let forgotten = match (self.reads, has_lines) {
+            (false, _) => remove_descriptor(store, &host.daemon_id),
+            (true, false) => replacement::remove_host(store, host),
+            (true, true) => replacement::forget_host(store, host),
+        };
+        forgotten.with_context(|| format!("forgetting {}", host.name))
     }
 }
 
@@ -49,8 +70,9 @@ pub(crate) fn remove(
         .as_ref()
         .with_context(|| format!("{name} is not reached through a tunnel"))?;
     let dest = tunnel.destination.as_str();
-    let identity = tunnel.identity_file.as_ref().map(PathBuf::from);
-    let public_line = peer_public_line(store)?;
+    let identity = identity_of(store, tunnel)?;
+    let public_line = current_public_line(store)?;
+    let others = OtherKeys::of(store, name, out)?;
 
     let by_name = host
         .tunnel_spec()
@@ -67,6 +89,7 @@ pub(crate) fn remove(
             kind,
             silent,
             public_line,
+            others,
         };
         return remove_unreached(store, host, rotate_token, unreached, out);
     }
@@ -88,54 +111,77 @@ pub(crate) fn remove(
         ))?;
     }
 
+    // The line of the key in use goes last: it may be what signs in.
+    for body in others.lines.iter().filter_map(|line| key_body(line)) {
+        if let KeyLine::NotIn(path) = remove_key(&mut s, body)? {
+            out.note(&format!(
+                "The file {path} on {name} has no line of another SSH key of Ralphy."
+            ))?;
+        }
+    }
     match public_line.as_deref().and_then(key_body) {
         None => out.note(&format!("This computer has no key of its own on {name}."))?,
         Some(body) => remove_key_line(&mut s, name, body, out)?,
     }
 
-    forget(store, host)?;
+    others.forget(store, host, false)?;
     out.note(&format!("Forgot {name} on this computer."))?;
     out.note("The open tunnel closes when the daemon restarts.")?;
     Ok(())
 }
 
-/// `uname -s` at the saved destination, then by name when the saved address
-/// does not reach the paired host. The shell keeps the options of the attempt
-/// that answered; when neither did, the answer of the saved one is kept.
-fn reach(
+/// `uname -s` as `identity`, at the address that [`reach_with`] finds.
+pub(super) fn reach(
     shell: &mut impl HostShell,
     identity: Option<&Path>,
     by_name: Option<Vec<String>>,
 ) -> Result<HostOutput> {
     let uname = render(None, &HostOp::Uname)?;
-    let saved = shell.run(identity, &uname, b"")?;
-    let lost = matches!(
-        classify(&saved),
-        Some(
-            SshFailure::Unreachable
-                | SshFailure::HostKeyUnknown
-                | SshFailure::HostKeyChanged
-                | SshFailure::Other
-        )
-    );
-    let Some(options) = by_name.filter(|_| lost) else {
+    reach_with(shell, by_name, |shell| shell.run(identity, &uname, b""))
+}
+
+/// `attempt` at the saved destination, then by name when the saved address
+/// does not reach the paired host. The shell keeps the options of the attempt
+/// that answered, also with a refusal; when neither did, the answer of the saved
+/// one is kept.
+pub(super) fn reach_with<S: HostShell>(
+    shell: &mut S,
+    by_name: Option<Vec<String>>,
+    mut attempt: impl FnMut(&mut S) -> Result<HostOutput>,
+) -> Result<HostOutput> {
+    let saved = attempt(shell)?;
+    let Some(options) = by_name.filter(|_| is_lost(&saved)) else {
         return Ok(saved);
     };
     shell.set_options(options);
-    let named = shell.run(identity, &uname, b"")?;
-    if classify(&named).is_none() {
+    let named = attempt(shell)?;
+    if !is_lost(&named) {
         return Ok(named);
     }
     shell.set_options(Vec::new());
     Ok(saved)
 }
 
+/// Whether the attempt did not reach the paired host.
+fn is_lost(said: &HostOutput) -> bool {
+    matches!(
+        classify(said),
+        Some(
+            SshFailure::Unreachable
+                | SshFailure::HostKeyUnknown
+                | SshFailure::HostKeyChanged
+                | SshFailure::Other
+        )
+    )
+}
+
 /// A host that `ralphy host remove` could not reach: the SSH failure, the
-/// message that says so, and this computer's key line that may remain there.
+/// message that says so, and this computer's keys that may remain there.
 struct Unreached {
     kind: SshFailure,
     silent: String,
     public_line: Option<String>,
+    others: OtherKeys,
 }
 
 /// `ralphy host remove` for a host that did not answer: with a token rotation
@@ -153,69 +199,45 @@ fn remove_unreached(
         kind,
         silent,
         public_line,
+        others,
     } = unreached;
     if rotate_token {
         let why =
             format!("{silent}. Its access token was not changed, and Ralphy still knows {name}");
         return Err(ssh_error(kind, why));
     }
-    forget(store, host)?;
+    others.forget(store, host, true)?;
+    let lines: Vec<String> = public_line.into_iter().chain(others.lines).collect();
     out.note(&format!("Forgot {name} on this computer."))?;
-    match public_line {
-        Some(line) => Err(ssh_error(
-            kind,
-            format!(
-                "{silent}. The key line remains on {name}: remove this line from its \
-             authorized keys file:\n{line}"
-            ),
-        )),
-        None => out.note(&format!(
-            "{silent}. This computer has no key of its own there."
-        )),
-    }
+    let remains = match lines.len() {
+        0 => {
+            return out.note(&format!(
+                "{silent}. This computer has no key of its own there."
+            ))
+        }
+        1 => format!("The key line remains on {name}: remove this line from its"),
+        _ => format!("These key lines can remain on {name}: remove them from its"),
+    };
+    Err(ssh_error(
+        kind,
+        format!(
+            "{silent}. {remains} authorized keys file:\n{}",
+            lines.join("\n")
+        ),
+    ))
 }
 
 /// Delete every line of the host's authorized keys file that holds `body`.
-/// An administrator on Windows has its keys in another file.
 fn remove_key_line<S: HostShell>(
     s: &mut Session<'_, S>,
     name: &str,
     body: &str,
     out: &mut Report<impl Write>,
 ) -> Result<()> {
-    let admin = s.os == HostOs::Windows && {
-        let probe = s.run(&HostOp::Probe, b"")?;
-        probe.stdout.contains("S-1-5-32-544")
-    };
-    let keys = s.run_ok(&HostOp::ReadKeys { admin }, b"")?;
-    match without_key_line(&keys.stdout, body) {
-        None => out.note(&format!("This computer's key line is not on {name}."))?,
-        Some(rest) if rest.trim().is_empty() => {
-            s.run_ok(&HostOp::ClearKeys { admin }, b"")?;
-            out.note(&format!("Removed this computer's key line on {name}."))?;
+    out.note(&match remove_key(s, body)? {
+        KeyLine::Removed => format!("Removed this computer's key line on {name}."),
+        KeyLine::NotIn(path) => {
+            format!("This computer's key line is not in the file {path} on {name}.")
         }
-        Some(rest) => {
-            s.run_ok(&HostOp::WriteKeys { admin }, rest.as_bytes())?;
-            out.note(&format!("Removed this computer's key line on {name}."))?;
-        }
-    }
-    Ok(())
-}
-
-/// `text` without every line that holds `body` as one whole field. A key line
-/// may start with options (`restrict,port-forwarding ssh-ed25519 …`), so the
-/// body is not always the second field; a longer key that only contains the
-/// body is kept. Line endings are kept byte for byte. `None` when no line
-/// matched.
-pub(crate) fn without_key_line(text: &str, body: &str) -> Option<String> {
-    let mut kept = String::with_capacity(text.len());
-    let mut dropped = false;
-    for line in text.split_inclusive('\n') {
-        if line.split_whitespace().any(|field| field == body) {
-            dropped = true;
-        } else {
-            kept.push_str(line);
-        }
-    }
-    dropped.then_some(kept)
+    })
 }

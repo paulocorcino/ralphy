@@ -50,6 +50,13 @@ int main(int argc, char **argv) {
   CFDictionarySetValue(q, kSecAttrAccount, account);
   CFDictionarySetValue(q, kSecUseAuthenticationUI, kSecUseAuthenticationUIFail);
   if (dp) CFDictionarySetValue(q, kSecUseDataProtectionKeychain, kCFBooleanTrue);
+  if (!strcmp(op, "delete")) {
+    CFArrayRef l = CFArrayCreate(NULL, (const void **)&kc, 1, &kCFTypeArrayCallBacks);
+    CFDictionarySetValue(q, kSecMatchSearchList, l);
+    CFDictionarySetValue(q, kSecMatchLimit, kSecMatchLimitOne);
+    report(op, SecItemDelete(q));
+    return 0;
+  }
   if (!strncmp(op, "add", 3)) {
     CFDataRef data = CFDataCreate(NULL, (const UInt8 *)"secret-value", 12);
     CFDictionarySetValue(q, kSecValueData, data);

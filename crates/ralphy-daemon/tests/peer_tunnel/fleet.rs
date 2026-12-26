@@ -76,7 +76,7 @@ async fn fleet_reports_the_two_tunnel_states() {
 
 /// Serve the peer daemon `id` on a loopback port. The store must outlive the
 /// server.
-async fn serve_peer(id: &str) -> (u16, tokio::task::JoinHandle<()>, tempfile::TempDir) {
+pub(super) async fn serve_peer(id: &str) -> (u16, tokio::task::JoinHandle<()>, tempfile::TempDir) {
     let peer_store = tempfile::tempdir().expect("create the temp dir");
     let peer_app = app(
         id,

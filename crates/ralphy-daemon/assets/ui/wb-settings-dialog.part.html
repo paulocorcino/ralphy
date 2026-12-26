@@ -146,6 +146,14 @@
                     <p class="sec-note" x-show="notifyTestNote" x-text="notifyTestNote"></p>
                   </div>
                 </template>
+                <template x-if="sec.id === 'daemon'">
+                  <div class="set-row protection-row" x-show="protectionLine !== ''">
+                    <div class="set-main">
+                      <span class="set-label"><i class="bi bi-shield-exclamation"></i> Secrets</span>
+                    </div>
+                    <p class="set-help" x-text="protectionLine"></p>
+                  </div>
+                </template>
                 <template x-if="sectionShown(sec.id, 'daemon')">
                   <div class="quota-setting" x-data="wbQuotaSetting">
                     <p class="sec-note devices-error" x-show="error" x-text="error"></p>

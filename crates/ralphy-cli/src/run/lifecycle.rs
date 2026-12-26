@@ -171,9 +171,8 @@ pub(super) fn install_observability(
     // the lifecycle from `queue built` onward. The worker is started later, once the
     // queue (and thus the title) is known.
     let tg_cfg = telegram::config::load().unwrap_or_else(|e| {
-        // Tracing is not set up yet. The outer message only: the parser's
-        // own message quotes the line it failed on, which may hold the token.
-        eoutln!("warning: {e}; this run sends no Telegram message");
+        // Tracing is not set up yet.
+        eoutln!("warning: {e:#}; this run sends no Telegram message");
         None
     });
     let tg_token = tg_cfg
@@ -194,14 +193,13 @@ pub(super) fn install_observability(
     // lifecycle from `queue built` onward; the worker starts once the run context
     // is known (below). The token honours `RALPHY_EVENTS_TOKEN` over the stored one.
     let events_slug = git::project_slug(repo_root);
-    let events_entry = events::config::EventsStore::load()
-        .ok()
-        .unwrap_or_default()
-        .entry(&events_slug)
-        .cloned();
-    let events_url = events_entry.as_ref().and_then(|e| e.url.clone());
-    let events_token =
-        events::config::effective_token(events_entry.as_ref().and_then(|e| e.token.as_deref()));
+    let events_sink = events::config::sink_of(&events_slug).unwrap_or_else(|e| {
+        // Tracing is not set up yet.
+        eoutln!("warning: {e:#}; this run sends no event to its events URL");
+        None
+    });
+    let (events_url, events_token) =
+        events_sink.map_or((None, None), |sink| (Some(sink.url), sink.token));
     // Strip RALPHY_EVENTS_TOKEN and RALPHY_TELEGRAM_TOKEN from the process env now
     // that the effective tokens are captured in `events_token` and `tg_token`
     // (owned Strings the workers keep using): every child spawned later inherits

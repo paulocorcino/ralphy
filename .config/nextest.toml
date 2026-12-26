@@ -15,3 +15,9 @@
 # slowness, and nothing healthy comes near the 360s (3 x 120s) kill.
 [profile.default]
 slow-timeout = { period = "120s", terminate-after = 3 }
+
+# These tests accept that the host has no protection of the system. The log of a green run says
+# which result it was.
+[[profile.default.overrides]]
+filter = "test(the_real_program_keeps_a_store_key_or_says_why_not) | test(a_real_store_key_is_tied_to_the_machine)"
+success-output = "immediate"

@@ -6,11 +6,11 @@
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::Duration;
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result};
 use clap::Subcommand;
+use ralphy_daemon::peer::key::{ssh_keygen, NewKey};
 use ralphy_daemon::{auth, identity};
 
 mod aliases;
@@ -26,8 +26,6 @@ mod ssh;
 
 use password::Password;
 use report::Report;
-
-pub(crate) use password::ASKPASS_ENV;
 
 #[derive(Subcommand)]
 pub(crate) enum HostCommand {
@@ -107,6 +105,27 @@ pub(crate) enum HostCommand {
         #[arg(long, hide = true)]
         json: bool,
     },
+    /// Put a new SSH key of Ralphy in the place of the one in use, on every host. A
+    /// host that does not answer keeps the old key until a later run.
+    #[command(hide = true)]
+    ReplaceKey {
+        /// Continue the replacement that runs, and do nothing when none does.
+        #[arg(long = "continue")]
+        only_continue: bool,
+        /// Print progress as one JSON object per line.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Read the access token of a host again, after the host refused the one that this
+    /// computer has. It is saved here and never printed.
+    #[command(hide = true)]
+    RefreshToken {
+        /// The id of the daemon of the host.
+        id: String,
+        /// Print progress as one JSON object per line.
+        #[arg(long)]
+        json: bool,
+    },
     /// List the hosts in your SSH config as JSON, with the address, user and
     /// port SSH would use for each.
     Aliases,
@@ -128,6 +147,12 @@ pub(crate) enum HostCommand {
 }
 
 pub(crate) fn run(cmd: &HostCommand) -> Result<()> {
+    ralphy_proc_util::session::end_sessions_on_stop()
+        .context("preparing the end of ssh when this command is stopped")?;
+    run_flow(cmd)
+}
+
+fn run_flow(cmd: &HostCommand) -> Result<()> {
     match cmd {
         HostCommand::Add {
             destination,
@@ -137,7 +162,7 @@ pub(crate) fn run(cmd: &HostCommand) -> Result<()> {
             json,
         } => paired(*json, |local, out| {
             let mut shell = ssh::Ssh::new(destination)?.with_password(password(*password_stdin)?);
-            let keygen = peer_keygen(&shell, local);
+            let keygen = peer_keygen(shell.program(), local);
             let descriptor = pair::add(
                 &mut shell,
                 local,
@@ -159,7 +184,7 @@ pub(crate) fn run(cmd: &HostCommand) -> Result<()> {
             json,
         } => paired(*json, |local, out| {
             let mut shell = ssh::Ssh::new(destination)?.with_password(password(*password_stdin)?);
-            let keygen = peer_keygen(&shell, local);
+            let keygen = peer_keygen(shell.program(), local);
             pair::check(
                 &mut shell,
                 local,
@@ -180,7 +205,7 @@ pub(crate) fn run(cmd: &HostCommand) -> Result<()> {
             json,
         } => paired(*json, |local, out| {
             let mut shell = ssh::Ssh::new(destination)?.with_password(password(*password_stdin)?);
-            let keygen = peer_keygen(&shell, local);
+            let keygen = peer_keygen(shell.program(), local);
             install::install(
                 &mut shell,
                 local,
@@ -197,16 +222,12 @@ pub(crate) fn run(cmd: &HostCommand) -> Result<()> {
             name,
             rotate_token,
             json,
-        } => paired(*json, |local, out| {
-            let host = pair::find_host(local.store, name)?;
-            let destination = host
-                .tunnel
-                .as_ref()
-                .map(|t| t.destination.clone())
-                .with_context(|| format!("{name} is not reached through a tunnel"))?;
-            let mut shell = ssh::Ssh::new(&destination)?;
-            pair::remove(&mut shell, local.store, &host, *rotate_token, out)
-        }),
+        } => remove(name, *rotate_token, *json),
+        HostCommand::ReplaceKey {
+            only_continue,
+            json,
+        } => replace_key(*only_continue, *json),
+        HostCommand::RefreshToken { id, json } => refresh_token(id, *json),
         HostCommand::Aliases => {
             let list = aliases::list(&ssh_program()?)?;
             outln!("{list}");
@@ -228,6 +249,35 @@ pub(crate) fn run(cmd: &HostCommand) -> Result<()> {
             Ok(())
         }
     }
+}
+
+fn remove(name: &str, rotate_token: bool, json: bool) -> Result<()> {
+    paired(json, |local, out| {
+        let host = pair::find_host(local.store, name)?;
+        let destination = host
+            .tunnel
+            .as_ref()
+            .map(|t| t.destination.clone())
+            .with_context(|| format!("{name} is not reached through a tunnel"))?;
+        let mut shell = ssh::Ssh::new(&destination)?;
+        pair::remove(&mut shell, local.store, &host, rotate_token, out)
+    })
+}
+
+fn replace_key(only_continue: bool, json: bool) -> Result<()> {
+    paired(json, |local, out| {
+        let keygen = peer_keygen(&ssh_program()?, local);
+        let run = pair::Run::now(only_continue);
+        let shell_for = |dest: &str, until| Ok(ssh::Ssh::new(dest)?.until(until));
+        pair::replace_key(local.store, run, shell_for, keygen, out)
+    })
+}
+
+fn refresh_token(id: &str, json: bool) -> Result<()> {
+    paired(json, |local, out| {
+        let host = pair::find_host_by_id(local.store, id)?;
+        pair::refresh_token(local.store, &host, ssh::Ssh::new, out)
+    })
 }
 
 /// Run a flow that signs in to a host, with this computer's identity and a
@@ -292,58 +342,14 @@ fn password(from_stdin: bool) -> Result<Option<Password>> {
     Password::read(std::io::stdin().lock()).map(Some)
 }
 
-/// Answer `ssh`'s password prompt as its askpass program; `env` is the value
-/// of [`ASKPASS_ENV`]. Only a host flow of this computer sets it.
-pub(crate) fn askpass(env: &str, prompt: &str) -> Result<()> {
-    password::askpass(env, prompt)
-}
-
 fn ssh_program() -> Result<PathBuf> {
     ralphy_daemon::peer::tunnel::ssh_program().context("no ssh program found: install OpenSSH")
 }
 
-/// The `ssh-keygen` next to `ssh`, else the first one on `PATH`.
-fn ssh_keygen(ssh: &Path) -> Option<PathBuf> {
-    let name = match ssh.extension() {
-        Some(ext) => format!("ssh-keygen.{}", ext.to_string_lossy()),
-        None => "ssh-keygen".to_owned(),
-    };
-    Some(ssh.with_file_name(name))
-        .filter(|p| p.is_file())
-        .or_else(|| {
-            ralphy_proc_util::find_program(
-                "ssh-keygen",
-                std::env::var_os("PATH"),
-                std::env::var_os("PATHEXT"),
-            )
-        })
-}
-
-/// The peer key generator for a flow that signs in with `shell`.
-fn peer_keygen(shell: &ssh::Ssh, local: &pair::Local<'_>) -> impl FnOnce(&Path) -> Result<()> {
-    let program = shell.program().to_path_buf();
+/// The peer key generator for a flow that signs in with the program `ssh`.
+fn peer_keygen(ssh: &Path, local: &pair::Local<'_>) -> impl FnOnce(&NewKey<'_>) -> Result<()> {
     let comment = format!("ralphy-peer@{}", local.name.as_deref().unwrap_or("ralphy"));
-    move |path| keygen(&program, &comment, path)
-}
-
-/// Generate the peer key at `path`: ed25519, no passphrase, so the tunnel can
-/// reconnect with no person present.
-fn keygen(ssh: &Path, comment: &str, path: &Path) -> Result<()> {
-    let program = ssh_keygen(ssh).context("no ssh-keygen program found: install OpenSSH")?;
-    let mut cmd = Command::new(&program);
-    cmd.args(["-q", "-t", "ed25519", "-N", "", "-C", comment, "-f"])
-        .arg(path);
-    ralphy_proc_util::no_window(&mut cmd);
-    let out = cmd
-        .output()
-        .with_context(|| format!("starting {}", program.display()))?;
-    if !out.status.success() {
-        bail!(
-            "ssh-keygen failed: {}",
-            String::from_utf8_lossy(&out.stderr).trim()
-        );
-    }
-    Ok(())
+    ralphy_daemon::peer::key::peer_keygen(ssh.to_path_buf(), comment)
 }
 
 /// Ask the local daemon to open the new tunnel now, and print what it says.
@@ -358,22 +364,9 @@ fn nudge(port: u16, daemon_id: &str, out: &mut Report<impl Write>) -> Result<()>
         .build()
         .into();
     let url = format!("http://127.0.0.1:{port}/api/fleet/nudge?daemon_id={daemon_id}");
-    let mut req = agent.post(&url);
-    let token = match auth::effective_token() {
-        Ok(token) => token,
-        Err(e) => {
-            out.note(&format!(
-                "Could not read the access token of the daemon on this computer: {e:#}. \
-                 The ADE opens the tunnel when it shows the host."
-            ))?;
-            return Ok(());
-        }
-    };
-    if let Some(token) = token.filter(|t| !t.is_empty()) {
-        req = req.header("Authorization", &format!("Bearer {token}"));
-    }
-    let mut resp = match req.send_empty() {
-        Ok(resp) => resp,
+    let asked = crate::daemon::bearer::ask(|bearer| bearer.on(agent.post(&url)).send_empty());
+    let (mut resp, bearer) = match asked {
+        Ok(asked) => asked,
         Err(ureq::Error::Io(_) | ureq::Error::ConnectionFailed) => {
             out.note(
                 "The daemon on this computer is not running. The tunnel opens when it starts.",
@@ -389,6 +382,13 @@ fn nudge(port: u16, daemon_id: &str, out: &mut Report<impl Write>) -> Result<()>
         }
     };
     let status = resp.status().as_u16();
+    if let Some(e) = bearer.missed(status) {
+        out.note(&format!(
+            "Could not ask the daemon on this computer to open the tunnel: {e}. \
+             The ADE opens it when it shows the host."
+        ))?;
+        return Ok(());
+    }
     let body: serde_json::Value = match resp.body_mut().read_json() {
         Ok(body) => body,
         Err(e) => {

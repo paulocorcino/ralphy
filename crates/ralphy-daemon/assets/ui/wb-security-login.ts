@@ -23,7 +23,7 @@ export async function postRequireLogin(dialog: LoginDialog, want: boolean, code:
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: dialog.stepUpBody({ enable: String(want) }, code),
     });
-    if (!r.ok) noteLoginRefusal(dialog, want, r);
+    if (!r.ok) await noteLoginRefusal(dialog, want, r);
     return r.ok;
   } catch {
     dialog.securityForm.requireLoginError = "Cannot reach the daemon. Try again.";
@@ -31,9 +31,14 @@ export async function postRequireLogin(dialog: LoginDialog, want: boolean, code:
   }
 }
 
-function noteLoginRefusal(dialog: LoginDialog, want: boolean, r: Response) {
-  if (want) dialog.securityForm.requireLoginError = `The daemon refused (${r.status}).`;
-  else dialog.noteStepUpRefusal(r);
+async function noteLoginRefusal(dialog: LoginDialog, want: boolean, r: Response) {
+  if (!want) {
+    dialog.noteStepUpRefusal(r);
+    return;
+  }
+  // A 400 says which secret does not open.
+  const reason = r.status === 400 ? await r.text() : "";
+  dialog.securityForm.requireLoginError = reason || `The daemon refused (${r.status}).`;
 }
 
 // What follows a change of the gate that the daemon took.
@@ -58,7 +63,12 @@ export function loginOn(s: LoginFact) {
   return s.requireLogin || s.policy === "session";
 }
 
-/** Whether a network bind asks every browser to log in, which "No login" cannot lift. */
+/** Whether the card shows "On": the login is on, or its setup is open. */
+export function loginShown(s: LoginFact, settingUp: boolean) {
+  return loginOn(s) || settingUp;
+}
+
+/** Whether a network bind asks every browser to log in, which "Off" cannot lift. */
 export function loginForced(s: LoginFact) {
   return s.policy === "session" && !s.requireLogin;
 }
@@ -68,12 +78,6 @@ export function loginNote(s: LoginFact) {
   if (loginForced(s)) {
     return "Ralphy is open to the network, so every browser must log in with the code.";
   }
-  if (s.requireLogin) return "Every browser must log in with the code from the authenticator app.";
-  if (!s.totpEnrolled) {
-    return (
-      "Anyone who uses this computer can open Ralphy. " +
-      "Add the authenticator app to turn on the login."
-    );
-  }
+  if (s.requireLogin) return "Every browser must log in with a code.";
   return "Anyone who uses this computer can open Ralphy.";
 }

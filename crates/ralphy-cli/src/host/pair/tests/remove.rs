@@ -1,13 +1,19 @@
 use super::*;
 
+/// The descriptor of a host that the peer key of `store` signs in to; it makes the key.
+fn paired_with_the_peer_key(store: &Path, dest: &str) -> PeerDescriptor {
+    ensure_peer_key(store, fake_keygen).unwrap();
+    let mut d = description("linux");
+    d.token = Some("host-tok".to_owned());
+    let mut host = peer::paired_descriptor(&d, dest, 7402, None).unwrap();
+    host.tunnel.as_mut().unwrap().uses_peer_key = true;
+    host
+}
+
 /// A store with the peer key and a paired descriptor signed in with it.
 fn paired_store() -> (tempfile::TempDir, PeerDescriptor) {
     let store = tempfile::tempdir().unwrap();
-    let key = ensure_peer_key(store.path(), fake_keygen).unwrap();
-    let mut d = description("linux");
-    d.token = Some("host-tok".to_owned());
-    let host =
-        peer::paired_descriptor(&d, "svrapp", 7402, Some(key.path.display().to_string())).unwrap();
+    let host = paired_with_the_peer_key(store.path(), "svrapp");
     peer::write_descriptor(store.path(), &host).unwrap();
     (store, host)
 }
@@ -43,7 +49,7 @@ fn remove_deletes_exactly_our_line_and_forgets_the_descriptor() {
         String::from_utf8(write.2.clone()).unwrap(),
         "ssh-ed25519 OTHER me@laptop\nssh-ed25519 BODY2 ralphy-peer@forge\n"
     );
-    let key = key_path_in(store.path());
+    let key = current_key_path(store.path()).unwrap().unwrap();
     assert!(fake
         .calls
         .iter()
@@ -110,7 +116,7 @@ fn remove_finds_no_unknown_host() {
 }
 
 #[test]
-fn remove_on_a_windows_admin_clears_the_shared_keys_file() {
+fn remove_on_a_windows_admin_changes_the_shared_keys_file() {
     let (store, host) = paired_store();
     let mut fake = FakeHost::before_doctor()
         .answer(
@@ -133,7 +139,7 @@ fn remove_on_a_windows_admin_clears_the_shared_keys_file() {
                 "",
             ),
         )
-        .answer("type nul >", out(0, "", ""))
+        .answer("$c = 3", out(0, "", ""))
         .answer("if exist", out(0, &format!("{PUBLIC}\r\n"), ""));
     remove(
         &mut fake,
@@ -143,18 +149,11 @@ fn remove_on_a_windows_admin_clears_the_shared_keys_file() {
         &mut Report::text(Vec::new()),
     )
     .unwrap();
-    let cleared = fake
-        .index_of("type nul >")
-        .expect("the keys file was cleared");
-    assert_eq!(
-        fake.commands()[cleared],
-        r"type nul > C:\ProgramData\ssh\administrators_authorized_keys"
-    );
-    assert!(
-        fake.index_of("findstr").is_none(),
-        "findstr fails on empty input: {:?}",
-        fake.commands()
-    );
+    let shared = r"C:\ProgramData\ssh\administrators_authorized_keys";
+    let written = fake.index_of("$c = 3").expect("the keys file was written");
+    let (_, command, text) = &fake.calls[written];
+    assert!(command.contains(shared), "{command}");
+    assert_eq!(text, b"", "no other line was there");
     assert!(!descriptor_file(store.path()).exists());
 }
 
@@ -209,11 +208,7 @@ fn remove_rotate_token_on_a_silent_host_keeps_the_descriptor() {
 #[test]
 fn remove_reaches_a_host_whose_address_changed_by_its_name() {
     let store = tempfile::tempdir().unwrap();
-    let key = ensure_peer_key(store.path(), fake_keygen).unwrap();
-    let mut d = description("linux");
-    d.token = Some("host-tok".to_owned());
-    let key_file = Some(key.path.display().to_string());
-    let mut host = peer::paired_descriptor(&d, "paulo@192.168.1.20", 7402, key_file).unwrap();
+    let mut host = paired_with_the_peer_key(store.path(), "paulo@192.168.1.20");
     host.tunnel.as_mut().unwrap().local_name = Some("svr".to_owned());
     peer::write_descriptor(store.path(), &host).unwrap();
     let timed_out = "ssh: connect to host 192.168.1.20 port 22: Connection timed out\r\n";
@@ -244,5 +239,41 @@ fn remove_reaches_a_host_whose_address_changed_by_its_name() {
         fake.options
     );
     assert!(fake.index_of("cat >").is_some(), "the key line was removed");
+    assert!(!descriptor_file(store.path()).exists());
+}
+
+/// It answers by its name, and it does not accept the key.
+#[test]
+fn a_refusal_by_name_is_the_answer_of_the_host() {
+    let refused = out(255, "", "me@svr.local: Permission denied (publickey).");
+    let mut fake = FakeHost::default()
+        .answer("uname -s", out(255, "", "Connection timed out"))
+        .answer("uname -s", refused.clone());
+    let by_name = vec!["-o".to_owned(), "HostName=svr.local".to_owned()];
+    let answer = super::super::remove::reach(&mut fake, None, Some(by_name.clone())).unwrap();
+    assert_eq!(answer, refused);
+    assert_eq!(fake.current, by_name);
+}
+
+/// A token that does not open is the case where the operator removes the host and adds it again.
+#[test]
+fn a_removed_host_leaves_no_token() {
+    let (store, host) = paired_store();
+    let id = HOST_ID.to_owned();
+    let token = ralphy_daemon::sealed::Secret::PeerToken { id }.path_in(store.path());
+    assert!(token.exists());
+    std::fs::write(&token, b"RALPHY-SEALED 1\n").unwrap();
+    let closed = find_host(store.path(), "svrapp").unwrap();
+    assert_eq!(closed.tunnel, host.tunnel);
+    let mut printed = Report::text(Vec::new());
+    remove(
+        &mut linux_keys_host(),
+        store.path(),
+        &closed,
+        false,
+        &mut printed,
+    )
+    .unwrap();
+    assert!(!token.exists());
     assert!(!descriptor_file(store.path()).exists());
 }

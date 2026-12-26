@@ -10,6 +10,8 @@
 # Settings, all optional:
 #   RALPHY_VERSION=v0.1.0-rc.40   install this release instead of the newest
 #   RALPHY_DAEMON=1               also start the daemon at sign-in
+#   RALPHY_ALLOWED_HOST=<name>    with RALPHY_DAEMON=1: the domain of a proxy on this
+#                                 computer that serves the ADE; the login is required
 #   RALPHY_ALLOW_ROOT=1           install as root with no question
 #   RALPHY_INSTALL_DIR=<folder>   put ralphy in this folder (`ralphy install --dir`)
 #   RALPHY_TRAY_START=0           add Ralphy to the menu, but do not start it
@@ -122,14 +124,36 @@ installed_binary() {
 }
 
 # Lingering keeps the daemon running with no one signed in. A desktop session
-# does not need it.
+# does not need it. The user is named: with no login session (cloud-init),
+# there is no session to read it from.
 enable_linger() {
-    [ "$(uname -s)" = Linux ] || return 0
-    [ -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] || return 0
-    if loginctl enable-linger 2>/dev/null; then
+    if loginctl enable-linger "$(id -un)" 2>/dev/null; then
         say "Lingering is on: the daemon runs with no one signed in."
     else
         say "Could not turn on lingering. Run: sudo loginctl enable-linger $(id -un)"
+        return 1
+    fi
+}
+
+# `ralphy daemon install` talks to the systemd manager of this user. Without a
+# login session, lingering starts that manager in the background, and nothing
+# sets the variable that says where it listens.
+wait_for_user_manager() {
+    XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+    export XDG_RUNTIME_DIR
+    tries=30
+    until systemctl --user show-environment >/dev/null 2>&1; do
+        tries=$((tries - 1))
+        [ "$tries" -gt 0 ] || fail "systemd did not start for $(id -un), so the daemon was not set up"
+        sleep 1
+    done
+}
+
+prepare_service() {
+    [ "$(uname -s)" = Linux ] || return 0
+    [ -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] || return 0
+    if enable_linger; then
+        wait_for_user_manager
     fi
 }
 
@@ -202,18 +226,26 @@ next_steps() {
 
 # Start the daemon at sign-in, with no tray when RALPHY_TRAY_LOGIN=0.
 install_daemon() {
-    if [ "${RALPHY_TRAY_LOGIN:-}" = 0 ] &&
-        "$1" daemon install --help | grep -q -e --no-tray; then
-        "$1" daemon install --no-tray
-    else
-        "$1" daemon install
+    daemon_help="$("$1" daemon install --help)"
+    set -- "$1" daemon install
+    case "${RALPHY_TRAY_LOGIN:-}$daemon_help" in
+        0*--no-tray*) set -- "$@" --no-tray ;;
+    esac
+    if [ -n "${RALPHY_ALLOWED_HOST:-}" ]; then
+        case "$daemon_help" in
+            *--allowed-host*) set -- "$@" --allowed-host "$RALPHY_ALLOWED_HOST" ;;
+            *) fail "this release cannot keep a public name: install a newer one" ;;
+        esac
     fi
+    "$@"
 }
 
 # 1 when `tray install` said what starts at login, so no next step repeats it.
 login_settled=0
 
 main() {
+    [ -z "${RALPHY_ALLOWED_HOST:-}" ] || [ "${RALPHY_DAEMON:-}" = 1 ] ||
+        fail "RALPHY_ALLOWED_HOST needs RALPHY_DAEMON=1"
     check_root
     target="$(detect_target)"
     tmp="$(mktemp -d)"
@@ -241,8 +273,8 @@ main() {
     "$unpacked" install --copy --force --dir "$(dirname "$ralphy")"
 
     if [ "${RALPHY_DAEMON:-}" = 1 ]; then
+        prepare_service
         install_daemon "$ralphy"
-        enable_linger
     fi
     install_tray "$ralphy"
 

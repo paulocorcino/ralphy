@@ -13,12 +13,15 @@ pub mod exe;
 pub mod hook_form;
 pub mod kimi;
 pub mod opencode;
+mod output;
 pub mod pid;
 pub mod process;
+pub mod session;
 mod shell;
 mod stop;
 pub mod stop_signal;
 
+pub use output::{output_until, output_within, OutputError};
 pub use pid::pid_is_alive;
 pub use shell::{default_shell, run_in_this_terminal};
 pub use stop::{exit_on_stop_signal, send_stop_signal, stop_within, stoppable_group};

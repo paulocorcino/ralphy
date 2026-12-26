@@ -120,14 +120,14 @@ fn read_sessions(port: u16) -> Result<Vec<OpenSession>> {
         .http_status_as_error(false)
         .build()
         .into();
-    let mut req = agent.get(&format!("http://127.0.0.1:{port}/api/sessions?local=1"));
-    if let Some(token) = ralphy_daemon::auth::effective_token()?.filter(|t| !t.is_empty()) {
-        req = req.header("Authorization", &format!("Bearer {token}"));
-    }
-    let mut resp = req.call().context("asking the daemon for its sessions")?;
+    let url = format!("http://127.0.0.1:{port}/api/sessions?local=1");
+    let (mut resp, bearer) = super::bearer::ask(|bearer| {
+        let sent = bearer.on(agent.get(&url)).call();
+        sent.context("asking the daemon for its sessions")
+    })?;
     let status = resp.status().as_u16();
     if status != 200 {
-        bail!("the daemon answered {status}");
+        return Err(bearer.refused(status));
     }
     resp.body_mut()
         .read_json()

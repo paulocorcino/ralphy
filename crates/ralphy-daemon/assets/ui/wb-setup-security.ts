@@ -55,6 +55,13 @@ function isGateRefusal(text: string) {
   }
 }
 
+/** Why the daemon does not end the setup, from the body of a `409`; empty when it is done. */
+export function conflictReason(text: string) {
+  if (text === "") return "";
+  const body: unknown = JSON.parse(text);
+  return isRecord(body) ? String(body["message"]) : text;
+}
+
 /** The lead text of step 2; on the setup gate the login is needed. */
 export function securityLead(gate: boolean) {
   if (!gate) {

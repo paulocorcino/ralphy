@@ -472,7 +472,7 @@ jobs:
         run: |
           set -euo pipefail
           ./jscpd --reporters json --output jscpd-out crates
-          python3 docs/lint/scripts/tally.py jscpd jscpd-out/jscpd-report.json --prefix crates/ --expect 22
+          python3 docs/lint/scripts/tally.py jscpd jscpd-out/jscpd-report.json --prefix crates/ --expect 19
 
   lint-transition:
     name: lint debt

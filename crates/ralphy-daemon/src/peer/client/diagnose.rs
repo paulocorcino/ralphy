@@ -69,8 +69,8 @@ pub fn classify_tunnel(
     }
 }
 
-/// A closed tunnel to a host found by name whose two addresses both failed
-/// says why they failed, in place of the last line of one `ssh`.
+/// A closed tunnel whose attempts failed for a known reason says that reason, in
+/// place of the last line of one `ssh`.
 pub fn with_lost(status: PeerStatus, lost: Option<Lost>) -> PeerStatus {
     match (status, lost) {
         (

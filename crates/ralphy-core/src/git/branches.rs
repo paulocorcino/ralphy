@@ -125,3 +125,21 @@ pub(crate) fn ref_exists(repo: &Path, name: &str) -> Result<bool> {
         ),
     }
 }
+
+/// True when `branch` is a local branch with a commit that HEAD does not have.
+/// A branch that does not exist here has none.
+pub fn branch_is_off_head(repo: &Path, branch: &str) -> Result<bool> {
+    let refname = format!("refs/heads/{branch}");
+    if !ref_exists(repo, &refname)? {
+        return Ok(false);
+    }
+    let probe = raw(repo, &["merge-base", "--is-ancestor", &refname, "HEAD"])?;
+    match probe.status.code() {
+        Some(0) => Ok(false),
+        Some(1) => Ok(true),
+        _ => bail!(
+            "comparing {refname} with HEAD failed: {}",
+            String::from_utf8_lossy(&probe.stderr).trim()
+        ),
+    }
+}

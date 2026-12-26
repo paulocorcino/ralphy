@@ -20,6 +20,7 @@ use crate::registry::{RegistryStore, RepoEntry};
 pub mod route;
 pub mod watchsub;
 
+pub(crate) use route::why_rejected;
 pub use route::{peer_unreachable, route, unknown_daemon, Route};
 
 #[cfg(test)]

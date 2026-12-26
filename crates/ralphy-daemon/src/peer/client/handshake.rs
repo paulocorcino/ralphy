@@ -2,7 +2,8 @@
 //! back as a [`PeerStatus`].
 
 use super::{classify_address, classify_self_dial, diagnose_failed_dial, get, PeerStatus, SelfRef};
-use crate::peer::{PeerDescriptor, PEER_PROTOCOL_VERSION};
+use crate::peer::tunnel::tunnels;
+use crate::peer::{key_replacement, renew, PeerDescriptor, PEER_PROTOCOL_VERSION};
 
 pub(super) async fn handshake(
     d: &PeerDescriptor,
@@ -20,7 +21,8 @@ pub(super) async fn handshake(
         Ok(pair) => pair,
         Err(e) => return diagnose_failed_dial(d, format!("{e:#}")).await,
     };
-    if let Some(verdict) = http_verdict(status, d.tunnel.is_some()) {
+    let reading = token_is_refused(status, d) && renew::token_refused(d);
+    if let Some(verdict) = http_verdict(status, d.tunnel.is_some(), reading) {
         return verdict;
     }
     let hello = serde_json::from_slice::<serde_json::Value>(&body).ok();
@@ -33,15 +35,23 @@ pub(super) async fn handshake(
     }
     // Only the peer itself answering says the tunnel reaches it.
     if d.tunnel.is_some() {
-        crate::peer::tunnel::tunnels().answered(&d.daemon_id, dialled_at);
+        renew::token_accepted(d);
+        if tunnels().answered(&d.daemon_id, dialled_at) {
+            key_replacement::tunnel_is_up(d);
+        }
     }
     protocol_verdict(hello.as_ref())
 }
 
+/// Whether `d`, a peer behind a tunnel, refused its token. A 403 is not about the token.
+fn token_is_refused(status: u16, d: &PeerDescriptor) -> bool {
+    status == 401 && d.tunnel.is_some()
+}
+
 /// The status a non-200 answer to the handshake decides, or `None` for a 200.
-fn http_verdict(status: u16, tunnel: bool) -> Option<PeerStatus> {
+fn http_verdict(status: u16, tunnel: bool, reading: bool) -> Option<PeerStatus> {
     if status == 401 || status == 403 {
-        return Some(PeerStatus::Unauthorized { tunnel });
+        return Some(PeerStatus::Unauthorized { tunnel, reading });
     }
     if status != 200 {
         return Some(PeerStatus::Unreachable {

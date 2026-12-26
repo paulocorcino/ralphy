@@ -3,7 +3,7 @@
 //! page, `GET /api/session` and the setup code trade; with a setup cookie, also
 //! the setup routes and the Security routes that arm the login. What it serves
 //! skips the bind policy: on the gate the setup code is the credential. The gate
-//! ends when the seed is armed or the setup is done.
+//! ends when the seed is armed or the login is off, not when the setup is done.
 
 use std::path::{Path, PathBuf};
 
@@ -37,7 +37,16 @@ const WITH_SETUP_COOKIE: &[(&str, &str)] = &[
 /// Whether the setup gate holds for the store `store`. A setup state that
 /// cannot be read keeps the gate closed.
 pub(crate) fn holds(auth: &AuthState, store: &Path) -> bool {
-    auth.login_lacks_seed() && setup::read_state(store).map_or(true, |state| !state.is_done())
+    if !auth.login_lacks_seed() {
+        return false;
+    }
+    if setup::read_state(store).is_ok_and(|state| state.is_done()) {
+        // The console can end the setup while the daemon runs: the seed it armed is read here.
+        if let Err(e) = auth.rebuild_in(store) {
+            tracing::warn!(error = format!("{e:#}"), "the login is not ready");
+        }
+    }
+    auth.login_lacks_seed()
 }
 
 /// What the gate does with a request while it holds.

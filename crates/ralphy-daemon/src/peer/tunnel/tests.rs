@@ -1,5 +1,7 @@
 use super::backoff::quiet_close;
 use super::*;
+use std::ffi::OsString;
+use std::path::Path;
 use std::process::{Command, Stdio};
 
 fn spec(identity_file: Option<&str>) -> TunnelSpec {
@@ -9,7 +11,27 @@ fn spec(identity_file: Option<&str>) -> TunnelSpec {
         peer_socket: None,
         local_port: 7401,
         identity_file: identity_file.map(str::to_owned),
+        uses_peer_key: false,
         local_name: None,
+    }
+}
+
+impl Tunnels {
+    /// An ensure at `when` whose `ssh` is what `spawn` starts.
+    fn ensure_with(
+        &self,
+        daemon_id: &str,
+        spec: &TunnelSpec,
+        when: (Instant, bool),
+        spawn: impl FnOnce(Attempt) -> Result<Child>,
+    ) -> Result<Ensured> {
+        self.start_with(daemon_id, spec, when, |attempt| {
+            let child = spawn(attempt)?;
+            Ok(Spawned {
+                child,
+                ticket: None,
+            })
+        })
     }
 }
 
@@ -116,7 +138,8 @@ fn ssh_falls_back_to_path_without_a_system_openssh() {
 }
 
 /// Stands in for an `ssh` that holds a tunnel: it runs until it is killed.
-/// Only ever started by [`an_edited_host_gets_a_new_tunnel`].
+/// Only ever started by [`an_edited_host_gets_a_new_tunnel`] and by the test of a
+/// key replacement that hangs.
 #[test]
 #[ignore = "a child process of another test"]
 fn tunnel_stand_in() {
@@ -159,7 +182,7 @@ fn an_edited_host_gets_a_new_tunnel() {
         destination: "user@192.168.101.3".into(),
         ..before.clone()
     };
-    let old_pid = tunnels.0.lock().unwrap().held["mac"].child.id();
+    let old_pid = tunnels.state.lock().unwrap().held["mac"].child.id();
     assert_eq!(
         tunnels
             .ensure_with("mac", &edited, (now, false), stand_in)
@@ -179,7 +202,7 @@ fn an_edited_host_gets_a_new_tunnel() {
         "a spec that changes from a port to a socket replaces the tunnel"
     );
     let edited = to_socket;
-    let mut state = tunnels.0.lock().unwrap();
+    let mut state = tunnels.state.lock().unwrap();
     let held = state.held.get_mut("mac").unwrap();
     assert_ne!(held.child.id(), old_pid);
     assert_eq!(held.spec, edited);

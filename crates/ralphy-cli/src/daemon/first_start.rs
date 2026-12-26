@@ -14,6 +14,9 @@ use ralphy_tray::Target;
 
 mod install_port;
 mod open_link;
+mod public_name;
+
+use public_name::Change;
 
 const START_TIMEOUT: Duration = Duration::from_secs(10);
 const POLL: Duration = Duration::from_millis(100);
@@ -71,7 +74,7 @@ fn blocks_an_elevated_start(on_windows: bool, elevated: bool) -> bool {
     on_windows && elevated
 }
 
-pub(crate) fn install(no_tray: bool) -> Result<()> {
+pub(crate) fn install(no_tray: bool, names: &[String], remove_names: bool) -> Result<()> {
     crate::install::warn_if_elevated();
     let store = ralphy_daemon::auth::store_dir()?;
     let port = install_port::settle_port(
@@ -79,6 +82,8 @@ pub(crate) fn install(no_tray: bool) -> Result<()> {
         install_port::port_answers,
         install_port::own_daemon_answers,
     )?;
+    let renamed = public_name::settle(&store, &Change::from_flags(names, remove_names))?;
+    let runs_already = install_port::own_daemon_answers(&store, port);
     let facts = super::shared_host::host_facts(&store, port, install_port::port_answers);
     let posture = install_port::settle_posture(&store, &facts, port)?;
     let elevated =
@@ -105,7 +110,11 @@ pub(crate) fn install(no_tray: bool) -> Result<()> {
             show_link(&store, (bind, port), &facts, ralphy_tray::open_once, out)
         },
         &mut std::io::stdout(),
-    )
+    )?;
+    if renamed && runs_already {
+        outln!("the public names changed: run `ralphy daemon restart` to apply them");
+    }
+    Ok(())
 }
 
 /// The link step of the install. The browser gets the owner-only page through
@@ -122,9 +131,8 @@ fn show_link(
 }
 
 /// What a daemon that may not start tells the person to do.
-const NEXT_STEPS: &str = "the daemon was not started: other people use this computer, \
-     so the daemon requires a login. Run `ralphy daemon setup`, then \
-     `ralphy daemon install` again";
+const NEXT_STEPS: &str = "the daemon was not started: it requires a login, and no \
+     authenticator is set up. Run `ralphy daemon setup`, then `ralphy daemon install` again";
 
 /// Report the posture, then register the autostart and start the daemon when
 /// it may start. A daemon that may not start is not registered either, so the

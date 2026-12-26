@@ -20,6 +20,7 @@ import {
   loginForced,
   loginNote,
   loginOn,
+  loginShown,
   postRequireLogin,
 } from "./wb-security-login.ts";
 
@@ -46,6 +47,7 @@ export function securityDialog() {
     securityForm: {
       passwordDraft: "",
       passwordConfirm: "",
+      passwordOpen: false, // the password fields are on screen
       // Set only in the moment after enrolling; the daemon shows it once.
       secret: "",
       otpauthUri: "",
@@ -101,7 +103,7 @@ export function securityDialog() {
       this.securityForm.pendingEnroll = false;
       this.securityForm.confirmCode = "";
       this.securityForm.totpError = "";
-      this.securityForm.passwordCurrent = "";
+      this.closePassword();
       this.securityForm.stepUpError = "";
       this.securityForm.requireLoginError = "";
       this.cancelStepUp();
@@ -156,9 +158,13 @@ export function securityDialog() {
     async enrollTotp() {
       // A PENDING seed (mint-once); NOT armed until `confirmTotp()` proves
       // possession.
+      this.securityForm.requireLoginError = "";
       try {
         const r = await apiFetch("POST /api/security/totp/enroll");
-        if (!r.ok) return;
+        if (!r.ok) {
+          this.securityForm.requireLoginError = `The daemon refused (${r.status}).`;
+          return;
+        }
         const { uri } = await r.json();
         this.securityForm.pendingEnroll = true;
         this.securityForm.totpError = "";
@@ -166,7 +172,9 @@ export function securityDialog() {
         this.securityForm.otpauthUri = uri;
         this.securityForm.secret = (uri.split("secret=")[1] ?? "").split("&")[0] ?? "";
         this.securityForm.qrHtml = wbQr(uri);
-      } catch {}
+      } catch {
+        this.securityForm.requireLoginError = "Cannot reach the daemon. Try again.";
+      }
     },
 
     async confirmTotp() {
@@ -187,6 +195,8 @@ export function securityDialog() {
           this.securityForm.qrHtml = "";
           this.securityForm.confirmCode = "";
           this.securityForm.totpError = "";
+          // The person asked for the login: the app was only the way to it.
+          if (!this.$store.connection.security.requireLogin) await this.toggleRequireLogin();
         } else {
           this.securityForm.totpError =
             "Wrong code. Enter the current code from your authenticator app.";
@@ -241,8 +251,9 @@ export function securityDialog() {
       this.securityForm.qrHtml = "";
       this.securityForm.confirmCode = "";
       this.securityForm.totpError = "";
-      // revoking the seed removes the session factor → login can't be required
+      // The daemon turned the required login off with the seed.
       this.$store.connection.securityChanged({ requireLogin: false });
+      await this.$store.connection.probeSession();
     },
 
     // The `/api/security/password` body: the new password (empty = remove)
@@ -264,11 +275,17 @@ export function securityDialog() {
       const confirmed = form.passwordDraft === form.passwordConfirm;
       return form.passwordDraft.trim() !== "" && confirmed && !needsCurrent;
     },
-    securityBadgeClass(on: boolean) {
-      return on ? "on" : "off";
+    passwordActionText() {
+      return this.$store.connection.security.passwordSet ? "Change" : "Add password";
     },
-    securityBadgeText(on: boolean, whenOn: string, whenOff: string) {
-      return on ? whenOn : whenOff;
+    openPassword() {
+      this.securityForm.passwordOpen = true;
+    },
+    closePassword() {
+      this.securityForm.passwordOpen = false;
+      this.securityForm.passwordCurrent = "";
+      this.securityForm.passwordDraft = "";
+      this.securityForm.passwordConfirm = "";
     },
     async savePassword() {
       if (!this.canSavePassword()) return;
@@ -289,8 +306,7 @@ export function securityDialog() {
       } finally {
         this.securityForm.passwordCurrent = "";
       }
-      this.securityForm.passwordDraft = "";
-      this.securityForm.passwordConfirm = "";
+      this.closePassword();
     },
     async clearPassword() {
       if (this.$store.connection.security.passwordSet && !this.securityForm.passwordCurrent) return;
@@ -311,8 +327,7 @@ export function securityDialog() {
         this.securityForm.passwordCurrent = "";
       }
       this.$store.connection.securityChanged({ passwordSet: false });
-      this.securityForm.passwordDraft = "";
-      this.securityForm.passwordConfirm = "";
+      this.closePassword();
     },
     notePasswordRefusal(r: Response) {
       if (r.status === 401) {
@@ -326,7 +341,14 @@ export function securityDialog() {
       // every cookie, this browser's included, is invalidated IMMEDIATELY.
       // Costs a fresh code once TOTP is armed (step-up): the session must not
       // be able to rotate the key it rides on.
-      const code = await this.askFreshCode("rotate the access token");
+      const sure = await this.$store.modals.askConfirm({
+        title: "Replace the access token?",
+        message: "The old token stops working. Every browser that logged in must log in again.",
+        confirmLabel: "Replace token",
+        danger: true,
+      });
+      if (!sure) return;
+      const code = await this.askFreshCode("replace the access token");
       if (code === null) return;
       try {
         const r = await fetch("/api/security/token/remint", {
@@ -350,22 +372,25 @@ export function securityDialog() {
       return loginNote(this.$store.connection.security);
     },
     loginPressed(on: boolean) {
-      return loginOn(this.$store.connection.security) === on;
+      return loginShown(this.$store.connection.security, this.securityForm.pendingEnroll) === on;
     },
     loginSegClass(on: boolean) {
       return this.loginPressed(on) ? "on" : "";
     },
-    noLoginLocked() {
+    // The app and the password belong to a login that is on.
+    loginItemsShown() {
+      return loginOn(this.$store.connection.security) && !this.securityForm.pendingEnroll;
+    },
+    loginOffLocked() {
       return loginForced(this.$store.connection.security);
     },
-    codeLoginLocked() {
-      const s = this.$store.connection.security;
-      return !s.totpEnrolled && !loginOn(s);
-    },
-    // A segment of the Login card: a change of the login gate, as the old switch did.
+    // A segment of the Login card. "On" with no app starts its setup, and
+    // `confirmTotp` then turns the login on; "Off" during the setup leaves it.
     async chooseLogin(on: boolean) {
-      if (this.loginPressed(on) || this.noLoginLocked()) return;
-      await this.toggleRequireLogin();
+      if (this.loginPressed(on) || this.loginOffLocked()) return;
+      if (this.securityForm.pendingEnroll) await this.cancelEnroll();
+      else if (on && !this.$store.connection.security.totpEnrolled) await this.enrollTotp();
+      else await this.toggleRequireLogin();
     },
 
     async toggleRequireLogin(ev?: CheckboxChange) {
@@ -461,6 +486,8 @@ function stepUpRefusal(r: Response): string {
   if (r.status === 401) {
     return "Code rejected. Enter the current code from your authenticator app.";
   }
+  // A daemon with a public name keeps its login (ADR-0032 amendment of 2026-12-26, V2).
+  if (r.status === 409) return "Ralphy has a public name, so the login stays on.";
   return `The daemon refused (${r.status}).`;
 }
 

@@ -320,16 +320,55 @@ async fn the_setup_gate_ends_when_the_seed_is_armed() {
 }
 
 #[tokio::test]
-async fn the_setup_gate_is_off_once_the_setup_is_done() {
+async fn the_setup_gate_holds_after_a_setup_with_no_seed() {
     let daemon = Daemon::new(true);
     setup::finish(daemon.store.path()).expect("finish the setup");
     let (status, body) = answer(daemon.send("GET", "/api/repos", "", "").await).await;
-    assert_ne!(code_of(&body), GATE_REFUSAL, "the gate does not answer");
     assert_eq!(
-        status,
-        StatusCode::OK,
-        "the loopback policy serves the request"
+        (status, code_of(&body).as_str()),
+        (StatusCode::UNAUTHORIZED, GATE_REFUSAL)
     );
+}
+
+/// The console setup writes the seed from another process while this daemon runs.
+#[tokio::test]
+async fn the_setup_gate_ends_when_the_console_arms_the_seed() {
+    let daemon = Daemon::new(true);
+    let seed = totp::Seed::from_bytes(b"12345678901234567890".to_vec());
+    totp::save_seed_to(&seed, &totp::seed_path_in(daemon.store.path())).expect("arm the seed");
+    setup::finish(daemon.store.path()).expect("finish the setup");
+    let (status, body) = answer(daemon.send("GET", "/api/repos", "", "").await).await;
+    assert_eq!(
+        (status, body.as_str()),
+        (StatusCode::UNAUTHORIZED, "login required")
+    );
+}
+
+#[tokio::test]
+async fn a_login_that_cannot_start_is_not_turned_on() {
+    let daemon = Daemon::new(false);
+    let store = daemon.store.path();
+    let seed = totp::Seed::from_bytes(b"12345678901234567890".to_vec());
+    totp::save_seed_to(&seed, &totp::seed_path_in(store)).expect("arm the seed");
+    std::fs::create_dir(store.join("daemon-revoked-logins")).expect("block the revoked logins");
+    let path = "/api/security/require-login";
+    let resp = daemon.send("POST", path, "enable=true", "").await;
+    assert_eq!(resp.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(!auth::require_login_enabled_in(store), "the setting is off");
+}
+
+#[tokio::test]
+async fn the_setup_does_not_finish_while_the_required_login_has_no_seed() {
+    let daemon = Daemon::new(true);
+    let cookie = daemon.setup_cookie().await;
+    let resp = daemon.send("POST", "/api/setup/finish", "", &cookie).await;
+    let (status, body) = answer(resp).await;
+    assert_eq!(
+        (status, code_of(&body).as_str()),
+        (StatusCode::CONFLICT, "setup-needs-authenticator")
+    );
+    let state = setup::read_state(daemon.store.path()).expect("read the setup state");
+    assert!(!state.is_done(), "the setup stays pending");
 }
 
 /// The `gate` field of `GET /api/setup`, with the setup cookie.
@@ -357,7 +396,7 @@ async fn the_setup_state_reports_the_gate() {
 async fn the_setup_gate_needs_no_bearer_on_a_network_bind() {
     let network = Posture {
         bind: "0.0.0.0:7257",
-        token: true,
+        token: false,
     };
     let daemon = Daemon::with(true, &network);
     let (status, _) = answer(daemon.send("GET", "/", "", "").await).await;

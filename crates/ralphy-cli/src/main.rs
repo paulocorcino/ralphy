@@ -76,7 +76,7 @@ pub(crate) use cli::CliAgent;
 pub(crate) const WRITE_TO_STRING: &str = "a write to a String does not fail";
 
 fn main() -> ExitCode {
-    if let Some(code) = askpass_exit_code() {
+    if let Some(code) = seal_bytes_exit_code().or_else(askpass_exit_code) {
         return code;
     }
     let cli = Cli::from_arg_matches(&cli::command().get_matches()).unwrap_or_else(|e| e.exit());
@@ -151,16 +151,41 @@ fn run_command(command: Command) -> Result<ExitCode> {
     outcome.map(|()| ExitCode::SUCCESS)
 }
 
+/// A Ralphy in WSL starts this binary on Windows to protect or open the bytes of its store key.
+/// It answers before anything else runs, and writes no log. `None` when this process is not
+/// asked that.
+// ADR-0109 D4 item 3.
+fn seal_bytes_exit_code() -> Option<ExitCode> {
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    if args != [ralphy_daemon::sealed::SEAL_BYTES] {
+        return None;
+    }
+    let (stdin, stdout) = (std::io::stdin().lock(), std::io::stdout().lock());
+    match ralphy_daemon::sealed::seal_bytes(stdin, stdout) {
+        Ok(true) => Some(ExitCode::SUCCESS),
+        Ok(false) => Some(ExitCode::FAILURE),
+        Err(e) => {
+            eoutln!("{e}");
+            Some(ExitCode::FAILURE)
+        }
+    }
+}
+
 /// `ssh` starts this binary as its askpass program, with the prompt as the
-/// only argument, during a host flow's password sign-in. `None` when this
-/// process is not that program.
+/// only argument, for a password or the passphrase of the peer key. `None` when
+/// this process is not that program.
 fn askpass_exit_code() -> Option<ExitCode> {
-    let env = std::env::var_os(host::ASKPASS_ENV)?;
+    let env = std::env::var_os(ralphy_daemon::peer::askpass::ASKPASS_ENV)?;
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     let [prompt] = args.as_slice() else {
         return None;
     };
-    match host::askpass(&env.to_string_lossy(), &prompt.to_string_lossy()) {
+    let stdout = std::io::stdout().lock();
+    match ralphy_daemon::peer::askpass::run_child(
+        &env.to_string_lossy(),
+        &prompt.to_string_lossy(),
+        stdout,
+    ) {
         Ok(()) => Some(ExitCode::SUCCESS),
         Err(e) => {
             eoutln!("{e:#}");

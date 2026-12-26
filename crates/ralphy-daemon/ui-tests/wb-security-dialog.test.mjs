@@ -12,6 +12,7 @@ import {
   loadShell,
   partMarkup,
   runIn as evalIn,
+  swapFetch,
   withoutComments,
 } from "./harness.mjs";
 
@@ -130,20 +131,14 @@ test("a password can be saved only with a draft, a matching confirmation and the
   assert.equal(state.canSavePassword(), true);
 });
 
-test("each badge reads on or off from its fact", () => {
-  const { state } = dialog();
-  assert.equal(state.securityBadgeClass(true), "on");
-  assert.equal(state.securityBadgeClass(false), "off");
-  assert.equal(state.securityBadgeText(true, "set", "not set"), "set");
-  assert.equal(state.securityBadgeText(false, "set", "not set"), "not set");
-});
-
 test("step-up refusals name the throttle's wait and a rejected code", () => {
   const { state } = dialog();
   state.noteStepUpRefusal({ status: 429, headers: { get: () => "17" } });
   assert.match(state.securityForm.stepUpError, /wait 17 s/u);
   state.noteStepUpRefusal({ status: 401 });
   assert.match(state.securityForm.stepUpError, /Code rejected/u);
+  state.noteStepUpRefusal({ status: 409 });
+  assert.match(state.securityForm.stepUpError, /public name, so the login stays on/u);
   state.notePasswordRefusal({ status: 401 });
   assert.match(state.securityForm.stepUpError, /Current password rejected/u);
 });
@@ -185,6 +180,8 @@ test("the dialog changes the security fact only through securityChanged", async 
       },
       "/api/security/password": { body: { password_set: true } },
       "/api/security/totp/confirm": { body: { confirmed: true } },
+      "/api/security/require-login": { body: {} },
+      "/api/logout": { body: {} },
     },
     async () => {
       await state.openSecurity();
@@ -214,6 +211,8 @@ test("the dialog changes the security fact only through securityChanged", async 
     },
     { passwordSet: true },
     { totpEnrolled: true },
+    { requireLogin: true },
+    { policy: "session" },
   ]);
 });
 
@@ -329,4 +328,38 @@ test("log off closes the dialog with the workbench:log-off event", async () => {
   const handler = wrapperTag().match(/@workbench:log-off\.window="([^"]*)"/u)[1];
   evalIn(state, handler);
   assert.equal(state.securityOpen, false);
+});
+
+// The steps of one "Replace token…" click, in order, when the person answers `yes`.
+async function replaceToken(t, yes) {
+  const steps = [];
+  swapFetch(t, (url, init) => {
+    if (url.includes("/token/")) steps.push(`${url} ${init.body}`);
+    return Promise.resolve(new Response(null, { status: 200 }));
+  });
+  const { scope, shell } = loadComponent("wbSecurityDialog");
+  shell.$store.connection.logOff = () => Promise.resolve(steps.push("log-off"));
+  shell.$store.modals.askConfirm = ({ title }) => {
+    steps.push(title);
+    return Promise.resolve(yes);
+  };
+  scope.askFreshCode = () => {
+    steps.push("code");
+    return Promise.resolve("123456");
+  };
+  await scope.remintToken();
+  return steps;
+}
+
+test("a no keeps the access token: no code is asked and nothing is sent", async (t) => {
+  assert.deepEqual(await replaceToken(t, false), ["Replace the access token?"]);
+});
+
+test("a yes asks for the code, replaces the access token and logs off", async (t) => {
+  assert.deepEqual(await replaceToken(t, true), [
+    "Replace the access token?",
+    "code",
+    "/api/security/token/remint code=123456",
+    "log-off",
+  ]);
 });

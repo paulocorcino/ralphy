@@ -380,20 +380,38 @@ async fn a_nudge_does_not_wait_out_a_refusal() {
 }
 
 #[tokio::test]
-async fn api_fleet_nudge_404s_an_unknown_daemon() {
+async fn api_fleet_nudge_404s_a_daemon_it_cannot_use_and_says_why() {
     let dir = tempfile::tempdir().unwrap();
     let registry_path = seed_fleet_store(dir.path(), 7257);
-    let resp = fleet_router(registry_path)
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/api/fleet/nudge?daemon_id=01NOSUCHPEER")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(resp.status(), StatusCode::NOT_FOUND);
+    // A host whose access token is not in the store.
+    std::fs::write(
+        dir.path().join("peers").join("01NOTOKEN.toml"),
+        "daemon_id = \"01NOTOKEN\"\nname = \"host\"\navatar = \"\"\n\
+         address = \"127.0.0.1\"\nport = 7401\nenvironment = \"host\"\nprotocol_version = 1\n\
+         [tunnel]\ndestination = \"host\"\npeer_port = 7257\nlocal_port = 7401\n",
+    )
+    .unwrap();
+    for (id, why) in [
+        ("01NOSUCHPEER", "No peer is announced as 01NOSUCHPEER."),
+        (
+            "01NOTOKEN",
+            "The access token of this host is not in the Ralphy store. Add the host again.",
+        ),
+    ] {
+        let request = Request::builder()
+            .method("POST")
+            .uri(format!("/api/fleet/nudge?daemon_id={id}"))
+            .body(Body::empty())
+            .unwrap();
+        let resp = fleet_router(registry_path.clone())
+            .oneshot(request)
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::NOT_FOUND);
+        let body = resp.into_body().collect().await.unwrap().to_bytes();
+        let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(body["error"], why);
+    }
 }
 
 #[tokio::test]

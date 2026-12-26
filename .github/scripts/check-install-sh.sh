@@ -77,6 +77,22 @@ if [ "$(uname -s)" = Linux ]; then
     setsid -w sh assets/install/install.sh </dev/null
   # The binary of this commit, not one from a real release.
   cmp target/debug/ralphy "$RUNNER_TEMP/rootbin/ralphy"
+  # A server set up by cloud-init: a new account with no login session and no
+  # lingering. The script starts its systemd manager before the daemon.
+  sudo useradd --create-home --shell /bin/bash ralphy-server
+  sudo install -m 755 assets/install/install.sh /usr/local/bin/ralphy-install.sh
+  sudo runuser -l ralphy-server -c "RALPHY_RELEASES_URL=$RALPHY_RELEASES_URL \
+    RALPHY_DOWNLOAD_URL=$RALPHY_DOWNLOAD_URL RALPHY_DAEMON=1 \
+    RALPHY_ALLOWED_HOST=ralphy.example.com sh /usr/local/bin/ralphy-install.sh" </dev/null
+  test -e /var/lib/systemd/linger/ralphy-server
+  sudo runuser -l ralphy-server -c "XDG_RUNTIME_DIR=/run/user/\$(id -u) \
+    systemctl --user is-active ralphy-daemon.service"
+  # The public name needs a login, so the domain gets no data without the code.
+  sudo runuser -l ralphy-server -c "ralphy daemon status" |
+    grep -q "https://ralphy.example.com/#setup="
+  port="$(sudo sed -n 's/^port = //p' ~ralphy-server/.ralphy/daemon.toml)"
+  test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: ralphy.example.com' \
+    "http://127.0.0.1:$port/api/repos")" = 401
 fi
 # A release older than the tray: install.sh comes from main, so it skips the
 # tray and shows no error of the binary.

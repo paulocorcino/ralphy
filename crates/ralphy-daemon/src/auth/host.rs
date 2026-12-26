@@ -58,7 +58,7 @@ pub(super) fn declared_host_set(configured: &[String]) -> Vec<String> {
 /// gesture — and a bare `host_name` would take everything before the LAST colon
 /// and silently declare the host `https`. The operator then gets a blanket 403
 /// with nothing naming the cause.
-pub(super) fn normalize_declared(raw: &str) -> String {
+pub(crate) fn normalize_declared(raw: &str) -> String {
     let host = raw.trim();
     let host = host.split_once("://").map_or(host, |(_, rest)| rest);
     let host = host.split('/').next().unwrap_or(host);

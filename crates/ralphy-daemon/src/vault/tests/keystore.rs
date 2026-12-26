@@ -220,3 +220,82 @@ fn a_checkout_with_no_vault_states_none() {
         include_str!("../../../ui-tests/fixtures/vault.state--none.json"),
     );
 }
+
+/// A store with a store key and the open vault of `scene` in it.
+fn sealed_vault(password: &str) -> (Scene, KeyStore) {
+    let scene = Scene::new();
+    crate::sealed::ensure_store_key(scene.store.path()).expect("a store key");
+    assert_ok(&scene.run(VaultVerb::Create, &create(password)));
+    let keys = KeyStore::in_store(scene.store.path());
+    (scene, keys)
+}
+
+#[test]
+fn an_identity_set_aside_still_opens() {
+    let (scene, keys) = sealed_vault("correct-horse-vault-s2-set-aside");
+    let checkout = scene.checkout.path();
+    let path = keys.identity_path(checkout).expect("the identity path");
+    let file = std::fs::read(&path).expect("the identity file");
+    assert!(file.starts_with(b"RALPHY-SEALED 1\n"));
+
+    keys.set_aside(checkout).expect("set aside");
+    assert!(keys.identity(checkout).expect("closed").is_none());
+    let old = keys.old_identity(checkout).expect("it opens");
+    let vault = std::fs::read(checkout.join(FILE_NAME)).expect("the vault");
+    format::read_body(&vault, &old.expect("an old identity")).expect("the same identity");
+
+    keys.take_back(checkout).expect("taken back");
+    assert!(keys.identity(checkout).expect("it opens").is_some());
+}
+
+/// A move of the store key holds the lock from its first read of an identity to its last write.
+#[test]
+fn a_change_of_a_kept_identity_waits_for_the_store_lock() {
+    type Change = fn(&KeyStore, &Path) -> anyhow::Result<()>;
+    let (scene, keys) = sealed_vault("correct-horse-vault-s2-store-lock");
+    let checkout = scene.checkout.path();
+    let changes: [(&str, Change); 5] = [
+        ("set aside", KeyStore::set_aside),
+        ("taken back", KeyStore::take_back),
+        ("set aside again", KeyStore::set_aside),
+        ("the old one is deleted", KeyStore::forget_old),
+        ("both are deleted", KeyStore::forget),
+    ];
+    for (name, change) in changes {
+        let lock = crate::sealed::StoreLock::take(scene.store.path()).expect("the lock");
+        std::thread::scope(|threads| {
+            let done = threads.spawn(|| change(&keys, checkout));
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            assert!(!done.is_finished(), "{name}: it did not wait");
+            drop(lock);
+            done.join().expect("no panic").expect(name);
+        });
+    }
+}
+
+#[test]
+fn a_vault_whose_identity_fails_is_closed() {
+    let password = "correct-horse-vault-s2-identity-fails";
+    let (scene, keys) = sealed_vault(password);
+    let checkout = scene.checkout.path();
+    assert_eq!(keys.open_vaults().expect("the store reads").len(), 1);
+    let path = keys.identity_path(checkout).expect("the identity path");
+    let mut file = std::fs::read(&path).expect("the identity file");
+    *file.last_mut().expect("a byte") ^= 1;
+    std::fs::write(&path, &file).expect("a changed byte");
+
+    assert_eq!(scene.run(VaultVerb::State, &json!({}))["state"], "closed");
+    assert_eq!(keys.open_vaults().expect("the store reads"), []);
+    let read = crate::vault::capture::read_open(checkout, &keys);
+    assert!(matches!(
+        read,
+        Err(crate::vault::capture::BodyError::Closed)
+    ));
+    let named = "the identity of an open vault cannot be used: ";
+    let error = keys.identity(checkout).err().expect("not absent");
+    assert!(error.to_string().starts_with(named), "{error}");
+    assert_eq!(std::fs::read(&path).expect("the file"), file);
+
+    assert_ok(&scene.run(VaultVerb::Open, &open(password)));
+    assert_eq!(scene.run(VaultVerb::State, &json!({}))["state"], "open");
+}

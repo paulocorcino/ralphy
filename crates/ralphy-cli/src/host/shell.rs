@@ -7,6 +7,11 @@
 
 use anyhow::{bail, Result};
 
+mod keys_file;
+
+use keys_file::{append_key_script, keys_file_script, write_keys_script};
+pub(crate) use keys_file::{good_copy, keys_path, KEYS_CHANGED, KEYS_DAMAGED};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum HostOs {
     Linux,
@@ -49,17 +54,21 @@ pub(crate) enum HostOp {
     ReadKeys {
         admin: bool,
     },
+    /// Replace the text of the keys file by standard input, once the host has all of its
+    /// `bytes`, when the SHA-256 of the file is still `was`. Else the exit code is
+    /// [`KEYS_CHANGED`].
     WriteKeys {
         admin: bool,
+        bytes: usize,
+        was: [u8; 32],
     },
-    ClearKeys {
-        admin: bool,
-    },
-    /// Add the key line on standard input to the keys file, unless a line
-    /// already holds `body`, the key's base64 field.
+    /// Add the key lines on standard input to the keys file, once the host has all of
+    /// their `bytes`. It adds nothing when a line already holds `unless`, the base64
+    /// field of a key.
     AppendKey {
         admin: bool,
-        body: String,
+        bytes: usize,
+        unless: Option<String>,
     },
     /// Write standard input to the installed binary's `.part` file and print
     /// its SHA-256.
@@ -189,48 +198,6 @@ pub(crate) fn quote_cmd(word: &str) -> Result<String> {
     Ok(word.to_owned())
 }
 
-// The line comes on standard input; the body is checked as base64 before it
-// is written into the script. The shared administrators' file is ignored by
-// sshd unless only Administrators and SYSTEM can write it, so its ACL is set
-// every time.
-const WINDOWS_APPEND_KEY: &str = "powershell -NoProfile -NonInteractive -Command \
- \"$ErrorActionPreference = 'Stop'; $p = PATH; New-Item -ItemType Directory -Force -Path \
- (Split-Path $p) | Out-Null; $l = [Console]::In.ReadToEnd().Trim(); $t = ''; if (Test-Path \
- -LiteralPath $p) { $t = [IO.File]::ReadAllText($p) }; if (-not $t.Contains('BODY')) { if \
- ($t.Length -gt 0 -and -not $t.EndsWith([string][char]10)) { $t += [string][char]13 + [char]10 \
- }; [IO.File]::WriteAllText($p, $t + $l + [char]13 + [char]10) }ACL\"";
-
-const WINDOWS_ADMIN_ACL: &str =
-    "; icacls $p /inheritance:r /grant '*S-1-5-32-544:F' /grant '*S-1-5-18:F' | Out-Null";
-
-// `tail -c 1` is empty after command substitution when the file ends with a
-// line break, so one is added only when it is missing.
-const UNIX_APPEND_KEY: &str = concat!(
-    r#"umask 077 && mkdir -p .ssh && chmod 700 .ssh && touch .ssh/authorized_keys && chmod 600 "#,
-    r#".ssh/authorized_keys && if grep -qF BODY .ssh/authorized_keys; then cat > /dev/null; else "#,
-    r#"{ if [ -s .ssh/authorized_keys ] && [ -n "$(tail -c 1 .ssh/authorized_keys)" ]; then "#,
-    r#"echo; fi; cat; } >> .ssh/authorized_keys; fi"#,
-);
-
-/// Whether `body` is a key's base64 field, so it can go into a script as it is.
-fn is_key_body(body: &str) -> bool {
-    !body.is_empty()
-        && body
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || "+/=".contains(c))
-}
-
-/// The authorized-keys file, relative to the SSH start folder (the home
-/// folder). OpenSSH on Windows reads an administrator's keys from one shared
-/// file instead.
-pub(crate) fn keys_path(os: HostOs, admin: bool) -> &'static str {
-    match (os, admin) {
-        (HostOs::Windows, true) => r"C:\ProgramData\ssh\administrators_authorized_keys",
-        (HostOs::Windows, false) => r".ssh\authorized_keys",
-        _ => ".ssh/authorized_keys",
-    }
-}
-
 /// The command line for `op` on a host running `os`. `Uname` and `WindowsVer`
 /// detect the OS, so they need none.
 pub(crate) fn render(os: Option<HostOs>, op: &HostOp) -> Result<String> {
@@ -249,7 +216,6 @@ pub(crate) fn render(os: Option<HostOs>, op: &HostOp) -> Result<String> {
         | HostOp::RotateToken
         | HostOp::ReadKeys { .. }
         | HostOp::WriteKeys { .. }
-        | HostOp::ClearKeys { .. }
         | HostOp::AppendKey { .. }
         | HostOp::WriteBinary
         | HostOp::CommitBinary
@@ -289,20 +255,12 @@ pub(crate) fn render(os: Option<HostOs>, op: &HostOp) -> Result<String> {
             |path| format!("if exist {path} type {path}"),
             |path| format!("if [ -e {path} ]; then cat {path}; fi"),
         )?,
-        HostOp::WriteKeys { admin } => keys_file_script(
-            os,
-            *admin,
-            |path| format!("findstr \"^\" > {path}"),
-            |path| format!("cat > {path}"),
-        )?,
-        // `findstr` exits 1 on empty input, so an empty file is written apart.
-        HostOp::ClearKeys { admin } => keys_file_script(
-            os,
-            *admin,
-            |path| format!("type nul > {path}"),
-            |path| format!(": > {path}"),
-        )?,
-        HostOp::AppendKey { admin, body } => append_key_script(os, *admin, body)?,
+        HostOp::WriteKeys { admin, bytes, was } => write_keys_script(os, *admin, *bytes, was),
+        HostOp::AppendKey {
+            admin,
+            bytes,
+            unless,
+        } => append_key_script(os, *admin, *bytes, unless.as_deref())?,
         HostOp::WriteBinary if windows => WINDOWS_WRITE_BINARY.to_owned(),
         HostOp::WriteBinary => UNIX_WRITE_BINARY.to_owned(),
         HostOp::CommitBinary if windows => WINDOWS_COMMIT_BINARY.to_owned(),
@@ -335,45 +293,6 @@ fn set_name_script(os: HostOs, name: &str, avatar: usize) -> Result<String> {
     ))
 }
 
-/// A command on the keys file: `windows` or `unix` gets the path already
-/// quoted for its shell.
-fn keys_file_script(
-    os: HostOs,
-    admin: bool,
-    windows: impl Fn(&str) -> String,
-    unix: impl Fn(&str) -> String,
-) -> Result<String> {
-    let path = keys_path(os, admin);
-    if os == HostOs::Windows {
-        Ok(windows(&quote_cmd(path)?))
-    } else {
-        Ok(unix(&quote_posix(path)))
-    }
-}
-
-/// The script that adds the key line on standard input to the keys file,
-/// unless a line already holds `body`.
-fn append_key_script(os: HostOs, admin: bool, body: &str) -> Result<String> {
-    if !is_key_body(body) {
-        bail!("{body:?} is not the base64 field of a key");
-    }
-    if os != HostOs::Windows {
-        return Ok(UNIX_APPEND_KEY.replace("BODY", body));
-    }
-    let (path, acl) = if admin {
-        (format!("'{}'", keys_path(os, true)), WINDOWS_ADMIN_ACL)
-    } else {
-        (
-            r"Join-Path $env:USERPROFILE '.ssh\authorized_keys'".to_owned(),
-            "",
-        )
-    };
-    Ok(WINDOWS_APPEND_KEY
-        .replace("PATH", &format!("({path})"))
-        .replace("BODY", body)
-        .replace("ACL", acl))
-}
-
 /// `script` inside the shell that runs it on `os`.
 fn wrap(os: HostOs, op: &HostOp, script: String) -> String {
     // The keys file and the binary need no PATH, and a login shell may print a
@@ -382,7 +301,6 @@ fn wrap(os: HostOs, op: &HostOp, script: String) -> String {
         op,
         HostOp::ReadKeys { .. }
             | HostOp::WriteKeys { .. }
-            | HostOp::ClearKeys { .. }
             | HostOp::AppendKey { .. }
             | HostOp::WriteBinary
             | HostOp::CommitBinary

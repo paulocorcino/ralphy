@@ -102,6 +102,22 @@ _Avoid_: message, note (an ADE **Note** is a different thing).
 A run whose **planner** and **executor** are different **adapters** (ADR-0009).
 _Avoid_: mixed-vendor, planner override.
 
+**Coordinator**:
+The agent job of a whole **run**, beside the **phase roles** of one issue: it decides which **chains** start, what is tried again and what is asked of the operator, and it changes no file. Not built yet. (ADR-0111)
+_Avoid_: lead (a duty in a **fence**), orchestrator (Ralphy itself), tech lead, manager.
+
+**Chain**:
+Queued issues that a run works in series, in one checkout and on one branch, and that become one pull request. Issues linked by `## Blocked by` are always in one chain. Not built yet. (ADR-0111)
+_Avoid_: lane, batch, group, stack.
+
+**Goal**:
+An issue in which the operator says what to build, for the **coordinator** to split into queued issues. Not built yet. (ADR-0111)
+_Avoid_: epic, objective, PRD.
+
+**Standing rule**:
+An answer or a correction of the operator that the runner wrote down, in the operator's words, so that the **coordinator** decides the same case later without asking. Not built yet. (ADR-0111)
+_Avoid_: memory, lesson, policy.
+
 **Settings**:
 The per-repo operator configuration that `ralphy config` reads and writes (ADR-0010).
 _Avoid_: config (the subcommand), preferences, dotfile.
@@ -687,8 +703,8 @@ _Avoid_: sticky or post-it (that is the **card**'s look), memo, review note
 
 **Vault**:
 One encrypted file, `.ralphy.vault` at the root of a **checkout**, that keeps
-copies of files that do not go into git. Ralphy writes it; the operator
-commits it.
+copies of files that do not go into git. Ralphy writes it and keeps it out of
+git; its **cloud copy** is the copy that leaves the host.
 _Avoid_: secret store, keychain, backup, safe.
 
 **Vault entry**:
@@ -725,8 +741,8 @@ file does not open on another host (ADR-0109).
 _Avoid_: vault secret (a record the operator keeps in a vault), encrypted file.
 
 **Store key**:
-The one key of a daemon's store that encrypts its **sealed secrets**. The
-operating system protects it for this OS account on this host (ADR-0109).
+The one key of a daemon's store that encrypts its **sealed secrets**. It is
+protected for this host, by the operating system where it can (ADR-0109).
 _Avoid_: master key, vault key, the vault's identity.
 
 **Protection level**:

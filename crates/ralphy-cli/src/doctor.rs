@@ -11,7 +11,7 @@ use std::process::ExitCode;
 use anyhow::{Context, Result};
 use clap::Args;
 use ralphy_daemon::agent_state::{state_source, StateSource};
-use ralphy_daemon::telegram_state::{FleetTelegram, TelegramState};
+use ralphy_daemon::telegram_state::FleetTelegram;
 use ralphy_proc_util::hook_form::HookCheck;
 use serde::{Deserialize, Serialize};
 
@@ -19,8 +19,10 @@ use crate::init::Agent;
 
 mod probe;
 mod projects;
+mod sealing;
 mod shell_env;
 mod sign_in;
+mod telegram;
 #[cfg(test)]
 mod tests_cursor;
 pub(crate) use probe::{agent_program, probe};
@@ -30,8 +32,10 @@ use probe::{hook_command, parse_linger};
 pub(crate) use probe::{post_to_daemon, read_daemon_json};
 pub(crate) use projects::slow_disk_text;
 use projects::{machine_project_lines, read_cost_lines, ProjectLine};
+use sealing::{sealing_lines, SealingFacts};
 use shell_env::{shell_env_line, ShellEnvReply};
 use sign_in::sign_in_line;
+use telegram::telegram_lines;
 
 #[derive(Args)]
 pub(crate) struct DoctorArgs {
@@ -60,6 +64,8 @@ pub(crate) enum Tool {
     ShellEnv,
     /// The container the daemon starts each console in.
     ContainerMode,
+    /// How the daemon keeps its secrets, and the secrets that do not open.
+    Sealing,
 }
 
 /// One line of the result: one tool, what was found, and how to fix it.
@@ -119,6 +125,8 @@ pub(crate) struct MachineFacts {
     /// The container mode the running daemon starts consoles in; `None` when
     /// no daemon answers.
     pub container_mode: Option<String>,
+    /// How the store of this machine's daemon keeps its secrets.
+    pub sealing: Option<SealingFacts>,
 }
 
 /// The lingering state read on Linux: `None` when it could not be read.
@@ -302,52 +310,6 @@ fn hook_line(facts: &MachineFacts, agent: Agent) -> ToolLine {
     }
 }
 
-/// The Telegram lines: this daemon's, then one for each peer. They never
-/// fail doctor: no bot at all is a choice. A bot that cannot send (no chat,
-/// a broken file) is a warning with its fix, which is run on that machine.
-fn telegram_lines(fleet: &FleetTelegram) -> Vec<ToolLine> {
-    let own = state_line("telegram", &fleet.state, fleet.main_name.as_deref());
-    let peers = fleet.peers.iter().map(|p| {
-        let name = format!(
-            "telegram on {}",
-            peer_label(&p.peer.name, &p.peer.environment)
-        );
-        state_line(&name, &p.state, p.main_name.as_deref())
-    });
-    let silent = fleet.unanswered.iter().map(|p| ToolLine {
-        tool: Tool::Telegram,
-        name: format!("telegram on {}", peer_label(&p.name, &p.environment)),
-        ok: true,
-        required: false,
-        version: None,
-        text: "the daemon did not answer".to_owned(),
-        fix: None,
-    });
-    std::iter::once(own).chain(peers).chain(silent).collect()
-}
-
-/// A peer as a line names it: its name, or its environment when it has none.
-fn peer_label<'a>(name: &'a str, environment: &'a str) -> &'a str {
-    if name.is_empty() {
-        environment
-    } else {
-        name
-    }
-}
-
-fn state_line(name: &str, state: &TelegramState, main_name: Option<&str>) -> ToolLine {
-    let fault = state.is_fault();
-    ToolLine {
-        tool: Tool::Telegram,
-        name: name.to_owned(),
-        ok: !fault,
-        required: false,
-        version: None,
-        text: state.text_naming(main_name),
-        fix: fault.then(|| "ralphy telegram setup".to_owned()),
-    }
-}
-
 /// The Cursor login line for an installed `cursor-agent`: a warning, never a failure.
 fn cursor_login_line(facts: &MachineFacts) -> Option<ToolLine> {
     use ralphy_agent_cursor::CursorLogin;
@@ -403,6 +365,7 @@ pub(crate) fn evaluate(facts: &MachineFacts, windows: bool) -> DoctorReport {
     tools.extend(facts.telegram.iter().flat_map(telegram_lines));
     tools.extend(facts.shell_env.iter().filter_map(shell_env_line));
     tools.push(container_mode_line(facts));
+    tools.extend(facts.sealing.iter().flat_map(sealing_lines));
     DoctorReport {
         tools,
         projects: Vec::new(),

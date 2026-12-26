@@ -13,11 +13,11 @@ use std::time::{Duration, Instant};
 use ralphy_daemon::{identity, setup};
 
 const WAIT: Duration = Duration::from_secs(20);
-const LISTENING: &str = "a `daemon listening` line within 20 s";
+pub(crate) const LISTENING: &str = "a `daemon listening` line within 20 s";
 
 /// A foreground `ralphy daemon` with stdout and stderr piped, read to the end
 /// by one thread each. The child is released when the test lets go of it.
-struct Daemon {
+pub(crate) struct Daemon {
     child: Option<Child>,
     lines: Receiver<String>,
     readers: Vec<JoinHandle<String>>,
@@ -37,7 +37,7 @@ fn read_all(pipe: impl Read + Send + 'static, lines: Sender<String>) -> JoinHand
     })
 }
 
-fn start(store: &Path) -> Daemon {
+pub(crate) fn start(store: &Path) -> Daemon {
     start_on(store, 0)
 }
 
@@ -71,7 +71,7 @@ fn start_on(store: &Path, port: u16) -> Daemon {
 
 impl Daemon {
     /// The port of the `daemon listening` line, waited for up to [`WAIT`].
-    fn port(&self) -> Option<u16> {
+    pub(crate) fn port(&self) -> Option<u16> {
         let deadline = Instant::now() + WAIT;
         while let Some(left) = deadline.checked_duration_since(Instant::now()) {
             let Ok(line) = self.lines.recv_timeout(left) else {
@@ -84,8 +84,31 @@ impl Daemon {
         None
     }
 
+    /// What the child wrote before it ended by itself with an error, waited for up to
+    /// [`WAIT`].
+    pub(crate) fn refusal(mut self) -> String {
+        let child = self
+            .child
+            .as_mut()
+            .expect("the child is here until the release");
+        let deadline = Instant::now() + WAIT;
+        let status = loop {
+            if let Some(status) = child.try_wait().expect("asking for the exit status") {
+                break status;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "the daemon did not refuse to start"
+            );
+            std::thread::sleep(Duration::from_millis(50));
+        };
+        let output = self.release();
+        assert!(!status.success(), "{output}");
+        output
+    }
+
     /// Stop the child, then return everything it wrote on stdout and stderr.
-    fn release(mut self) -> String {
+    pub(crate) fn release(mut self) -> String {
         if let Some(child) = self.child.take() {
             crate::support::release(child);
         }
@@ -113,7 +136,7 @@ fn listening_port(line: &str) -> Option<u16> {
     addr.rsplit(':').next()?.parse().ok()
 }
 
-fn get(port: u16, path: &str) -> (u16, String) {
+pub(crate) fn get(port: u16, path: &str) -> (u16, String) {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(5)))
         .proxy(None)
@@ -184,6 +207,62 @@ fn status_prints_no_setup_link_after_the_setup_is_done() {
     let stdout = status_output(store.path());
     assert!(stdout.lines().any(|l| l == "setup: done"), "{stdout}");
     assert!(!stdout.contains("#setup="), "{stdout}");
+}
+
+/// The status is needed the most when a secret does not open.
+#[test]
+fn status_names_each_secret_without_opening_it() {
+    use ralphy_daemon::sealed::Secret;
+
+    let store = tempfile::tempdir().unwrap();
+    let secrets = [Secret::DaemonToken, Secret::TotpSeed, Secret::PasswordHash];
+    let lines = |stdout: String| -> Vec<String> {
+        let starts = ["access token: ", "totp: ", "password: ", "listener: http"];
+        let wanted = |l: &&str| starts.iter().any(|start| l.starts_with(start));
+        stdout.lines().filter(wanted).map(str::to_owned).collect()
+    };
+    let none = lines(status_output(store.path()));
+    assert_eq!(none.len(), 4, "{none:?}");
+    let expected = [
+        "access token: not set",
+        "totp: not enrolled",
+        "password: not set",
+    ];
+    assert_eq!(none[..3], expected);
+    for secret in secrets {
+        std::fs::write(secret.path_in(store.path()), "RALPHY-SEALED 1\n").expect("a damaged file");
+    }
+    let closed = lines(status_output(store.path()));
+    assert_eq!(closed.len(), 4, "{closed:?}");
+    assert_eq!(
+        closed[..3],
+        ["access token: set", "totp: enrolled", "password: set"]
+    );
+}
+
+/// Without this step at the start, every run in a repo with a token would send no event.
+#[test]
+fn the_daemon_moves_the_events_tokens_to_their_sealed_file() {
+    use ralphy_daemon::sealed::{open_sealed, Secret};
+
+    let store = tempfile::tempdir().unwrap();
+    let settings = store.path().join("events.toml");
+    let url = "[repos.\"o/r\"]\nurl = \"http://127.0.0.1:1/hook\"\n";
+    std::fs::write(&settings, format!("{url}token = \"sekret\"\n")).expect("the old settings");
+    let daemon = start(store.path());
+    // It seals after it says that it listens, and before it answers.
+    let (status, _) = get(daemon.port().expect(LISTENING), "/api/identity");
+    let output = daemon.release();
+    assert_eq!(status, 200, "{output}");
+    let kept = std::fs::read_to_string(&settings).expect("the settings");
+    assert_eq!(kept, url, "{output}");
+    let sealed = std::fs::read(Secret::EventsTokens.path_in(store.path())).expect("the tokens");
+    assert!(sealed.starts_with(b"RALPHY-SEALED"), "not sealed");
+    let tokens = open_sealed(store.path(), &Secret::EventsTokens).expect("it opens");
+    assert_eq!(
+        tokens.expect("the tokens").as_slice(),
+        br#"{"o/r":"sekret"}"#
+    );
 }
 
 #[test]

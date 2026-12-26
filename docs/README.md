@@ -10,6 +10,7 @@ particular time.
 | --- | --- |
 | Install, update or remove Ralphy | [Install](install.md) |
 | Let an agent work your issues overnight | [The overnight run](overnight-run.md) |
+| Install Ralphy on a server with OpenTofu, Terraform or cloud-init | [Ralphy on a server](server.md) |
 | Set up a project and start a run | [Getting started](getting-started.md) |
 | Choose the planner and executor | [Agents](agents.md) |
 | Set run flags and persistent defaults | [Run options](run-options.md), [configuration](configuration.md) |

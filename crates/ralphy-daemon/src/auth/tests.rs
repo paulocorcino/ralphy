@@ -7,13 +7,13 @@ use crate::password;
 /// An auth state for an arbitrary bind and declared-host list, so the
 /// cross-site gate can be tested on the NETWORK-bind path §4 designs — which
 /// `localhost()`/`fixed()` cannot express, both being pinned to loopback.
-fn state_for(bind: IpAddr, port: u16, declared: &[&str]) -> AuthState {
+pub(super) fn state_for(bind: IpAddr, port: u16, declared: &[&str]) -> AuthState {
     let declared: Vec<String> = declared.iter().map(|h| (*h).to_owned()).collect();
     AuthState {
         policy: RwLock::new(AuthPolicy::Localhost),
         bind_ip: bind,
         bound_addr: SocketAddr::new(bind, port),
-        boot_token: None,
+        token: LiveToken::default(),
         epoch: epoch::SessionEpoch::in_memory_detached(),
         last_step_path: detached_last_step_path(),
         revoked: RevokedLogins::default(),

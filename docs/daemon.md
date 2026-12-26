@@ -304,9 +304,12 @@ registration that already existed is only written again, and nothing is
 started. From an elevated Windows window the daemon is registered but not
 started, so it does not run as administrator; it starts at the next sign-in.
 
-All three registrations run the daemon with its DEFAULTS (loopback bind, the
-default port) — no `--bind`/`--port` passthrough in this slice; edit the
-value, unit or plist by hand for a non-default listener.
+All three registrations run `ralphy daemon` with no arguments. The daemon then
+uses the port, the address and the public names stored in `daemon.toml`.
+`ralphy daemon install --allowed-host <name>` stores a public name, for a proxy
+on this computer that serves the ADE over https; the daemon then always requires
+a login ([how](server.md#by-a-domain)). For another flag, edit
+the shortcut, unit or plist by hand.
 
 ```sh
 ralphy daemon install     # register autostart
@@ -452,6 +455,38 @@ The Windows daemon needs no flag: it reads `%USERPROFILE%\.ralphy\peers\` fresh
 on every request, so a newly announced peer appears on the next page load — no
 restart needed.
 
+### How Windows protects the secrets of the WSL daemon
+
+`--peer-store` does one more thing. When the Windows daemon has started at least
+once, your Windows account also protects the secrets that the WSL daemon keeps,
+such as its access token. A copy of the WSL disk does not open them. The WSL
+daemon asks Ralphy on Windows for this at its start, so the first folder that you
+give with `--peer-store` must be the one of your own Windows account. Give no
+folder that another person can write in: the WSL daemon starts the program that a
+file in that folder names. `ralphy doctor` in WSL says how the secrets are
+protected: here it says "Protected by the system".
+
+From then on, the WSL daemon needs Ralphy on Windows each time it starts, and so
+do the commands that read a secret. They cannot open the secrets:
+
+- **When you remove Ralphy on Windows** (`ralphy uninstall`, with or without
+  `--purge`). Install it again and start its daemon once. Then restart the WSL
+  daemon.
+- **When WSL cannot start Windows programs, or cannot read the Windows drive.**
+  Test it in WSL with `cmd.exe /c ver`. When it works again, restart the WSL
+  daemon: it does not try again by itself.
+- **When you change where WSL shows the Windows drives.** Ralphy looks for them in
+  `/mnt` only. With another `root` in the `[automount]` part of `/etc/wsl.conf`,
+  Windows does not protect the secrets. If you change it later, put the old value
+  back.
+- **After you install Windows again, after an administrator resets your Windows
+  password, or when you move the distribution to another computer.** This is for
+  good. Sign in, pair your devices and add your hosts again, and open each vault
+  with its password.
+
+In each case `ralphy doctor` in WSL names the secret, the reason and what to do.
+Do not delete the file `store-key`: no other file opens the secrets.
+
 ### What the descriptor's token does and does not protect
 
 The descriptor at `<store>/peers/<daemon_id>.toml` carries that daemon's access
@@ -462,6 +497,10 @@ anything with your profile can read the file, and on `/mnt/c` it cannot even be
 mode-protected — 9p drvfs without `metadata` silently ignores `chmod 600`,
 leaving only the Windows profile ACL (ADR-0052 §3). Treat a peer store the same
 way you treat `~/.ralphy/daemon-token` itself.
+
+This is the descriptor of a WSL peer. For a host on another computer, added
+with `ralphy host add`, the descriptor has no token: the token is in its own
+sealed file, `<store>/peers/<daemon_id>.token`.
 
 ### When a peer's file tree flickers or empties
 

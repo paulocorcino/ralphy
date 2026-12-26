@@ -1,9 +1,10 @@
-//! The vault header: version 1 files still open, and version 2 carries the vault id.
+//! The vault header: version 1 files still open, version 2 carries the vault id, and version 3
+//! says that the identity was replaced.
 
 use super::{fixture_body, fixture_path, FIXTURE_PASSWORD};
 use crate::vault::body::{Body, Entry, Version};
 use crate::vault::entries::{EARLIER_VERSIONS, ENTRY_LIMIT, VAULT_LIMIT};
-use crate::vault::format::{self, VaultError, HEADER_V1, HEADER_V2, SEALED_VAULT_LIMIT};
+use crate::vault::format::{self, VaultError, HEADER_V1, HEADER_V2, HEADER_V3, SEALED_VAULT_LIMIT};
 
 fn version_1_fixture() -> Vec<u8> {
     let bytes = std::fs::read(fixture_path()).expect("read the fixture");
@@ -25,6 +26,31 @@ fn header_id(bytes: &[u8]) -> String {
 fn a_version_1_vault_opens() {
     let opened = format::open(&version_1_fixture(), FIXTURE_PASSWORD).expect("open");
     assert_eq!(opened.body, fixture_body());
+}
+
+#[test]
+fn every_header_version_opens() {
+    let v1 = version_1_fixture();
+    let opened = format::open(&v1, FIXTURE_PASSWORD).expect("open version 1");
+    let v2 = format::write_body(&v1, &opened.identity, &opened.body).expect("version 2");
+    assert!(v2.starts_with(HEADER_V2));
+    let v3 = format::replace_identity(&v2, &opened.body, FIXTURE_PASSWORD).expect("version 3");
+    // A body write and a password change keep the version.
+    let written = format::write_body(&v3.bytes, &v3.identity, &opened.body).expect("write");
+    let changed =
+        format::change_password(&written, &v3.identity, FIXTURE_PASSWORD).expect("change");
+    for bytes in [&v3.bytes, &written, &changed] {
+        assert!(bytes.starts_with(HEADER_V3));
+        assert_eq!(
+            format::vault_id(bytes).unwrap(),
+            format::vault_id(&v2).unwrap()
+        );
+    }
+    for (bytes, replaced) in [(&v1, false), (&v2, false), (&changed, true)] {
+        let opened = format::open(bytes, FIXTURE_PASSWORD).expect("it opens");
+        assert_eq!(opened.body, fixture_body());
+        assert_eq!(format::identity_was_replaced(bytes).unwrap(), replaced);
+    }
 }
 
 #[test]

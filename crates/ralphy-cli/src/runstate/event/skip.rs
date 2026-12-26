@@ -12,6 +12,14 @@ pub(super) fn skip_runevent(message: &str, number: u64, fields: &EventFields) ->
             label: None,
             blockers: parse_u64_list(fields.blockers.as_deref()),
         }),
+        // Every blocker is closed, but the work of one is on another branch
+        // (ADR-0045): `label` is the reason, with the blocker and the branch.
+        ralphy_core::emit::BLOCKER_OFF_BRANCH_MSG => Some(RunEvent::Skipped {
+            number,
+            kind: SkipKind::BlockedBy,
+            label: fields.reason.clone(),
+            blockers: parse_u64_list(fields.blockers.as_deref()),
+        }),
         // A human gate (`ready-for-human`/`HITL`) sits in the issue's path: the
         // chain is parked until a person acts, but the run continues. `on` names
         // the issue(s) the operator must clear (ADR-0014).

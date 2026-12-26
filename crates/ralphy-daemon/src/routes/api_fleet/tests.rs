@@ -257,3 +257,32 @@ fn a_peer_on_an_older_protocol_keeps_its_identity_and_asks_for_an_update() {
     assert_eq!(view.daemon_id, "malformed:x.toml");
     assert_eq!(view.state, "malformed");
 }
+
+#[test]
+fn a_host_whose_token_does_not_open_is_a_whole_row_with_the_reason() {
+    let host = peer::PeerDescriptor {
+        daemon_id: "01AAA".to_owned(),
+        token: String::new(),
+        tunnel: Some(peer::TunnelSpec {
+            destination: "svrapp".to_owned(),
+            peer_port: 7257,
+            peer_socket: None,
+            local_port: 7401,
+            identity_file: None,
+            uses_peer_key: false,
+            local_name: None,
+        }),
+        ..descriptor(7401)
+    };
+    let reject = peer::PeerReject::ClosedToken {
+        file: "01AAA.toml".to_owned(),
+        host: Box::new(host.clone()),
+        why: "It does not open.".to_owned(),
+    };
+    let view = reject_view(&reject);
+    assert_eq!((view.daemon_id, view.name), (host.daemon_id, host.name));
+    assert_eq!(view.destination.as_deref(), Some("svrapp"));
+    assert!(view.tunnel);
+    assert_eq!(view.state, "refused");
+    assert_eq!(view.diagnosis, "It does not open.");
+}

@@ -51,6 +51,16 @@ pub(crate) fn listen_bind(flag: Option<IpAddr>, toml: &Path) -> Result<IpAddr> {
     Ok(listen::stored_bind(toml)?.unwrap_or(IpAddr::V4(Ipv4Addr::LOCALHOST)))
 }
 
+/// The names `ralphy daemon` accepts: the `--allowed-host` flags, else the
+/// public names stored in `toml`.
+pub(crate) fn allowed_hosts(flags: &[String], toml: &Path) -> Result<Vec<String>> {
+    if flags.is_empty() {
+        listen::stored_public_names(toml)
+    } else {
+        Ok(flags.to_vec())
+    }
+}
+
 /// The one-line message of a stored port that another program holds.
 pub(crate) fn taken_port_error(port: u16, toml: &Path, holder: &str) -> String {
     format!(
@@ -87,18 +97,7 @@ fn daemon_name_on(port: u16) -> Option<String> {
 /// The port a daemon was started with: `--port N` or `--port=N` in its
 /// recorded arguments.
 fn recorded_port(args: &[String]) -> Option<u16> {
-    let mut it = args.iter();
-    while let Some(arg) = it.next() {
-        let value = match arg.strip_prefix("--port=") {
-            Some(v) => Some(v.to_owned()),
-            None if arg == "--port" => it.next().cloned(),
-            None => None,
-        };
-        if let Some(port) = value.and_then(|v| v.parse().ok()) {
-            return Some(port);
-        }
-    }
-    None
+    pidfile::flag_value(args, "--port")?.parse().ok()
 }
 
 #[cfg(test)]
@@ -147,6 +146,16 @@ mod tests {
             "port 7261 stored in daemon.toml is taken by the daemon anvil; \
              run `ralphy daemon install` to choose a free port"
         );
+    }
+
+    #[test]
+    fn the_daemon_accepts_the_stored_names_unless_a_flag_names_others() {
+        let store = tempfile::tempdir().unwrap();
+        let toml = store.path().join("daemon.toml");
+        listen::store_public_names(&toml, &args(&["a.example"])).unwrap();
+        assert_eq!(allowed_hosts(&[], &toml).unwrap(), ["a.example"]);
+        let flags = args(&["b.example"]);
+        assert_eq!(allowed_hosts(&flags, &toml).unwrap(), flags);
     }
 
     #[test]

@@ -206,7 +206,9 @@ Six GitHub Actions workflows live under [`.github/workflows/`](../.github/workfl
   offline pricing floor current without hand-edits (ADR-0034 A3, issue #290). It
   runs the generator (below) and opens a **diffable PR only when the seed
   changes**, with the `no-changelog` label. A human reviews it as data before it
-  merges. No build step fetches prices; the refresh runs only here.
+  merges. No build step fetches prices; the refresh runs only here. The PR
+  starts no check, because the workflow token opened it: close and reopen it
+  to run them. A run of the job that fails opens an issue with its link.
 
 Every action is pinned to a commit SHA, with the version in a comment, and
 [`dependabot.yml`](../.github/dependabot.yml) proposes the updates.
@@ -264,18 +266,18 @@ The offline price floor lives in `assets/pricing/`:
   cargo run -p xtask -- refresh-seed
   ```
 
-  This fetches the live models.dev catalog and, for each id already in the seed,
-  updates its price where upstream publishes one — preserving (never dropping or
-  adding) the id set, so vendor spellings the catalog does not carry (Copilot's
+  This fetches the live models.dev catalog. For each id already in the seed, it
+  updates the price where upstream publishes one. It adds each new id of a
+  driven provider that has a usable cost, except an id that ends in a date. It
+  drops no id, so vendor spellings the catalog does not carry (Copilot's
   dotted ids, the CLI's Gemini forms, `kimi-for-coding`) survive. Output is sorted
   for a reviewable diff; a no-op run leaves the file byte-identical. The generator
   owns this file wholesale and never touches `slug-overlay.json`.
 - **`slug-overlay.json`** — human-owned. The vendor-internal rates no catalog
   publishes. The refresh never touches it (ADR-0034 A3: one owner per file).
 
-A deliberate floor above upstream (e.g. `claude-opus-4-8`, ADR-0008 D8) is a
-review call on the refresh PR — restore it there rather than let the refresh
-regress it, and move the `floor.rs` golden values with any accepted change.
+The seed follows the catalog: no price is held above it (ADR-0034 B4). Move
+the `floor.rs` golden values with any accepted change of the refresh PR.
 
 ## Taking a release
 
@@ -448,6 +450,64 @@ is no longer true, and add an example for a new task an agent can now do.
 The correction goes in the release commit. The release pull request says
 that the review was done, and what it changed or that nothing changed. No
 tag is made before this review.
+
+**The first release with sealed secrets says what closes a store on Linux
+and WSL.** On a host with no `systemd-creds --user` and no Windows
+protection, the secrets are tied to the machine id, the UUID of the root
+file system and the user. They do not open after `wsl --export` and
+`wsl --import` give the distribution another machine id or file system, after
+a restore of the files to a new disk, in a clone that gets a new machine id,
+or for another user id. With `systemd-creds --user` (systemd 256 and later),
+they do not open without the key of the host
+(`/var/lib/systemd/credential.secret`), with another machine id, or for a user
+with another name or id; and, where the credential uses a TPM, after the TPM is
+cleared or the disk moves to another computer. A change of Secure Boot
+does not close them, nor does a firmware update that keeps the TPM. The operator then signs in, pairs and adds the
+hosts again. Write this in the release body, with the replacements that
+[ADR-0109](./adr/0109-the-secrets-of-the-store-are-sealed-to-this-account-on-this-host.md)
+D6 lists, and delete this paragraph.
+
+**The same release says what closes a store on a Mac.** The secrets are tied to
+the hardware UUID of the Mac and to the user id. They do not open on another
+Mac, also after Migration Assistant, after a repair that gives the Mac another
+board, or for another user id. An update of Ralphy does not close them, and,
+by the source of the kernel, an update of macOS does not. A copy of the whole home folder, such as a backup, holds the UUID, so
+say that a copy of `~/.ralphy` alone does not open elsewhere, and no more. Put
+this next to the text on Linux, and delete this paragraph too.
+
+**Check the store key of macOS by hand before a tag** that changes
+`crates/ralphy-daemon/src/sealed/mechanism/`. The macOS suite makes and opens a
+real binding in one process; it cannot update a binary. On a Mac, with a daemon
+that has its own `RALPHY_DAEMON_DIR` and port:
+
+1. Start the daemon, stop it, and run `ralphy doctor`: the secrets are tied to
+   this computer. `head -1 "$RALPHY_DAEMON_DIR/store-key"` ends with `machine`.
+2. Put another build of `ralphy` at the same path. `ralphy doctor` names no
+   secret that is closed.
+3. Run `ralphy doctor` with the same `RALPHY_DAEMON_DIR` over SSH and in a
+   terminal of the desktop. Both give the same answer.
+
+**Check the store key of WSL by hand before a tag** that changes
+`crates/ralphy-daemon/src/sealed/mechanism/`. No suite runs a Windows program from
+WSL. Use a Windows build and a Linux build of the same tree, a scratch folder on
+each side, and a daemon port that is free. The first step writes the path file,
+so it must not be the operator's daemon:
+
+1. On Windows, start `ralphy.exe daemon --port 0` with `RALPHY_DAEMON_DIR` set to
+   the Windows scratch folder, and stop it. The file `peers\windows-binary` there
+   holds the path of that `ralphy.exe`.
+2. In WSL, start `ralphy daemon --port 0 --peer-store <the Windows scratch folder
+   below /mnt>` with its own `RALPHY_DAEMON_DIR`, in the home folder and not in
+   `/tmp`, and stop it. `head -1 "$RALPHY_DAEMON_DIR/store-key"` ends with
+   `windows-account`.
+3. Run `ralphy doctor` in WSL with the same `RALPHY_DAEMON_DIR`: the secrets are
+   protected by the system, and no secret is closed.
+4. Run the same `ralphy doctor` in a service of the user manager, and then over
+   SSH into the distribution. Both give the answer of step 3. For the service:
+   `systemd-run --user --pipe --wait --setenv=RALPHY_DAEMON_DIR="$RALPHY_DAEMON_DIR" <the path of ralphy> doctor`.
+5. Rename the file `ralphy.exe` and run `ralphy doctor` again. It says that Ralphy
+   on Windows did not start, to start the Windows daemon or to update Ralphy, and
+   to check that WSL can start Windows programs.
 
 **Tag the merge commit of the release pull request, not the tip of `main`.**
 A pull request merged after it brings code whose fragment the fold did not

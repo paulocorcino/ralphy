@@ -185,6 +185,11 @@
       "cause": "only the vault holds this item, or neither side holds it",
       "note": "An item was copied from the other side of a merge conflict that is not one of the items only that side holds."
     },
+    "setup-needs-authenticator": {
+      "cause": "this daemon needs a login, and no authenticator app is set",
+      "remedy": "Add the authenticator app in the Security step.",
+      "note": "The setup page asked to end the setup while the login is required and no authenticator app is armed."
+    },
     "setup-code-required": {
       "cause": "this daemon serves only its setup until the login is set",
       "remedy": "Open the setup link that ralphy daemon status prints.",

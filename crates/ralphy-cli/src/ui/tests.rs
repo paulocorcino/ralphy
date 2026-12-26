@@ -310,6 +310,22 @@ fn render_plain_skipped_shows_skip_label() {
         "{blocked_by}"
     );
 
+    let off_branch = render_plain_line(
+        &RunEvent::Skipped {
+            number: 140,
+            kind: SkipKind::BlockedBy,
+            label: Some("#139 is closed on branch 'afk/run-a'".to_owned()),
+            blockers: vec![139],
+        },
+        &ts,
+        None,
+    )
+    .expect("Skipped renders a line");
+    assert!(
+        off_branch.contains("skipped (#139 is closed on branch 'afk/run-a')"),
+        "{off_branch}"
+    );
+
     let stop_before = render_plain_line(
         &RunEvent::Skipped {
             number: 8,

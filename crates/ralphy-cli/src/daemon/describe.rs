@@ -135,7 +135,7 @@ pub(crate) fn describe(dir: &Path, with_token: bool, out: &mut impl Write) -> Re
 
 /// Replace the access token in the store `dir`. The new token is never printed.
 pub(crate) fn rotate_token(dir: &Path, out: &mut impl Write) -> Result<()> {
-    auth::save_token_to(&auth::generate_token(), &auth::token_path_in(dir))?;
+    auth::rotate_token_in(dir)?;
     writeln!(out, "access token: changed")?;
     writeln!(out, "run `ralphy daemon restart` to apply the change")?;
     Ok(())
@@ -144,6 +144,26 @@ pub(crate) fn rotate_token(dir: &Path, out: &mut impl Write) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The daemon would replace the token of the operator once more.
+    #[test]
+    fn a_rotated_token_counts_as_the_replacement() {
+        let store = tempfile::tempdir().unwrap();
+        auth::save_token_to("old", &auth::token_path_in(store.path())).unwrap();
+        let first = ralphy_daemon::sealed::first_sealing(store.path(), &[]);
+        assert!(first.closed.is_empty(), "{:?}", first.closed);
+        let names = |list: &str| {
+            let text = std::fs::read_to_string(store.path().join("sealing.json")).unwrap();
+            let record: serde_json::Value = serde_json::from_str(&text).unwrap();
+            let names = record[list].as_array().cloned().unwrap_or_default();
+            names.contains(&"daemon-token".into())
+        };
+        assert!(names("pending"));
+        rotate_token(store.path(), &mut Vec::new()).unwrap();
+        assert!(!names("pending") && names("done"));
+        let token = auth::load_token_from(&auth::token_path_in(store.path()));
+        assert_ne!(token.unwrap().as_deref(), Some("old"));
+    }
 
     #[test]
     fn running_follows_the_socket_on_unix() {

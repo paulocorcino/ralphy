@@ -66,6 +66,7 @@ fn boot_children_get_none_of_the_daemons_secrets() {
         allowed_hosts: Vec::new(),
         peer_stores: Vec::new(),
         cloud_storage: None,
+        tokens_in_settings: Vec::new(),
     });
     assert!(
         started.is_err(),

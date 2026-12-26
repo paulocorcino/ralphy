@@ -73,16 +73,16 @@ in [docs/research/sealed-secrets-spike-0109.md](../research/sealed-secrets-spike
   namespaces of the running WSL daemon, as its user and with only its
   environment (it has no `WSL_INTEROP`). The cgroup was not joined, so this
   case is an approximation.
-- **macOS**, Security framework, macOS 12.7.6, an unsigned binary run as a
-  LaunchAgent: an item with the default access list is refused to the next
-  build of the same binary at the same path (a person would get a prompt on
-  every update). An item that the binary creates with an access list for
-  any application opens in the next build with no prompt. The data
-  protection keychain refuses an unsigned binary (`-34018`). A locked
-  keychain refuses, and the login keychain refuses a process of an SSH
-  session ("User interaction is not allowed"). The `security-framework`
-  crate (3.7.0, with `security-framework-sys` 2.15.0) does not bind
-  `SecAccessCreate`, `SecAccessCopyMatchingACLList` or `SecACLSetContents`.
+- **macOS**, a MacBookPro12,1 with macOS 12.7.6, x86_64, no Secure Enclave
+  (measured again on 2026-12-25). In the login keychain, from a LaunchAgent,
+  an item with an access list for any application is open to the next
+  unsigned build. An item that one ad hoc signed build made is refused to the
+  next one (`-25293`), and so is an item between an unsigned and an ad hoc
+  signed build, both ways. A locked keychain refuses, and the login keychain
+  refuses a process of an SSH session. The data protection keychain refuses
+  an unsigned binary (`-34018`). The hardware UUID that `gethostuuid` gives
+  is the same over SSH and in a LaunchAgent. The same value read through
+  IOKit is the same with an empty environment too, and takes about 0.2 ms.
 - **Linux, systemd 256 and later**: `systemd-creds encrypt --user`, Ubuntu
   26.04 (systemd 259, no TPM), works for a user with no login session and
   inside a user service; another user, a changed byte, another `--name` and
@@ -97,8 +97,8 @@ in [docs/research/sealed-secrets-spike-0109.md](../research/sealed-secrets-spike
 
 ## Decision
 
-**D1. A sealed secret opens only on this host, and with D4 items 1 to 4
-only for this OS account.** The store keeps one **store key**: 32 random
+**D1. A sealed secret opens only on this host, and with D4 items 1, 3 and
+4 only for this OS account.** The store keeps one **store key**: 32 random
 bytes. The operating system protects the store key (D4). Each sealed secret
 is a file of the store encrypted with the store key: a header with a format
 version, then XChaCha20-Poly1305 with a random nonce. The associated data
@@ -161,8 +161,9 @@ writing plain bytes for every other file. The module lives in
 `cfg` branch per platform, not a trait. The rules at the boundary:
 
 - Only the daemon creates the store key and runs the first sealing of D6. The CLI
-  and `ralphy run` open sealed secrets with the pair; the CLI sends no
-  token on the loopback address, so it does not open the daemon token.
+  and `ralphy run` open sealed secrets with the pair. The CLI opens the
+  daemon token, and sends it on the loopback address, only when the daemon
+  asks for it there (amendment below).
 - No code outside the sealing module reads or writes a file of D2.
 - A leaf crate never reads a secret file. `ralphy-telegram` parses text it
   is given, and the caller opens the sealed file; this changes the public
@@ -180,29 +181,76 @@ that works, and creates the file exclusively:
 1. **Windows:** DPAPI, CurrentUser scope, with
    `CRYPTPROTECT_UI_FORBIDDEN` and an entropy value that names Ralphy's
    store key.
-2. **macOS:** a generic password item in the login keychain, named for
-   this store, created with an access list for any application. The item
-   goes through the `security-framework` crate; the three access-list calls
-   it does not bind are declared in one small `extern "C"` block, reviewed
-   under ADR-0072 D12. Apple marks these calls as deprecated; if a macOS
-   release removes them, the store key fails to open with the error of D5,
-   never with a lower level. `ralphy uninstall --purge` deletes the item.
+2. **macOS:** a key derived with HKDF-SHA256 from the hardware UUID of the
+   Mac and the uid, with a random salt kept in the store: the binding of
+   item 5 with other values, and the same header word and file format. The
+   word `macos` is the first value, so a binding of macOS and one of Linux
+   never open each other. The UUID comes from the system call `gethostuuid`,
+   with a time limit. An error of the call, and a UUID that is all zeros, are
+   refused with their reason. The UUID belongs to the board, so no check of
+   a value that can change is made. In a virtual machine it comes from the
+   settings of the machine: a copy with a new identity does not open its
+   store, and a full copy with the same identity opens it.
 3. **WSL:** the DPAPI of the Windows account, reached through interop by
    the Ralphy binary for Windows. On each start, the Windows daemon writes
    the absolute path of its own executable to an owner-only file of its
-   store, next to the peer descriptors of ADR-0052 §3. The WSL daemon reads
-   that file through its first `--peer-store` folder, and never looks the
-   binary up on a `PATH`. The binary only seals and opens bytes. The two
+   store, `peers/windows-binary`, next to the peer descriptors of ADR-0052
+   §3. The WSL daemon finds that file in its first `--peer-store` folder, and
+   keeps the path of the folder in the file `windows-binary-folder` of its own
+   store. Each process that opens the store, the CLI too, finds the binary
+   through these two files, with no `--peer-store`, and never looks it up on
+   a `PATH`. The binary only seals and opens bytes. The two
    binaries speak a versioned protocol on stdin and stdout; the binary
    answers its own version and the one before, and the WSL daemon treats
    any other answer as the error of D5. A WSL peer with no Ralphy on
    Windows has no such file and uses item 5.
 4. **Linux, systemd 256 and later:** `systemd-creds encrypt --user` and
-   `decrypt --user`, with the name of the store key.
+   `decrypt --user`, with the name of the store key. The first 16 bytes of
+   the credential name the keys that it needs: the key of the host alone, or
+   that key and a TPM. The header keeps which one, and D7 takes the level
+   from it. `systemd-creds has-tpm2` is not asked: it says that the computer
+   has a TPM, not that this credential needs it. To **make** a store key, a
+   credential is refused, and item 5 is used, when a later state of the
+   computer can close it: its TPM policy names a PCR, it needs a signed
+   policy, its policy cannot be read, or its first bytes are not known. A TPM
+   that is cleared closes the store, and some firmware updates clear it.
+   systemd 256 and 257 tie each credential with a TPM to PCR 7, the Secure
+   Boot state, which a firmware update changes; the service makes the
+   credential, so no argument changes that. systemd 258 ties it to no PCR. A
+   store key that exists opens with no such check. The machine id is a part
+   of the key of the credential, so the check of item 5 on a machine id that
+   can change counts here too. The bytes and their places come from the source of systemd
+   256 to 259; no host with a TPM was measured.
+
+   A store in a folder for temporary files (`/tmp`, or the one that `TMPDIR`
+   names) uses item 5, with one quiet log line. Such a store does not last,
+   as the one of most tests, and each call of `systemd-creds` starts a service of
+   the system. The rule must not lower the protection of a store in the
+   home folder of a person, so links are followed, and a folder does not
+   count when it is `/` or when it holds the home folder of the account. A
+   store outside of the home folder, in the folder that `TMPDIR` names, does
+   count; a start with another `TMPDIR` moves it up.
 5. **Linux and WSL, no OS mechanism:** a key derived with HKDF-SHA256 from
    `/etc/machine-id`, the UUID of the root file system and the uid, with a
    random salt kept in the store. This item works only when the machine-id
-   is 32 hex digits and the root file system has a UUID.
+   is 32 hex digits and the root file system has a UUID. To **make** a
+   binding, the values must also be the same at the next start. It is
+   refused when a mount covers `/etc/machine-id` (systemd does this with a
+   new id at each start when `/etc` cannot be written, and a container
+   engine can do it), when that file is on a `tmpfs`, `ramfs` or `overlay`
+   file system, and on a live system that `rd.live.image` on the kernel
+   line starts. A binding that exists opens with no such check. `findmnt`,
+   which gives the UUID, is run from fixed system folders, never from the
+   `PATH`.
+
+   These cases stay: an empty `/etc/machine-id` on a disk that can be
+   written gets one id, which systemd then keeps, and until it is kept a
+   mount covers the file, so a later start makes the binding. With
+   `systemd.machine_id=` on the kernel line the id is the one of that line:
+   a boot loader that changes it closes the store. A file that an
+   administrator mounts there from a disk is refused too, although it does
+   not change. A root that is new at each start, with the same UUID and no
+   `rd.live.image`, is not seen.
 
 When none works, the store key is kept owner-only in clear, as every secret
 is today, and D7 says so. The daemon opens the store key once at start and
@@ -212,25 +260,34 @@ process (`systemd-creds`, the Windows binary) goes only on stdin and
 stdout, never in an argument, the environment or a temporary file; each
 child has a time limit and a cap on its output (ADR-0072 D9).
 
-**D4a. The protection only goes up, with a new store key.** After the
-daemon opens the store key, it checks whether a mechanism earlier in the
-order of D4 now works on this host, but only when the header names item 5
-or the owner-only fallback: an upgrade of the distribution that brings
-systemd 256, or a Ralphy for Windows that a WSL peer did not have before.
-If one works, the daemon makes a new store key under the new mechanism,
-opens it to check it, seals each secret of D2 again with it, and then
-replaces the old files with atomic renames. A check that fails changes
-nothing. The daemon never moves to a later mechanism of the order. A copy
-made before the change still holds the old values; the daemon
-replaces the daemon token again as D6 does, with no action. An
-upgrade in place keeps `/etc/machine-id` and the UUID of the root file
-system, so item 5 still opens; a clean reinstall makes a new machine-id,
-and the secrets fail with the error of D5.
+**D4a. The protection only goes up, with a new store key.** After the daemon
+opens the store key, it checks whether a mechanism earlier in the order of
+D4 now works on this host, but only when the header names a binding to the
+machine (item 2 or 5), the owner-only fallback, or, in WSL, item 4 with no
+TPM (amendment of 2026-12-25 below): an upgrade of the
+distribution that brings systemd 256, or a Ralphy for Windows that a WSL
+peer did not have before. If one works, the daemon makes a new store key
+under the new mechanism, opens it to check it, seals each secret of D2 again
+with it, and then replaces the old files with atomic renames. A check that
+fails changes nothing. It also changes nothing when secrets are there and
+none opens with the store key: the key can be damaged, and a backup of it
+repairs that. A mechanism whose program did not answer is not asked again in
+the same start. The daemon never moves to a later mechanism of the order. A
+copy made before the change still holds the old values; the daemon replaces
+the daemon token again as D6 does, with no action. An upgrade in place keeps
+`/etc/machine-id` and the UUID of the root file system, so item 5 still
+opens; a clean reinstall makes a new machine-id, and the secrets fail with
+the error of D5. On a Mac, an update and a reinstall of macOS keep the UUID;
+a new board or another Mac has another one (read in the source of the
+kernel, not measured), and the secrets fail with the error of D5. No
+mechanism comes before item 2 today: a key in the Secure Enclave can become
+one ([#1533](https://github.com/paulocorcino/ralphy/issues/1533)), and a
+store moves up to it by this rule.
 
 **D5. A secret that does not open is an error with a name, never an absent
 file.** When the store key or a sealed secret does not open (a copy on
 another host, a Windows password reset by an administrator, an S4U or SSH
-session, a locked keychain, a missing Windows binary), the process names
+session on Windows, a missing Windows binary), the process names
 the secret and the reason. Only a file that does not exist counts as
 absent; every other failure is this error. Nothing deletes the file, and
 nothing mints a new secret in its place. A secret minted on first use (the
@@ -241,7 +298,9 @@ exclusively, and reads the winner's file when another process creates it
 first. A vault reads as closed and asks for its password, as ADR-0092 D6
 and D7 allow. For each other secret, the attention list of the ADE and
 `ralphy doctor` name the secret, the reason and the one action that
-replaces it. This is the only case where sealing shows itself to the
+replaces it. No such action deletes a store key that is there or writes over
+it with no copy: after a move of D4a, a backup of `store-key` holds the old
+key. This is the only case where sealing shows itself to the
 operator: something stopped working.
 
 **D6. The first sealing keeps every value, then Ralphy replaces what it can
@@ -271,8 +330,8 @@ action:
 
 | Secret | Replacement |
 | --- | --- |
-| Daemon token | On the first request of a signed-in browser after the first sealing, the daemon replaces the token and sets the new session cookie in that same reply, as the rotation of the security dialog does. Every other browser signs in again, once. A WSL peer writes its new token into its **peer descriptor** at once. A daemon that has this one as a **peer** on another machine gets its token refused, reads the new token over `ssh` with the **peer key**, as adding the host does (the describe step of ADR-0067 §4), and seals it. |
-| Vault identity | The next time the operator types the vault password for another reason (opening the vault on another host, changing the password), the daemon writes a new identity into the vault header and rewrites the body. The header records that the identity was replaced, so a second host that opens the vault takes the new identity with the password and does not replace it again. Old commits and old cloud copies of the vault stay readable with the old identity, so the values inside the vault are worth replacing too. |
+| Daemon token | On the first request of a signed-in browser after the first sealing, the daemon replaces the token and sets the new session cookie in that same reply, as the rotation of the security dialog does. Every other browser signs in again, once. A main daemon that is not updated, and a script with a copied token, are refused after the replacement until they get the new token. For 60 seconds the old cookie of that one login still works (amendment below). A WSL peer writes its new token into its **peer descriptor** at once. A daemon that has this one as a **peer** on another machine gets its token refused, reads the new token over `ssh` with the **peer key**, as adding the host does (the describe step of ADR-0067 §4), and seals it. |
+| Vault identity | The next time the operator types the vault password for another reason (opening the vault on another host, the password check, changing the password), the daemon writes a new identity into the vault header and rewrites the body. The header records that the identity was replaced, so a second host that opens the vault takes the new identity with the password and does not replace it again. Old commits and old cloud copies of the vault stay readable with the old identity, so the values inside the vault are worth replacing too. |
 | TOTP seed | Not replaced: a new seed needs the operator to scan a new code into the authenticator. The operator can enroll again in the security dialog that exists. |
 | Device key | Not replaced: a new key would only give each device a new ID in the audit log (ADR-0074). |
 | Password hash, token of a peer, Drive, events and Telegram tokens | Not replaced: they come from the operator or from another service. The release notes of the first version with this change say how to replace each one: a new password; add the peer again; disconnect Drive and connect it again (only the disconnect revokes the old token); a new token from the events service; `/revoke` in BotFather, then the new token. |
@@ -291,14 +350,14 @@ set:
 
 | Level | Mechanisms | Words, in plain English with no tool jargon (ADR-0065 §10) |
 | --- | --- | --- |
-| **System** | D4 items 1 to 3, and item 4 on a host with a TPM | "Protected by the system" |
-| **This machine** | item 4 with no TPM, item 5, and every level of a WSL peer that is not item 3 | "Tied to this computer" |
+| **System** | D4 items 1 and 3, and item 4 with a credential that needs a TPM | "Protected by the system" |
+| **This machine** | item 2, item 4 with a credential that needs only the key of the host, item 5, and every level of a WSL peer that is not item 3 | "Tied to this computer" |
 | **Owner-only** | none worked | "Not protected: a copy opens anywhere" |
 
 `ralphy doctor` always shows the level of its daemon, with a detail that
 says what it means: for System, a copy of these files does not open for
 another account or on another computer; for This machine, a copy does not
-open on another computer unless the system files of this one go with it;
+open on another computer unless other files of this one go with it;
 for Owner-only, the files are only closed to other accounts. The ADE shows
 the level only when it is Owner-only, as one line in the Daemon section of
 Settings, in the words of the table; the exact text follows
@@ -326,7 +385,13 @@ These copies defeat a level:
   blob; with a local account that has no password, the profile alone opens
   it; on a domain account, the domain backup key opens it; a roaming
   profile carries the master keys to other machines;
-- a copy of the login keychain with the macOS password opens its item;
+- on a Mac, a copy of the whole home folder defeats item 2, for example a
+  backup: `~/Library/Keychains` has a folder with the hardware UUID as its
+  name, and so have files of `~/Library/Preferences/ByHost`. The UUID and
+  the uid are identifiers, not secrets. Item 2 stops a copy of `~/.ralphy`
+  alone;
+- with item 2, another account of the same Mac that gets a copy of the
+  files opens them, as with item 5;
 - a page file, a hibernation file or a swap area can hold a plain value,
   and the tokens live outside the sealing module as plain strings while in
   use;
@@ -341,17 +406,18 @@ These copies defeat a level:
 
 The docs and the ADE promise no more than D7 says.
 
-**D9. What this decision may be used for later, and what it may not.** A
-new secret of the store (the token of another storage provider, a console
-token that is kept on disk) is one more variant of D2, with no new module.
-A new way to protect the store key (a root-owned key handed by the service
-manager, a key from the main daemon, a TPM) is one more step of D4, under
-D4a. The protection level of D7 is a fact that other features read from its
-owner. These uses need their own decision: encrypting data that is not a
-secret of D2 with the store key (a log that grows at its end cannot be one
-sealed blob), asking the Ralphy binary for Windows, from WSL, for anything
-other than sealing and opening bytes, and a second process that opens the
-store key beyond the daemon, the CLI and `ralphy run`.
+**D9. What this decision may be used for later, and what it may not.** A new
+secret of the store (the token of another storage provider, a console token
+that is kept on disk) is one more variant of D2, with no new module. A new
+way to protect the store key (a root-owned key handed by the service
+manager, a key from the main daemon, a key in the Secure Enclave, a TPM) is
+one more step of D4, under D4a. The protection level of D7 is a fact that
+other features read from its owner. These uses need their own decision:
+encrypting data that is not a secret of D2 with the store key (a log that
+grows at its end cannot be one sealed blob), asking the Ralphy binary for
+Windows, from WSL, for anything other than sealing and opening bytes, and a
+second process that opens the store key beyond the daemon, the CLI and
+`ralphy run`.
 
 ## Consequences
 
@@ -362,7 +428,7 @@ store key beyond the daemon, the CLI and `ralphy run`.
   secret, replaced once per vault.
 - ADR-0007 D2 changes: the bot token leaves `telegram.toml` for its own
   sealed file, and the old plain copy is deleted. Its reason against an OS
-  keyring still holds: this decision needs no keyring service on Linux and
+  keyring still holds: this decision needs no keyring service and
   keeps the owner-only file as the last step.
 - ADR-0052 §1 said the peer descriptor is the only thing that crosses the
   file system boundary between a WSL daemon and the Windows one. With D4
@@ -371,29 +437,51 @@ store key beyond the daemon, the CLI and `ralphy run`.
 - On WSL, D4a moves a peer to item 3 when a Ralphy for Windows appears.
   From then on, a WSL daemon that starts while interop is off, `/mnt/c` is
   down, or Ralphy for Windows is gone cannot open its secrets until that is
-  fixed. The WSL daemon already depends on `/mnt/c` for its descriptor, and
+  fixed and the WSL daemon starts again: a process asks once, and keeps the
+  failure. The WSL daemon already depends on `/mnt/c` for its descriptor, and
   a running daemon keeps its store key in memory, so only a start during
   such a failure is hit.
+- Some changes on Windows close a store of item 3 for good: a new installation
+  of Windows, a Windows password that an administrator resets, and a move of
+  the distribution to another computer. Removing Ralphy for Windows closes it
+  until Ralphy is there again and its daemon started once.
+- The time limits of item 3 are for each call of the binary: 10 s to make a
+  key and 30 s to open one. A move up calls it five times (one to make, four
+  to open), so a binary that answers just inside each limit holds the start
+  of the daemon for about 130 s, with the store lock held. The measured times
+  give about 2 s for the first start of a new binary and 0.3 s after that. A
+  binary that hangs costs 10 s at each start of a store that did not move
+  yet. A store that moved waits 30 s at most for each key file: the daemon at
+  its start, and each command of the CLI that opens a secret. There are two key
+  files only after a move that stopped.
+- The Windows drives are looked for in `/mnt` only. With another `root` in
+  the `[automount]` part of `/etc/wsl.conf`, a new store uses item 4 or 5. A
+  change of that value after the move up closes the store until it is undone.
 - There is no command that writes the secrets back in clear. An older
   Ralphy binary cannot read a sealed file. Going back to an older version,
   or to another computer, means signing in, pairing and adding peers again,
   and opening each vault with its password. The release notes of the first
   version with this change say so.
-- A daemon in an S4U session, a process of an SSH session on macOS, or a
-  WSL daemon whose Windows binary is gone starts, reports the error of D5,
-  and keeps every function that does not need the secret.
+- A daemon in an S4U session, or a WSL daemon whose Windows binary is gone,
+  starts, reports the error of D5, and keeps every function that does not
+  need the secret.
+- On macOS, a store opens after an update of Ralphy, over SSH and with no
+  login on the desktop, so a Mac can be added as a host and can give its new
+  token (D6). The system keeps nothing of the store key: a purge deletes
+  files only, and the purge of a copy of a store closes no other store.
 - New outside calls, each with an owner and a limit under ADR-0072 D9:
-  DPAPI, the Security framework, the `systemd-creds` child and the Windows
+  DPAPI, `gethostuuid` on macOS, the `systemd-creds` child and the Windows
   binary called from WSL. docs/ARCHITECTURE.md §6 lists them, §7 lists the
   protection level of a host, and §5 the rule that a leaf crate reads no
   secret file.
 - Tests: a round trip per platform runs in the suite of that platform; the
   failure paths use a changed blob and a wrong kind, which fail the same way
   everywhere. `systemd-creds` and the Windows binary are faked by a Rust
-  helper binary (docs/TESTING.md). The CI runners have no systemd 256
-  (`ubuntu-latest` is 24.04), and the macOS runner's login keychain is not
-  measured, so D4 item 4, item 2 and the WSL path are checked by hand before
-  a release.
+  helper binary (docs/TESTING.md). The Linux runner of CI (`ubuntu-latest`)
+  is Ubuntu 26.04 with systemd 259 (read on 2026-12-25), so one test runs the
+  real `systemd-creds` there and says if it works. The macOS suite makes and
+  opens a real binding. Item 4 with a TPM and the WSL path are checked by hand
+  before a release, and so is an update of Ralphy on a Mac.
 
 ## Considered options
 
@@ -402,14 +490,13 @@ store key beyond the daemon, the CLI and `ralphy run`.
   dismissals); `append_owner_only` appends to files a sealed blob cannot
   extend; every reader would need a matching change.
 - **Pick the first working mechanism on every start.** A short failure (a
-  locked keychain, an SSH session, a missing Windows binary) would move the
+  program that does not answer, an S4U session, a missing Windows binary) would move the
   store to a weaker step, or to a new store key that strands every sealed
   secret. D4 keeps the mechanism of the header instead.
 - **Wrap the same store key again on an upgrade (D4a).** A copy made at the
   lower level would open every secret sealed after the upgrade.
 - **Seal each secret with the OS mechanism directly, with no store key.**
-  The keychain would hold one item per secret, and `systemd-creds` and the
-  Windows binary would run once per secret.
+  `systemd-creds` and the Windows binary would run once per secret.
 - **Seal without replacing the secrets (D6).** A backup made before the
   first sealing would keep opening the vault and the daemon for good.
 - **Replace the token at daemon start, or the TOTP seed with no action.**
@@ -433,7 +520,24 @@ store key beyond the daemon, the CLI and `ralphy run`.
   defeats it as it defeats item 5. Deferred to its own decision, as an
   opt-in.
 - **The data protection keychain on macOS.** It needs a signed binary with
-  an entitlement; the release ships unsigned binaries.
+  an entitlement; the release has none.
+- **An item in the login keychain on macOS.** This was D4 item 2 until the
+  amendment of 2026-12-25 on macOS, which says why it is out.
+- **`/usr/bin/security` as the only program that uses the login keychain.**
+  An update of Ralphy would not change the program that owns the item. But the
+  login keychain refuses an SSH session, and the program opens a dialog and
+  waits when the keychain is locked.
+- **A self-signed certificate for the builds.** The keychain then knows a
+  build by its hash, as with an ad hoc signature (read in the source of
+  `securityd`), so the next build is refused.
+- **A Developer ID signature.** It gives each release the same owner. It
+  costs a paid membership and a secret in the release job, a local build and
+  `cargo install` stay refused, and an SSH session is refused too.
+- **The serial number of the Mac with the UUID.** It adds little: it is an
+  identifier too, printed on the Mac and read by tools that manage computers.
+  On the measured Mac, 52 files of `~/Library` hold it, so a copy of the home
+  folder has it as well as the UUID. One more value is one more way to close
+  the store.
 - **A TPM-bound key on Windows.** It adds protection only against a copy of
   the profile together with the Windows password, and fails on hosts with
   no TPM or after a change of the board.
@@ -442,31 +546,207 @@ store key beyond the daemon, the CLI and `ralphy run`.
   need the key to get the key; and the vault of a peer would open only
   while the main daemon is reachable.
 
+## Amendment 2026-12-24: when the CLI sends the token (D3)
+
+D3 said that the CLI sends no token on the loopback address. The daemon asks
+for the token there when the store has `daemon-require-token` (ADR-0067 §5)
+or when the login is on (ADR-0032), so a CLI with no token was refused. The
+CLI now opens and sends the token in those two cases, and when the daemon
+listens on a network address: that policy covers each address, loopback too.
+In every other case the token stays closed, and one that does not open stops
+no command.
+
+A policy in the store counts from the next start of the daemon. So a daemon
+that runs can still ask for a token that the store asks for no more. When it
+answers 401 to a request with no token, the CLI opens the token and sends the
+request once more. It does so only while the daemon of the store runs: another
+program can hold the port and answer 401.
+
+A vault verb always carries a bearer, because the daemon reads a request with
+none as one of the operator (ADR-0092 D10). When the daemon asks for no token,
+the CLI sends a fixed word that is not a secret, and creates no token.
+
+## Amendment 2026-12-25: the old cookie works for 60 seconds (D6)
+
+D6 gives the new session cookie to the request that replaced the daemon token.
+A page sends several requests at once, and the others still carry the old
+cookie: they would end at the login screen. So, for 60 seconds after the
+replacement, the daemon also accepts a cookie of the old token, only from the
+login that made the replacement, and answers it with the new cookie. The old
+token stays in memory for that time, and never on disk. A logout or a revoke of
+that login ends its old cookie at once.
+
+- The new cookie keeps the issue time and the kind of the old one, so the
+  absolute limit of the session does not move.
+- Only a plain request with a valid session cookie starts the replacement. The
+  upgrade to a socket does not, and a bearer token does not.
+- A socket that is open stays open, also one of another login: it was allowed
+  when it started.
+- When the new token cannot be saved, the old one stays in use, and the next
+  start tries again.
+- A token that the operator gives in `RALPHY_DAEMON_TOKEN` is never replaced. A
+  daemon where nobody signs in with a browser keeps its token until the
+  operator changes it.
+- `sealing.json` holds the state: `daemon-token` in `pending` waits for its
+  replacement, and in `done` was replaced. A sealed token with neither waits
+  too: an older version sealed it and wrote no mark. A new token from the
+  security dialog, or of `ralphy daemon rotate-token`, counts as the
+  replacement.
+
+## Amendment 2026-12-25: when a refused peer token is read again (D6)
+
+D6 says that a daemon reads the new token of a **peer** on another machine over
+`ssh`. This starts with no person present, so it has limits.
+
+- Only a 401 to the handshake, through the tunnel, starts it. The daemon runs
+  the host flow `ralphy host refresh-token`, which the page cannot start, one at
+  a time for each host, with a limit of 2 minutes.
+- The flow signs in as the tunnel does, runs the describe step, and saves the
+  token itself. It never prints it. The daemon id must be the known one, and
+  nothing else of the descriptor changes. When the host was removed or its
+  descriptor changed while the flow ran, it saves nothing.
+- A failure that can end by itself (the host does not answer, or its Ralphy is
+  another version) waits as a closed tunnel does, up to 10 minutes. A refused
+  sign-in, a host key that changed, a host key that is not known, and a host that
+  gives the token that is saved here start at the longest wait, 10 minutes, and
+  do not end the readings.
+- The readings stop when another one cannot help: the host refuses the new
+  token too, any error of its describe step (for example, its store does not
+  open in an `ssh` session, D5), or another daemon answers. They start again when
+  the host accepts its token, or when the daemon starts again. Until then the
+  operator adds the host again.
+- While the readings run or wait, the host list says that the host has a new
+  access token and that Ralphy is reading it. When they stopped, it asks the
+  operator to add the host again.
+- A token from a host has at most 512 bytes, all visible ASCII. The detail view
+  of a peer and the preview of a peer file read the token from the store before
+  each dial.
+
+## Amendment 2026-12-25: a binding to the Mac replaces the login keychain (D4, D4a, D7, D8)
+
+D4 item 2 kept the store key as an item of the login keychain, with an
+access list for any application. The spike had tested this with unsigned
+builds only. macOS also keeps a list of the program signatures that may read
+an item, and an ad hoc signature gives each build another entry. The linker
+signs a binary for Apple silicon in this way (known, not measured here), so
+the first update of Ralphy would have closed every secret on such a Mac. No
+release had the keychain, so no store needs it, and no code reads its header
+word.
+
+Measured on a MacBookPro12,1 with macOS 12.7.6, x86_64 (the tables and the
+probes are in the research document):
+
+- **Login keychain, from a LaunchAgent, access list for any application.** An
+  item that one ad hoc signed build made is refused to the next one
+  (`-25293`). It is refused between an unsigned and an ad hoc signed build,
+  both ways. Two unsigned builds read each other's item.
+- **A keychain file outside the Keychains folder** shows none of this: every
+  build reads every item. A test there proves nothing.
+- **The hardware UUID** is the same over SSH, in a LaunchAgent and with an
+  empty environment. A read, timed through IOKit, takes about 0.2 ms.
+
+So D4 item 2 is now a binding to the Mac, and its level is "This machine"
+(D7), not "System". What it does and does not do:
+
+- It stops a copy of `~/.ralphy` alone.
+- It does not stop a person who has a copy of the whole home folder: the UUID
+  is the name of a folder in `~/Library/Keychains`, and part of file names in
+  `ByHost`.
+- Another account of the same Mac that has a copy opens it, as on Linux.
+- A new board or another Mac closes the store. The secrets then fail with the
+  error of D5, and the operator signs in, pairs and adds the hosts again.
+
+A later step is a key in the Secure Enclave
+([#1533](https://github.com/paulocorcino/ralphy/issues/1533)). It never leaves
+the chip, so a copy of the files would open nowhere else. D4a can move a store
+to it. It waits for measures on a Mac that has a Secure Enclave: the Mac of
+these measures has none.
+
+## Amendment 2026-12-25: item 4 with no TPM moves up in WSL (D4a)
+
+D4a moved up only a binding to the machine and the owner-only fallback. A
+store in WSL whose key `systemd-creds` protects with the key of the host alone
+stayed there for good: for example, when the WSL daemon started once before
+the Windows daemon wrote where its binary is. But that key is in the
+distribution, so a copy of `ext4.vhdx` opens the store (D8). Only item 3 stops
+that copy.
+
+So, when item 3 is offered, such a store now moves to it, with the same steps.
+
+- It is still only up: from "Tied to this computer" to "Protected by the
+  system" (D7). When the Windows account does not work, the store stays as it
+  is.
+- A store with a credential that needs a TPM never moves: it has the level of
+  the system already.
+- Nothing changes outside of WSL: there, item 4 with no TPM has no mechanism
+  to move to. A move that stopped is still finished at a later start.
+
+The owner-only mode of the path file is not checked by the reader in WSL:
+`/mnt/c` shows no owner that says something. What keeps other accounts away is
+the access list of the Windows profile that holds the store. So the first
+`--peer-store` must be the store of the operator's own Windows account: an
+account that can write there chooses the program that gets the store key. A
+path with a part `.` or `..` is refused, so it cannot leave the Windows drives.
+
 ## Compliance
 
-- D1: not checked by code yet: the round-trip, wrong-kind and wrong-id
-  tests of the sealing module, planned with it.
-- D2: not checked by code yet: a planned ratchet in `crates/xtask/tests/`
-  that fails when a file name of the D2 list appears as a literal outside
-  the sealing module, with a named list of exceptions (the uninstall list).
-- D3: not checked by code yet: the same ratchet fails when
-  `ralphy-telegram` reads a file.
-- D4: not checked by code: each mechanism needs its platform; unit tests of
-  the selection, with fake mechanisms, pin the order and that an existing
-  header is never replaced.
-- D4a: not checked by code yet: a planned unit test, with fake mechanisms,
-  that a store key moves only to an earlier step, gets new bytes, and stays
-  as it was when the check of the new step fails.
-- D5: not checked by code yet: a planned test per mint-once secret that
-  opens a changed blob and asserts the file is still there, no new secret
-  was written, and the error names the secret; and one where two processes
-  mint at once and both end with the same secret.
-- D6: not checked by code yet: a planned test that runs the first sealing on a store
-  of plain files, stops it in the middle, runs it again, and finds each
-  secret sealed with its old value, the issued grants ended, the old
-  Telegram file gone, the marker written, and a plain file refused after;
-  and a test that the first request of a signed-in session after the
-  first sealing gets a new token and keeps its session.
+- D1: `a_sealed_secret_opens_again`, `a_file_of_another_secret_does_not_open`
+  and `a_changed_byte_does_not_open`
+  (`crates/ralphy-daemon/src/sealed/tests.rs`).
+- D2: `only_sealed_names_the_sealed_files`
+  (`crates/ralphy-daemon/src/tests/sealed_files.rs`) fails when a file name
+  of the D2 list appears as a literal outside the sealing module, with a
+  named list of exceptions (the uninstall list).
+- D3: the same test covers the leaf crates. When the CLI sends the token:
+  `loopback_asks_for_the_token_in_two_cases`
+  (`crates/ralphy-daemon/src/auth/token/tests.rs`).
+- D4: each mechanism needs its platform; unit tests of the selection, with
+  fake mechanisms, pin the order and that an existing header is never
+  replaced. The order of each system:
+  `a_store_in_a_temporary_folder_asks_no_service_of_the_system`
+  (`crates/ralphy-daemon/src/sealed/mechanism/tests.rs`). The machine binding:
+  `a_machine_id_that_can_change_is_refused` and, on Linux,
+  `no_binding_is_made_on_a_machine_that_changes`. The one of a Mac:
+  `a_mac_has_a_binding_of_its_own`. On Linux and macOS, with the real values:
+  `a_real_store_key_is_tied_to_the_machine`
+  (`crates/ralphy-daemon/src/sealed/mechanism/bound/tests.rs`). A temporary
+  folder that holds the home folder: `the_store_of_a_person_is_never_temporary`
+  (`crates/ralphy-daemon/src/sealed/mechanism/temporary/tests.rs`).
+  `systemd-creds`:
+  `a_credential_says_if_it_needs_a_tpm`,
+  `a_credential_that_a_firmware_update_closes_is_refused` and, on Linux with
+  the real program, `the_real_program_keeps_a_store_key_or_says_why_not`
+  (`crates/ralphy-daemon/src/sealed/mechanism/systemd/tests.rs`).
+  The Windows account, asked from WSL: `no_path_file_keeps_the_machine_binding`,
+  `each_process_finds_the_binary_by_itself` and
+  `a_missing_windows_binary_is_named`
+  (`crates/ralphy-daemon/src/sealed/mechanism/windows_binary/tests.rs`). The
+  real path through WSL is checked by hand (docs/BUILDING.md).
+- D4a: the tests of `crates/ralphy-daemon/src/sealed/first/tests/move_up.rs`.
+  In WSL, from each weaker mechanism, and after a stop at each step:
+  `a_wsl_store_moves_up_to_the_windows_account`
+  (`crates/ralphy-daemon/src/sealed/mechanism/windows_binary/tests.rs`).
+  Not checked by code: the order of the folder syncs, which only a power
+  failure shows.
+- D5: `a_file_that_does_not_open_is_not_minted_again` and
+  `two_mints_end_with_one_secret` (`crates/ralphy-daemon/src/sealed/tests.rs`).
+  A secret is deleted under the store lock:
+  `a_factor_is_deleted_under_the_store_lock`
+  (`crates/ralphy-daemon/src/tests/security_store.rs`).
+- D6: `every_secret_is_sealed_with_its_value`,
+  `a_stop_after_any_step_is_resumed`, `the_issued_grants_end_once`,
+  `the_old_telegram_config_is_deleted` and
+  `a_plain_file_is_refused_after_sealing`
+  (`crates/ralphy-daemon/src/sealed/first/tests.rs`). The first request of a
+  session after the first sealing gets a new token and keeps its session:
+  `the_first_request_keeps_its_session`
+  (`crates/ralphy-daemon/tests/token_replacement.rs`); the 60 seconds:
+  `the_old_cookie_works_for_60_seconds`
+  (`crates/ralphy-daemon/src/routes/guard/replace_token/tests.rs`). The token of
+  a peer that is read again: `a_refused_token_is_read_again_over_ssh`
+  (`crates/ralphy-cli/src/host/pair/refresh/tests.rs`) and
+  `a_refusing_peer_is_asked_with_a_backoff`
+  (`crates/ralphy-daemon/src/peer/renew/tests.rs`).
 - D7: not checked by code: reviewed in the PR.
 - D8: not checked by code: a limit stated for the docs and the UI text.
 - D9: not checked by code: reviewed in the PR.

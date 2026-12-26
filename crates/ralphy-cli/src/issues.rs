@@ -20,8 +20,8 @@ use serde::Serialize;
 use crate::output::Format;
 
 use ralphy_core::{
-    blocked, git, github, read_project_rows, resolve_queue_view, GhTracker, IssueTracker,
-    QueueStatus, QueueView, UsageRow,
+    blocked, git, github, read_project_rows, resolve_queue_view, GhTracker, GitRepo, IssueTracker,
+    QueueStatus, QueueView, Repo, UsageRow,
 };
 
 mod render;
@@ -234,7 +234,8 @@ fn push_queue(
     assignee: Option<&str>,
 ) -> Result<()> {
     let queue = build_list_queue(repo_root, assignee)?;
-    let view = resolve_queue_view(&queue, &[], human_return, tracker)?;
+    let repo = GitRepo::new(repo_root);
+    let view = resolve_queue_view(&queue, &[], human_return, tracker, &repo)?;
     // Resolve the assignee scope mark for the snapshot (ADR-0021 §5). Unlike
     // `ralphy run` (best-effort telemetry), this one-shot explicit command fails
     // loud on a resolve error — propagate via `?`.
@@ -256,7 +257,9 @@ fn print_show(
     let comments = github::issue_comments_detailed(number, repo_root).unwrap_or_default();
     let slug = git::project_slug(repo_root);
     let history = issue_history(&slug, number);
-    let view = show_view(&issue, &comments, &history, human_return, tracker)?;
+    let repo = GitRepo::new(repo_root);
+    let judges: (&dyn IssueTracker, &dyn Repo) = (tracker, &repo);
+    let view = show_view(&issue, &comments, &history, human_return, judges)?;
     let out = match output.format {
         Format::Json => render_show_json(&view, output.fields)?,
         Format::Text => render_show_text(&view),
@@ -275,7 +278,8 @@ fn print_list(
 ) -> Result<()> {
     let queue = build_list_queue(repo_root, assignee)?;
     // The list is never a forced selection, so `stop-before` is honoured.
-    let view = resolve_queue_view(&queue, &[], human_return, tracker)?;
+    let repo = GitRepo::new(repo_root);
+    let view = resolve_queue_view(&queue, &[], human_return, tracker, &repo)?;
     let out = match output.format {
         Format::Json => render_json(&view, output.fields)?,
         Format::Text => render_text(&view, assignee),
@@ -315,24 +319,18 @@ fn push_snapshot(
     assignee_filter: Option<&str>,
 ) -> Result<()> {
     use crate::events::client::{EventSink, PostOutcome, UreqEventTransport};
-    use crate::events::config::{effective_token, EventsStore, TOKEN_ENV};
+    use crate::events::config::{sink_of, Sink, TOKEN_ENV};
     use crate::events::{emitter, envelope};
 
     let slug = git::project_slug(repo_root);
-    let entry = EventsStore::load()
-        .ok()
-        .unwrap_or_default()
-        .entry(&slug)
-        .cloned();
-    let Some(url) = entry.as_ref().and_then(|e| e.url.clone()) else {
+    // The effective token honours RALPHY_EVENTS_TOKEN over the stored one; strip it
+    // from the env once captured so nothing this process spawns inherits it (ADR-0019).
+    let Some(Sink { url, token }) = sink_of(&slug)? else {
         anyhow::bail!(
             "no events.url configured for {slug}; set it with \
              `ralphy config set events.url <url>` before `ralphy issues --push`"
         );
     };
-    // The effective token honours RALPHY_EVENTS_TOKEN over the stored one; strip it
-    // from the env once captured so nothing this process spawns inherits it (ADR-0019).
-    let token = effective_token(entry.as_ref().and_then(|e| e.token.as_deref()));
     #[expect(
         clippy::disallowed_methods,
         reason = "this command runs on the main thread and has started no thread, so none \
@@ -432,9 +430,10 @@ fn show_view(
     comments: &[github::IssueComment],
     history: &[UsageRow],
     human_return: &[String],
-    tracker: &dyn IssueTracker,
+    (tracker, repo): (&dyn IssueTracker, &dyn Repo),
 ) -> Result<ShowView> {
-    let view = resolve_queue_view(std::slice::from_ref(issue), &[], human_return, tracker)?;
+    let queue = std::slice::from_ref(issue);
+    let view = resolve_queue_view(queue, &[], human_return, tracker, repo)?;
     let iv = view
         .issues
         .into_iter()

@@ -1,19 +1,22 @@
-//! Which address of a host found by name answered last, and why the last pair
-//! of attempts to it failed.
+//! Which address of a host found by name answered last, and why the last
+//! attempts to a host failed.
 
 use std::time::Instant;
 
 use super::backoff::Failing;
 use super::by_name::{dialled, Attempt};
 use super::{State, TunnelSpec};
+use crate::peer::askpass::KeyRefused;
 
-/// Why both attempts of a pair failed.
+/// Why the attempts to a host failed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Lost {
     /// Neither address answered, or the name did not resolve.
     NoAnswer,
     /// A computer with another host key answered at `address`.
     OtherComputer { address: String },
+    /// The host accepts the peer key, and `ssh` could not use it.
+    PeerKey(KeyRefused),
 }
 
 /// Whether the last line of an `ssh` says it refused the host key.
@@ -44,8 +47,9 @@ impl State {
 
     /// The peer answered a dial made at `dialled_at`: the held `ssh` carried
     /// it, unless it started after the dial, so its address is the one in use,
-    /// and the log says so when it changes.
-    pub(super) fn answered(&mut self, daemon_id: &str, dialled_at: Instant) {
+    /// and the log says so when it changes. Whether it is the first answer
+    /// through this `ssh`.
+    pub(super) fn answered(&mut self, daemon_id: &str, dialled_at: Instant) -> bool {
         self.failing.remove(daemon_id);
         self.lost.remove(daemon_id);
         let Some(held) = self
@@ -53,14 +57,28 @@ impl State {
             .get_mut(daemon_id)
             .filter(|held| held.started <= dialled_at)
         else {
-            return;
+            return false;
         };
-        held.answered = true;
+        let came_up = !std::mem::replace(&mut held.answered, true);
         let attempt = held.attempt;
         let before = self.in_use.insert(daemon_id.to_owned(), attempt);
         if before.unwrap_or_default() != attempt {
             let address = dialled(&held.spec, attempt);
             tracing::info!(peer = %daemon_id, %address, "a peer answers at another address");
+        }
+        came_up
+    }
+
+    /// Keep why the last `ssh` could not use the peer key; `None` clears it.
+    pub(super) fn key_refused(&mut self, daemon_id: &str, why: Option<KeyRefused>) {
+        match why {
+            Some(why) => {
+                self.lost.insert(daemon_id.to_owned(), Lost::PeerKey(why));
+            }
+            None if matches!(self.lost.get(daemon_id), Some(Lost::PeerKey(_))) => {
+                self.lost.remove(daemon_id);
+            }
+            None => {}
         }
     }
 

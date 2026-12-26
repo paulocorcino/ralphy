@@ -92,20 +92,29 @@ export function showStarting(veil: Veil) {
 }
 
 type OnSession = NonNullable<TerminalOpts["onSession"]>;
+type OnEnded = NonNullable<TerminalOpts["onEnded"]>;
 
-/** The launch request that takes `veil` down at its `session-open`, and the
- * step that puts `veil` on the window the launch built. */
+/** The launch request that takes `veil` down at its `session-open`, or at its
+ * end when no session opened (the terminal under it says why), and the step
+ * that puts `veil` on the window the launch built. */
 export function veilUntilOpen(req: TerminalOpts, veil: Veil) {
-  let open = false;
-  const onSession: OnSession = (...args) => {
-    open = true;
+  let over = false;
+  const unveil = () => {
+    over = true;
     veil.layer.remove();
+  };
+  const onSession: OnSession = (...args) => {
+    unveil();
     req.onSession?.(...args);
   };
+  const onEnded: OnEnded = (...args) => {
+    unveil();
+    req.onEnded?.(...args);
+  };
   return {
-    req: { ...req, onSession },
+    req: { ...req, onSession, onEnded },
     place(win: ConsoleWin) {
-      if (open || win.classList.contains("placeholder")) return;
+      if (over || win.classList.contains("placeholder")) return;
       win.querySelector(".session-body")?.append(veil.layer);
     },
   };

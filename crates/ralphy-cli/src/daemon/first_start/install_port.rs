@@ -76,28 +76,32 @@ pub(super) struct Posture {
     pub(super) summary: String,
 }
 
-/// On a shared host, store the network bind (unless an address is stored) and
-/// require the login. A host that is not shared keeps what it has.
+/// On a shared host, require the login and store the network bind, unless an
+/// address is stored or a proxy with a public name reaches the daemon on
+/// loopback. A host that is not shared keeps what it has.
 pub(super) fn settle_posture(store: &Path, facts: &HostFacts, port: u16) -> Result<Posture> {
     let toml = store.join("daemon.toml");
     let stored = listen::stored_bind(&toml)?;
-    if !shared_host::is_shared(facts) {
-        let bind = stored.unwrap_or(IpAddr::V4(Ipv4Addr::LOCALHOST));
-        return Ok(Posture {
-            may_start: true,
-            summary: format!("port {port}, address {bind}"),
-        });
-    }
-    let bind = if let Some(bind) = stored {
-        bind
-    } else {
-        listen::store_bind(&toml, NETWORK_BIND).context("storing the daemon address")?;
-        NETWORK_BIND
+    let shared = shared_host::is_shared(facts);
+    let bind = match stored {
+        Some(bind) => bind,
+        None if shared && !auth::has_public_name_in(store) => {
+            listen::store_bind(&toml, NETWORK_BIND).context("storing the daemon address")?;
+            NETWORK_BIND
+        }
+        None => IpAddr::V4(Ipv4Addr::LOCALHOST),
     };
-    auth::set_require_login_in(store, true).context("turning on the required login")?;
+    if shared {
+        auth::set_require_login_in(store, true).context("turning on the required login")?;
+    }
+    let login = if auth::require_login_enabled_in(store) {
+        ", login required"
+    } else {
+        ""
+    };
     Ok(Posture {
         may_start: shared_host::login_ready(store)?,
-        summary: format!("port {port}, address {bind}, login required"),
+        summary: format!("port {port}, address {bind}{login}"),
     })
 }
 
@@ -186,6 +190,31 @@ mod tests {
         assert!(!store.path().join("daemon-require-login").exists());
         assert!(posture.may_start);
         assert_eq!(posture.summary, "port 7258, address 127.0.0.1");
+    }
+
+    #[test]
+    fn a_public_name_keeps_loopback_on_a_shared_host() {
+        let store = tempfile::tempdir().unwrap();
+        let toml = store.path().join("daemon.toml");
+        listen::store_public_names(&toml, &["ralphy.example.com".to_owned()]).unwrap();
+        for facts in [&SHARED, &SINGLE] {
+            let posture = settle_posture(store.path(), facts, 7257).unwrap();
+            assert_eq!(
+                posture.summary,
+                "port 7257, address 127.0.0.1, login required"
+            );
+        }
+        assert_eq!(listen::stored_bind(&toml).unwrap(), None);
+    }
+
+    #[test]
+    fn install_does_not_start_a_daemon_that_would_refuse_to_start() {
+        let store = tempfile::tempdir().unwrap();
+        ralphy_daemon::setup::first_start(store.path(), "host").unwrap();
+        ralphy_daemon::setup::finish(store.path()).unwrap();
+        auth::set_require_login_in(store.path(), true).unwrap();
+        let posture = settle_posture(store.path(), &SINGLE, 7257).unwrap();
+        assert!(!posture.may_start);
     }
 
     #[test]

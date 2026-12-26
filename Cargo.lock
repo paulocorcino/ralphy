@@ -3628,12 +3628,14 @@ dependencies = [
  "alacritty_terminal",
  "anyhow",
  "axum",
+ "chacha20poly1305",
  "data-encoding",
  "directories",
  "encoding_rs",
  "flate2",
  "futures-util",
  "getrandom 0.4.4",
+ "hkdf",
  "hmac 0.12.1",
  "http-body-util",
  "hyper-util",
@@ -3662,6 +3664,7 @@ dependencies = [
  "serde_json",
  "sha1",
  "sha2 0.10.9",
+ "sha2 0.11.3",
  "subtle",
  "swc_common",
  "swc_ecma_ast",
@@ -3731,6 +3734,7 @@ dependencies = [
  "toml_edit",
  "tracing",
  "windows-sys 0.101.0",
+ "zeroize",
 ]
 
 [[package]]

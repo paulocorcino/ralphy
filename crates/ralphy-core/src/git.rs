@@ -9,7 +9,8 @@ use anyhow::{bail, Context, Result};
 mod branches;
 pub(crate) use branches::ref_exists;
 pub use branches::{
-    default_branch, local_branches, local_branches_held, merged_branches, LocalBranch,
+    branch_is_off_head, default_branch, local_branches, local_branches_held, merged_branches,
+    LocalBranch,
 };
 
 /// Run a git command and hand back the raw [`Output`]. Crate-internal because

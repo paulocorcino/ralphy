@@ -72,7 +72,8 @@ pub(crate) enum Command {
     /// It checks git, a `gh` login, Python, the agent CLIs, and lingering on
     /// Linux, and prints the version it found. It also shows what the daemon
     /// of this computer found: the hooks of the agents, Telegram, the shell
-    /// environment, and the container of the consoles. It exits with an error
+    /// environment, the container of the consoles, how the daemon keeps its
+    /// secrets, and each secret that does not open. It exits with an error
     /// when a required tool is missing.
     // ADR-0056 §12.
     Doctor(doctor::DoctorArgs),
@@ -141,6 +142,10 @@ pub(crate) enum Command {
     /// The list shows what a run would do with each issue; `issues show <n>`
     /// shows one issue. Changes nothing. Use `--format json` or `--fields` for
     /// output that a script reads.
+    ///
+    /// An issue is `blocked` while a blocker is open. It is also `blocked`
+    /// while a run closed a blocker on a branch that is not merged into the
+    /// current branch: the list names that branch.
     // ADR-0020.
     Issues(issues::IssuesArgs),
     /// Let an agent sort the issues labeled `triage-agent`.

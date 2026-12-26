@@ -125,12 +125,15 @@ fn status_word(status: QueueStatus) -> &'static str {
 }
 
 /// The trailing reason cell for a listed issue: `pos N` for eligibles, the
-/// parking label for skips, `by #a, #b` for blocked, and the boundary note for
-/// stop-before.
+/// parking label for skips, `by #a, #b` for blocked (or the branch that has
+/// the work of a closed blocker), and the boundary note for stop-before.
 fn status_extra(iv: &IssueView) -> String {
     match iv.queue_status {
         QueueStatus::Eligible => iv.position.map_or_default(|p| format!("pos {p}")),
         QueueStatus::Skipped => iv.skip_reason.clone().unwrap_or_default(),
+        QueueStatus::Blocked if iv.skip_reason.is_some() => {
+            iv.skip_reason.clone().unwrap_or_default()
+        }
         QueueStatus::Blocked => format!(
             "by {}",
             iv.blocked_by
@@ -208,6 +211,12 @@ pub(super) fn render_show_text(view: &ShowView) -> String {
             "skipped ({})",
             view.skip_reason.as_deref().unwrap_or("human-return")
         ),
+        QueueStatus::Blocked if view.skip_reason.is_some() => {
+            format!(
+                "blocked: {}",
+                view.skip_reason.as_deref().unwrap_or_default()
+            )
+        }
         QueueStatus::Blocked => format!(
             "blocked by {}",
             view.blocked_by

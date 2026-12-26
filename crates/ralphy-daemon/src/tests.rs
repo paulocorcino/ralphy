@@ -451,6 +451,7 @@ mod repo_facts_reads;
 mod resources_popup;
 mod root_routes;
 mod run_board;
+mod sealed_files;
 mod security_store;
 mod served_shell;
 mod served_vendor;

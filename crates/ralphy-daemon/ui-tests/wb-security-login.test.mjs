@@ -4,7 +4,7 @@
 // of this switch never edit one file.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { loadComponent } from "./harness.mjs";
+import { loadComponent, swapFetch } from "./harness.mjs";
 
 // The dialog on the page of the harness, with a `fetch` that records each
 // request and a login screen that records its calls. `enrolled` says whether a
@@ -107,32 +107,106 @@ function card(security) {
 
 test("the Login card says who can open Ralphy and which choice is on", () => {
   const rows = [
-    // (case, security, note start, code login on, No login locked, code locked)
-    ["no app", { policy: "localhost", requireLogin: false, totpEnrolled: false }, "Anyone", false, false, true],
-    ["app, no login", { policy: "localhost", requireLogin: false, totpEnrolled: true }, "Anyone", false, false, false],
-    ["login on", { policy: "session", requireLogin: true, totpEnrolled: true }, "Every browser", true, false, false],
-    ["network", { policy: "session", requireLogin: false, totpEnrolled: true }, "Ralphy is open", true, true, false],
+    // (case, security, note start, login on, Off locked)
+    ["no app", { policy: "localhost", requireLogin: false, totpEnrolled: false }, "Anyone", false, false],
+    ["app, no login", { policy: "localhost", requireLogin: false, totpEnrolled: true }, "Anyone", false, false],
+    ["login on", { policy: "session", requireLogin: true, totpEnrolled: true }, "Every browser", true, false],
+    ["network", { policy: "session", requireLogin: false, totpEnrolled: true }, "Ralphy is open", true, true],
   ];
-  for (const [name, security, note, on, noLocked, codeLocked] of rows) {
+  for (const [name, security, note, on, offLocked] of rows) {
     const { scope } = card(security);
     assert.ok(scope.loginNote().startsWith(note), `${name}: ${scope.loginNote()}`);
     assert.equal(scope.loginPressed(true), on, name);
     assert.equal(scope.loginPressed(false), !on, name);
     assert.equal(scope.loginSegClass(on), "on", name);
-    assert.equal(scope.noLoginLocked(), noLocked, name);
-    assert.equal(scope.codeLoginLocked(), codeLocked, name);
+    assert.equal(scope.loginOffLocked(), offLocked, name);
+    assert.equal(scope.loginItemsShown(), on, `${name}: the app and the password need the login`);
   }
-  const { scope } = card(rows[0][1]);
-  assert.match(scope.loginNote(), /Add the authenticator app/u);
+});
+
+test("removing the app shows Off, and adding it again can turn the login on", async (t) => {
+  const { scope, shell } = loadComponent("wbSecurityDialog", { magics: { $nextTick: (fn) => fn() } });
+  const connection = shell.$store.connection;
+  connection.securityChanged({ policy: "session", requireLogin: true, totpEnrolled: true });
+  connection.probeSession = () => Promise.resolve(connection.securityChanged({ policy: "localhost" }));
+  scope.askFreshCode = () => Promise.resolve("123456");
+  swapFetch(t, () => Promise.resolve({ ok: true, status: 200 }));
+  await scope.revokeTotp();
+  assert.equal(scope.loginPressed(false), true);
+  connection.securityChanged({ totpEnrolled: true });
+  const toggles = [];
+  scope.toggleRequireLogin = () => Promise.resolve(toggles.push("toggle"));
+  await scope.chooseLogin(true);
+  assert.deepEqual(toggles, ["toggle"]);
 });
 
 test("a segment changes the gate only when it is not the one on", async () => {
   const off = card({ policy: "localhost", requireLogin: false, totpEnrolled: true });
   await off.scope.chooseLogin(false);
-  assert.deepEqual(off.toggles, [], "No login is already on");
+  assert.deepEqual(off.toggles, [], "Off is already the choice");
   await off.scope.chooseLogin(true);
   assert.deepEqual(off.toggles, ["toggle"]);
   const network = card({ policy: "session", requireLogin: false, totpEnrolled: true });
   await network.scope.chooseLogin(false);
   assert.deepEqual(network.toggles, [], "the network login cannot be lifted here");
+});
+
+// The dialog with the login off and no app, over a daemon that answers each
+// route of `replies` (a status, or 200) and records the routes asked.
+function offDialog(t, replies = {}) {
+  const { scope, shell } = loadComponent("wbSecurityDialog", { magics: { $nextTick: (fn) => fn() } });
+  const connection = shell.$store.connection;
+  connection.securityChanged({ policy: "localhost", requireLogin: false, totpEnrolled: false });
+  connection.logOff = () => Promise.resolve();
+  const asked = [];
+  swapFetch(t, (url) => {
+    asked.push(url.replace("/api/security/", ""));
+    const body = { uri: "otpauth://totp/Ralphy?secret=ABC&issuer=Ralphy", confirmed: true };
+    return Promise.resolve(Response.json(body, { status: replies[url] ?? 200 }));
+  });
+  return { scope, connection, asked };
+}
+
+test("On with no app opens the setup, and the code from the app turns the login on", async (t) => {
+  const { scope, connection, asked } = offDialog(t);
+  await scope.chooseLogin(true);
+  assert.equal(scope.securityForm.secret, "ABC");
+  assert.equal(scope.loginPressed(true), true, "the card shows the choice");
+  assert.equal(scope.loginItemsShown(), false);
+  assert.equal(connection.security.requireLogin, false, "the login is still off");
+  scope.securityForm.confirmCode = "123456";
+  await scope.confirmTotp();
+  assert.deepEqual(asked, ["totp/enroll", "totp/confirm", "require-login"]);
+  assert.equal(connection.security.requireLogin, true);
+  assert.equal(scope.securityOpen, false);
+});
+
+test("Off during the setup drops it and leaves the login off", async (t) => {
+  const { scope, connection, asked } = offDialog(t);
+  await scope.chooseLogin(true);
+  await scope.chooseLogin(false);
+  assert.deepEqual(asked, ["totp/enroll", "totp/revoke"]);
+  assert.equal(scope.loginPressed(false), true);
+  assert.equal(connection.security.requireLogin, false);
+});
+
+test("a setup that cannot start says why and stays Off", async (t) => {
+  const { scope } = offDialog(t, { "/api/security/totp/enroll": 500 });
+  await scope.chooseLogin(true);
+  assert.equal(scope.securityForm.requireLoginError, "The daemon refused (500).");
+  assert.equal(scope.loginPressed(false), true);
+});
+
+test("the password fields open on a click, and closing the dialog empties them", (t) => {
+  const { scope, connection } = offDialog(t);
+  assert.equal(scope.securityForm.passwordOpen, false);
+  assert.equal(scope.passwordActionText(), "Add password");
+  connection.securityChanged({ passwordSet: true });
+  assert.equal(scope.passwordActionText(), "Change");
+  scope.openPassword();
+  assert.equal(scope.securityForm.passwordOpen, true);
+  scope.securityForm.passwordDraft = "pw";
+  scope.closeSecurity();
+  assert.equal(scope.securityForm.passwordOpen, false);
+  assert.equal(scope.securityForm.passwordDraft, "");
 });

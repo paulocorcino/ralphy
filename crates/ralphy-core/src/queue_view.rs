@@ -15,7 +15,8 @@
 use anyhow::Result;
 use serde::Serialize;
 
-use crate::runner::{first_stop_before, human_return_label, open_blockers};
+use crate::repo::Repo;
+use crate::runner::{first_stop_before, human_return_label, off_branch_reason, open_blockers};
 use crate::{Issue, IssueTracker};
 
 /// Ralphy's verdict on one queued issue, mirroring the runner loop's precedence.
@@ -49,8 +50,9 @@ pub struct IssueView {
     pub title: String,
     pub labels: Vec<String>,
     pub queue_status: QueueStatus,
-    /// The parking label on a [`QueueStatus::Skipped`] issue (ADR-0016); `None`
-    /// for every other status.
+    /// The parking label on a [`QueueStatus::Skipped`] issue (ADR-0016). On a
+    /// [`QueueStatus::Blocked`] issue whose blockers are all closed, the branch
+    /// that has their work (ADR-0045). `None` otherwise.
     pub skip_reason: Option<String>,
     /// The open blockers gating a [`QueueStatus::Blocked`] issue (ADR-0045); empty
     /// for every other status.
@@ -79,7 +81,8 @@ pub struct QueueView {
 ///    (only the first, matching the scalar boundary);
 /// 2. else a human-return label (ADR-0016) → [`QueueStatus::Skipped`] with the
 ///    label as `skip_reason` (a `forced` selection does NOT suppress this);
-/// 3. else open blockers (ADR-0045) → [`QueueStatus::Blocked`] with `blocked_by`;
+/// 3. else open blockers, or closed blockers whose work HEAD of `repo` does not
+///    have (ADR-0045) → [`QueueStatus::Blocked`] with `blocked_by`;
 /// 4. else [`QueueStatus::Eligible`], assigned a 1-based `position` among eligibles.
 ///
 /// `forced` is the operator's explicit selection (`--issues`/`--only-issue`), which
@@ -92,6 +95,7 @@ pub fn resolve_queue_view(
     forced: &[u64],
     human_return_labels: &[String],
     tracker: &dyn IssueTracker,
+    repo: &dyn Repo,
 ) -> Result<QueueView> {
     let stop_before = first_stop_before(queue, forced);
     let mut next_position = 0u64;
@@ -106,13 +110,17 @@ pub fn resolve_queue_view(
             skip_reason = Some(label.clone());
             QueueStatus::Skipped
         } else {
-            let open = open_blockers(issue, tracker)?.open;
-            if open.is_empty() {
+            let blockers = open_blockers(issue, tracker, repo)?;
+            if !blockers.open.is_empty() {
+                blocked_by = blockers.open;
+                QueueStatus::Blocked
+            } else if blockers.off_branch.is_empty() {
                 next_position += 1;
                 position = Some(next_position);
                 QueueStatus::Eligible
             } else {
-                blocked_by = open;
+                blocked_by = blockers.off_branch.iter().map(|b| b.number).collect();
+                skip_reason = Some(off_branch_reason(&blockers.off_branch));
                 QueueStatus::Blocked
             }
         };
@@ -179,6 +187,11 @@ mod tests {
         }
     }
 
+    /// No tracker of this file has a close comment, so the repo is never asked.
+    fn repo() -> crate::GitRepo {
+        crate::GitRepo::new("unused")
+    }
+
     fn human_return() -> Vec<String> {
         ["needs-info", "wontfix", "ready-for-human"]
             .iter()
@@ -201,7 +214,7 @@ mod tests {
         let mut tracker = FakeTracker::default();
         tracker.open.insert(99); // blocker #99 is still open
 
-        let view = resolve_queue_view(&queue, &[], &human_return(), &tracker).unwrap();
+        let view = resolve_queue_view(&queue, &[], &human_return(), &tracker, &repo()).unwrap();
 
         assert_eq!(view.count, 5);
         assert_eq!(view.order, vec![1, 2, 3, 4, 5]);
@@ -240,7 +253,7 @@ mod tests {
             issue(2, &["wontfix"], ""),
         ];
         let tracker = FakeTracker::default();
-        let view = resolve_queue_view(&queue, &[1, 2], &human_return(), &tracker).unwrap();
+        let view = resolve_queue_view(&queue, &[1, 2], &human_return(), &tracker, &repo()).unwrap();
         assert_eq!(view.stop_before, None);
         let v = |n: u64| view.issues.iter().find(|i| i.number == n).unwrap();
         // #1 forced past its stop-before → eligible.
@@ -255,7 +268,7 @@ mod tests {
     fn issue_view_serializes_the_full_wire_key_set_in_order() {
         let queue = vec![issue(7, &["queue"], "")];
         let tracker = FakeTracker::default();
-        let view = resolve_queue_view(&queue, &[], &human_return(), &tracker).unwrap();
+        let view = resolve_queue_view(&queue, &[], &human_return(), &tracker, &repo()).unwrap();
         let json = serde_json::to_value(&view.issues[0]).unwrap();
         let obj = json.as_object().unwrap();
         // serde_json's Value stores keys sorted, so assert the field SET (order is

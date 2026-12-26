@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 use super::by_name::{spec_by_name, Attempt};
 use super::found::verdict;
 use super::{Ensured, Held, State, TunnelSpec};
+use crate::peer::askpass::KeyRefused;
 
 /// How long to wait before the next `ssh` after the one before exited with no
 /// answer from its peer: the first exit is replaced at once (a short VPN drop),
@@ -21,7 +22,12 @@ const WAITS: [Duration; 7] = [
 ];
 
 /// The last of [`WAITS`], which every later exit waits too.
-const LONGEST: Duration = Duration::from_secs(600);
+pub(in crate::peer) const LONGEST: Duration = Duration::from_secs(600);
+
+/// How long the next try waits after a failure that `before` others came before.
+pub(in crate::peer) fn wait_after(before: usize) -> Duration {
+    WAITS.get(before).copied().unwrap_or(LONGEST)
+}
 
 /// The exits of a peer's `ssh` since the peer last answered: the spec they
 /// ran, how many, when the next `ssh` may start, and the first attempt of a
@@ -41,11 +47,12 @@ impl Failing {
 }
 
 /// What an `ssh` that exited was: the address it dialled, whether its peer
-/// answered through it, and its last line.
+/// answered through it, its last line, and why it could not use the peer key.
 struct Exit {
     attempt: Attempt,
     answered: bool,
     said: Option<String>,
+    key_refused: Option<KeyRefused>,
 }
 
 /// An `ssh` that exited by itself: count its exit, log it, and keep what it
@@ -62,13 +69,17 @@ pub(super) fn record_exit(
         said: words,
         attempt,
         answered,
+        ticket,
         ..
     } = exited;
+    let said = words.settle();
     let exit = Exit {
         attempt,
         answered,
-        said: words.settle(),
+        key_refused: ticket.and_then(|ticket| ticket.key_refused(said.as_deref())),
+        said,
     };
+    state.key_refused(daemon_id, exit.key_refused);
     // The exit of an edited host's old `ssh` is not counted: the
     // new spec starts now.
     let wait = if ran != *spec {
@@ -170,6 +181,11 @@ impl State {
             return false;
         }
         let failing = self.failing_of(daemon_id, spec, now);
+        // The host answered at this address, so the other one is not tried.
+        if exit.key_refused.is_some() {
+            failing.pair = None;
+            return false;
+        }
         let Some((first, first_said)) = failing.pair.take() else {
             failing.pair = Some((exit.attempt, exit.said.clone()));
             failing.next_at = now;
@@ -188,7 +204,7 @@ impl State {
     /// asks for, and return how long the next one waits.
     fn exited(&mut self, daemon_id: &str, spec: &TunnelSpec, now: Instant) -> Duration {
         let failing = self.failing_of(daemon_id, spec, now);
-        let wait = WAITS.get(failing.exits).copied().unwrap_or(LONGEST);
+        let wait = wait_after(failing.exits);
         failing.exits += 1;
         failing.next_at = now + wait;
         wait

@@ -31,6 +31,9 @@ pub mod page;
 
 mod by_name;
 mod fleet;
+mod key_replacement;
+mod peer_key;
+mod renew;
 
 /// The env seams below are process-wide; this keeps the file correct under
 /// `cargo test` threads, not only under nextest's process per test.
@@ -74,6 +77,7 @@ fn spec(local_port: u16) -> TunnelSpec {
         peer_socket: None,
         local_port,
         identity_file: None,
+        uses_peer_key: false,
         local_name: Some("svrapp".into()),
     }
 }
@@ -143,6 +147,40 @@ async fn a_tunnel_is_held_once_and_replaced_once_dead() {
         .filter(|l| l.contains("127.0.0.1:7402:"))
         .collect();
     assert_eq!(b.len(), 2, "got: {got:?}");
+}
+
+#[tokio::test]
+async fn a_tunnel_with_the_mark_uses_the_key_in_use() {
+    let _serial = SERIAL.lock().await;
+    let fx = setup(0);
+    let store = tempfile::tempdir().unwrap();
+    std::env::set_var("RALPHY_DAEMON_DIR", store.path());
+    let key = peer::key::key_path_in(store.path());
+    std::fs::create_dir(store.path().join("ssh")).unwrap();
+    std::fs::write(&key, "a key").unwrap();
+    std::fs::write(key.with_extension("pub"), "ssh-ed25519 UEVFUg== me").unwrap();
+    let marked = TunnelSpec {
+        uses_peer_key: true,
+        ..spec(7404)
+    };
+    assert!(Tunnels::new().ensure("peer-a", &marked).unwrap());
+    let got = wait_lines(&fx.argv_log, 1);
+    assert_eq!(
+        got,
+        [format!(
+            "-N -L 127.0.0.1:7404:127.0.0.1:7257 -o BatchMode=no \
+             -o PreferredAuthentications=publickey -o NumberOfPasswordPrompts=1 \
+             -o IdentitiesOnly=yes -o AddKeysToAgent=no -o StrictHostKeyChecking=yes \
+             -o ConnectTimeout=15 -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 \
+             -o ServerAliveCountMax=3 -i {} -- svrapp",
+            key.display()
+        )]
+    );
+
+    // A pointer that does not read stops the tunnel with its reason.
+    std::fs::write(store.path().join("ssh").join("peer-key.json"), "no").unwrap();
+    let why = Tunnels::new().ensure("peer-a", &marked).unwrap_err();
+    assert!(format!("{why:#}").contains("peer-key.json"), "{why:#}");
 }
 
 fn descriptor(id: &str, port: u16, tunnel: Option<TunnelSpec>) -> PeerDescriptor {

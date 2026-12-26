@@ -12,6 +12,7 @@ use crate::owner_only::{rename_over, temp_sibling};
 use crate::vault::body::Body;
 use crate::vault::format::{self, VaultError};
 use crate::vault::keystore::KeyStore;
+use crate::vault::relay;
 use crate::vault::verbs::{read_optional, write_new, Written};
 use crate::vault::FILE_NAME;
 
@@ -83,11 +84,42 @@ fn id_of(bytes: &[u8]) -> Option<String> {
 fn load(checkout: &Path, keys: &KeyStore) -> Result<(Vec<u8>, pq::Identity, Body), BodyError> {
     let bytes = checked(checkout, keys)?;
     let identity = keys
-        .identity(checkout)
+        .open_identity(checkout)
         .map_err(BodyError::Disk)?
         .ok_or(BodyError::Closed)?;
-    let body = format::read_body(&bytes, &identity).map_err(BodyError::Unreadable)?;
-    Ok((bytes, identity, body))
+    match format::read_body(&bytes, &identity) {
+        Ok(body) => Ok((bytes, identity, body)),
+        Err(e) => match take_back(checkout, keys, &bytes)? {
+            Some((old, body)) => Ok((bytes, old, body)),
+            None => Err(BodyError::Unreadable(e)),
+        },
+    }
+}
+
+/// The identity set aside, kept again when it opens the vault in `bytes`: a replacement of the
+/// identity stopped before it wrote the vault file.
+fn take_back(
+    checkout: &Path,
+    keys: &KeyStore,
+    bytes: &[u8],
+) -> Result<Option<(pq::Identity, Body)>, BodyError> {
+    let old = match keys.old_identity(checkout) {
+        Ok(Some(old)) => old,
+        Ok(None) => return Ok(None),
+        Err(e) => {
+            tracing::warn!(
+                error = format!("{e:#}"),
+                "an identity set aside does not open"
+            );
+            return Ok(None);
+        }
+    };
+    let Ok(body) = format::read_body(bytes, &old) else {
+        return Ok(None);
+    };
+    keys.take_back(checkout).map_err(BodyError::Disk)?;
+    tracing::info!("the identity of a vault that was not replaced to the end is kept again");
+    Ok(Some((old, body)))
 }
 
 /// Runs `change` on the body of the open vault of `checkout`, and writes the vault file again
@@ -121,6 +153,75 @@ pub(in crate::vault) fn rewrite(
     let (bytes, identity, _) = load(checkout, keys)?;
     let written = rewrite(&bytes, &identity).map_err(BodyError::Unreadable)?;
     replace_kept(checkout, keys, &bytes, &written).map_err(BodyError::Disk)
+}
+
+/// Gives the open vault of `checkout` a new identity, locked by `password`, unless it was
+/// replaced before or a conflict set one aside; `true` when it did (ADR-0109 D6). The old
+/// identity stays set aside, and the caller deletes it. A vault that cannot be written keeps
+/// its identity.
+pub(in crate::vault) fn replace_identity(
+    checkout: &Path,
+    keys: &KeyStore,
+    password: &str,
+) -> Result<bool, BodyError> {
+    replace_identity_proved(checkout, keys, password, opens_again)
+}
+
+/// [`replace_identity`] with `proof`, the check that the vault file on the disk opens.
+pub(in crate::vault) fn replace_identity_proved(
+    checkout: &Path,
+    keys: &KeyStore,
+    password: &str,
+    proof: fn(&Path, &str) -> Result<(), BodyError>,
+) -> Result<bool, BodyError> {
+    let _one = lock(&WRITES);
+    let (bytes, old, body) = load(checkout, keys)?;
+    if format::identity_was_replaced(&bytes).map_err(BodyError::Unreadable)?
+        || keys
+            .old_identity(checkout)
+            .map_err(BodyError::Disk)?
+            .is_some()
+    {
+        return Ok(false);
+    }
+    let new = format::replace_identity(&bytes, &body, password).map_err(BodyError::Unreadable)?;
+    relay::end_checkout(keys, checkout)
+        .and_then(|()| keys.replace(checkout, &old, &new.identity))
+        .and_then(|()| write_or_undo(checkout, keys, &bytes, &new.bytes))
+        .map_err(BodyError::Disk)?;
+    crate::vault::cloud::schedule::changed(checkout);
+    proof(checkout, password)?;
+    Ok(true)
+}
+
+/// Writes `bytes`, a vault with a new identity, over `loaded`. After a failure the vault file is
+/// `loaded` and its identity is kept again; when that fails too, both identities stay.
+pub(in crate::vault) fn write_or_undo(
+    checkout: &Path,
+    keys: &KeyStore,
+    loaded: &[u8],
+    bytes: &[u8],
+) -> anyhow::Result<()> {
+    let written = replace_kept(checkout, keys, loaded, bytes);
+    if written.is_err() {
+        let path = checkout.join(FILE_NAME);
+        // The vault file can be written and its kept copy not.
+        if read_optional(&path)?.as_deref() == Some(bytes) {
+            replace(&path, bytes, loaded).context("writing the vault back")?;
+        }
+        keys.take_back(checkout)?;
+    }
+    written
+}
+
+/// Reads the vault file of `checkout` from the disk and opens it with `password`.
+fn opens_again(checkout: &Path, password: &str) -> Result<(), BodyError> {
+    let path = checkout.join(FILE_NAME);
+    let bytes = read_optional(&path)
+        .map_err(BodyError::Disk)?
+        .ok_or(BodyError::Gone)?;
+    format::open(&bytes, password).map_err(BodyError::Unreadable)?;
+    Ok(())
 }
 
 /// Writes `bytes` as the whole vault file of `checkout`, and as its kept copy, under the lock

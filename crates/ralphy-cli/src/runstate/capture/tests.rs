@@ -74,19 +74,21 @@ const EMIT_OWNED_MESSAGES: &[&str] = &[
     "verify gate failed — skipping issue", // pins_skip_and_stop_vocabulary
     "the agent left a working tree outside the project", // core — roundtrip_skip_reasons
     "blocked by open issue(s) — skipping", // pins_blocked_and_split_vocabulary
-    "blocked — waiting on human",  // pins_blocked_and_split_vocabulary
-    "bundle plan — needs split",   // pins_blocked_and_split_vocabulary
+    // core — roundtrip_skip_reasons
+    "blocker closed on a branch that is not merged here — skipping",
+    "blocked — waiting on human", // pins_blocked_and_split_vocabulary
+    "bundle plan — needs split",  // pins_blocked_and_split_vocabulary
     "usage limit — waiting for reset", // pins_usage_limit_vocabulary
-    "reset reached — resuming",    // pins_usage_limit_vocabulary
-    "queue built",                 // CLI — roundtrip_queue_built
-    "run started",                 // CLI — roundtrip_run_started
-    "run finished",                // CLI — roundtrip_run_finished
-    "run skipped",                 // CLI — roundtrip_simple_run_events/run_skipped
-    "consolidating knowledge",     // CLI — roundtrip_simple_run_events/knowledge_consolidating
-    "knowledge consolidated",      // CLI — roundtrip_simple_run_events/knowledge_consolidated
-    "planning",                    // adapters — roundtrip_planning
-    "executing",                   // adapters — roundtrip_executing
-    "agent state",                 // adapters — roundtrip_simple_run_events/agent_state
+    "reset reached — resuming",   // pins_usage_limit_vocabulary
+    "queue built",                // CLI — roundtrip_queue_built
+    "run started",                // CLI — roundtrip_run_started
+    "run finished",               // CLI — roundtrip_run_finished
+    "run skipped",                // CLI — roundtrip_simple_run_events/run_skipped
+    "consolidating knowledge",    // CLI — roundtrip_simple_run_events/knowledge_consolidating
+    "knowledge consolidated",     // CLI — roundtrip_simple_run_events/knowledge_consolidated
+    "planning",                   // adapters — roundtrip_planning
+    "executing",                  // adapters — roundtrip_executing
+    "agent state",                // adapters — roundtrip_simple_run_events/agent_state
     // adapters — roundtrip_simple_run_events/hooks_unproven_allowed
     "hooks not proven — the session goes on without the proof",
 ];

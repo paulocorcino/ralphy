@@ -67,6 +67,10 @@ pub(super) const EXAMPLES: &[CommandExamples] = &[
                 "Start only the daemon when you log in",
                 "ralphy daemon install --no-tray",
             ),
+            (
+                "Reach the daemon by a domain, through a proxy on this computer that serves https",
+                "ralphy daemon install --allowed-host ralphy.example.com",
+            ),
         ],
     ),
     (

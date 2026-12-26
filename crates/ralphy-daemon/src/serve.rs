@@ -10,13 +10,14 @@ use anyhow::{Context, Result};
 use crate::routes::{
     poll_releases, router_hosting_consoles, RouterDependencies, RELEASE_POLL_EVERY,
 };
-use crate::{auth, epoch, identity, mux, pidfile, registry, session, usage};
+use crate::{auth, epoch, identity, mux, pidfile, registry, sealed, session, usage};
 use crate::{bind_addr, DaemonConfig, StorePaths};
 
 mod listen;
 mod peers;
 #[cfg(unix)]
 pub mod socket;
+mod stop;
 
 use listen::serve_until_stopped;
 #[cfg(test)]
@@ -25,6 +26,10 @@ pub(crate) use peers::announce_peer;
 #[cfg(test)]
 pub(crate) use peers::announced_descriptor;
 use peers::{spawn_peer_tasks, spawn_reannounce};
+#[cfg(test)]
+pub(crate) use stop::shutdown_signal;
+pub(crate) use stop::{request_stop, save_at_stop};
+use stop::{spawn_shutdown_fanout, SAVED_AT_STOP};
 
 pub(crate) async fn serve(
     config: DaemonConfig,
@@ -34,7 +39,7 @@ pub(crate) async fn serve(
     let DaemonConfig {
         allowed_hosts,
         peer_stores,
-        cloud_storage,
+        tokens_in_settings,
         ..
     } = config;
     let addr = bind_addr(config.bind, config.port);
@@ -98,45 +103,37 @@ pub(crate) async fn serve(
     // socket (ADR-0032 §4).
     // `run` read the env token and removed it from the environment before
     // the runtime started.
-    let token = auth::effective_token_from(env_token)?;
+    let token_from_env = env_token.as_deref().is_some_and(|token| !token.is_empty());
+    let token = seal_then_read_token(
+        store.as_deref(),
+        (&tokens_in_settings, &peer_stores),
+        addr,
+        env_token,
+    )?;
+    let daemon_id = id.as_ref().map(|i| i.id.to_string());
+    let given = (token, token_from_env);
+    let auth_state = boot_auth(addr, given, &allowed_hosts, daemon_id.as_deref())?;
     // Announce this daemon into every peer store (ADR-0052 §3). Done AFTER the
     // listener is bound so the descriptor carries the BOUND port — an OS-assigned
     // port (`--port 0`) is announced correctly, never the requested one — and
-    // AFTER `effective_token`, so announcing REUSES whatever credential this
-    // daemon already has (env override included) and mints only when there is
-    // none. Minting first would displace a `RALPHY_DAEMON_TOKEN` env credential
-    // and could flip a require-login daemon from `Localhost` to `Session`, which
-    // AC5 ("the auth policy is unchanged") forbids.
+    // AFTER the auth state boots, so announcing REUSES the token this daemon asks
+    // for (`token_now`; the env credential when the store has none) and mints only
+    // when there is none. Minting first would displace a `RALPHY_DAEMON_TOKEN` env credential.
     // INVARIANT: a store that cannot be written logs and is skipped — announcing
     // must never abort a listener that is already serving.
     // A daemon that serves only its socket announces nothing: a descriptor
     // carries a TCP port, and the port belongs to another daemon.
     if !peer_stores.is_empty() && tcp.is_some() {
-        announce_peer(&peer_stores, id.as_ref(), addr, token.clone());
-        spawn_reannounce(&live, peer_stores, addr, token.clone());
+        announce_peer(&peer_stores, id.as_ref(), addr, auth_state.token_now());
+        spawn_reannounce(&live, peer_stores, addr, std::sync::Arc::clone(&auth_state));
     }
-    // The live session epoch (ADR-0032 amendment §B): mixed into every cookie so a
-    // bump is an instant, total logout. Persisted beside the token.
-    let session_epoch = epoch::SessionEpoch::load(epoch::epoch_path()?)?;
-    // Boot the runtime auth state (amendment §A/§B): validates the
-    // network-bind-needs-a-token invariant, reads the on-disk seed / password /
-    // require-login flag, and computes the initial policy. The policy is now
-    // runtime-swappable — a security toggle rebuilds it in place, no restart.
-    let daemon_id = id.as_ref().map(|i| i.id.to_string());
-    let auth_state = auth::AuthState::boot(
-        addr,
-        token,
-        session_epoch,
-        &allowed_hosts,
-        daemon_id.as_deref(),
-    )?;
 
     // Resolve the registry path once and hand it to the router. `/api/repos`
     // reads it FRESH from disk on each request, so the resident daemon sees
     // writes made by separate `ralphy run` processes (ADR-0032).
     let registry_path = registry::repos_toml_path()?;
     crate::vault::start_capture(&registry_path);
-    if let (Some(storage), Some(store)) = (&cloud_storage, registry_path.parent()) {
+    if let (Some(storage), Some(store)) = (&config.cloud_storage, registry_path.parent()) {
         let host = crate::vault::host_name();
         crate::vault::start_cloud_sends(std::sync::Arc::clone(storage), store, host);
     }
@@ -163,7 +160,7 @@ pub(crate) async fn serve(
         page_sockets,
         neighbor_ports: None,
         quota_tick: true,
-        cloud_storage,
+        cloud_storage: config.cloud_storage,
     };
     let app = router_hosting_consoles(
         live,
@@ -185,6 +182,84 @@ pub(crate) async fn serve(
     .await?;
     tracing::info!("daemon stopped");
     Ok(())
+}
+
+/// The live auth state: it validates the network-bind-needs-a-token invariant and computes the
+/// first policy. A security toggle rebuilds the policy in place, with no restart (ADR-0032
+/// amendment §A). `token` comes with whether the operator gave it in the environment.
+fn boot_auth(
+    addr: SocketAddr,
+    (token, from_env): (Option<String>, bool),
+    allowed_hosts: &[String],
+    daemon_id: Option<&str>,
+) -> Result<std::sync::Arc<auth::AuthState>> {
+    // Mixed into every cookie, so a bump is an instant, total logout (amendment §B). Persisted
+    // beside the token.
+    let session_epoch = epoch::SessionEpoch::load(epoch::epoch_path()?)?;
+    let given = token.clone().filter(|_| from_env);
+    let state = auth::AuthState::boot(addr, token, session_epoch, allowed_hosts, daemon_id)?;
+    state.set_token_from_env(given.as_deref());
+    Ok(state)
+}
+
+/// The token the daemon starts with. The first sealing runs before this first read of a login
+/// secret, because it writes each one again.
+fn seal_then_read_token(
+    store: Option<&Path>,
+    (in_settings, peer_stores): (&[sealed::TokenInSettings], &[PathBuf]),
+    addr: SocketAddr,
+    env_token: Option<String>,
+) -> Result<Option<String>> {
+    if let Some(store) = store {
+        prepare_store(store, in_settings, peer_stores);
+    }
+    auth::token_at_boot(addr.ip(), env_token)
+}
+
+/// The Windows account can only protect a store key when its Ralphy is known before the sealing.
+pub(crate) fn prepare_store(
+    store: &Path,
+    in_settings: &[sealed::TokenInSettings],
+    peer_stores: &[PathBuf],
+) {
+    if let Some(peer_store) = peer_stores.first() {
+        keep_windows_folder(store, peer_store);
+    }
+    seal_store(store, in_settings);
+}
+
+/// In WSL, the store key can be protected by the Windows account, whose Ralphy is found through
+/// the first peer store. A failure leaves the folder that was kept before.
+fn keep_windows_folder(store: &Path, peer_store: &Path) {
+    if let Err(e) = sealed::keep_windows_folder(store, peer_store) {
+        tracing::warn!(error = %format!("{e:#}"), "the folder of Ralphy on Windows is not kept");
+    }
+}
+
+/// Run what is left of the first sealing. A failure never stops the daemon here: the login
+/// policy, computed next, decides whether it can start without the secret.
+fn seal_store(store: &Path, in_settings: &[sealed::TokenInSettings]) {
+    let first = sealed::first_sealing(store, in_settings);
+    sealed::keep_standing(store, &first);
+    let sealed::FirstSealing {
+        level,
+        closed,
+        undone,
+    } = first;
+    match level {
+        Ok(level) => tracing::debug!(?level, "the store key opens"),
+        Err(e) => tracing::warn!(error = %e, "the secrets of this store cannot be sealed"),
+    }
+    for error in closed {
+        tracing::warn!(%error, "a secret is not sealed yet; the next start tries again");
+    }
+    for error in undone {
+        let error = format!("{error:#}");
+        tracing::warn!(
+            error,
+            "a step of the first sealing failed; the next start tries again"
+        );
+    }
 }
 
 /// Serve until the stop, then save the screen of each console of `sessions`:
@@ -231,18 +306,6 @@ fn log_listening(addr: SocketAddr, tcp_bound: bool, socket_path: Option<&Path>) 
              (dev tunnel, ngrok) or a tailnet"
         );
     }
-}
-
-/// One task waits for the signal and fans it out on the watch: every `/ws`
-/// loop and every listener's graceful shutdown wait on a receiver, so a
-/// held-open heartbeat cannot stall the stop.
-fn spawn_shutdown_fanout(shutdown_tx: tokio::sync::watch::Sender<bool>) {
-    tokio::spawn(async move {
-        shutdown_signal().await;
-        if let Err(e) = shutdown_tx.send(true) {
-            tracing::debug!(error = %e, "nothing was waiting for the shutdown");
-        }
-    });
 }
 
 /// Record which process is serving, so `ralphy daemon restart` can end it —
@@ -387,71 +450,6 @@ fn bind_unix(
             Ok((None, Some(socket)))
         }
     }
-}
-
-/// Resolves when the operator asks the foreground daemon to stop. Ctrl+C maps
-/// to a console event on Windows and SIGINT on Unix — `tokio::signal::ctrl_c`
-/// covers both, keeping shutdown cross-platform without cfg splits.
-pub(crate) async fn shutdown_signal() {
-    tokio::select! {
-        () = ctrl_c() => tracing::info!("shutdown requested (Ctrl+C)"),
-        () = terminate() => tracing::info!("shutdown requested (SIGTERM)"),
-        () = STOP.notified() => tracing::info!("shutdown requested (a clean stop)"),
-    }
-}
-
-/// SIGTERM, which systemd, launchd and `kill` send. Windows has none.
-#[cfg(unix)]
-async fn terminate() {
-    use tokio::signal::unix::{signal, SignalKind};
-    match signal(SignalKind::terminate()) {
-        Ok(mut term) => {
-            term.recv().await;
-        }
-        Err(e) => {
-            tracing::error!(error = %e, "failed to listen for SIGTERM");
-            std::future::pending::<()>().await;
-        }
-    }
-}
-
-#[cfg(not(unix))]
-async fn terminate() {
-    std::future::pending::<()>().await;
-}
-
-/// The session manager whose screens a clean stop saves after the drain and
-/// before the trees end with this process (ADR-0083 D6).
-static SAVED_AT_STOP: std::sync::OnceLock<std::sync::Weak<session::SessionManager>> =
-    std::sync::OnceLock::new();
-
-/// Register `sessions` as the manager a clean stop saves. The first one wins:
-/// production builds one router.
-pub(crate) fn save_at_stop(sessions: &std::sync::Arc<session::SessionManager>) {
-    if SAVED_AT_STOP
-        .set(std::sync::Arc::downgrade(sessions))
-        .is_err()
-    {
-        tracing::debug!("a session manager is already saved at stop");
-    }
-}
-
-async fn ctrl_c() {
-    if let Err(e) = tokio::signal::ctrl_c().await {
-        tracing::error!(error = %e, "failed to listen for Ctrl+C; running until killed");
-        std::future::pending::<()>().await;
-    }
-}
-
-/// A request from inside the process to stop serving. Process-wide, like
-/// Ctrl+C: there is one listener per process, and `router` stays free of a
-/// handle that only production uses.
-static STOP: tokio::sync::Notify = tokio::sync::Notify::const_new();
-
-/// Ask the daemon to shut down cleanly, the same way Ctrl+C does. `notify_one`
-/// keeps the permit when nothing is waiting yet, so the request is never lost.
-pub(crate) fn request_stop() {
-    STOP.notify_one();
 }
 
 #[cfg(test)]

@@ -172,6 +172,30 @@ function Test-PortAnswer([int]$port) {
     }
 }
 
+# Whether a secret file is sealed. It reads the first bytes only and prints none of them.
+function Test-SealedFile([string]$path) {
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return $false }
+    $mark = [Text.Encoding]::ASCII.GetBytes('RALPHY-SEALED')
+    $first = [byte[]]::new($mark.Length)
+    $stream = [IO.File]::Open($path, 'Open', 'Read', 'ReadWrite, Delete')
+    # One `Read` can give fewer bytes than asked, and .NET 6 has no `ReadAtLeast`.
+    $read = 0
+    try {
+        do {
+            $count = $stream.Read($first, $read, $first.Length - $read)
+            $read += $count
+        } while ($count -gt 0 -and $read -lt $first.Length)
+    } finally { $stream.Dispose() }
+    return ($read -eq $mark.Length) -and ([Text.Encoding]::ASCII.GetString($first) -ceq 'RALPHY-SEALED')
+}
+
+function Test-SealedStore([string]$storeDir) {
+    foreach ($name in @('daemon-token', 'daemon-device-key', 'daemon-password', 'daemon-totp')) {
+        if (Test-SealedFile (Join-Path $storeDir $name)) { return $true }
+    }
+    return $false
+}
+
 function Get-Version([string]$exe) {
     if (-not (Test-Path $exe)) { return 'none' }
     try { return ((& $exe --version 2>$null) | Select-Object -First 1) } catch { return 'unknown' }
@@ -322,6 +346,9 @@ if (-not $Worker) {
     Write-Host ''
     if ($Rollback) {
         Write-Host "Roll back to: $(Get-Version "$installed.prev")"
+        if (Test-SealedStore $storeDir) {
+            Write-Host 'The secrets of this store are sealed: a version from before that cannot read them.' -ForegroundColor Yellow
+        }
     } else {
         $branch = (& git -C $Repo branch --show-current 2>$null)
         $head = (& git -C $Repo log -1 --format='%h %s' 2>$null)
@@ -341,7 +368,8 @@ if (-not $Worker) {
     if (-not $Yes) {
         $headers = @{}
         $tokenFile = Join-Path $storeDir 'daemon-token'
-        if (Test-Path $tokenFile) {
+        # Only Ralphy opens a sealed token. A daemon with no login answers without one.
+        if ((Test-Path $tokenFile) -and -not (Test-SealedFile $tokenFile)) {
             $token = (Get-Content $tokenFile -Raw).Trim()
             if ($token) { $headers['Authorization'] = "Bearer $token" }
         }

@@ -1,11 +1,14 @@
 //! The port and the address this account's daemon listens on, stored as the
 //! `port` and `bind` keys of `daemon.toml` next to the identity keys (ADR-0032
-//! amendment of 2026-11-30).
+//! amendment of 2026-11-30), and the public names of its proxy, stored as
+//! `allowed_hosts` (amendment of 2026-12-26).
 
-use std::net::IpAddr;
+use std::net::{IpAddr, Ipv4Addr};
 use std::path::Path;
 
-use anyhow::{Context, Result};
+use anyhow::{bail, Context, Result};
+
+use crate::pidfile;
 
 /// The port stored in the `daemon.toml` at `path`, or `None` when the file or
 /// its `port` key does not exist.
@@ -45,10 +48,59 @@ pub fn stored_bind(path: &Path) -> Result<Option<IpAddr>> {
     Ok(Some(bind))
 }
 
+/// The address that the daemon of `store` listens on: the `--bind` it was started with, else the
+/// stored one, else 127.0.0.1.
+pub(crate) fn recorded_bind(store: &Path) -> Result<IpAddr> {
+    let args = pidfile::read_args_in(store);
+    if let Some(bind) = pidfile::flag_value(&args, "--bind").and_then(|b| b.parse().ok()) {
+        return Ok(bind);
+    }
+    let stored = stored_bind(&store.join("daemon.toml"))?;
+    Ok(stored.unwrap_or(IpAddr::V4(Ipv4Addr::LOCALHOST)))
+}
+
 /// Store `bind` as the `bind` key of the `daemon.toml` at `path`, owner-only.
 /// Every other key of the file stays as it is.
 pub fn store_bind(path: &Path, bind: IpAddr) -> Result<()> {
     store_key(path, "bind", toml::Value::String(bind.to_string()))
+}
+
+/// The public names stored in the `daemon.toml` at `path`; empty when none is.
+pub fn stored_public_names(path: &Path) -> Result<Vec<String>> {
+    let Some(table) = crate::identity::load_table(path)? else {
+        return Ok(Vec::new());
+    };
+    let Some(value) = table.get("allowed_hosts") else {
+        return Ok(Vec::new());
+    };
+    value
+        .as_array()
+        .and_then(|names| {
+            let names = names.iter().map(|name| name.as_str().map(str::to_owned));
+            names.collect::<Option<Vec<String>>>()
+        })
+        .with_context(|| format!("the allowed_hosts in {} is not a list", path.display()))
+}
+
+/// Store `names` as the public names of the `daemon.toml` at `path`, in place of
+/// the stored ones; an empty list removes them.
+pub fn store_public_names(path: &Path, names: &[String]) -> Result<()> {
+    let names = names
+        .iter()
+        .map(|name| public_name(name).map(toml::Value::String))
+        .collect::<Result<Vec<_>>>()?;
+    store_key(path, "allowed_hosts", toml::Value::Array(names))
+}
+
+/// The host of `raw`, which may be a whole URL. A wildcard is refused: it would
+/// accept the names of other people.
+fn public_name(raw: &str) -> Result<String> {
+    let name = crate::auth::normalize_declared(raw);
+    let valid = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':');
+    if name.is_empty() || !name.chars().all(valid) {
+        bail!("{raw:?} is not a host name: give the exact name, for example ralphy.example.com");
+    }
+    Ok(name)
 }
 
 pub(crate) fn store_key(path: &Path, key: &str, value: toml::Value) -> Result<()> {
@@ -74,6 +126,29 @@ mod tests {
         store_port(&path, 7261).unwrap();
         assert_eq!(stored_port(&path).unwrap(), Some(7261));
         assert_eq!(identity::load_from(&path).unwrap(), Some(before));
+    }
+
+    #[test]
+    fn public_names_are_stored_as_hosts_and_replaced_as_a_list() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("daemon.toml");
+        assert_eq!(stored_public_names(&path).unwrap(), [""; 0]);
+        let given = ["https://Ralphy.Example.com/".to_owned(), "b.example".into()];
+        store_public_names(&path, &given).unwrap();
+        assert_eq!(
+            stored_public_names(&path).unwrap(),
+            ["ralphy.example.com", "b.example"]
+        );
+        for bad in ["*.example.com", "", "https://"] {
+            assert!(
+                store_public_names(&path, &[bad.to_owned()]).is_err(),
+                "{bad}"
+            );
+        }
+        store_public_names(&path, &["c.example".to_owned()]).unwrap();
+        assert_eq!(stored_public_names(&path).unwrap(), ["c.example"]);
+        store_public_names(&path, &[]).unwrap();
+        assert_eq!(stored_public_names(&path).unwrap(), [""; 0]);
     }
 
     #[test]

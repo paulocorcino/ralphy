@@ -1,31 +1,34 @@
 //! Reading the Telegram config (ADR-0007 D2, amendment of 2026-11-03).
 //!
-//! One file holds the bot token and the auto-detected `chat_id`. It lives in
-//! the daemon store, which this crate does not know: the caller gives the path
-//! (`ralphy_daemon::telegram_state::config_path`). [`legacy_path`] is where the
-//! file lived before, kept so it can be copied into the store once. The
-//! environment variable `RALPHY_TELEGRAM_TOKEN` overrides the stored token so a
-//! run can carry a token without persisting it. This crate only reads the file;
-//! the CLI writes it owner-only.
+//! The settings file holds the auto-detected `chat_id`, and a sealed file
+//! beside it holds the bot token (ADR-0109 D2). Both live in the daemon store,
+//! which this crate does not know: `ralphy_daemon::telegram_state` reads and
+//! writes them, and this crate parses the text it is given (ADR-0109 D3).
+//! [`legacy_path`] is where the settings lived before, kept so they can be
+//! copied into the store once. The environment variable
+//! `RALPHY_TELEGRAM_TOKEN` overrides the stored token so a run can carry a
+//! token without persisting it.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
-use anyhow::{Context, Result};
+use anyhow::{anyhow, Context, Result};
 use directories::ProjectDirs;
 use serde::{Deserialize, Serialize};
 
 /// Environment variable that overrides the stored bot token.
 pub const TOKEN_ENV: &str = "RALPHY_TELEGRAM_TOKEN";
 
-/// The persisted Telegram configuration: the bot token and, once `setup` has
-/// captured it, the chat the notifier posts to.
+/// The Telegram configuration: the bot token and, once `setup` has captured
+/// it, the chat the notifier posts to.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TelegramConfig {
-    /// The bot token issued by `BotFather`.
+    /// The bot token issued by `BotFather`; empty when there is none. Settings
+    /// of an older version hold it, and new settings never do.
+    #[serde(default, skip_serializing)]
     pub token: String,
     /// The chat the bot posts to, auto-detected from an inbound `/start`. `None`
     /// until `setup` captures it.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chat_id: Option<i64>,
 }
 
@@ -39,29 +42,43 @@ pub fn legacy_path() -> Result<PathBuf> {
 }
 
 impl TelegramConfig {
-    /// Load the config at `path`, or `None` when no file is there.
-    pub fn load_from(path: &Path) -> Result<Option<TelegramConfig>> {
-        match std::fs::read_to_string(path) {
-            Ok(text) => {
-                let cfg =
-                    toml::from_str(&text).with_context(|| format!("parsing {}", path.display()))?;
-                Ok(Some(cfg))
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-            Err(e) => Err(e).with_context(|| format!("reading {}", path.display())),
+    /// The config of the settings `text`. `token` is the token of its own file;
+    /// `None` keeps the one that an older version left in `text`. The error
+    /// names only a line: the text of that line could be the token.
+    pub fn parse(text: &str, token: Option<String>) -> Result<TelegramConfig> {
+        let mut config: TelegramConfig = toml::from_str(text).map_err(|e| not_valid(text, &e))?;
+        if let Some(token) = token {
+            config.token = token;
         }
+        Ok(config)
+    }
+
+    /// The text of the settings file: this config with no token.
+    pub fn settings_text(&self) -> Result<String> {
+        toml::to_string_pretty(self).context("serializing the Telegram settings")
+    }
+}
+
+fn not_valid(text: &str, error: &toml::de::Error) -> anyhow::Error {
+    let before = error.span().and_then(|span| text.get(..span.start));
+    match before {
+        Some(before) => anyhow!("line {} is not valid", before.matches('\n').count() + 1),
+        None => anyhow!("it is not valid"),
     }
 }
 
 /// The token a run should use: `RALPHY_TELEGRAM_TOKEN` when set and non-empty,
-/// otherwise the stored token. `None` when neither supplies one.
+/// otherwise the stored token. `None` when neither supplies one; an empty
+/// stored token is none.
 pub fn effective_token(stored: Option<&str>) -> Option<String> {
     if let Ok(env) = std::env::var(TOKEN_ENV) {
         if !env.trim().is_empty() {
             return Some(env);
         }
     }
-    stored.map(str::to_owned)
+    stored
+        .filter(|token| !token.trim().is_empty())
+        .map(str::to_owned)
 }
 
 #[cfg(test)]
@@ -71,6 +88,12 @@ mod tests {
 
     /// Guard the shared process env: the two env tests never race.
     static ENV_LOCK: Mutex<()> = Mutex::new(());
+
+    #[test]
+    fn a_parse_error_names_the_line_and_quotes_nothing() {
+        let error = TelegramConfig::parse("chat_id = 42\ntoken = 123:abc\n", None).unwrap_err();
+        assert_eq!(format!("{error:#}"), "line 2 is not valid");
+    }
 
     #[test]
     fn effective_token_prefers_env_override() {
@@ -87,6 +110,7 @@ mod tests {
         std::env::remove_var(TOKEN_ENV);
         assert_eq!(effective_token(Some("stored")).as_deref(), Some("stored"));
         assert_eq!(effective_token(None), None);
+        assert_eq!(effective_token(Some(" ")), None);
         // An empty env var is ignored, not treated as a token.
         std::env::set_var(TOKEN_ENV, "   ");
         let got = effective_token(Some("stored"));

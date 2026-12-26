@@ -22,7 +22,7 @@ fn connect_with_a_key_file_never_falls_back() {
     assert!(ssh.message.contains("my_key"), "{}", ssh.message);
     assert_eq!(fake.calls.len(), 1, "{:?}", fake.commands());
     assert_eq!(fake.calls[0].0.as_deref(), Some(Path::new("my_key")));
-    assert!(!key_path_in(store.path()).exists());
+    assert_eq!(current_key_path(store.path()).unwrap(), None);
 }
 
 #[test]
@@ -52,11 +52,10 @@ fn add_with_a_password_adds_the_peer_key_then_signs_in_with_it() {
     )
     .unwrap();
 
-    let key = key_path_in(store.path());
-    assert_eq!(
-        d.tunnel.unwrap().identity_file,
-        Some(key.display().to_string())
-    );
+    let key = current_key_path(store.path()).unwrap().unwrap();
+    let tunnel = d.tunnel.unwrap();
+    assert!(tunnel.uses_peer_key);
+    assert_eq!(tunnel.identity_file, None);
     assert_eq!(fake.password_commands().len(), 2, "{:?}", fake.commands());
     let append = fake.index_of("authorized_keys").expect("the key line sent");
     assert_eq!(fake.calls[append].2, format!("{PUBLIC}\n").into_bytes());

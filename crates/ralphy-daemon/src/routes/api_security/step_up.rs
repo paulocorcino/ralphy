@@ -11,12 +11,13 @@ use std::path::Path;
 use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
 
+use crate::routes::now_unix;
 use crate::{auth, password, totp};
 
 /// Why a step-up was refused. Small on purpose (a `Response` in an `Err` is
 /// what clippy calls a very large variant); it becomes the response at the
 /// route.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(in crate::routes) enum Refusal {
     /// The login throttle is locked out for this many more seconds.
     Throttled(u64),
@@ -26,6 +27,16 @@ pub(in crate::routes) enum Refusal {
     PasswordRequired,
     /// Wrong code, replayed code, or wrong password — one message, as on login.
     BadCredential,
+    /// The enrolled factor does not open, with the reason: nothing can prove it.
+    Unusable(String),
+}
+
+impl Refusal {
+    fn unusable(e: &anyhow::Error) -> Refusal {
+        let reason = format!("{e:#}");
+        tracing::warn!(error = reason, "a step-up is refused");
+        Refusal::Unusable(reason)
+    }
 }
 
 impl IntoResponse for Refusal {
@@ -46,6 +57,9 @@ impl IntoResponse for Refusal {
             Refusal::BadCredential => {
                 (StatusCode::UNAUTHORIZED, "invalid credentials").into_response()
             }
+            Refusal::Unusable(reason) => {
+                (StatusCode::INTERNAL_SERVER_ERROR, reason).into_response()
+            }
         }
     }
 }
@@ -62,10 +76,8 @@ pub(in crate::routes) fn require_fresh_totp(
     code: Option<&str>,
     now: u64,
 ) -> Result<(), Refusal> {
-    let Some(seed) = totp::load_seed_from(&totp::seed_path_in(dir))
-        .ok()
-        .flatten()
-    else {
+    let seed = totp::load_seed_from(&totp::seed_path_in(dir));
+    let Some(seed) = seed.map_err(|e| Refusal::unusable(&e))? else {
         return Ok(());
     };
     state.throttle_check().map_err(Refusal::Throttled)?;
@@ -98,10 +110,8 @@ pub(super) fn require_current_password(
     dir: &Path,
     current: Option<&str>,
 ) -> Result<(), Refusal> {
-    let Some(enrolled) = password::load_from(&password::password_path_in(dir))
-        .ok()
-        .flatten()
-    else {
+    let enrolled = password::load_from(&password::password_path_in(dir));
+    let Some(enrolled) = enrolled.map_err(|e| Refusal::unusable(&e))? else {
         return Ok(());
     };
     state.throttle_check().map_err(Refusal::Throttled)?;
@@ -112,5 +122,51 @@ pub(super) fn require_current_password(
     } else {
         state.throttle_record(false);
         Err(Refusal::BadCredential)
+    }
+}
+
+/// The login is lifted with a fresh code, and never while the daemon has a public name.
+pub(super) fn may_lift_login(
+    state: &auth::AuthState,
+    dir: &Path,
+    code: Option<&str>,
+) -> Result<(), Box<Response>> {
+    require_fresh_totp(state, dir, code, now_unix())
+        .map_err(|refused| Box::new(refused.into_response()))?;
+    if auth::has_public_name_in(dir) {
+        let refused = (StatusCode::CONFLICT, super::PUBLIC_NAME_NEEDS_LOGIN);
+        return Err(Box::new(refused.into_response()));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sealed::Secret;
+
+    /// Read as absent, a factor that does not open would make every step-up free.
+    #[test]
+    fn a_factor_that_does_not_open_refuses_the_step_up() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = auth::AuthState::localhost();
+        assert_eq!(require_fresh_totp(&state, dir.path(), None, 59), Ok(()));
+        assert_eq!(require_current_password(&state, dir.path(), None), Ok(()));
+        // A sealed file in a store with no store key.
+        for secret in [Secret::TotpSeed, Secret::PasswordHash] {
+            std::fs::write(secret.path_in(dir.path()), b"RALPHY-SEALED 1\n").unwrap();
+        }
+        let unusable = |name: &str| {
+            let reason = format!("the {name} cannot be used: the store key is missing");
+            Err(Refusal::Unusable(reason))
+        };
+        assert_eq!(
+            require_fresh_totp(&state, dir.path(), Some("287082"), 59),
+            unusable("authenticator seed")
+        );
+        assert_eq!(
+            require_current_password(&state, dir.path(), Some("pw")),
+            unusable("login password")
+        );
     }
 }

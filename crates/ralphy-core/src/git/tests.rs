@@ -256,3 +256,22 @@ fn a_branch_is_merged_when_the_origin_copy_of_the_default_has_it() {
 
     remove_scratch(&dir);
 }
+
+#[test]
+fn a_branch_is_off_head_until_head_has_its_commits() {
+    let dir = init_repo("off-head");
+    commit_at(&dir, "2026-01-01T10:00:00+00:00");
+    git(&dir, &["switch", "-q", "-c", "afk/run-a"]).unwrap();
+    commit_at(&dir, "2026-01-02T10:00:00+00:00");
+    let off = |dir: &Path| branch_is_off_head(dir, "afk/run-a").unwrap();
+    assert!(!off(&dir), "HEAD is the branch itself");
+
+    git(&dir, &["switch", "-q", "-c", "afk/run-b", "main"]).unwrap();
+    assert!(off(&dir), "a branch cut from the base lacks the commit");
+    assert!(!branch_is_off_head(&dir, "afk/gone").unwrap());
+
+    git(&dir, &["merge", "-q", "--ff-only", "afk/run-a"]).unwrap();
+    assert!(!off(&dir), "after the merge HEAD has the commit");
+
+    remove_scratch(&dir);
+}

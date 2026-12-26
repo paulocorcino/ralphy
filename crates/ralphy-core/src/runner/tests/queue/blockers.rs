@@ -4,6 +4,7 @@
 use std::collections::{HashMap, HashSet};
 
 use super::*;
+use crate::{resolve_queue_view, IssueView, QueueStatus};
 
 #[test]
 fn open_blocker_skips_then_closed_blocker_runs() {
@@ -196,4 +197,44 @@ fn an_open_blocker_skips_the_issue_whatever_names_it_table() {
 
         remove_scratch(&root);
     }
+}
+
+/// #5 is blocked by #2, which a run closed on `branch`.
+fn run_after_a_blocker_closed_on(branch: &str, name: &str) -> (QueueReport, Vec<IssueView>) {
+    let root = test_dir(name);
+    let queue = vec![issue_with_body(5, "## Blocked by\n- #2\n")];
+    let lint = crate::protocol::ProtocolReport { checks: Vec::new() };
+    let close = comments::close_comment("stamp-a", branch, &lint);
+    let tracker = RecordingTracker {
+        closed_issues: HashSet::from([2]),
+        comment_threads: HashMap::from([(2, vec!["thanks".to_owned(), close])]),
+        ..Default::default()
+    };
+    let cfg = test_cfg(&root, name);
+    let view = resolve_queue_view(&queue, &[], &[], &tracker, &FakeRepo::new()).unwrap();
+    let agent = ScriptedAgent::new(vec![Outcome::Done]);
+    let (report, _) = run_on_fake(&cfg, &queue, &agent, &tracker);
+    remove_scratch(&root);
+    (report, view.issues)
+}
+
+#[test]
+fn a_blocker_closed_on_a_branch_head_lacks_skips_the_issue_with_the_branch_named() {
+    let (report, view) = run_after_a_blocker_closed_on("unmerged/run-a", "q-blocker-off-branch");
+    let r5 = &report.worked[0];
+    assert_eq!(r5.status, ResultStatus::Skipped);
+    assert_eq!(r5.skip, Some(SkipReason::BlockedBy));
+    assert_eq!(r5.blocked_by, vec![2]);
+    assert!(!r5.closed);
+    assert_eq!(view[0].queue_status, QueueStatus::Blocked);
+    assert_eq!(view[0].blocked_by, vec![2]);
+    assert_eq!(
+        view[0].skip_reason.as_deref(),
+        Some("#2 is closed on branch 'unmerged/run-a', which is not merged into this branch")
+    );
+
+    let (report, view) = run_after_a_blocker_closed_on("afk/run-a", "q-blocker-on-branch");
+    assert!(report.worked[0].closed, "HEAD has the branch: #5 runs");
+    assert_eq!(view[0].queue_status, QueueStatus::Eligible);
+    assert_eq!(view[0].skip_reason, None);
 }

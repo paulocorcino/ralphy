@@ -99,7 +99,7 @@ impl Relayed {
             &self.payload,
             self.storage.as_deref(),
         );
-        let granted = granted || self.grant_made(&root, &mut reply);
+        let granted = self.grant_made(&root, &mut reply) || granted;
         mark_grant(&mut reply, granted);
         reply
     }

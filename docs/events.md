@@ -23,11 +23,15 @@ ralphy config get                                        # confirm (token masked
 ralphy config unset events.url                           # turn it back off
 ```
 
-These two keys live in the **global** `~/.ralphy/events.toml`, keyed by the
+These two keys live in the **global** store (`~/.ralphy`: the URL in
+`events.toml`, the token in `events.tokens`, which the daemon seals), keyed by the
 repo's `owner/repo` slug — not in `.ralphy/settings.json` — so the endpoint
 travels with you across repos while still letting different repos post to
 different endpoints. The `RALPHY_EVENTS_TOKEN` env var overrides the stored
-token for a single run (carry a token without persisting it). See the
+token for a single run (carry a token without persisting it). The daemon seals
+the token file only in its own store. When `RALPHY_EVENTS_DIR` or
+`RALPHY_DAEMON_DIR` puts the two in different folders, the token file stays
+unsealed, readable by its owner only. See the
 [configuration reference](./configuration.md#events-sink-keys-events) for how
 these keys sit alongside the rest.
 
@@ -38,7 +42,7 @@ before — the sink is purely additive.
 
 - `POST {events.url}` with `Content-Type: application/cloudevents+json`
   (CloudEvents 1.0, structured mode), one event per request. URL and token
-  are configured per repo in the global store (`~/.ralphy/events.toml`, via
+  are configured per repo in the global store (`~/.ralphy`, via
   `ralphy config set events.url` / `events.token`); the
   `RALPHY_EVENTS_TOKEN` env var overrides the stored token for a run.
 - `Authorization: Bearer <token>` when a token is configured. The token
@@ -143,7 +147,7 @@ cache-write, `out` output (ADR-0008).
 | `type` (`dev.ralphy.` prefix) | When | `data` fields |
 | --- | --- | --- |
 | `run.started` | Process begins working a queue | `repo`, `queue_labels[]`, `plan_agent`, `branch_mode`, `base` (the base branch — renamed from `branch`), `deadline_hours?`, `queue[]` — a light `{number, title}` scope list seeded from the preceding `queue.built` (the exec agent is now `data.agent.name`) |
-| `queue.built` | Queue resolved from labels | `count`, `order[]` (issue numbers), `stop_before?`; `assignee_filter?` (ADR-0021 §5 — the resolved concrete login the queue was scoped to, `@me` already resolved; `null` = whole queue); **enriched (ADR-0020)** with `issues[]` — per-issue `{number, title, labels[], queue_status, skip_reason?, blocked_by[], position?}` (`position` only on `eligible` issues) |
+| `queue.built` | Queue resolved from labels | `count`, `order[]` (issue numbers), `stop_before?`; `assignee_filter?` (ADR-0021 §5 — the resolved concrete login the queue was scoped to, `@me` already resolved; `null` = whole queue); **enriched (ADR-0020)** with `issues[]` — per-issue `{number, title, labels[], queue_status, skip_reason?, blocked_by[], position?}` (`position` only on `eligible` issues; `skip_reason` is the parking label of a `skipped` issue, or, on a `blocked` issue whose blockers are all closed, the branch that has their work) |
 | `issue.started` | Work begins on an issue | `number`, `title` |
 | `issue.planning` | Planning phase starts | `model?`, `effort?` |
 | `plan.written` | Plan artifact written | `number`, `open_steps` (`0` = infeasible), `usage {up,cr,cw,out,model}`, `steps[]` — the full checkbox list as `{text, status}` (`status`: `open` \| `checked` \| `noticed`) |
@@ -154,7 +158,7 @@ cache-write, `out` output (ADR-0008).
 | `issue.closed` | Green — the cycle closes the issue | `number`, `tokens` (flat total across **plan + execute**), `usage {up,cr,cw,out,model}` (execution phase only) |
 | `issue.non_green` | Non-green stop (stops the run) | `number`, `outcome` — the core's outcome name (e.g. `Stuck`, `Blocked`, `Timeout`); treat as an **opaque display label**, not an enum to switch on |
 | `issue.needs_split` | Planner judged the issue a bundle | `number` |
-| `issue.skipped` | Issue skipped, run continues | `number`, `kind` (`blocked_by` \| `stop_before` \| `human_return` \| `verify_failed` \| `agent_worktree_outside`), `label?` (parking label on `human_return`, ADR-0016), `blocked_by[]` (issue numbers — the still-open blocker(s) that gated a `blocked_by` skip; empty for the other kinds) |
+| `issue.skipped` | Issue skipped, run continues | `number`, `kind` (`blocked_by` \| `stop_before` \| `human_return` \| `verify_failed` \| `agent_worktree_outside`), `label?` (parking label on `human_return`, ADR-0016; on a `blocked_by` skip whose blockers are all closed, the reason: the branch that has their work, ADR-0045), `blocked_by[]` (issue numbers — the still-open blocker(s) that gated a `blocked_by` skip; empty for the other kinds) |
 | `issue.human_blocked` | Human gate in the dependency path (ADR-0014) | `number`, `on[]` (issues a person must clear) |
 | `issue.deadline_passed` | Deadline hit before the issue started | `number` |
 | `run.sleep_started` | Usage-limit sleep begins (ADR-0003) | `reset`, `target_epoch` |
