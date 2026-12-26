@@ -572,7 +572,7 @@ First the Final gates, on the clean tree after the last stage: `python -B docs/p
 `verify-all`, which reads their logs. Then what no gate proves:
 
 By hand, with a second scratch daemon in the WSL distro (its own `RALPHY_DAEMON_DIR` and port, never the operator's peer): the
-Podman or Docker containers of the distro show under the WSL host, Docker Desktop's engine shows once, a restart works, and a
+Podman (3.4.4, rootless; the check of phase C) and Docker containers of the distro show under the WSL host, Docker Desktop's engine shows once, a restart works, and a
 log follow of a loop that writes 1,000 numbered lines has them all. When no scratch peer can be started, say so in the summary
 and leave it to a person.
 

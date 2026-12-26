@@ -28,6 +28,7 @@ FILES = [
     "crates/ralphy-daemon/src/bin/daemon_engine_test_child.rs",
     "crates/ralphy-daemon/Cargo.toml",
     "Cargo.lock",
+    "docs/adr/0105-the-ade-shows-the-containers-of-each-host.md",
     "crates/ralphy-daemon/tests/containers/",
     "crates/ralphy-daemon/ui-tests/fixtures/",
     "docs/ARCHITECTURE.md",

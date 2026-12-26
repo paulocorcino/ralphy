@@ -783,6 +783,7 @@ switch turns it off
 - `Cargo.lock` - the edge
 - `crates/ralphy-daemon/tests/containers/` - (new) the integration tests of the routes
 - `crates/ralphy-daemon/ui-tests/fixtures/` - `api-containers.json` and the reply of the switch
+- `docs/adr/0105-the-ade-shows-the-containers-of-each-host.md` - D5: the ID of a Podman engine
 - `docs/ARCHITECTURE.md` - §7 and §9 rows: the read route is built
 
 Read also: `crates/ralphy-daemon/src/quota/setting.rs`, `crates/ralphy-daemon/src/routes/ws_command/quota_verbs.rs`,
@@ -793,7 +794,10 @@ Read also: `crates/ralphy-daemon/src/quota/setting.rs`, `crates/ralphy-daemon/sr
 1. Three split commits, one per file marked `split first`.
 2. In the crate: the endpoints of D5 (`tcp://`, `ssh://` and a pipe with a server name are remote; `DOCKER_HOST` and the current
    context read from their files, the platform defaults, both Docker Desktop pipes, the Podman sockets), tried in parallel, 2 s
-   each and 3 s in all; engines with one `info.ID` are one. A closed `EngineState` holds the D7 states and the D6 refusal.
+   each and 3 s in all; engines with one ID are one. **Podman makes a new
+   `info.ID` for each call** (measured on 3.4.4), so the ID of a Podman engine, for the search and in the route, is made from
+   `Name` and `DockerRootDir`, which are stable. The podman fixture answers a new `info.ID` each time, and C3.2 covers both
+   kinds. Write this fact in D5 of the ADR. A closed `EngineState` holds the D7 states and the D6 refusal.
 3. "Not installed" shows no row when no other endpoint of that kind is known; a machine with no engine at all gets one line that
    says so. Every other state has a row.
 4. In the daemon: nothing starts at boot. The first read searches; two reads at once share the search; a search older than 60 s

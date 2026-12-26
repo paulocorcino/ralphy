@@ -756,6 +756,8 @@ Read also: `crates/ralphy-daemon/src/containers.rs`.
 1. Add the tunnel of D4 to the search when `wslc` is on the `PATH`: argv `system session run env RALPHY_ENGINE_TUNNEL=<daemon
    id> docker system dial-stdio`. Healthy = negotiated and `ping` answered within 5 s; else "engine API not reachable" with the
    code (`WSLC_E_*`, `ERROR_*`) or the exit code, never the localized text.
+   The first `wslc` read of a cold session took 3.9 s (measured), past the 3 s of the search: the search answers without it, the
+   tunnel goes on to its own 5 s, and its result reaches the page with no second open. No false "not reachable" in between.
 2. The engine's kind is WSL containers because of its transport, not of what `/info` says: the engine calls itself Docker.
 3. The sweep runs once per daemon life, at the first view open, as Stage 1 of phase A measured it.
 4. Events and later logs hold a connection, so each gets its own tunnel from the pool: prove it with the call log.
