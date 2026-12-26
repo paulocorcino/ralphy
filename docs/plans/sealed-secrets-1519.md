@@ -102,4 +102,31 @@ Decisions that hold in every phase:
 | H | `sealed-secrets-1519-h.md` | the commit after `39ccb4b42` | closed |
 | F | `sealed-secrets-1519-f.md` | the commit after `cec3f9a4a` | closed |
 | D | `sealed-secrets-1519-d.md` | the commit after `8498de0ae` | closed, `release.yml` run open |
-| E | `sealed-secrets-1519-e.md` | | |
+| E | `sealed-secrets-1519-e.md` | the commit after `4822c1e16` | closed |
+
+The first `release.yml` run (51879097749, on phase D): Linux 5584 and Windows 5609 tests green, macOS 26 on Apple silicon
+5579 of 5580. `1945065cc` fixes the one that failed.
+
+**Left for a person, before a release tag** (no release between the merge of phase B and the merge of phase D):
+
+- A green `release.yml` run on the last branch. Read in its Linux log if the real `systemd-creds` worked.
+- Windows over `ssh` with a key: `ralphy daemon describe --with-token`, and the change of the keys file.
+- macOS: a new `ssh` session with the peer key, the change of the keys file, and an update of Ralphy on a Mac.
+- WSL: the steps in `docs/BUILDING.md`, with a service of the user manager and a session over SSH.
+- Telegram and events: one real message and one real event from a store that was in clear before.
+- `xtask capabilities` asks a person to approve the new `unsafe` blocks and the dependency on the pull request.
+
+**Limits to write in the release notes:**
+
+- After the update, the browser that opens first stays signed in; the others sign in once more. A script with a copied
+  token needs the new one. A vault is replaced at the next typed password: update the other hosts first.
+- An older version cannot read a sealed store. The automatic restore of `update-ralphy.ps1` puts an older version back.
+- `docs/BUILDING.md` lists what closes a store on each system.
+
+**Follow-up work, in no issue yet unless named:**
+
+- The Secure Enclave on macOS: #1533.
+- A way to dismiss a removed host that never comes back; `ralphy doctor` names it for good.
+- `POST /api/security/totp/confirm` replaces a live seed with no second check.
+- A move up in WSL can save two of its five calls of the Windows binary.
+

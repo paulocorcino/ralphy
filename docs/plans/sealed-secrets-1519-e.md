@@ -534,6 +534,11 @@ No file is in two stages; each stage's `Files:` list is the index.
 ## End-to-end summary (parent fills after final stage)
 | Stage | Title | Tier | Effort | Model used | Checks proven | Commit SHA | Status | Report |
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
+| 1 | Seal through the Ralphy binary for Windows | critical | extended | opus | 19/19 | 8310fad74 | integrated | `e-stage-1` |
+
+One review, answered: `docs/plans/reports/sealed-secrets-1519-e_reviewer_001.md`. Final gates green at `4822c1e16`: the
+Windows suite ran 5625 tests. In WSL 110 of 111 sealing tests are green; the last one needs the repository beside it.
+A real round trip from WSL through the built binary works, and a cut or newer request is refused.
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
 
