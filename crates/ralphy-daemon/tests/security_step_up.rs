@@ -4,7 +4,8 @@
 //! with the login's anti-replay and throttle; with a password enrolled,
 //! `/api/security/password` demands the current one and a body with no
 //! `password` field never clears it. With nothing armed every one of them stays
-//! frictionless (bootstrap). Drives the `Router` in-process via `oneshot`, like
+//! frictionless (bootstrap). A new authenticator app over a live one costs a
+//! code of the live one. Drives the `Router` in-process via `oneshot`, like
 //! `tests/security_routes.rs`.
 //!
 //! SOLE env-setter in its file: `RALPHY_DAEMON_DIR` is process-global, so this
@@ -76,12 +77,16 @@ fn post_form(path: &str, body: String) -> Request<Body> {
 /// must not widen the public API to compute a code). `offset` steps of 30 s
 /// away from now, for the replay case.
 fn code(offset: i64) -> String {
+    code_of(SEED, offset)
+}
+
+fn code_of(seed: &[u8], offset: i64) -> String {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .expect("read the system clock")
         .as_secs();
     let counter = (now / 30).cast_signed() + offset;
-    let mut mac = Hmac::<Sha1>::new_from_slice(SEED).expect("key the HMAC");
+    let mut mac = Hmac::<Sha1>::new_from_slice(seed).expect("key the HMAC");
     mac.update(&counter.cast_unsigned().to_be_bytes());
     let hs = mac.finalize().into_bytes();
     let off = usize::from(hs.last().expect("a SHA-1 digest is 20 bytes") & 0x0f);
@@ -145,7 +150,54 @@ async fn posture_downgrades_cost_a_fresh_factor_once_one_is_armed() {
     lowering_the_gate_costs_the_next_code(&state, &dir).await;
     failures_lock_the_step_up_out(&state, &dir).await;
 
+    a_new_app_over_a_live_one_costs_a_code_of_the_live_one().await;
+
     std::env::remove_var("RALPHY_DAEMON_DIR");
+}
+
+/// Runs last, on its own store: it spends a code of its own.
+async fn a_new_app_over_a_live_one_costs_a_code_of_the_live_one() {
+    const NEW_SEED: &[u8] = b"09876543210987654321";
+    let dir = tempfile::tempdir().expect("make the store folder");
+    std::env::set_var("RALPHY_DAEMON_DIR", dir.path());
+    let state = AuthState::localhost();
+    let live = ralphy_daemon::totp::seed_path_in(dir.path());
+    arm_seed(dir.path());
+    ralphy_daemon::totp::save_seed_to(
+        &ralphy_daemon::totp::Seed::from_bytes(NEW_SEED.to_vec()),
+        &ralphy_daemon::totp::pending_seed_path_in(dir.path()),
+    )
+    .expect("save the pending seed");
+    let live_secret = || {
+        ralphy_daemon::totp::load_seed_from(&live)
+            .expect("load the live seed")
+            .map(|seed| seed.secret_base32())
+    };
+    let before = live_secret();
+
+    let new_code = code_of(NEW_SEED, 0);
+    for current in ["", "&current=000000"] {
+        let resp = app(&state)
+            .oneshot(post_form(
+                "/api/security/totp/confirm",
+                format!("code={new_code}{current}"),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::UNAUTHORIZED, "{current:?}");
+        assert_eq!(live_secret(), before, "the live app stands: {current:?}");
+    }
+
+    let resp = app(&state)
+        .oneshot(post_form(
+            "/api/security/totp/confirm",
+            format!("code={}&current={}", code_of(NEW_SEED, 0), code(0)),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert!(body_string(resp).await.contains("\"confirmed\":true"));
+    assert_ne!(live_secret(), before, "the new app is the live one");
 }
 
 /// With nothing armed, every downgrade is free.
