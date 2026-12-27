@@ -341,7 +341,7 @@ test("a line under each CPU and memory number explains it", async () => {
     assert.deepEqual(cpu["CPU in use"], ["7", "%", "", "Highest in the last hour: 40 %"]);
     assert.deepEqual(cpu.Processes, ["367", "", "", "5,240 threads in total"]);
     assert.equal(cpu["Up time"][0], "8d 21h");
-    assert.match(cpu["Up time"][3], /^Since 1[34] Dec, \d\d:\d\d$/u);
+    assert.match(cpu["Up time"][3], /^Since 1[34]\/12, \d\d:\d\d$/u);
 
     clickItem(page, "Memory");
     const memory = statRow(page);

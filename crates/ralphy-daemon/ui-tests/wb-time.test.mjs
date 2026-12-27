@@ -2,9 +2,11 @@
 // dates are built from local parts, so no test depends on the zone it runs in.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { inLocale } from "./browser-locale.mjs";
 import {
   axisTimes,
   calendarDay,
+  calendarDayShort,
   clockTime,
   dayText,
   exactTime,
@@ -27,7 +29,7 @@ test("a value that is no instant gives no text", () => {
   }
 });
 
-test("a time of day has 24 hours, and midnight is 00", () => {
+test("a time of day has two digits for the minutes, and midnight is 00 in 24 hours", () => {
   assert.equal(clockTime(NOW), "14:02");
   assert.equal(clockTime(new Date(NOW).toISOString()), "14:02");
   assert.equal(clockTime(at(2026, 0, 5, 0, 5)), "00:05");
@@ -35,30 +37,30 @@ test("a time of day has 24 hours, and midnight is 00", () => {
 
 test("a moment leaves out the parts that are the same as now", () => {
   assert.equal(momentTime(at(2026, 0, 5, 0, 0), NOW), "00:00");
-  assert.equal(momentTime(at(2026, 0, 4, 23, 59), NOW), "4 Jan, 23:59");
-  assert.equal(momentTime(at(2025, 11, 31, 9, 2), NOW), "31 Dec 2025, 09:02");
+  assert.equal(momentTime(at(2026, 0, 4, 23, 59), NOW), "04/01, 23:59");
+  assert.equal(momentTime(at(2025, 11, 31, 9, 2), NOW), "31/12/2025, 09:02");
 });
 
 test("a time to wait for has a weekday only while it names one day", () => {
   assert.equal(nextTime(at(2026, 0, 5, 20, 0), NOW), "20:00");
   assert.equal(nextTime(at(2026, 0, 6, 9, 0), NOW), "Tue 09:00");
-  assert.equal(nextTime(at(2026, 0, 12, 9, 0), NOW), "12 Jan, 09:00");
+  assert.equal(nextTime(at(2026, 0, 12, 9, 0), NOW), "12/01, 09:00");
   // A reset that passed is no wait.
-  assert.equal(nextTime(at(2026, 0, 4, 9, 0), NOW), "4 Jan, 09:00");
+  assert.equal(nextTime(at(2026, 0, 4, 9, 0), NOW), "04/01, 09:00");
 });
 
 test("a full time is always complete, in the zone it is given", () => {
   const instant = "2026-10-15T19:48:00Z";
-  assert.equal(fullTime(instant, "UTC"), "15 Oct 2026, 19:48");
-  assert.equal(fullTime(instant, "America/Sao_Paulo"), "15 Oct 2026, 16:48");
+  assert.equal(fullTime(instant, "UTC"), "15/10/2026, 19:48");
+  assert.equal(fullTime(instant, "America/Sao_Paulo"), "15/10/2026, 16:48");
 });
 
 test("an exact time has the seconds", () => {
-  assert.equal(exactTime(NOW), "5 Jan 2026, 14:02:47");
+  assert.equal(exactTime(NOW), "05/01/2026, 14:02:47");
 });
 
 test("a day has no time of day", () => {
-  assert.equal(dayText(NOW), "5 Jan 2026");
+  assert.equal(dayText(NOW), "05/01/2026");
 });
 
 test("a date with no time is the same day in each zone", () => {
@@ -66,7 +68,7 @@ test("a date with no time is the same day in each zone", () => {
   try {
     for (const tz of ["Pacific/Honolulu", "Pacific/Auckland"]) {
       process.env.TZ = tz;
-      assert.equal(calendarDay("2026-12-06"), "6 Dec 2026");
+      assert.equal(calendarDay("2026-12-06"), "06/12/2026");
     }
   } finally {
     if (zone === undefined) delete process.env.TZ;
@@ -96,14 +98,50 @@ test("runningTime steps down through the units and never renders a negative", ()
 });
 
 // `Intl` puts a narrow no-break space before AM and PM.
-const texts = (ticks, step, locale) => axisTimes(ticks, step, locale).map((t) => t.replaceAll("\u202F", " "));
+const spaced = (text) => text.replaceAll("\u202F", " ");
 
-test("the ticks of an axis are in the format of the locale, with seconds only when they differ by them", () => {
+// The instants are made here: a test before this one can leave another zone.
+const forms = () => {
+  const now = at(2026, 0, 5, 14, 2, 47);
+  return [
+    clockTime(at(2026, 0, 5, 9, 2)),
+    fullTime(now),
+    exactTime(now),
+    dayText(now),
+    calendarDay("2026-12-06"),
+    calendarDayShort("2026-12-06"),
+    momentTime(at(2026, 0, 4, 23, 59), now),
+    nextTime(at(2026, 0, 6, 9, 0), now),
+  ];
+};
+const shown = (locale) => inLocale(locale, forms).map((text) => spaced(text));
+
+test("each form is in the format of the browser's language, with the weekday in English", () => {
+  assert.deepEqual(shown("pt-BR"), [
+    "09:02",
+    "05/01/2026, 14:02",
+    "05/01/2026, 14:02:47",
+    "05/01/2026",
+    "06/12/2026",
+    "06/12",
+    "04/01, 23:59",
+    "Tue 09:00",
+  ]);
+  assert.deepEqual(shown("en-US"), [
+    "9:02 AM",
+    "1/5/2026, 2:02 PM",
+    "1/5/2026, 2:02:47 PM",
+    "1/5/2026",
+    "12/6/2026",
+    "12/6",
+    "1/4, 11:59 PM",
+    "Tue 9:00 AM",
+  ]);
+});
+
+test("the ticks of an axis have seconds only when they differ by them, and midnight shows its day", () => {
   const afternoon = at(2026, 0, 5, 14, 2, 47);
-  assert.deepEqual(texts([afternoon], 5000, "pt-BR"), ["14:02:47"]);
-  assert.deepEqual(texts([afternoon], 5000, "en-US"), ["2:02:47 PM"]);
-  assert.deepEqual(texts([afternoon], 60_000, "pt-BR"), ["14:02"]);
-  const night = [at(2026, 0, 4, 18, 0), at(2026, 0, 5, 0, 0)];
-  assert.deepEqual(texts(night, 21_600_000, "pt-BR"), ["18:00", "05/01"], "midnight shows its day");
-  assert.deepEqual(texts(night, 21_600_000, "en-US"), ["6:00 PM", "1/5"]);
+  assert.deepEqual(axisTimes([afternoon], 5000), ["14:02:47"]);
+  assert.deepEqual(axisTimes([afternoon], 60_000), ["14:02"]);
+  assert.deepEqual(axisTimes([at(2026, 0, 4, 18, 0), at(2026, 0, 5, 0, 0)], 21_600_000), ["18:00", "05/01"]);
 });

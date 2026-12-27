@@ -2,6 +2,7 @@
 // Properties dialog, as pure functions.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import "./browser-locale.mjs";
 import {
   folderContents,
   folderSize,
@@ -30,7 +31,7 @@ test("a size above the last unit stays in terabytes", () => {
 
 test("a time the system does not keep reads Unknown", () => {
   assert.equal(modifiedText(), "Unknown");
-  assert.equal(modifiedText(Date.UTC(2026, 9, 15, 19, 48)).startsWith("15 Oct 2026"), true);
+  assert.equal(modifiedText(Date.UTC(2026, 9, 15, 19, 48)).startsWith("15/10/2026"), true);
 });
 
 test("the type of a file is what the workbench would do with it", () => {
