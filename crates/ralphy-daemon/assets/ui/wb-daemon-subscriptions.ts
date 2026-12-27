@@ -1,7 +1,8 @@
 /* ---------------------------------------------------------------------------
    ralphy workbench shell — the subscriptions on the page socket
 
-   The tree, runs and changes subscriptions of a project, the page's
+   The tree, runs and changes subscriptions of a project, the engines of
+   the Containers tab (`subscribeContainers`), the page's
    meter of each machine (`subscribeMachine`) and the detail of one machine
    (`subscribeMachineDetail`). Each holds a
    channel of its own on the page's one socket (ADR-0082), which
@@ -11,6 +12,7 @@
 --------------------------------------------------------------------------- */
 import { socketFrame } from "./wb-api.ts";
 import type { Channel, ChannelKind, CloseReason, PageChannels } from "./wb-channels.ts";
+import type { ContainersLoad } from "./wb-containers-wire.d.ts";
 import type { MeterFrame } from "./wb-machine-store.ts";
 import type { DetailFrame, DetailView, TopSort } from "./wb-machine-wire.d.ts";
 
@@ -32,6 +34,18 @@ type ChannelHandlers = {
   onOpen: (send: (frame: Uint8Array) => boolean, reopened: boolean) => void;
   /** Each command frame the daemon sends on the channel, and its bytes. */
   onPush: (frame: PushFrame, inner: Uint8Array) => void;
+  /** The daemon or the socket ended the channel; `close` does not call it. */
+  onClosed?: () => void;
+};
+
+/** What the Containers tab hears on its channel. */
+export type ContainersHandlers = {
+  /** The lists of an engine changed. */
+  onDirty: () => void;
+  onLoad: (frame: ContainersLoad) => void;
+  /** Each open of the channel; `reopened` is false on the first one. */
+  onOpen: (reopened: boolean) => void;
+  onClosed: () => void;
 };
 
 /** The payload of a channel's open. */
@@ -73,7 +87,7 @@ export function createSubscriptions({
   // next open of the socket. Each open sends `open` as the channel's payload.
   function channelSubscription(
     kind: ChannelKind,
-    { onOpen, onPush }: ChannelHandlers,
+    { onOpen, onPush, onClosed }: ChannelHandlers,
     open: OpenPayload = {},
   ) {
     let channel: Channel | null = null;
@@ -92,6 +106,7 @@ export function createSubscriptions({
         if (f) onPush(f, inner);
       };
       ch.onClosed = (ended: CloseReason) => {
+        onClosed?.();
         if (ended !== "socket-lost") reopenLater(channels);
       };
       onOpen((frame) => ch.send(frame), reopened);
@@ -249,6 +264,28 @@ export function createSubscriptions({
     return { close: sub.close };
   }
 
+  // Open ONE `containers` channel at the `list` level (ADR-0105 D13). The
+  // daemon reads its engines only while such a channel is open.
+  function subscribeContainers({ onDirty, onLoad, onOpen, onClosed }: ContainersHandlers) {
+    const sub = channelSubscription(
+      "containers",
+      {
+        onOpen: (_send, reopened) => {
+          onOpen(reopened);
+        },
+        onPush: (f, inner) => {
+          if (f.verb === "containers.dirty") onDirty();
+          else if (f.verb === "containers.load") {
+            onLoad(socketFrame<{ payload: ContainersLoad }>(inner).payload);
+          }
+        },
+        onClosed,
+      },
+      { level: "list" },
+    );
+    return { close: sub.close };
+  }
+
   // A `machine` channel opened with `open`: the bytes of each frame of `verb` go to `onFrame`.
   function machineChannel(open: OpenPayload, verb: string, onFrame: (inner: Uint8Array) => void) {
     return channelSubscription(
@@ -309,6 +346,7 @@ export function createSubscriptions({
     subscribeTree,
     subscribeRuns,
     subscribeChanges,
+    subscribeContainers,
     subscribeMachine,
     subscribeMachineDetail,
   };

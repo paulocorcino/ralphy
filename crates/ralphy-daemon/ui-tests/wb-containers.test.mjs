@@ -183,7 +183,7 @@ test("each word the daemon sends has its own name or text", () => {
   const [sample] = fixture("api-containers").daemons[0].engines;
   const view = (fields) => {
     const engine = { ...sample, reason: undefined, endpoint: undefined, ...fields };
-    return hostsView(withEngines(engine).daemons, "all", "", [])[0].engines[0];
+    return hostsView(withEngines(engine).daemons, "all", "", { groups: [], loads: {} })[0].engines[0];
   };
   const kinds = {
     "docker-linux": "Docker Linux",

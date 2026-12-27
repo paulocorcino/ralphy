@@ -3,15 +3,19 @@
    (ADR-0105 D7). Pure: no Alpine and no page. */
 import type {
   ContainerEntry,
+  ContainerLoad,
   ContainerPort,
   ContainerState,
+  ContainersLoad,
   DaemonContainers,
   EngineAnswer,
   EngineKind,
   EngineReason,
 } from "./wb-containers-wire.d.ts";
 import type { Group } from "./wb-fleet.ts";
-import { gigabytes } from "./wb-machine-load.ts";
+import { cpuPercent, gigabytes, memorySize } from "./wb-machine-load.ts";
+import type { MeterEntry } from "./wb-machine-load.ts";
+import { DASH } from "./wb-machine-reason.ts";
 import { fullTime } from "./wb-time.ts";
 
 /** Which containers the list shows. */
@@ -21,6 +25,10 @@ export type RowView = {
   key: string;
   name: string;
   title: string;
+  cpu: string;
+  /** The `:style` of the CPU bar, or "" when there is no number. */
+  cpuFill: string;
+  memory: string;
   ports: string;
   status: string;
   statusTitle: string;
@@ -122,7 +130,7 @@ function portText({ public: host, private: inside, protocol }: ContainerPort): s
 
 /** Each port once: an engine lists a published port once for each address. */
 function portsText(ports: ContainerPort[]): string {
-  return [...new Set(ports.map((port) => portText(port)))].join(", ") || "—";
+  return [...new Set(ports.map((port) => portText(port)))].join(", ") || DASH;
 }
 
 /** The words of the engine, with the code and what stands in brackets set apart. */
@@ -149,12 +157,27 @@ function statusTitle({ status, created }: ContainerEntry): string {
   return [status ?? "", made].filter((line) => line !== "").join("\n");
 }
 
-function rowOf(entry: ContainerEntry): RowView {
+type Loads = Map<string, ContainerLoad>;
+
+/** The load cells of a row; a container that does not run has none. */
+function loadCells(entry: ContainerEntry, load: ContainerLoad | undefined) {
+  const shown = entry.state === "running" ? load : undefined;
+  const cpu = shown?.cpu ?? null;
+  const memory = shown?.memory ?? null;
+  return {
+    cpu: cpu === null ? DASH : `${cpu.toFixed(1)} %`,
+    cpuFill: cpu === null ? "" : `width: ${Math.min(100, cpu)}%`,
+    memory: memory === null ? DASH : memorySize(memory),
+  };
+}
+
+function rowOf(entry: ContainerEntry, load: ContainerLoad | undefined): RowView {
   const dot = markOf(entry);
   return {
     key: entry.id,
     name: entry.name ?? entry.id.slice(0, 12),
     title: entry.image ?? "",
+    ...loadCells(entry, load),
     ports: portsText(entry.ports),
     status: statusText(entry),
     statusTitle: statusTitle(entry),
@@ -196,7 +219,10 @@ function byProject(entries: ContainerEntry[]): [string, ContainerEntry[]][] {
   return single ? [...named, ["", single]] : named;
 }
 
-function groupOf(engine: string, project: string, all: ContainerEntry[], shown: Shown): GroupView {
+type Grouped = { engine: string; shown: Shown; loads: Loads };
+
+function groupOf(project: string, all: ContainerEntry[], from: Grouped): GroupView {
+  const { engine, shown, loads } = from;
   const compose = project !== "";
   return {
     key: `${engine}/${project}`,
@@ -204,7 +230,7 @@ function groupOf(engine: string, project: string, all: ContainerEntry[], shown: 
     compose,
     icon: compose ? "bi-stack" : "bi-box",
     count: compose ? `${runningOf(all)} / ${all.length} running` : String(all.length),
-    rows: all.filter((e) => shown(e)).map((e) => rowOf(e)),
+    rows: all.filter((e) => shown(e)).map((e) => rowOf(e, loads.get(e.id))),
   };
 }
 
@@ -228,9 +254,16 @@ function reasonOf(engine: EngineAnswer, groups: GroupView[], query: string): str
   return engine.more > 0 ? `${engine.more} more containers are not shown.` : "";
 }
 
-function engineOf(key: string, engine: EngineAnswer, shown: Shown, query: string): EngineView {
+/** The load of each container of `engine` in the last frame of its daemon. */
+function loadsOf(engine: EngineAnswer, frame: ContainersLoad | undefined): Loads {
+  const sampled = frame?.engines.find((one) => one.id === engine.id)?.containers ?? [];
+  return new Map(sampled.map((load) => [load.id, load]));
+}
+
+function engineOf(engine: EngineAnswer, from: Grouped, query: string): EngineView {
+  const key = from.engine;
   const groups = byProject(engine.containers)
-    .map(([project, all]) => groupOf(key, project, all, shown))
+    .map(([project, all]) => groupOf(project, all, from))
     .filter((group) => group.rows.length > 0);
   return {
     key,
@@ -249,12 +282,15 @@ function groupFor(row: DaemonContainers, groups: Group[]): Group | null {
   return groups.find((g) => g.daemon === row.daemon) ?? groups.find((g) => g.local) ?? null;
 }
 
+/** What the page knows beside the reply: the sidebar groups, the last load of each daemon. */
+export type PageFacts = { groups: Group[]; loads: Record<string, ContainersLoad> };
+
 /** The hosts of the reply, with the rows that the filter and the text keep. */
 export function hostsView(
   rows: DaemonContainers[],
   filter: Filter,
   query: string,
-  groups: Group[],
+  { groups, loads }: PageFacts,
 ): HostView[] {
   const shown = shownBy(filter, query);
   return rows.map((row) => {
@@ -264,9 +300,21 @@ export function hostsView(
       group: groupFor(row, groups),
       note: row.state === "off" ? "The containers view is off on this host." : "",
       running: `${runningOf(row.engines.flatMap((e) => e.containers))} running`,
-      engines: row.engines.map((engine, at) => engineOf(`${key}/${at}`, engine, shown, query)),
+      engines: row.engines.map((engine, at) => {
+        const from = { engine: `${key}/${at}`, shown, loads: loadsOf(engine, loads[key]) };
+        return engineOf(engine, from, query);
+      }),
     };
   });
+}
+
+/** The load of a host's machine, or "" while the page has none. */
+export function hostLoadText(entry: MeterEntry | null): string {
+  if (entry === null) return "";
+  const cpu = cpuPercent(entry);
+  const m = entry.memory;
+  const used = m === null ? DASH : `${gigabytes(m.used)}/${gigabytes(m.total)} GB`;
+  return `CPU ${cpu === null ? DASH : `${cpu} %`} · Mem ${used}`;
 }
 
 /** How many containers there are, and how many of them run. */

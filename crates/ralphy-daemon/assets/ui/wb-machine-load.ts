@@ -62,6 +62,7 @@ const HIGH_AT = 95;
 const RESERVED_WARN_AT = 90;
 const RESERVED_HIGH_AT = 95;
 const GIB = 1024 ** 3;
+const MIB = 1024 ** 2;
 const RATE_UNITS = ["B/s", "KB/s", "MB/s", "GB/s"];
 
 /** The level of a bar for `percent`; `null` is a value that is not known. */
@@ -80,6 +81,13 @@ function percentOf(used: number, whole: number): number {
 /** Bytes as GB of 1024³ bytes, with one decimal. */
 export function gigabytes(bytes: number): string {
   return (bytes / GIB).toFixed(1);
+}
+
+/** Bytes of memory as a table cell shows them: `212 MB`, `1.2 GB`. */
+export function memorySize(bytes: number): string {
+  if (bytes >= GIB) return `${gigabytes(bytes)} GB`;
+  if (bytes >= MIB) return `${Math.round(bytes / MIB)} MB`;
+  return `${Math.round(bytes / 1024)} KB`;
 }
 
 /** Bytes per second as a number with one decimal and its unit, in steps of 1024. */

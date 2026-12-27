@@ -1,34 +1,47 @@
 /* ---------------------------------------------------------------------------
    The Containers tab: the container engines of this machine with their
-   containers, or why an engine cannot be read (ADR-0105 D9; ADR-0073 D2).
+   containers, or why an engine cannot be read (ADR-0105 D9, D13, D14;
+   ADR-0073 D2).
 
    `wbContainers` is on the `.containers-tab` element. It reads the route when
    its tab comes to the front, never before: a read makes the daemon call every
-   engine. It tells the rail button and hears the switch through
-   `workbench:containers-state`. `wb-containers-view.ts` builds the list.
+   engine. While the tab is in front it holds the `containers` channel, which
+   says when to read again and gives the load of each container. The load of a
+   host is the machine's, from the store `machine`. It tells the rail button and
+   hears the switch through `workbench:containers-state`.
+   `wb-containers-view.ts` builds the list.
 
    `main.ts` registers it as `wbContainers` (ADR-0075 D5).
    --------------------------------------------------------------------------- */
 import { component, emptyRecord } from "./wb-alpine.ts";
 import type { AlpineMagics } from "./wb-alpine.ts";
 import { apiFetch } from "./wb-api.ts";
-import { allOff, counts, hostsView } from "./wb-containers-view.ts";
-import type { Filter } from "./wb-containers-view.ts";
-import type { DaemonContainers } from "./wb-containers-wire.d.ts";
+import { allOff, counts, hostLoadText, hostsView } from "./wb-containers-view.ts";
+import type { Filter, HostView } from "./wb-containers-view.ts";
+import type { ContainersLoad, DaemonContainers } from "./wb-containers-wire.d.ts";
 import { sendWindow } from "./wb-events.ts";
 
 const TAB = "containers";
 const UNREAD = "Could not read the containers.";
 const everyContainer = (): Filter => "all";
+/** How long a hidden page keeps its channel: a short look at another app ends nothing. */
+const HIDDEN_CLOSE_MS = 30000;
 
 export function wbContainers() {
+  let channel: { close: () => void } | null = null;
+  let hidden: ReturnType<typeof setTimeout> | undefined;
+  // Whether a read is wanted, and whether it searches for engines again.
+  let wanted: boolean | null = null;
+  let reading: Promise<void> | null = null;
   return component([], {
     /** The rows of the last reply, or null before the first one. */
     daemons: null as DaemonContainers[] | null,
     error: "",
     loading: false,
-    /** The number of the last read: an older reply is dropped. */
-    read: 0,
+    /** Whether the channel is open. */
+    live: false,
+    /** The last load frame of each daemon. */
+    loads: emptyRecord<ContainersLoad>(),
     /** Whether the tab was on screen at the last look. */
     here: false,
     filter: everyContainer(),
@@ -37,16 +50,75 @@ export function wbContainers() {
     folded: emptyRecord<boolean>(),
 
     // Run by `x-effect`: read each time the tab comes to the front.
-    follow(this: AlpineMagics & { here: boolean; load: () => Promise<void> }) {
+    follow() {
       const here = this.$store.tabs.active === TAB;
       if (here === this.here) return;
       this.here = here;
-      if (here) void this.load();
+      if (!here) {
+        this.drop();
+        return;
+      }
+      this.$store.machine.watch();
+      this.hold();
+      void this.load();
     },
+    hold() {
+      if (channel !== null || document.visibilityState === "hidden") return;
+      channel = window.WBDaemon.subscribeContainers({
+        onDirty: () => {
+          void this.load();
+        },
+        onLoad: (frame) => {
+          this.loads = { ...this.loads, [frame.daemon ?? "local"]: frame };
+        },
+        // A channel that opens again may have lost frames.
+        onOpen: (reopened) => {
+          this.live = true;
+          if (reopened) void this.load();
+        },
+        onClosed: () => {
+          this.lost();
+        },
+      });
+    },
+    lost() {
+      this.live = false;
+      this.loads = emptyRecord<ContainersLoad>();
+    },
+    drop() {
+      clearTimeout(hidden);
+      channel?.close();
+      channel = null;
+      this.lost();
+    },
+    pageChanged() {
+      clearTimeout(hidden);
+      if (!this.here) return;
+      if (document.visibilityState === "hidden") {
+        hidden = setTimeout(() => {
+          this.drop();
+        }, HIDDEN_CLOSE_MS);
+      } else if (channel === null) {
+        this.hold();
+        void this.load();
+      }
+    },
+    // Reads never overlap: a call during a read makes one more after it.
     // `fresh` asks the daemon to search for engines again.
-    async load(fresh = false) {
-      this.read += 1;
-      const read = this.read;
+    load(fresh = false): Promise<void> {
+      wanted = wanted === true || fresh;
+      reading ??= this.drain();
+      return reading;
+    },
+    async drain() {
+      while (wanted !== null) {
+        const fresh = wanted;
+        wanted = null;
+        await this.readList(fresh);
+      }
+      reading = null;
+    },
+    async readList(fresh: boolean) {
       this.loading = true;
       this.error = "";
       try {
@@ -54,15 +126,12 @@ export function wbContainers() {
         const res = await apiFetch("GET /api/containers?local", { query });
         if (!res.ok) throw new Error(`the daemon answered ${res.status}`);
         const { daemons } = await res.json();
-        if (read !== this.read) return;
         this.daemons = daemons;
-        this.loading = false;
         sendWindow(window, "workbench:containers-state", { on: !allOff(daemons) });
       } catch {
-        if (read !== this.read) return;
         this.error = UNREAD;
-        this.loading = false;
       }
+      this.loading = wanted !== null;
     },
     // The Refresh button: the only read that does not take the daemon's kept search.
     refresh() {
@@ -84,9 +153,23 @@ export function wbContainers() {
       const none = this.daemons.every((row) => row.engines.length === 0);
       return none && !allOff(this.daemons) ? "No container engine was found." : "";
     },
-    hosts(this: AlpineMagics & { daemons: DaemonContainers[] | null } & Shown) {
+    hosts(this: AlpineMagics & Listed) {
       const groups = this.$store.projects.fleetGroups();
-      return hostsView(this.daemons ?? [], this.filter, this.query, groups);
+      const facts = { groups, loads: this.loads };
+      return hostsView(this.daemons ?? [], this.filter, this.query, facts);
+    },
+    hostLoad(this: AlpineMagics, { group }: HostView) {
+      return hostLoadText(group === null ? null : this.$store.machine.entryOf(group));
+    },
+    hostTitle(this: AlpineMagics, { group }: HostView) {
+      return group === null ? "" : this.$store.machine.summaryTitle(group);
+    },
+    liveShown() {
+      return this.live && this.listShown();
+    },
+    liveText() {
+      const hosts = this.daemons?.length ?? 0;
+      return `Live · ${hosts} ${hosts === 1 ? "host" : "hosts"}`;
     },
     runningLabel() {
       return `Running ${counts(this.daemons ?? []).running}`;
@@ -117,4 +200,9 @@ export function wbContainers() {
   });
 }
 
-type Shown = { filter: Filter; query: string };
+type Listed = {
+  daemons: DaemonContainers[] | null;
+  filter: Filter;
+  query: string;
+  loads: Record<string, ContainersLoad>;
+};
