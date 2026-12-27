@@ -117,6 +117,9 @@
   "view": "performance",
   "volumes": [
     {
+      "disks": [
+        "Disk 1"
+      ],
       "free": 137438953472,
       "mount": "C:",
       "total": 549755813888,

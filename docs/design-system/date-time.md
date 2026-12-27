@@ -12,6 +12,9 @@ Layer: element (atom). Made of: text.
 - English, as the other text of the page.
 - A 24-hour clock, with two digits for the hour: `09:02`.
 - The month as a word: `5 Jan`, not `05/01`, which is also 1 May.
+- The one exception is a time axis of a chart: `axisTimes` writes the format
+  of the browser's language, as the operator decided on 2026-12-26. A browser
+  in Portuguese shows `14:02:47`, one in American English `2:02:47 PM`.
 - No zone name, because the zone is always the one of the reader.
 
 ## Which form to use
@@ -27,6 +30,7 @@ Choose by what the reader does with the time.
 | Needs only the day                               | `dayText`        | `15 Oct 2026`                                       |
 | Reads a date that has no time, such as a release | `calendarDay`    | `6 Dec 2026`                                        |
 | Has a code that expires in minutes               | `clockTime`      | `14:02`                                             |
+| Reads the ticks of a chart                       | `axisTimes`      | `14:02:47`, `14:02`, `05/01` at midnight            |
 | Finds a file by its name                         | `fileStamp`      | `2026-10-15-1948`                                   |
 | Reads how long something has run                 | `runningTime`    | `8d 21h`, `2h 14m`, `5m`, `12s`                     |
 

@@ -143,3 +143,25 @@ fn a_counter_that_went_back_gives_no_rate() {
         "a lower read count and a lower idle time give no rate, never a negative one"
     );
 }
+
+#[test]
+fn a_windows_volume_names_each_disk_of_its_extents_once() {
+    let extents = |disks: &[u32]| {
+        let count = u32::try_from(disks.len()).expect("a short list");
+        let mut bytes = u64::from(count).to_ne_bytes().to_vec();
+        for disk in disks {
+            bytes.extend(u64::from(*disk).to_ne_bytes());
+            bytes.extend([7_u8; 16]);
+        }
+        bytes
+    };
+    assert_eq!(
+        windows::extent_disks(&extents(&[1])),
+        Some(vec!["Disk 1".to_owned()])
+    );
+    assert_eq!(
+        windows::extent_disks(&extents(&[0, 2, 0])),
+        Some(vec!["Disk 0".to_owned(), "Disk 2".to_owned()])
+    );
+    assert_eq!(windows::extent_disks(&[1, 0]), None, "a cut answer");
+}

@@ -5,6 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { UPLOT_PATH, sparkline, timeChart } from "../assets/ui/wb-chart.ts";
+import { axisTimes } from "../assets/ui/wb-time.ts";
 import { VENDOR_FAILURE_TEXT } from "../assets/ui/wb-vendor-load.ts";
 
 // The tokens as `getComputedStyle` gives them: with the space after the colon.
@@ -105,6 +106,8 @@ test("a chart update replaces its data and makes no new chart", async () => {
   assert.equal(uplot.made.length, 1, "one chart");
   assert.deepEqual(uplot.made[0].sets, [next]);
   assert.equal(uplot.made[0].opts.axes[0].stroke, "#a49c91", "the axis text is a token too");
+  const ticks = uplot.made[0].opts.axes[0].values(null, [60, 120], 0, 90, 60);
+  assert.deepEqual(ticks, axisTimes([60_000, 120_000], 60_000), "the times are those of wb-time.ts");
 });
 
 test("a chart follows the size of its holder", async () => {

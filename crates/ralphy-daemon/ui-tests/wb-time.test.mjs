@@ -3,6 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  axisTimes,
   calendarDay,
   clockTime,
   dayText,
@@ -92,4 +93,17 @@ test("runningTime steps down through the units and never renders a negative", ()
   assert.equal(runningTime(-5), "0s");
   assert.equal(runningTime(null), "0s");
   assert.equal(runningTime(), "0s");
+});
+
+// `Intl` puts a narrow no-break space before AM and PM.
+const texts = (ticks, step, locale) => axisTimes(ticks, step, locale).map((t) => t.replaceAll("\u202F", " "));
+
+test("the ticks of an axis are in the format of the locale, with seconds only when they differ by them", () => {
+  const afternoon = at(2026, 0, 5, 14, 2, 47);
+  assert.deepEqual(texts([afternoon], 5000, "pt-BR"), ["14:02:47"]);
+  assert.deepEqual(texts([afternoon], 5000, "en-US"), ["2:02:47 PM"]);
+  assert.deepEqual(texts([afternoon], 60_000, "pt-BR"), ["14:02"]);
+  const night = [at(2026, 0, 4, 18, 0), at(2026, 0, 5, 0, 0)];
+  assert.deepEqual(texts(night, 21_600_000, "pt-BR"), ["18:00", "05/01"], "midnight shows its day");
+  assert.deepEqual(texts(night, 21_600_000, "en-US"), ["6:00 PM", "1/5"]);
 });

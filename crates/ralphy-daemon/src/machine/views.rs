@@ -435,10 +435,15 @@ fn uptime_value(uptime: &Uptime) -> Value {
 /// The local fixed volumes with their space; a volume whose space the system
 /// did not give has `null` sizes.
 fn volumes_value(volumes: &Volumes) -> Value {
-    let read = volumes
-        .volumes
-        .iter()
-        .map(|v| json!({ "mount": v.mount, "total": v.total, "free": v.free, "unknown": {} }));
+    let read = volumes.volumes.iter().map(|v| {
+        json!({
+            "mount": v.mount,
+            "total": v.total,
+            "free": v.free,
+            "disks": v.disks,
+            "unknown": {},
+        })
+    });
     let unread = volumes.unreadable.iter().map(|mount| {
         json!({
             "mount": mount,

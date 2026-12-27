@@ -359,6 +359,7 @@ fn the_detail_frame_keeps_its_shape() {
             mount: "C:".to_owned(),
             total: 512 * GIB,
             free: 128 * GIB,
+            disks: vec!["Disk 1".to_owned()],
         }],
         unreadable: Vec::new(),
     });

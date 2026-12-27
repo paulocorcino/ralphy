@@ -3708,6 +3708,7 @@ dependencies = [
  "objc2-io-kit",
  "ralphy-proc-util",
  "serde_json",
+ "tempfile",
  "windows-sys 0.101.0",
 ]
 
