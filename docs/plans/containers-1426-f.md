@@ -297,6 +297,25 @@ What the investigation found, and what this phase does about it:
   plain remove. A container that does not stop is not removed.
 - **"Remove unused"** and a bulk prune are not in the issues and are not built.
 
+Rulings of the parent after phases C to E (2026-12-27), where they changed what this plan was written on:
+- **WSL containers: measure before the code.** A start through the engine's API inside the VM left `wslc` with a wrong state
+  (ADR-0105 D4, research part F). Before Stage 3 writes a removal, measure on a check object what an API removal of a container,
+  an image, a volume and a network leaves in the lists of `wslc`, and if the name and the port can be used again. Where the two
+  disagree, the removal runs the `wslc` program with a fixed argv, as `wslc start` does. The same for the lists of Stage 1.
+- **A removal never takes what the dialog did not show.** An anonymous volume is offered only when the container being removed
+  owns it and no other container mounts it; a bind mount is never offered. The engine's flag that removes volumes with a
+  container is not used: each volume goes by its own name, after the check.
+- **Podman 3.4.4** differs from Docker in replies: its image in use, its pods (a pod's infra container is not offered alone) and
+  its missing sizes are measured, not assumed.
+- **`engine_text` and "More detail"** serve each new verb and each item that was kept; a bearer gets none (D17).
+- **Peers:** the new reads and verbs go through the relay of phase D, with 55 s for a verb. A removal with many items that would
+  pass the limit says what is known: gone, kept, unknown. An operation goes on when the page goes away (phase E).
+- **Hidden values:** the history of an image goes through the same code as Origin (D17 with its limits), never a second one.
+- **The whole cycle:** `tests/browser/containers/cycle_scenarios.py` gets the removal of the container and of its image from the
+  page, in the place `step_removal` marks, on Docker, `wslc` and Podman. It is the operator's request.
+- **Real engines hold objects of the operator,** anonymous volumes among them. A check makes named objects with the check label,
+  removes only what has the name and the label, by ID, and compares the lists before and after. `sqlserver_dev` is read only.
+
 ## Swept (requirements the source did not state)
 Each theme resolves to the check ids that cover it, to `existing: <where the
 code already enforces it>`, or to `not in scope — <why>`. Every theme gets an
