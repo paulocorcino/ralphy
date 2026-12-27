@@ -11,6 +11,7 @@ containers, with the label `ralphy.check=1426` and names that start with
 | Script | What it does |
 | --- | --- |
 | `wb_containers_1426.py` | The rail item opens the tab; the containers of the check show under their compose project; an exited one shows its code; the list and its load change by themselves, for Docker and for WSL containers; the filters narrow the list; the switch turns the view off and on. Then the detail pane (`detail_scenarios.py`): Overview, Logs, Stop and Start; Shell in a Docker and in a WSL container, whose processes are gone after its tab closes, and of two shells in one container only those of the closed tab; and the same on a phone. Also a start on a port in use (`More detail`), a container that ends with code 1 after Start (`View logs`), and a shell in an image with no `sh`. Then the Stats, Origin and Network tabs and "Show values" (`tabs_scenarios.py`), with a scratch project, a network, a volume and two images of the check. Exit 0 = all pass. |
+| `wb_containers_cycle.py` | The whole life of one container, step by step (`cycle_scenarios.py`), on Docker, on WSL containers and on Podman through a daemon in WSL: made, listed, read, stopped, started and restarted, with a real connection to its published port and a shell after each start, then removed. With `--masked <container>`, a container of yours is read only, to see that its password stays hidden. It prints a table, engine x step. Exit 0 = all pass, 2 = an engine is not here. Its first lines say how to build the daemon for WSL. |
 
 Run from the repo root, with Docker running and the image `alpine:latest`. Where
 `wslc` is installed, WSL containers need that image too (`wslc pull alpine:latest`):
@@ -20,6 +21,10 @@ python tests/browser/containers/wb_containers_1426.py
 ```
 
 With `list`, `detail`, `tabs` or `hosts` after it, the script runs only that part.
+
+```sh
+python -B tests/browser/containers/wb_containers_cycle.py all --exe target/debug/ralphy.exe --peer-exe /home/<user>/ralphy-check-cycle/target/debug/ralphy
+```
 
 The screenshots go to `.ralphy/screenshots/containers-1426/`. Compare
 them with the mockups of `docs/design-system/containers/`:
