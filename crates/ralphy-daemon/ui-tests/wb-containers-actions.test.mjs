@@ -89,6 +89,33 @@ test("a restart that did not start the container again says that it is stopped",
   assert.equal(failure(page), shown);
 });
 
+test("a Stop that removes the container is no error", async (t) => {
+  const gone = {
+    status: "error",
+    failure: { domain: "daemon", code: "containers-no-container", text: { cause: "it is gone" } },
+  };
+  for (const answer of [REPLIES["engine.container.stop"], gone]) {
+    const page = await openPage(t);
+    await page.select("shop-db-1");
+    page.command = () => {
+      page.detail = { ...page.detail, state: "no-container", container: undefined };
+      return answer;
+    };
+    click(page, "Stop");
+    await flush();
+    assert.equal(failure(page), "");
+    const note = valueIn(page.pane, binding(PANE, "containers-detail-note", "x-text"));
+    assert.equal(note, "This container was removed.");
+  }
+  // A restart of a container that is gone did not do what was asked.
+  const page = await openPage(t);
+  await page.select("shop-db-1");
+  page.command = () => gone;
+  click(page, "Restart");
+  await flush();
+  assert.equal(failure(page), "Could not restart the container: it is gone.");
+});
+
 test("the buttons follow the state of the container", async (t) => {
   const page = await openPage(t);
   const held = holdCommands(page);

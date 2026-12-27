@@ -9,7 +9,7 @@ use tokio::sync::mpsc;
 
 /// Gives each page socket a [`Hold`]. A router built with no [`Drain`]
 /// (a test's, or the public `router`) gives holds that track nothing.
-#[derive(Clone, Default)]
+#[derive(Debug, Clone, Default)]
 pub(crate) struct Sockets(Option<mpsc::WeakSender<()>>);
 
 impl Sockets {

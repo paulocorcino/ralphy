@@ -2,11 +2,11 @@
 //! in the session of this account, the start of a container, and the end of the
 //! tunnels that a dead daemon left there.
 
-use std::io;
-use std::process::{Child, Stdio};
-use std::time::{Duration, Instant};
+use std::process::{Output, Stdio};
+use std::time::Duration;
 
-use ralphy_proc_util::{no_window, output_within, OutputError};
+use ralphy_proc_util::{no_window, OutputError};
+use tokio::io::{AsyncRead, AsyncReadExt as _};
 
 use crate::error::of_io;
 use crate::tunnel::ProgramFailed;
@@ -47,14 +47,10 @@ pub struct WslContainers {
 pub enum SweepFailed {
     #[error(transparent)]
     Search(#[from] SearchFailed),
-    #[error("the program could not start")]
-    Start(#[from] io::Error),
     #[error("the program gave no output")]
     Output(#[from] OutputError),
     #[error("the program failed: {0}")]
     Ended(TunnelEnd),
-    #[error("the task stopped")]
-    Stopped(#[from] tokio::task::JoinError),
 }
 
 impl WslContainers {
@@ -76,19 +72,15 @@ impl WslContainers {
 
     /// Ends each tunnel of the session with another marker, and says how many.
     pub(crate) async fn end_old_tunnels(self) -> Result<usize, SweepFailed> {
-        tokio::task::spawn_blocking(move || self.sweep()).await?
-    }
-
-    fn sweep(&self) -> Result<usize, SweepFailed> {
-        let listed = self.list()?;
+        let listed = self.list().await?;
         let old = old_tunnels(&listed, &self.marker);
         if old.is_empty() {
             return Ok(0);
         }
-        let killed = run(&self.in_session(["kill"].into_iter().chain(old.iter().copied())));
-        if let Err(error) = killed {
+        let kill = self.in_session(["kill"].into_iter().chain(old.iter().copied()));
+        if let Err(error) = run(&kill).await {
             // `kill` fails too when a process ended after the list was read.
-            let now = self.list()?;
+            let now = self.list().await?;
             let left = old_tunnels(&now, &self.marker);
             if left.iter().any(|process| old.contains(process)) {
                 return Err(error);
@@ -97,8 +89,8 @@ impl WslContainers {
         Ok(old.len())
     }
 
-    fn list(&self) -> Result<String, SweepFailed> {
-        run(&self.in_session(["sh", "-c", LIST_TUNNELS]))
+    async fn list(&self) -> Result<String, SweepFailed> {
+        run(&self.in_session(["sh", "-c", LIST_TUNNELS])).await
     }
 }
 
@@ -124,27 +116,11 @@ pub(crate) async fn start_container(
     if !is_whole_id(id) {
         return Err(EngineCause::Refused { status: 404 }.into());
     }
-    let command = program.clone().and(["start", id]);
-    let until = Instant::now() + limit;
-    let started = tokio::task::spawn_blocking(move || start(&command, until)).await;
-    started.unwrap_or_else(|stopped| {
-        log::warn!("the start of a WSL container stopped: {stopped}");
-        Err(EngineCause::NotReachable.into())
-    })
-}
-
-/// A name or a short ID can become that of another container.
-fn is_whole_id(id: &str) -> bool {
-    let hex = |byte: u8| matches!(byte, b'0'..=b'9' | b'a'..=b'f');
-    id.len() == 64 && id.bytes().all(hex)
-}
-
-fn start(command: &TunnelCommand, until: Instant) -> Result<(), EngineError> {
-    let child = spawn(command).map_err(|error| of_io(&error))?;
-    let output = match output_within(child, Some(until), SESSION_OUTPUT) {
+    let output = match output_of(&program.clone().and(["start", id]), limit).await {
         Ok(output) => output,
         Err(OutputError::TooSlow) => return Err(EngineCause::TimedOut.into()),
-        Err(error @ (OutputError::TooMuch | OutputError::Io(_))) => {
+        Err(OutputError::Io(error)) => return Err(of_io(&error).into()),
+        Err(error @ OutputError::TooMuch) => {
             log::warn!("the start of a WSL container {error}");
             return Err(EngineCause::NotReachable.into());
         }
@@ -156,20 +132,51 @@ fn start(command: &TunnelCommand, until: Instant) -> Result<(), EngineError> {
     Err(EngineError::of_program(ProgramFailed { end, text }))
 }
 
-fn spawn(command: &TunnelCommand) -> io::Result<Child> {
-    let mut command = command.as_std();
+/// A name or a short ID can become that of another container.
+fn is_whole_id(id: &str) -> bool {
+    let hex = |byte: u8| matches!(byte, b'0'..=b'9' | b'a'..=b'f');
+    id.len() == 64 && id.bytes().all(hex)
+}
+
+/// How `command` ended within `limit`, and what it printed. The program ends with this
+/// future, so a daemon that stops never waits for it.
+async fn output_of(command: &TunnelCommand, limit: Duration) -> Result<Output, OutputError> {
+    let mut command = tokio::process::Command::from(command.as_std());
     command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    no_window(&mut command);
-    command.spawn()
+        .stderr(Stdio::piped())
+        .kill_on_drop(true);
+    no_window(command.as_std_mut());
+    let mut child = command.spawn().map_err(OutputError::Io)?;
+    let (stdout, stderr) = (child.stdout.take(), child.stderr.take());
+    let ended = async {
+        let (stdout, stderr) = tokio::try_join!(text_of(stdout), text_of(stderr))?;
+        let status = child.wait().await.map_err(OutputError::Io)?;
+        Ok(Output {
+            status,
+            stdout,
+            stderr,
+        })
+    };
+    let ended = tokio::time::timeout(limit, ended).await;
+    ended.unwrap_or(Err(OutputError::TooSlow))
+}
+
+async fn text_of(pipe: Option<impl AsyncRead + Unpin>) -> Result<Vec<u8>, OutputError> {
+    let mut text = Vec::new();
+    if let Some(pipe) = pipe {
+        let read = pipe.take(SESSION_OUTPUT + 1).read_to_end(&mut text).await;
+        let read = u64::try_from(read.map_err(OutputError::Io)?);
+        let is_whole = read.is_ok_and(|read| read <= SESSION_OUTPUT);
+        return is_whole.then_some(text).ok_or(OutputError::TooMuch);
+    }
+    Ok(text)
 }
 
 /// What `command` prints, when it ends well in time.
-fn run(command: &TunnelCommand) -> Result<String, SweepFailed> {
-    let until = Instant::now() + SESSION_CALL;
-    let output = output_within(spawn(command)?, Some(until), SESSION_OUTPUT)?;
+async fn run(command: &TunnelCommand) -> Result<String, SweepFailed> {
+    let output = output_of(command, SESSION_CALL).await?;
     match TunnelEnd::of(output.status, &output.stderr) {
         Some(end) => Err(SweepFailed::Ended(end)),
         None => Ok(String::from_utf8_lossy(&output.stdout).into_owned()),

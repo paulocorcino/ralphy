@@ -1,5 +1,7 @@
 //! The Engine verbs: start, stop and restart a container.
 
+use std::path::Path;
+
 use axum::http::StatusCode;
 use ralphy_daemon::auth::{AuthPolicy, AuthState};
 use ralphy_daemon::epoch::SessionEpoch;
@@ -9,13 +11,13 @@ use crate::detail::database;
 use crate::live::{wait_until, DOCKER};
 use crate::{Daemon, Fake, DAEMON_ID};
 
-const VERBS: [&str; 3] = [
+pub(crate) const VERBS: [&str; 3] = [
     "engine.container.start",
     "engine.container.stop",
     "engine.container.restart",
 ];
 
-fn target() -> Value {
+pub(crate) fn target() -> Value {
     json!({ "daemon": DAEMON_ID, "engine": DOCKER, "id": database() })
 }
 
@@ -71,6 +73,30 @@ async fn a_restart_that_leaves_the_container_stopped_says_so() {
     let (_, reply) = daemon.command(VERBS[0], target(), None).await;
     assert_eq!(reply["failure"]["code"], "containers-port-in-use");
     assert_eq!(reply.get("left_stopped"), None, "a start stops nothing");
+}
+
+#[tokio::test]
+async fn a_restart_that_would_lose_the_container_is_refused() {
+    let id = database();
+    let fixtures = tempfile::tempdir().expect("this test needs a temp dir");
+    let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../ralphy-containers/tests/fixtures");
+    for file in std::fs::read_dir(from.join("docker")).expect("the fixtures are there") {
+        let file = file.expect("a fixture reads");
+        let copied = std::fs::copy(file.path(), fixtures.path().join(file.file_name()));
+        copied.expect("a fixture is copied");
+    }
+    let removed = json!({ "Id": id, "HostConfig": { "AutoRemove": true } }).to_string();
+    let inspected = fixtures.path().join(format!("containers_{id}_json.json"));
+    std::fs::write(inspected, removed).expect("a fixture is written");
+    let fixtures = fixtures.path().to_str().expect("a temp path is text");
+    let engine = Fake::new("docker", "1.44").with("--fixtures", fixtures);
+    let daemon = Daemon::of(&engine, AuthState::localhost());
+    let (_, reply) = daemon.command(VERBS[2], target(), None).await;
+    assert_eq!(
+        reply["failure"]["code"], "containers-removed-at-stop",
+        "{reply}"
+    );
+    assert_eq!(operations(&engine), 0, "it is not stopped");
 }
 
 #[tokio::test]

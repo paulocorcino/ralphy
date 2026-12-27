@@ -46,6 +46,16 @@ test("selecting a container opens its detail", async (t) => {
   assert.equal(valueIn(page.pane, binding(PANE, "containers-detail-name", "x-text")), "shop-db-1");
 });
 
+test("Overview says that a container is removed when it stops", async (t) => {
+  const page = await openPage(t);
+  await page.select("shop-db-1");
+  assert.equal(fact(page, "Stop"), undefined);
+  page.detail = { ...page.detail, container: { ...page.detail.container, auto_remove: true } };
+  await page.tab.load();
+  await flush();
+  assert.equal(fact(page, "Stop"), "Removed when it stops");
+});
+
 test("an environment value is a mark of one length", async (t) => {
   const page = await openPage(t);
   await page.select("shop-db-1");

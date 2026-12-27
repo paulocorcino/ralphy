@@ -36,7 +36,9 @@ function chartSteps() {
       this.data = data;
     }
     setSize() {}
-    destroy() {}
+    destroy() {
+      this.gone = true;
+    }
   }
   const deps = {
     load: () => {
@@ -178,6 +180,11 @@ test("a hidden Stats tab draws nothing", async (t) => {
   await draw();
   assert.equal(page.charts.made.length, 2);
   assert.deepEqual(page.charts.made[1].data.slice(1), [[150, 150], [64, 64]]);
+
+  // Another container has its tile on another element, and the old line is let go.
+  await draw();
+  assert.equal(page.charts.made.length, 3, "the large chart stays");
+  assert.deepEqual(page.charts.made.map((one) => one.gone === true), [true, false, false]);
 });
 
 test("a container with no load says why", async (t) => {

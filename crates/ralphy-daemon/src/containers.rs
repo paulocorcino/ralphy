@@ -12,6 +12,7 @@ use ralphy_containers::{EngineAnswer, EngineSearch, TunnelMarker};
 use crate::peer::subscription::StorePeers;
 use crate::single_flight::SingleFlight;
 
+mod ending;
 mod engines;
 mod failures;
 mod feed;
@@ -29,6 +30,7 @@ mod shell;
 mod tests;
 mod values;
 
+pub(crate) use ending::Ending;
 use engines::{Answered, Cause, Engines, Heard};
 use failures::Failures;
 #[cfg(test)]
@@ -67,6 +69,7 @@ pub(crate) struct Containers {
     peers: Option<StorePeers>,
     /// The last read of each of these peers.
     peer_reads: fleet::PeerReads,
+    ending: Ending,
 }
 
 /// Which search a read uses.
@@ -99,7 +102,7 @@ impl Containers {
     /// [`Containers::with_peers`] of a daemon with no peer.
     #[cfg(test)]
     pub(crate) fn new(store: &Path, search: EngineSearch) -> Arc<Self> {
-        Self::with_peers(store, search, None)
+        Self::with_peers(store, search, None, Ending::never())
     }
 
     /// The engines that `search` finds, for the daemon whose store is `store`. A
@@ -108,6 +111,7 @@ impl Containers {
         store: &Path,
         search: EngineSearch,
         peers: Option<StorePeers>,
+        ending: Ending,
     ) -> Arc<Self> {
         Arc::new(Self {
             setting: Setting::beside(store),
@@ -120,6 +124,7 @@ impl Containers {
             answered: Answered::default(),
             peers,
             peer_reads: fleet::PeerReads::default(),
+            ending,
         })
     }
 

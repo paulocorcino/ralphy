@@ -17,9 +17,11 @@ use crate::EngineKind;
 mod detail;
 mod load;
 pub(crate) mod origin;
+mod removal;
 mod size;
 mod values;
 mod windows_ports;
+mod wsl_label;
 
 pub(crate) use detail::container_detail;
 pub use detail::{
@@ -32,6 +34,7 @@ pub use origin::{
     Change, ChangeKind, ContainerNetwork, ContainerOrigin, LabelPaths, Layer, Neighbor,
     RebuiltDockerfile, RebuiltLine, RunShell,
 };
+pub(crate) use removal::is_removed_when_it_stops;
 pub(crate) use values::container_values;
 pub use values::{ContainerValues, RevealedLabel, RevealedMount, RevealedVariable, SecretText};
 
@@ -134,6 +137,9 @@ pub struct Port {
     /// The address of the host it is published on.
     pub ip: Option<String>,
     pub protocol: Option<Protocol>,
+    /// Windows chose the port of the host, and no one says which one it is.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub chosen_by_windows: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -236,6 +242,7 @@ fn port(listed: PortSummary) -> Port {
         public: listed.public_port,
         ip: listed.ip,
         protocol: listed.typ.and_then(protocol),
+        chosen_by_windows: false,
     }
 }
 

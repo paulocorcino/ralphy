@@ -26,17 +26,30 @@ fn label(version: &str, ports: &[Value], image: &str) -> String {
     json!({ version: { "Flags": 0, "Image": image, "Ports": ports } }).to_string()
 }
 
+/// Port 80 of the container: the addresses of the virtual machine where the engine
+/// publishes it, and its protocol.
+type Bound<'a> = (&'a [&'a str], &'a str);
+
+const TCP: Bound<'static> = (&["0.0.0.0"], "tcp");
+
 /// A folder with one container, that the engine publishes on port 20002 of the virtual
 /// machine, and with this `label`.
-fn container_with(label: Option<&str>, address: &str) -> tempfile::TempDir {
+fn container_with(label: Option<&str>, (addresses, protocol): Bound<'_>) -> tempfile::TempDir {
     let id = "a".repeat(64);
     let labels = match label {
         Some(label) => json!({ "com.microsoft.wsl.container.metadata": label }),
         None => json!({}),
     };
-    let bound = json!({ "80/tcp": [{ "HostIp": address, "HostPort": "20002" }] });
-    let listed = json!([{ "Id": id, "State": "running", "Labels": labels,
-        "Ports": [{ "IP": address, "PrivatePort": 80, "PublicPort": 20002, "Type": "tcp" }] }]);
+    let binding = |address: &&str| json!({ "HostIp": address, "HostPort": "20002" });
+    let bindings: Vec<Value> = addresses.iter().map(binding).collect();
+    let bound = json!({ (format!("80/{protocol}")): bindings });
+    let port = |address: &&str| {
+        json!({
+            "IP": address, "PrivatePort": 80, "PublicPort": 20002, "Type": protocol,
+        })
+    };
+    let ports: Vec<Value> = addresses.iter().map(port).collect();
+    let listed = json!([{ "Id": id, "State": "running", "Labels": labels, "Ports": ports }]);
     let inspected = json!({ "Id": id, "Config": { "Image": "x", "Labels": labels },
         "HostConfig": { "PortBindings": bound }, "NetworkSettings": { "Ports": bound } });
     let version = include_str!("../fixtures/docker/version.json");
@@ -53,8 +66,8 @@ fn container_with(label: Option<&str>, address: &str) -> tempfile::TempDir {
 }
 
 /// The address and the port of the host in the list, in the detail and in the run command.
-async fn read(kind: EngineKind, label: Option<&str>, address: &str) -> [Value; 3] {
-    let fixtures = container_with(label, address);
+async fn read(kind: EngineKind, label: Option<&str>, bound: Bound<'_>) -> [Value; 3] {
+    let fixtures = container_with(label, bound);
     let fake = Fake::serving(fixtures.path(), "1.44");
     let engine = fake.connect(&Limits::default()).await.expect("it connects");
     let id = "a".repeat(64);
@@ -67,11 +80,19 @@ async fn read(kind: EngineKind, label: Option<&str>, address: &str) -> [Value; 3
         "the label stays hidden: {answers}"
     );
     let ports = |ports: Value| {
-        let port = ports
-            .pointer("/ports/0")
-            .expect("the port of the container");
-        assert_eq!(port["private"], 80);
-        json!([port["ip"], port["public"]])
+        let ports = ports.get("ports").and_then(Value::as_array);
+        let port = ports.and_then(|ports| ports.first());
+        let port = port.expect("the port of the container");
+        assert_eq!(ports.map(Vec::len), Some(1), "one row: {ports:?}");
+        assert_eq!(
+            (&port["private"], &port["protocol"]),
+            (&json!(80), &json!(bound.1))
+        );
+        let known = json!([port["ip"], port["public"]]);
+        match port.get("chosen_by_windows") {
+            Some(chosen) => json!([known, chosen]),
+            None => known,
+        }
     };
     let words: Vec<&str> = origin.run.split_whitespace().collect();
     let at = words.iter().position(|word| *word == "-p");
@@ -112,29 +133,42 @@ async fn a_wsl_container_shows_the_ports_of_windows() {
         (
             one(with("HostPort", 0)),
             [
-                json!(["127.0.0.1", null]),
-                json!(["127.0.0.1", null]),
+                json!([["127.0.0.1", null], true]),
+                json!([["127.0.0.1", null], true]),
                 json!("127.0.0.1::80"),
             ],
         ),
     ];
     for (label, wanted) in rows {
-        let found = read(EngineKind::WslContainers, label.as_deref(), "0.0.0.0").await;
+        let found = read(EngineKind::WslContainers, label.as_deref(), TCP).await;
         let start: Option<String> = label.map(|label| label.chars().take(200).collect());
         assert_eq!(found, wanted, "{start:?}");
     }
 
     let mut six = with("BindingAddress", "::1");
     six["Family"] = json!(23);
-    let found = read(EngineKind::WslContainers, one(six).as_deref(), "::").await;
-    assert_eq!(found, shown("::1", 50675, "'[::1]:50675:80'"));
-
-    // The label is no fact of another engine.
-    let docker = read(
-        EngineKind::DockerLinux,
-        one(mapping()).as_deref(),
-        "0.0.0.0",
+    let found = read(
+        EngineKind::WslContainers,
+        one(six).as_deref(),
+        (&["::"], "tcp"),
     )
     .await;
+    assert_eq!(found, shown("::1", 50675, "'[::1]:50675:80'"));
+
+    let udp = one(with("Protocol", 17));
+    let found = read(
+        EngineKind::WslContainers,
+        udp.as_deref(),
+        (&["0.0.0.0"], "udp"),
+    )
+    .await;
+    assert_eq!(found, shown("127.0.0.1", 50675, "127.0.0.1:50675:80/udp"));
+
+    // Without the port of Windows, nothing tells the two addresses apart.
+    let both = read(EngineKind::WslContainers, None, (&["0.0.0.0", "::"], "tcp")).await;
+    assert_eq!(both, none());
+
+    // The label is no fact of another engine.
+    let docker = read(EngineKind::DockerLinux, one(mapping()).as_deref(), TCP).await;
     assert_eq!(docker, shown("0.0.0.0", 20002, "0.0.0.0:20002:80"));
 }

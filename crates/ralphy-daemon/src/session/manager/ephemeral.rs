@@ -14,13 +14,11 @@ use tokio::sync::watch;
 use super::kept::publish;
 use super::spawn::Labels;
 use super::{evict_all, Attachment, ManagedSession, SessionManager};
+use crate::serve::CONTAINERS_WAIT;
 use crate::session::{EndReason, SessionId, SessionSpec};
 
 /// How long a shell lives with no page.
 const ALONE_MOST: Duration = Duration::from_mins(15);
-/// How long a stop of the daemon waits for its shells: a cleanup takes 3.4 s
-/// (spike D8), and `ralphy daemon stop` waits 10 s in all.
-const STOP_WAIT: Duration = Duration::from_secs(5);
 /// The waits before the next tries of a cleanup that failed.
 const TRY_AGAIN: [Duration; 3] = [
     Duration::from_secs(5),
@@ -179,7 +177,7 @@ impl SessionManager {
         });
         let mut open = self.shells.open.subscribe();
         let ended = open.wait_for(|open| *open == 0);
-        if tokio::time::timeout(STOP_WAIT, ended).await.is_err() {
+        if tokio::time::timeout(CONTAINERS_WAIT, ended).await.is_err() {
             tracing::warn!("a shell in a container was not ended before the stop");
         }
     }

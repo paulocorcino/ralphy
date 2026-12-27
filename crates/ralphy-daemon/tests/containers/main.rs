@@ -7,6 +7,7 @@
 
 mod access;
 mod detail;
+mod ending;
 mod live;
 mod logs;
 mod lost;
@@ -143,7 +144,7 @@ impl Fake {
 struct Daemon {
     router: axum::Router,
     store: tempfile::TempDir,
-    _stop: tokio::sync::watch::Sender<bool>,
+    stop: tokio::sync::watch::Sender<bool>,
 }
 
 impl Daemon {
@@ -208,7 +209,7 @@ impl Daemon {
         Self {
             router,
             store,
-            _stop: stop,
+            stop,
         }
     }
 

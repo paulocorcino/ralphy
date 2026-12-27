@@ -9,6 +9,7 @@ use bollard::models::{
 };
 use serde::Serialize;
 
+use super::removal::is_removed_when_it_stops;
 use super::size::Room;
 use super::windows_ports::on_the_host;
 use super::{command, compose, state, Command, ComposeProject, ContainerState, Masked};
@@ -36,6 +37,8 @@ pub struct ContainerDetail {
     /// `None` for a container with no health check.
     pub health: Option<ContainerHealth>,
     pub restart: Option<Restart>,
+    /// The container is gone once it stops.
+    pub auto_remove: bool,
     pub limits: ResourceLimits,
     pub compose: Option<ComposeProject>,
     pub ports: Vec<Port>,
@@ -103,6 +106,7 @@ pub(crate) fn container_detail(
     inspected: ContainerInspectResponse,
     most: usize,
 ) -> ContainerDetail {
+    let auto_remove = is_removed_when_it_stops(kind, &inspected) == Some(true);
     let config = inspected.config.unwrap_or_default();
     let host = inspected.host_config.unwrap_or_default();
     let network = inspected.network_settings.unwrap_or_default();
@@ -124,6 +128,7 @@ pub(crate) fn container_detail(
         finished: reported.finished_at.as_deref().and_then(seconds),
         health: health::health(config.healthcheck.as_ref(), reported.health.as_ref()),
         restart: restart(&host, inspected.restart_count),
+        auto_remove,
         limits: limits(&host),
         compose: compose(&labels),
         ports: on_the_host(kind, ports(network.ports, host.port_bindings), &labels),
@@ -259,6 +264,7 @@ fn published(key: &str, bindings: &[PortBinding]) -> Option<Vec<Port>> {
         private: number.parse().ok()?,
         public: None,
         ip: None,
+        chosen_by_windows: false,
         protocol: match protocol {
             "tcp" => Some(Protocol::Tcp),
             "udp" => Some(Protocol::Udp),

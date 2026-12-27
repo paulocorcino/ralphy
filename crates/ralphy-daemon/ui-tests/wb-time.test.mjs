@@ -41,6 +41,13 @@ test("the ticks of a chart have seconds only when they are under a minute apart"
   assert.deepEqual(axisTimes([]), []);
 });
 
+test("a chart with a short span shows each time once", () => {
+  assert.deepEqual(axisTimes(ticks(0.25)), ["15:44:00", "", ""]);
+  const [start] = ticks(1);
+  const half = [0, 0.5, 1, 1.5, 2].map((after) => start + after);
+  assert.deepEqual(axisTimes(half), ["15:44:00", "", "15:44:01", "", "15:44:02"]);
+});
+
 test("a moment leaves out the parts that are the same as now", () => {
   assert.equal(momentTime(at(2026, 0, 5, 0, 0), NOW), "00:00");
   assert.equal(momentTime(at(2026, 0, 4, 23, 59), NOW), "4 Jan, 23:59");

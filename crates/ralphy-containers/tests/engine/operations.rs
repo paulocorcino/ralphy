@@ -3,20 +3,46 @@
 use std::time::{Duration, Instant};
 
 use ralphy_containers::{ContainerOperation, Engine, EngineCause, EngineKind, Limits, TunnelEnd};
-use serde_json::json;
+use serde_json::{json, Value};
 
 use crate::{cause_of, Fake, PATIENCE};
 
-const OPERATIONS: [(ContainerOperation, &str); 3] = [
+pub(crate) const WSL: EngineKind = EngineKind::WslContainers;
+
+pub(crate) const OPERATIONS: [(ContainerOperation, &str); 3] = [
     (ContainerOperation::Start, "start"),
     (ContainerOperation::Stop, "stop"),
     (ContainerOperation::Restart, "restart"),
 ];
 
+/// No operation here is asked by a process that ends.
+pub(crate) fn goes_on() -> bool {
+    false
+}
+
 /// A folder with the one container `a`, whose stop time is `stop`.
 fn container_with(stop: Option<i64>) -> tempfile::TempDir {
+    container_that(stop, Some(false))
+}
+
+/// The same one, which its engine removes when it stops, or not.
+pub(crate) fn container_that(stop: Option<i64>, removed: Option<bool>) -> tempfile::TempDir {
+    inspected_as(&json!({
+        "Config": { "StopTimeout": stop, "Labels": label(0) },
+        "HostConfig": { "AutoRemove": removed },
+    }))
+}
+
+/// What `wslc` writes on a container that has these `flags`.
+pub(crate) fn label(flags: u64) -> Value {
+    let label = json!({ "V1": { "Flags": flags, "Ports": [] } });
+    json!({ "com.microsoft.wsl.container.metadata": label.to_string() })
+}
+
+/// A folder with the one container `a`, whose inspect answer is `inspected`.
+pub(crate) fn inspected_as(inspected: &Value) -> tempfile::TempDir {
     let fixtures = tempfile::tempdir().expect("this test needs a temp dir");
-    let inspected = json!({ "Config": { "StopTimeout": stop } }).to_string();
+    let inspected = inspected.to_string();
     let id = "a".repeat(64);
     let files = [
         (format!("containers_{id}_json.json"), inspected.as_str()),
@@ -45,7 +71,7 @@ async fn asked(
     };
     let before = calls().len();
     let (program, id) = (fake.command(), "a".repeat(64));
-    let done = engine.operate(kind, Some(&program), &id, operation);
+    let done = engine.operate((kind, Some(&program)), &id, operation, &goes_on);
     assert_eq!(done.await, Ok(()), "{operation:?}");
     calls().split_off(before)
 }
@@ -97,7 +123,7 @@ async fn start_stop_and_restart_reach_the_engine() {
             );
         }
         let gone = "f".repeat(64);
-        let gone = engine.operate(kind, None, &gone, ContainerOperation::Stop);
+        let gone = engine.operate((kind, None), &gone, ContainerOperation::Stop, &goes_on);
         let refused = Err(EngineCause::Refused { status: 404 });
         assert_eq!(cause_of(gone.await), refused);
     }
@@ -136,7 +162,7 @@ async fn an_operation_has_the_stop_time_of_its_container() {
             let engine = fake.connect(&limits).await.expect("it connects");
             let started = Instant::now();
             let id = "a".repeat(64);
-            let done = engine.operate(EngineKind::DockerLinux, None, &id, operation);
+            let done = engine.operate((EngineKind::DockerLinux, None), &id, operation, &goes_on);
             let done = tokio::time::timeout(PATIENCE, done).await;
             assert_eq!(done, Ok(Err(EngineCause::TimedOut.into())));
             let took = started.elapsed().as_millis();
@@ -166,7 +192,7 @@ async fn a_container_without_a_stop_time_has_that_of_its_engine() {
             let silent = format!("/containers/{id}/{word}=1");
             let fake = Fake::serving(fixtures.path(), "1.44").with("--silent-at", &silent);
             let engine = fake.connect(&limits).await.expect("it connects");
-            let done = engine.operate(kind, None, &id, operation);
+            let done = engine.operate((kind, None), &id, operation, &goes_on);
             tokio::pin!(done);
             let asked = format!("POST /v1.44/containers/{id}/{word}");
             tokio::select! {
@@ -210,10 +236,10 @@ async fn a_port_in_use_is_a_cause_of_its_own() {
             .with("--says", &json!({ "message": words }).to_string());
         let engine = fake.connect(&Limits::default()).await.expect("it connects");
         let start = engine.operate(
-            EngineKind::DockerLinux,
-            None,
+            (EngineKind::DockerLinux, None),
             &id,
             ContainerOperation::Start,
+            &goes_on,
         );
         let error = start.await.expect_err("the engine refuses");
         assert_eq!(error.cause(), &wanted, "{words}");
@@ -253,11 +279,14 @@ async fn a_start_that_wslc_refuses_is_read_by_its_code() {
             (ContainerOperation::Start, false),
             (ContainerOperation::Restart, true),
         ] {
-            let done = engine.operate(EngineKind::WslContainers, Some(&program), &id, operation);
+            let done = engine.operate((WSL, Some(&program)), &id, operation, &goes_on);
             let error = done.await.expect_err("wslc refuses");
             assert_eq!(error.cause(), &wanted, "{words}");
             assert_eq!(json!(error.text()), words);
             assert_eq!(error.is_left_stopped(), stopped, "{operation:?}");
+            // Only the port of Podman comes free later.
+            let starts = usize::from(stopped) + 1;
+            assert_eq!(fake.count(&format!("wslc start {id}")), starts, "{words}");
             assert!(
                 !format!("{error} {error:?}").contains("Fehler"),
                 "{error:?}"
@@ -277,7 +306,7 @@ async fn wslc_gets_a_whole_id_and_no_more_time_than_a_start_has() {
     let program = fake.command();
     let start = async |id: &str| {
         let start = ContainerOperation::Start;
-        let done = engine.operate(EngineKind::WslContainers, Some(&program), id, start);
+        let done = engine.operate((WSL, Some(&program)), id, start, &goes_on);
         cause_of(done.await)
     };
     let short = "a".repeat(63);
@@ -308,7 +337,12 @@ async fn a_restart_of_podman_waits_for_its_port() {
             .with("--port-busy", &format!("/containers/{id}/start={busy}"));
         let engine = fake.connect(&Limits::default()).await.expect("it connects");
         let began = Instant::now();
-        let done = engine.operate(EngineKind::Podman, None, &id, ContainerOperation::Restart);
+        let done = engine.operate(
+            (EngineKind::Podman, None),
+            &id,
+            ContainerOperation::Restart,
+            &goes_on,
+        );
         let done = done.await;
         assert_eq!(
             done.is_err_and(|error| error.is_left_stopped()),
@@ -319,7 +353,12 @@ async fn a_restart_of_podman_waits_for_its_port() {
             "three waits"
         );
         assert_eq!(fake.count(&start), 4, "{:?}", fake.log());
-        let once = engine.operate(EngineKind::Podman, None, &id, ContainerOperation::Start);
+        let once = engine.operate(
+            (EngineKind::Podman, None),
+            &id,
+            ContainerOperation::Start,
+            &goes_on,
+        );
         assert_eq!(cause_of(once.await), Ok(()), "a port that is free now");
     }
 }

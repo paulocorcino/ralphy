@@ -551,6 +551,26 @@ answered 500 with `rootlessport listen tcp 127.0.0.1:23417: bind: address
 already in use` 8 of 8 times, and left the container stopped. A stop and then a
 start worked 12 of 12 times.
 
+**F5. A container made with `--rm`.** 🔬 Each one ran with a volume that has no
+name (`-v /data`). "Gone" is the container and that volume. Docker 28.1.1,
+`wslc` 3.0.5, Podman 3.4.4.
+
+| Call | Docker | WSL containers | Podman |
+| --- | --- | --- | --- |
+| stop | gone | gone, by the API and by `wslc stop` | gone |
+| kill | gone | gone | gone |
+| restart of the engine | kept, running, with its volume | kept, by the API (its port is then dead, F1) | **gone**, 500 `container has already been removed` |
+| stop, then start | not measured | **gone**, `WSLC_E_CONTAINER_NOT_FOUND` | not measured |
+| restart whose start fails | **gone** | not measured | not measured |
+| first start, on a port in use | **gone** | not measured | not measured |
+
+- The container is gone at most 60 ms after the answer of the stop on Docker,
+  and 10 ms on Podman, so a read after a stop finds no container.
+- `HostConfig.AutoRemove` of the inspect answer says it on Docker and Podman,
+  also as `false`. The engine of WSL containers says `false` for every container
+  of `wslc run --rm`. The label of F3 has `Flags` 1 for `--rm`, also with `-it`
+  or `-p`, and 0 without it. `wslc inspect` says nothing of it.
+
 ## What the results mean for ADR-0105
 
 Confirmed:

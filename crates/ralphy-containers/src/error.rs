@@ -46,6 +46,15 @@ pub enum EngineCause {
     /// The program of the engine did not do an operation.
     #[error("the program of the engine failed: {0}")]
     ProgramFailed(TunnelEnd),
+    /// A restart would have to stop a container that is then removed.
+    #[error("the container is removed when it stops")]
+    RemovedAtStop,
+    /// A restart would have to stop a container, and nothing says whether it is removed then.
+    #[error("nothing says whether a stop removes the container")]
+    RemovalUnknown,
+    /// The process that asks ends, so it begins nothing more.
+    #[error("this program is stopping")]
+    Ending,
 }
 
 impl From<EngineCause> for EngineError {
@@ -90,11 +99,10 @@ impl EngineError {
         self.left_stopped
     }
 
-    /// The same error, of a start that came after a stop. An engine that was only late
-    /// may still start the container.
+    /// The same error, of a start that came after a stop.
     pub(crate) fn after_a_stop(self) -> Self {
         Self {
-            left_stopped: self.cause != EngineCause::TimedOut,
+            left_stopped: true,
             ..self
         }
     }

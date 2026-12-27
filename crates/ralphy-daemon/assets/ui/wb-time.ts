@@ -29,11 +29,13 @@ export function clockTime(at: Instant) {
 }
 
 /** `14:02`, or `14:02:30` when the ticks are closer than a minute: the times under a chart, from
- * its ticks in seconds. The day is left out, because a chart names its span. */
+ * its ticks in seconds. The day is left out, because a chart names its span. A time that the tick
+ * before has already is "": ticks can be closer than a second. */
 export function axisTimes(ticks: number[]) {
   const [first = 0, second = Infinity] = ticks;
   const parts = second - first < 60 ? { ...CLOCK, second: "2-digit" as const } : CLOCK;
-  return ticks.map((at) => show(at * 1000, parts));
+  const times = ticks.map((at) => show(at * 1000, parts));
+  return times.map((time, at) => (time === times[at - 1] ? "" : time));
 }
 
 /** A moment in a line of text, with only the parts that are not of today:

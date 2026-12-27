@@ -12,6 +12,8 @@ pub struct Limits {
     pub after_stop: Duration,
     /// Any operation on a container. A page waits 60 s for its reply.
     pub longest_operation: Duration,
+    /// What of that time a restart keeps for its start, when it is a stop and then a start.
+    pub start_after_stop: Duration,
     /// The negotiation and the `ping` of a new client on an engine tunnel.
     pub tunnel_health: Duration,
     /// The same on a socket or a pipe.
@@ -76,6 +78,7 @@ impl Default for Limits {
             operation: Duration::from_secs(20),
             after_stop: Duration::from_secs(10),
             longest_operation: Duration::from_secs(50),
+            start_after_stop: Duration::from_secs(10),
             tunnel_health: Duration::from_secs(5),
             socket_health: Duration::from_secs(2),
             search: Duration::from_secs(3),

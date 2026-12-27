@@ -35,7 +35,7 @@ pub use error::{EngineCause, EngineError};
 pub use kind::EngineKind;
 pub use limits::{Limits, WatchTimes};
 pub use logs::{LogLine, LogStream};
-pub use operation::ContainerOperation;
+pub use operation::{ContainerOperation, IsEnding};
 pub use place::Place;
 pub use program::Programs;
 pub use said::EngineText;

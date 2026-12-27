@@ -80,7 +80,8 @@ From `wb-containers-detail.part.html`:
   that exist.
 - **Key and value list:** `.containers-kv`, the key in `--text-muted`, the
   value on the right. A long value wraps. The row `Ended` has the button
-  `View logs` when the exit code is not 0.
+  `View logs` when the exit code is not 0. The row `Stop` is there only for a
+  container that its engine removes then: `Removed when it stops`.
 - **Masked value:** eight dots, `••••••••`, whatever the length of the value.
   A name with no value shows `—`. `Show values` on Overview asks for the
   values of one container and `Hide values` takes its place. They go when the
@@ -106,7 +107,11 @@ From `wb-containers-detail.part.html`:
 - **Network:** tables as the mounts table, `.containers-mounts`, and the
   containers it reaches as [badges](./chip-badge.md). A published port has
   `Copy address`, and `Open` beside it when a browser of this computer can open
-  it and the container runs. A port that the engine has not chosen yet has no row. Up to 480px of the tab a table scrolls sideways.
+  it and the container runs. A port that the engine has not chosen yet has no
+  row. A port that Windows chose has a row with `Windows chose the port` and
+  neither button. A neighbor that the list no longer shows as running goes at
+  once, and a new one shows after a Refresh or a change of the container itself.
+  Up to 480px of the tab a table scrolls sideways.
 - **Log:** `.containers-log`, on `--window-bg`, the lines as text nodes. A
   line of an error is in `--danger`. Above it: `All` and `Errors`, the
   checkboxes `Follow` and `Time`, and the number of lines. With `Errors` on,
@@ -117,7 +122,7 @@ From `wb-containers-detail.part.html`:
 | State   | What the code does                                                                                                                  |
 | ------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | Loading | One note: `Reading the container…`                                                                                                  |
-| Removed | One note: `This container was removed.`, under the name                                                                             |
+| Removed | One note: `This container was removed.`, under the name; also after a Stop that removes it, which is no error                       |
 | Error   | One note says why the container or its log cannot be read; [More detail](./more-detail.md) has the text of the engine               |
 | Working | All the buttons are disabled, and the one that runs says so: `Stopping…`                                                            |
 | Failed  | One line in `--danger` under the header, until the next operation or item; [More detail](./more-detail.md) beside it                |

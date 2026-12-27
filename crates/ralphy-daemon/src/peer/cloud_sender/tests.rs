@@ -72,6 +72,7 @@ pub(super) async fn start_peer(setup: PeerSetup) -> Peer {
         auth: auth::AuthState::localhost(),
         roster_locator: Arc::new(session::Agent::locate_program),
         page_sockets: mux::Sockets::default(),
+        operations: mux::Sockets::default(),
         neighbor_ports: None,
         quota_tick: false,
         engines: ralphy_containers::EngineSearch::default(),

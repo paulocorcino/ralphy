@@ -142,8 +142,9 @@ fn containers_with(
     peers: &peer::subscription::StorePeers,
     store: &Path,
     engines: ralphy_containers::EngineSearch,
+    ending: crate::containers::Ending,
 ) -> Arc<crate::containers::Containers> {
-    crate::containers::Containers::with_peers(store, engines, Some(peers.clone()))
+    crate::containers::Containers::with_peers(store, engines, Some(peers.clone()), ending)
 }
 
 /// The router, the push bus its `/ws` relays, and the cloud claim on this daemon.
@@ -166,6 +167,7 @@ fn build_router(
         quota_tick,
         cloud_storage,
         engines,
+        operations,
     } = dependencies;
     let sessions = session_manager(&registry_path, console_launcher);
     let desk_path = open_desk(&registry_path, &sessions);
@@ -206,12 +208,9 @@ fn build_router(
     );
     let audit = store_audit(&registry_path, &pushes);
     let store_peers = store_peers(peers_dir.clone(), (auth.bound_port(), &identity));
-    let containers = containers_with(&store_peers, &store_dir(&peers_dir), engines);
-    let sessions = sessions
-        .with_audit(Arc::clone(&audit))
-        .with_shell_cleanup(containers.shell_cleanup());
-    let sessions = sessions_saved_at_stop(sessions);
-    sessions.end_left_shells();
+    let ending = crate::containers::Ending::new(shutdown.clone(), operations);
+    let containers = containers_with(&store_peers, &store_dir(&peers_dir), engines, ending);
+    let sessions = sessions_with(sessions, &audit, &containers);
     let push_bus = pushes.clone();
     let shared = RouterShared {
         machine: crate::machine::Machine::start_native(store_peers, Arc::downgrade(&sessions)),
@@ -335,10 +334,19 @@ fn area_routes(shared: &RouterShared, setup_key: SetupKey, quota_tick: bool) -> 
         .merge(daemon_routes())
 }
 
-/// The session manager, registered so a clean stop saves its screens.
-fn sessions_saved_at_stop(sessions: session::SessionManager) -> Arc<session::SessionManager> {
+/// The session manager with its audit log and the cleanup of its shells in containers,
+/// registered so a clean stop saves its screens. It ends the shells of an earlier daemon.
+fn sessions_with(
+    sessions: session::SessionManager,
+    audit: &Arc<crate::audit::Audit>,
+    containers: &Arc<crate::containers::Containers>,
+) -> Arc<session::SessionManager> {
+    let sessions = sessions
+        .with_audit(Arc::clone(audit))
+        .with_shell_cleanup(containers.shell_cleanup());
     let sessions = Arc::new(sessions);
     crate::serve::save_at_stop(&sessions);
+    sessions.end_left_shells();
     sessions
 }
 

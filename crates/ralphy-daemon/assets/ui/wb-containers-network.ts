@@ -4,7 +4,13 @@
 
    The component of the Origin tab (`wb-containers-origin.ts`) shows it: the networks come
    with its read. */
-import type { ContainerDetail, ContainerNetwork, ContainerPort } from "./wb-containers-wire.d.ts";
+import type {
+  ContainerDetail,
+  ContainerNetwork,
+  ContainerPort,
+  DaemonContainers,
+} from "./wb-containers-wire.d.ts";
+import type { Selection } from "./wb-containers.ts";
 import { DASH } from "./wb-machine-reason.ts";
 import { listenAddress, localhostIsTheMachine, portAction } from "./wb-port-action.ts";
 
@@ -20,7 +26,7 @@ export type PublishedPort = {
   protocol: string;
   href: string;
   open: boolean;
-  /** What "Copy address" puts on the clipboard. */
+  /** What "Copy address" puts on the clipboard, or "" for no button. */
   copyText: string;
 };
 
@@ -43,6 +49,21 @@ function grouped(ports: ContainerPort[]) {
     addresses: addresses.toSorted((a, b) => Number(a.includes(":")) - Number(b.includes(":"))),
   }));
 }
+
+// A port that Windows chose is published, but its address is not known.
+const chosenByWindows = (ports: ContainerPort[]): PublishedPort[] =>
+  ports
+    .filter((port) => port.chosen_by_windows === true)
+    .map(({ private: inside, protocol }) => ({
+      key: `windows ${inside} ${protocol ?? "tcp"}`,
+      port: 0,
+      host: "Windows chose the port",
+      inside,
+      protocol: protocol ?? "tcp",
+      href: "",
+      open: false,
+      copyText: "",
+    }));
 
 /** The published ports by their port of the host, with the link of "Open" where D19 of
  * ADR-0105 allows one. `isPageDaemon`: the container is on the daemon of the page. */
@@ -71,7 +92,7 @@ export function publishedPorts(
       copyText: listenAddress(address, port.public, here),
     };
   });
-  return rows.toSorted((a, b) => a.port - b.port);
+  return [...rows.toSorted((a, b) => a.port - b.port), ...chosenByWindows(ports)];
 }
 
 /** The rows of the networks table; a fact that the engine did not say is a dash. */
@@ -83,6 +104,23 @@ export const networkRows = (networks: ContainerNetwork[]) =>
     gateway: network.gateway ?? DASH,
     aliases: network.aliases.join(", ") || DASH,
   }));
+
+/** The networks without the neighbors that the list does not show as running: the list is newer
+ * than the read of the networks. A list that is not whole takes none away. */
+export function withRunning(
+  networks: ContainerNetwork[],
+  target: Selection | null,
+  daemons: readonly DaemonContainers[],
+): ContainerNetwork[] {
+  const row = daemons.find(({ daemon }) => daemon === target?.daemon);
+  const engine = row?.engines.find(({ id }) => id !== null && id === target?.engine);
+  if (engine?.state !== "ready" || engine.more > 0) return networks;
+  const running = engine.containers.filter(({ state }) => state === "running").map(({ id }) => id);
+  return networks.map((network) => ({
+    ...network,
+    neighbors: network.neighbors.filter(({ id }) => running.includes(id)),
+  }));
+}
 
 /** The other containers of each network that has some. */
 export const reachesOf = (networks: ContainerNetwork[]) =>

@@ -165,6 +165,9 @@ pub(crate) fn not_done_failure(why: Why) -> Failure {
         Why::TimedOut => plain(DaemonFailure::ContainersEngineLate),
         Why::NotReachable => plain(DaemonFailure::ContainersEngineNotReachable),
         Why::ProgramFailed => plain(DaemonFailure::ContainersProgramFailed),
+        Why::RemovedAtStop => plain(DaemonFailure::ContainersRemovedAtStop),
+        Why::RemovalUnknown => plain(DaemonFailure::ContainersRemovalUnknown),
+        Why::Ending => plain(DaemonFailure::ContainersDaemonStops),
         Why::Refused(status) => {
             let status = status.to_string();
             DaemonFailure::ContainersEngineRefused.failure(&[("status", &status)])

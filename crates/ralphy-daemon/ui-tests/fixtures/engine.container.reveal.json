@@ -47,7 +47,7 @@
       },
       {
         "key": "com.microsoft.wsl.container.metadata",
-        "value": "{\"V1\":{\"Image\":\"forbidden-image-of-the-label\",\"Ports\":[{\"BindingAddress\":\"127.0.0.1\",\"ContainerPort\":80,\"Family\":2,\"HostPort\":8080,\"Protocol\":6,\"VmPort\":8080}]}}"
+        "value": "{\"V1\":{\"Flags\":0,\"Image\":\"forbidden-image-of-the-label\",\"Ports\":[{\"BindingAddress\":\"127.0.0.1\",\"ContainerPort\":80,\"Family\":2,\"HostPort\":8080,\"Protocol\":6,\"VmPort\":8080}]}}"
       },
       {
         "key": "example.token",

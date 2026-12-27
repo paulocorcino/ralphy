@@ -100,6 +100,7 @@ export function factsOf(detail: ContainerDetail, values: RevealedValues | null =
     { label: "Started", text: detail.state === "running" ? when(detail.started) : "" },
     { label: "Ended", text: endedText(detail) },
     { label: "Restart", text: restartText(detail.restart) },
+    { label: "Stop", text: detail.auto_remove === true ? "Removed when it stops" : "" },
     { label: "Health", text: healthText(detail.health) },
     { label: "Check", text: values?.check.join(" ") ?? "" },
     { label: "Check output", text: values?.check_output ?? "" },

@@ -70,6 +70,23 @@ test("each published port has Copy address, with Open beside it or not", async (
   assert.deepEqual(page.rows().map((p) => [p.port, ...buttons(p)]), [[5353, false, true], [8080, true, true]]);
 });
 
+test("a port that Windows chose has a row with no Open and no Copy", async (t) => {
+  const chosen = { ...published(null, 80, "127.0.0.1"), chosen_by_windows: true };
+  const page = await networkPage(t, [chosen, published(8080, 90, "127.0.0.1")]);
+  const [known, windows, ...others] = page.rows();
+  assert.deepEqual(others, []);
+  assert.equal(known.port, 8080);
+  const row = withLocals(page.networkTab, { p: windows });
+  assert.equal(valueIn(row, binding(PANE, "containers-port-host", "x-text")), "Windows chose the port");
+  assert.deepEqual([windows.inside, windows.protocol], [80, "tcp"]);
+  for (const cls of ["containers-port-open", "containers-port-copy"]) {
+    assert.equal(Boolean(valueIn(row, binding(PANE, cls, "x-show"))), false, cls);
+  }
+  const only = await networkPage(t, [chosen]);
+  assert.equal(valueIn(only.networkTab, binding(PANE, "containers-no-ports", "x-show")), false);
+  assert.equal(only.open(), "");
+});
+
 test("Copy address gives the published address", async (t) => {
   const page = await networkPage(t);
   const copied = [];
@@ -104,4 +121,35 @@ test("Network names the networks and what the container reaches on each", async 
   const reaches = valueIn(page.networkTab, "reaches()");
   assert.equal(reaches[1].title, "Reaches on shop_default");
   assert.deepEqual(reaches[1].neighbors.map((n) => n.text), ["shop-db-1 · 172.19.0.2", "shop-web-1 · 172.19.0.3"]);
+});
+
+test("a neighbor that the list does not show as running is not reached", async (t) => {
+  const page = await networkPage(t);
+  const { daemon, engine } = fixture("api-containers-detail");
+  const all = page.origin.networks.flatMap((network) => network.neighbors.map(({ id }) => id));
+  const texts = () => valueIn(page.networkTab, "reaches()").flatMap((r) => r.neighbors.map((n) => n.text));
+  const reads = page.reads.length;
+  // The list, where the engine of the container has these containers.
+  const list = (containers, { state = "ready", more = 0 } = {}) => {
+    const another = { id: "another", state: "ready", more: 0, containers: [] };
+    const engines = [another, { id: engine, state, more, containers }];
+    page.networkTab.listed({ fresh: false, daemons: [{ daemon, state: "on", engines }] });
+  };
+  const running = [...new Set(all)].map((id) => ({ id, state: "running" }));
+  list(running);
+  const before = texts();
+  assert.ok(before.includes("shop-db-1 · 172.19.0.2") && before.includes("shop-web-1 · 172.19.0.3"));
+
+  const [db] = page.origin.networks[1].neighbors;
+  list(running.map((one) => (one.id === db.id ? { ...one, state: "exited" } : one)));
+  assert.deepEqual(texts(), before.filter((text) => !text.startsWith("shop-db-1")));
+  list(running.filter(({ id }) => id === db.id));
+  assert.deepEqual(texts(), ["shop-db-1 · 172.20.0.3", "shop-db-1 · 172.19.0.2"]);
+  list([]);
+  assert.deepEqual(valueIn(page.networkTab, "reaches()"), [], "a network with no neighbor has no list");
+  list([], { state: "not-reachable" });
+  assert.deepEqual(texts(), before, "an engine that is away says nothing");
+  list([], { more: 1 });
+  assert.deepEqual(texts(), before, "the list names only a part of the containers");
+  assert.equal(page.reads.length, reads, "the engine is not read again");
 });

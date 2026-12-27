@@ -16,10 +16,11 @@ import type { AlpineMagics } from "./wb-alpine.ts";
 import { apiFetch } from "./wb-api.ts";
 import type { DetailView } from "./wb-containers-detail.ts";
 import { keyOf, noticeOf, queryOf, READING, UNREAD } from "./wb-containers-facts.ts";
-import { networkRows, publishedPorts, reachesOf } from "./wb-containers-network.ts";
+import { networkRows, publishedPorts, reachesOf, withRunning } from "./wb-containers-network.ts";
 import type { PublishedPort } from "./wb-containers-network.ts";
 import type {
   ContainerDetail,
+  DaemonContainers,
   FileChange,
   OriginFacts,
   OriginReply,
@@ -50,6 +51,8 @@ type Reader = {
   origin: OriginFacts | null;
   notice: string;
   noticeText: string;
+  /** The last list, which says which neighbors still run. */
+  daemons: DaemonContainers[];
   /** Which text or port of this container was copied last. */
   copied: string;
   take(reply: OriginReply): void;
@@ -187,13 +190,15 @@ export function wbContainersOrigin() {
     origin: null as OriginFacts | null,
     notice: "",
     noticeText: "",
+    daemons: [] as DaemonContainers[],
     copied: "",
     more: drawMoreDetail,
     follow(this: Origin, at: PaneView) {
       reader.follow(this, at);
     },
     // A Refresh reads again; any other change comes with the detail, through `follow`.
-    listed(this: Origin, { fresh }: { fresh: boolean }) {
+    listed(this: Origin, { fresh, daemons }: { fresh: boolean; daemons: DaemonContainers[] }) {
+      this.daemons = daemons;
       if (fresh && this.target !== null) void this.read(this.target);
     },
     async read(this: Origin, target: Selection) {
@@ -303,7 +308,7 @@ export function wbContainersOrigin() {
       return networkRows(this.origin?.networks ?? []);
     },
     reaches(this: Origin) {
-      return reachesOf(this.origin?.networks ?? []);
+      return reachesOf(withRunning(this.origin?.networks ?? [], this.target, this.daemons));
     },
     addressLabel(this: Origin, port: PublishedPort) {
       return this.copied === port.key ? "Copied" : "Copy address";

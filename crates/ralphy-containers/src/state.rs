@@ -82,11 +82,15 @@ impl From<&EngineCause> for Failure {
             EngineCause::NoAccess => Self::plain(EngineState::NoAccess),
             EngineCause::Stopped => Self::plain(EngineState::Stopped),
             EngineCause::TimedOut => Self::not_reachable(EngineReason::TimedOut),
-            EngineCause::Refused { .. } | EngineCause::PortInUse => {
+            EngineCause::Refused { .. } | EngineCause::PortInUse | EngineCause::RemovedAtStop => {
                 Self::not_reachable(EngineReason::Refused)
             }
-            EngineCause::BadAnswer => Self::not_reachable(EngineReason::BadAnswer),
-            EngineCause::NotReachable => Self::not_reachable(EngineReason::NoConnection),
+            EngineCause::BadAnswer | EngineCause::RemovalUnknown => {
+                Self::not_reachable(EngineReason::BadAnswer)
+            }
+            EngineCause::NotReachable | EngineCause::Ending => {
+                Self::not_reachable(EngineReason::NoConnection)
+            }
             EngineCause::TunnelFailed(end) | EngineCause::ProgramFailed(end) => Self {
                 end: Some(end.clone()),
                 ..Self::not_reachable(EngineReason::NoConnection)

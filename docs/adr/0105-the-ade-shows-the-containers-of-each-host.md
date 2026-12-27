@@ -30,7 +30,10 @@ container with no shell) and D21 (a log that is followed again); and after the
 review of the peers: D9 (a peer that gave no list), D11 (what counts as not
 sent) and D13 (a peer that is read again); and with the origin of a container:
 D17 (build arguments, the reveal on a peer, the network facts) and D18 (the
-Dockerfile, for which there is no label).
+Dockerfile, for which there is no label); and with a container made with `--rm`:
+D10 (what a restart refuses, the time of its start, and the stop of the daemon),
+D4 (the end of `wslc start`), D17 (a later commit) and D19 (a port that Windows
+chose).
 
 ## Context
 
@@ -169,7 +172,8 @@ see a start by the API: the container then runs with a dead port, `wslc exec`
 refuses it, `wslc stop` ends well and stops nothing, and `wslc start` fails with
 `E_FAIL` (measured with 3.0.5, docs/research/containers-spike-0105.md, part F).
 The daemon passes only an ID of 64 hex digits, gives the program the time that
-is left of the operation, at most 20 s, and then ends it. It reads the exit code
+is left of the operation, at most 20 s, and then ends it; the program also ends
+with the operation when the daemon stops (D10). It reads the exit code
 and the error code: `WSAEADDRINUSE` is a port in use, and
 `WSLC_E_CONTAINER_NOT_FOUND` a container that is gone. The output is only in
 `engine_text` (D17).
@@ -292,9 +296,32 @@ always names the time. Docker reads it from the container.
 - When that start fails, the reply says that the container is stopped
   (`left_stopped`), with the cause. The operation goes on when the page that
   asked for it goes away.
-- **Limit.** The 50 s of D21 hold for the two parts together. A container whose
-  stop takes longer is stopped by its engine and is not started again; the
-  reply says that the engine did not answer in time.
+- **Limit.** The 50 s of D21 hold for the two parts together, and the last 10 s
+  of them are for the start. So the stop has at most 40 s. A container whose stop
+  takes longer is stopped by its engine and is not started again; the reply says
+  that the engine did not answer in time. A start that is late after a good stop
+  says `left_stopped`, as one that fails.
+- **A container made with `--rm`** is removed by its engine when it stops, with
+  its volumes that have no name (measured on the three engines, part F of the
+  spike). A restart that is a stop and then a start would lose it, so it is
+  refused before the stop: "This container is removed when it stops." It is
+  refused too when nothing says whether a stop removes the container. Docker and
+  Podman say it in `HostConfig.AutoRemove`. The engine of WSL containers says
+  `false` for `wslc run --rm`, because the service of Windows removes that
+  container: the first bit of `Flags` in the label of `wslc` (D19) says it.
+  Overview has the line "Removed when it stops". Stop does what the engine does,
+  and the pane then says that the container was removed. Podman loses such a
+  container in its own restart too.
+- **What Ralphy does not prevent.** The restart of Docker keeps a container made
+  with `--rm` when its start works. When that start fails, Docker removes the
+  container. Docker removes it also when its first start fails. Both are one call
+  of the engine, and nothing tells before the call that the start will fail.
+- **The stop of the daemon.** Once it began, no operation and no shell begins,
+  and a restart that has not begun its stop is refused. The operations that run
+  have 5 s to end, as the cleanup of the shells has, because
+  `ralphy daemon stop` ends the process after 10 s. One that still runs then is
+  cut: the log names its engine and its container, and its `wslc start` is
+  ended. A restart that is cut can leave its container stopped.
 
 **D11. An Engine verb for a peer is relayed** on the peer link, through
 `/api/peer/command`, as the registry verbs are (ADR-0036 amendment of
@@ -524,8 +551,8 @@ limits:
   a commit, also with a shell: that line has the program and a mark, or only a
   mark when the image has an entrypoint, whose arguments the words are then. One
   case is not told apart: a commit of `/bin/sh -c <command>` whose image got
-  another `Cmd`, from `--change` or from a later build. Its text is that of a `RUN` of the classic builder, and is
-  shown as one (docs/research/containers-spike-0105.md, part E).
+  another `Cmd`, from `--change`, from a later build or from a later commit. Its
+  text is that of a `RUN` of the classic builder, and is shown as one (docs/research/containers-spike-0105.md, part E).
 - **The other lines of a rebuilt Dockerfile** show names, paths, ports, a
   user, a signal and a maintainer, as this list allows. The builders write a
   variable in such a line as its value (`WORKDIR /srv/$X`), so a person who
@@ -587,8 +614,9 @@ write the label, so at most 64 KiB of it are read, and an entry counts only when
 its address, ports and protocol are valid and it names a binding that the engine
 reports. Without such an entry the container shows no port of the host, and
 never the one of the virtual machine. The value of the label itself stays hidden
-(D17). For a port that Windows chose (`-p 8080`), the label has 0, so the view
-shows no port of the host.
+(D17). For a port that Windows chose (`-p 8080`), the label has 0, so Network
+shows the port of the container with "Windows chose the port", and neither "Open"
+nor "Copy address".
 
 **D20. The load lines are drawn by the chart module of ADR-0106.**
 
@@ -611,7 +639,8 @@ shows no port of the host.
   used); a stream has none, and D13 checks it;
 - a start and an exec have 20 s; a stop and a restart have the stop time of the
   container and 10 s more, and at most 50 s in all, below the 60 s in which the
-  page gets a reply;
+  page gets a reply; a start that comes after a stop has at least 10 s of them;
+- the stop of the daemon waits 5 s for the operations that run (D10);
 - the text of an error is at most 4 KiB (D17);
 - an engine tunnel must be healthy within 5 s (D2); an endpoint answers within 2 s
   and the search ends within 3 s (D5);

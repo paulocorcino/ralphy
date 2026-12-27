@@ -39,6 +39,8 @@ export type ContainerPort = {
   public: number | null;
   ip: string | null;
   protocol: "tcp" | "udp" | "sctp" | null;
+  /** Windows chose the port of the host, and no one says which one it is. */
+  chosen_by_windows?: boolean;
 };
 
 export type ContainerCommand = {
@@ -185,6 +187,8 @@ export type ContainerDetail = {
   finished: number | null;
   health: ContainerHealth | null;
   restart: ContainerRestart | null;
+  /** The container is gone once it stops. */
+  auto_remove?: boolean;
   limits: ContainerLimits;
   compose: ComposeProject | null;
   ports: ContainerPort[];

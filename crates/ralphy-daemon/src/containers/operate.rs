@@ -8,7 +8,7 @@ use ralphy_containers::{ContainerOperation, Engine, EngineAnswer};
 use ralphy_containers::{EngineCause, EngineError, EngineText};
 
 use super::followed::Row;
-use super::{Containers, EngineKey, ObjectId};
+use super::{Containers, Ending, EngineKey, ObjectId};
 
 /// An operation that was not done. Its `Display` is the cause only.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -44,6 +44,14 @@ pub(crate) enum Why {
     NotReachable,
     #[error("the program of the engine reported an error")]
     ProgramFailed,
+    /// A restart would lose the container: the engine removes it when it stops.
+    #[error("the container is removed when it stops")]
+    RemovedAtStop,
+    #[error("nothing says whether a stop removes the container")]
+    RemovalUnknown,
+    /// The daemon stops, and nothing was begun.
+    #[error("the daemon stops")]
+    Ending,
 }
 
 impl From<Why> for NotDone {
@@ -74,6 +82,9 @@ impl From<&EngineCause> for Why {
             EngineCause::PortInUse => Self::PortInUse,
             EngineCause::TimedOut => Self::TimedOut,
             EngineCause::ProgramFailed(_) => Self::ProgramFailed,
+            EngineCause::RemovedAtStop => Self::RemovedAtStop,
+            EngineCause::RemovalUnknown => Self::RemovalUnknown,
+            EngineCause::Ending => Self::Ending,
             EngineCause::NotInstalled
             | EngineCause::NoAccess
             | EngineCause::Stopped
@@ -115,22 +126,36 @@ impl Containers {
         id: &ObjectId,
         operation: ContainerOperation,
     ) -> Result<(), NotDone> {
-        if !self.enabled() {
-            return Err(Why::Off.into());
-        }
+        self.may_begin()?;
         let (row, _) = self.reached(engine).await?;
+        let asked = (engine.as_str().to_owned(), id.clone());
+        let (ending, known) = (self.ending.clone(), self.feed.known());
         // A page that goes away drops this call, and a restart is a stop and then a start:
         // the operation goes on to its end.
-        let id = id.clone();
-        let done = tokio::spawn(async move { row.operate(&id, operation).await }).await;
-        done.unwrap_or_else(|stopped| {
+        let done = tokio::spawn(async move {
+            let done = to_its_end(&row, (&asked.0, &asked.1), operation, ending).await;
+            // Also after a failure: a restart can fail after its stop. A limited engine may
+            // send no event, and a page shows its list too.
+            known.send_modify(|known| known.change(Some(asked.0)));
+            done
+        });
+        let done = done.await.unwrap_or_else(|stopped| {
             tracing::warn!(%stopped, "an operation on a container stopped");
             Err(EngineCause::NotReachable.into())
-        })?;
-        // A limited engine may send no event, and a page shows its list too.
-        let changed = Some(engine.as_str().to_owned());
-        self.feed.known().send_modify(|known| known.change(changed));
-        Ok(())
+        });
+        Ok(done?)
+    }
+
+    /// Whether something new may be done in a container now.
+    pub(super) fn may_begin(&self) -> Result<(), Why> {
+        if self.ending.has_begun() {
+            return Err(Why::Ending);
+        }
+        if self.enabled() {
+            Ok(())
+        } else {
+            Err(Why::Off)
+        }
     }
 
     /// The engine `id` of the view, when it answers.
@@ -149,4 +174,27 @@ impl Containers {
             }
         }
     }
+}
+
+/// Does `operation` on a container of `row`, also while the daemon stops, but not longer
+/// than the stop waits.
+async fn to_its_end(
+    row: &Row,
+    (engine, id): (&str, &ObjectId),
+    operation: ContainerOperation,
+    ending: Ending,
+) -> Result<(), EngineError> {
+    let is_ending = || ending.has_begun();
+    let doing = Box::pin(row.operate(id, operation, &is_ending));
+    let done = ending.clone().or_cut(doing).await;
+    done.unwrap_or_else(|| {
+        let container = id.as_str();
+        tracing::warn!(
+            engine,
+            container,
+            ?operation,
+            "the stop of the daemon cut an operation"
+        );
+        Err(EngineCause::TimedOut.into())
+    })
 }

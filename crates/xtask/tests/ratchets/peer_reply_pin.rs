@@ -177,7 +177,9 @@ const NOT_PEER_REPLIES: &[(&str, &str, &str)] = &[
 /// version 7: an older peer answers the route 404 and the verb `unknown verb`, and the page shows
 /// that it could not read. `run_shell` is optional: without it the page names no shell.
 /// `left_stopped` of an operation is optional: without it the page says that the restart failed.
-const PEER_REPLY_PIN: (u32, u64) = (7, 0xc6c9_4451_04d4_a6a1);
+/// `auto_remove` of a container and `chosen_by_windows` of a port are optional: without them the
+/// page shows no line and no row for them.
+const PEER_REPLY_PIN: (u32, u64) = (7, 0x2611_f19f_517a_597d);
 
 /// Where `PEER_PROTOCOL_VERSION` is, from the repo root.
 const PEER_RS: &str = "crates/ralphy-daemon/src/peer.rs";

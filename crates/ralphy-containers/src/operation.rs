@@ -2,12 +2,14 @@
 
 use std::time::Duration;
 
+use bollard::models::ContainerInspectResponse;
 use bollard::query_parameters::{
-    InspectContainerOptions, RestartContainerOptions, StartContainerOptions, StopContainerOptions,
+    RestartContainerOptions, StartContainerOptions, StopContainerOptions,
 };
 use tokio::time::Instant;
 
 use crate::client::within;
+use crate::shown::is_removed_when_it_stops;
 use crate::{wsl, Engine, EngineCause, EngineError, EngineKind, FoundEngine, TunnelCommand};
 
 /// How often a restart tries the start again while the engine says that a port is in use:
@@ -31,6 +33,9 @@ pub enum ContainerOperation {
     Restart,
 }
 
+/// Whether the process that asks is at its end: a new operation does not begin then.
+pub type IsEnding<'a> = &'a (dyn Fn() -> bool + Sync);
+
 /// How an operation reaches the container `id`.
 #[derive(Clone, Copy)]
 struct Operated<'a> {
@@ -39,20 +44,32 @@ struct Operated<'a> {
     program: Option<&'a TunnelCommand>,
     id: &'a str,
     until: Instant,
+    is_ending: IsEnding<'a>,
+}
+
+impl Operated<'_> {
+    /// Asked right before the first call that changes the container.
+    fn may_begin(&self) -> Result<(), EngineError> {
+        if (self.is_ending)() {
+            return Err(EngineCause::Ending.into());
+        }
+        Ok(())
+    }
 }
 
 impl FoundEngine {
-    /// Does `operation` on the container `id`.
+    /// Does `operation` on the container `id`, unless this process `is_ending`.
     pub async fn operate(
         &self,
         id: &str,
         operation: ContainerOperation,
+        is_ending: IsEnding<'_>,
     ) -> Result<(), EngineError> {
         let Some((engine, facts)) = self.answered() else {
             return Err(EngineCause::NotReachable.into());
         };
-        let done = engine.operate(facts.kind, self.program(), id, operation);
-        done.await
+        let on = (facts.kind, self.program());
+        engine.operate(on, id, operation, is_ending).await
     }
 }
 
@@ -62,21 +79,28 @@ impl Engine {
     /// runs, or to stop one that does not, is no error.
     pub async fn operate(
         &self,
-        kind: EngineKind,
-        program: Option<&TunnelCommand>,
+        (kind, program): (EngineKind, Option<&TunnelCommand>),
         id: &str,
         operation: ContainerOperation,
+        is_ending: IsEnding<'_>,
     ) -> Result<(), EngineError> {
-        let until = Instant::now() + self.limits().longest_operation;
         let on = Operated {
             kind,
             program,
             id,
-            until,
+            until: Instant::now() + self.limits().longest_operation,
+            is_ending,
         };
         match operation {
-            ContainerOperation::Start => self.start(on).await,
-            ContainerOperation::Stop => self.stop(on).await,
+            ContainerOperation::Start => {
+                on.may_begin()?;
+                self.start(on).await
+            }
+            ContainerOperation::Stop => {
+                // The operation itself says why a container cannot be read.
+                let read = self.inspect(id).await.ok();
+                self.stop(on, stop_time(kind, read.as_ref())).await
+            }
             ContainerOperation::Restart => self.restart(on).await,
         }
     }
@@ -94,8 +118,10 @@ impl Engine {
         started.map(drop).map_err(EngineError::of_operation)
     }
 
-    async fn stop(&self, on: Operated<'_>) -> Result<(), EngineError> {
-        let limit = self.limit_of(self.stop_time(on.kind, on.id).await, on.until);
+    /// Stops a container that has `time` seconds to stop.
+    async fn stop(&self, on: Operated<'_>, time: i64) -> Result<(), EngineError> {
+        on.may_begin()?;
+        let limit = self.limit_of(time, on.until);
         let options = None::<StopContainerOptions>;
         let docker = self.docker_within(limit);
         let stopped = within(limit, docker.stop_container(on.id, options)).await;
@@ -107,18 +133,35 @@ impl Engine {
             EngineKind::DockerLinux | EngineKind::DockerWindows => self.restart_at_once(on).await,
             // The restart of Podman 3.4.4 takes the ports before its old helper lets them go
             // (measured), and WSL containers are started by their program.
-            EngineKind::Podman | EngineKind::WslContainers => {
-                self.stop(on).await?;
-                self.start_again(on)
-                    .await
-                    .map_err(EngineError::after_a_stop)
-            }
+            EngineKind::Podman | EngineKind::WslContainers => self.stop_and_start(on).await,
         }
     }
 
+    /// Never stops a container that would then be removed, nor one of which nothing says this.
+    async fn stop_and_start(&self, on: Operated<'_>) -> Result<(), EngineError> {
+        let container = self.inspect(on.id).await?;
+        let is_removed = is_removed_when_it_stops(on.kind, &container);
+        if is_removed.ok_or(EngineCause::RemovalUnknown)? {
+            return Err(EngineCause::RemovedAtStop.into());
+        }
+        let until = on.until.checked_sub(self.limits().start_after_stop);
+        let first = Operated {
+            until: until.unwrap_or(on.until),
+            ..on
+        };
+        self.stop(first, stop_time(on.kind, Some(&container)))
+            .await?;
+        self.start_again(on)
+            .await
+            .map_err(EngineError::after_a_stop)
+    }
+
     async fn restart_at_once(&self, on: Operated<'_>) -> Result<(), EngineError> {
-        let limit = self.limit_of(self.stop_time(on.kind, on.id).await, on.until);
-        // Docker reads the stop time of the container itself.
+        let read = self.inspect(on.id).await.ok();
+        on.may_begin()?;
+        let limit = self.limit_of(stop_time(on.kind, read.as_ref()), on.until);
+        // Docker reads the stop time of the container itself, and keeps one that it removes
+        // when it stops (28.1.1, measured).
         let options = None::<RestartContainerOptions>;
         let docker = self.docker_within(limit);
         let restarted = within(limit, docker.restart_container(on.id, options)).await;
@@ -141,17 +184,6 @@ impl Engine {
         self.start(on).await
     }
 
-    /// The seconds that the container has to stop, below 0 for no end. The
-    /// operation itself says why a container cannot be read.
-    async fn stop_time(&self, kind: EngineKind, id: &str) -> i64 {
-        let options = None::<InspectContainerOptions>;
-        let read = self.call(self.docker().inspect_container(id, options));
-        let config = read.await.ok().and_then(|container| container.config);
-        config
-            .and_then(|config| config.stop_timeout)
-            .unwrap_or_else(|| usual_stop(kind))
-    }
-
     /// How long a call that first stops the container may take: `stop` seconds
     /// and some more, and never over `until`.
     fn limit_of(&self, stop: i64, until: Instant) -> Duration {
@@ -165,4 +197,12 @@ impl Engine {
         let docker = self.docker().clone();
         docker.with_timeout(limit + Duration::from_secs(1))
     }
+}
+
+/// The seconds that `container` has to stop, below 0 for no end.
+fn stop_time(kind: EngineKind, container: Option<&ContainerInspectResponse>) -> i64 {
+    let config = container.and_then(|container| container.config.as_ref());
+    config
+        .and_then(|config| config.stop_timeout)
+        .unwrap_or_else(|| usual_stop(kind))
 }

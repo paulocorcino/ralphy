@@ -15,6 +15,7 @@ mod log_lines;
 mod logs;
 mod operations;
 mod origin;
+mod restarts;
 mod search;
 mod shell;
 mod tunnels;

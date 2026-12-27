@@ -481,9 +481,9 @@ A large chart of one value over time, with axes. Code: `timeChart` in
 selected item (`03-performance.png`, `04-performance-24h.png`).
 
 - The x axis shows the time of the readings, written by `axisTimes`
-  ([Date and time](./design-system/date-time.md)), the y axis the value. The
-  axis text is `--text-muted` at `--fs-xs` in `--font-mono`; the grid and
-  the ticks are `--border`.
+  ([Date and time](./design-system/date-time.md)), each time once, the y axis
+  the value. The axis text is `--text-muted` at `--fs-xs` in `--font-mono`;
+  the grid and the ticks are `--border`.
 - Each series names its line and fill tokens, as the sparkline does.
 - No legend; the cursor shows a vertical line in `--border-focus`. A chart
   with two lines of different units has its legend in the head of its card:

@@ -6,27 +6,9 @@ use std::collections::HashMap;
 use std::net::IpAddr;
 
 use serde::Deserialize;
-use serde_json::Value;
 
-use super::{Port, Protocol};
+use super::{wsl_label, Port, Protocol};
 use crate::EngineKind;
-
-const LABEL: &str = "com.microsoft.wsl.container.metadata";
-/// A port takes about 120 bytes of the label (`wslc` 3.0.5).
-const LONGEST: usize = 64 * 1024;
-
-#[derive(Deserialize)]
-struct Metadata {
-    #[serde(rename = "V1")]
-    first_version: FirstVersion,
-}
-
-#[derive(Deserialize)]
-struct FirstVersion {
-    /// Each one is read alone: a wrong one takes only itself away.
-    #[serde(rename = "Ports")]
-    ports: Vec<Value>,
-}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "PascalCase")]
@@ -65,6 +47,7 @@ impl Mapping {
         Port {
             public: Some(self.host_port).filter(|port| *port != 0),
             ip: Some(self.binding_address.to_string()),
+            chosen_by_windows: self.host_port == 0,
             ..port.clone()
         }
     }
@@ -81,8 +64,9 @@ pub(super) fn on_the_host(
     if kind != EngineKind::WslContainers {
         return ports;
     }
-    let mappings = labels.get(LABEL).map(|label| mappings(label));
-    let mappings = mappings.unwrap_or_default();
+    let written = wsl_label::first_version(labels).map_or_else(Vec::new, |label| label.ports);
+    let mappings = written.into_iter().map(serde_json::from_value);
+    let mappings: Vec<Mapping> = mappings.filter_map(Result::ok).collect();
     let mut shown: Vec<Port> = Vec::new();
     for port in ports {
         let mapping = mappings.iter().find(|mapping| mapping.is_of(&port));
@@ -101,18 +85,4 @@ fn unpublished(port: &Port) -> Port {
         ip: None,
         ..port.clone()
     }
-}
-
-/// None for a label that is too long, or of a form that is not known.
-fn mappings(label: &str) -> Vec<Mapping> {
-    if label.len() > LONGEST {
-        return Vec::new();
-    }
-    let Ok(metadata) = serde_json::from_str::<Metadata>(label) else {
-        return Vec::new();
-    };
-    let ports = metadata.first_version.ports.into_iter();
-    ports
-        .filter_map(|port| serde_json::from_value(port).ok())
-        .collect()
 }

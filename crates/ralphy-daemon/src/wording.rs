@@ -126,6 +126,12 @@ pub enum DaemonFailure {
     ContainersEngineRefused,
     /// The program of the engine did not start a container.
     ContainersProgramFailed,
+    /// A restart would lose the container, because its engine removes it when it stops.
+    ContainersRemovedAtStop,
+    /// A restart could lose the container, and nothing says whether it would.
+    ContainersRemovalUnknown,
+    /// The daemon stops, so it begins nothing more in a container.
+    ContainersDaemonStops,
     /// A shell was asked for, and this computer has not the program that opens it.
     ContainersNoProgram,
     /// A shell was asked for in a container that has none.
@@ -207,6 +213,9 @@ impl FailureSet for DaemonFailure {
             Self::ContainersEngineNotReachable,
             Self::ContainersEngineRefused,
             Self::ContainersProgramFailed,
+            Self::ContainersRemovedAtStop,
+            Self::ContainersRemovalUnknown,
+            Self::ContainersDaemonStops,
             Self::ContainersNoProgram,
             Self::ContainersNoShell,
             Self::ContainersNotSent,
@@ -277,6 +286,9 @@ impl FailureSet for DaemonFailure {
             Self::ContainersEngineNotReachable => "containers-engine-not-reachable",
             Self::ContainersEngineRefused => "containers-engine-refused",
             Self::ContainersProgramFailed => "containers-program-failed",
+            Self::ContainersRemovedAtStop => "containers-removed-at-stop",
+            Self::ContainersRemovalUnknown => "containers-removal-unknown",
+            Self::ContainersDaemonStops => "containers-daemon-stops",
             Self::ContainersNoProgram => "containers-no-program",
             Self::ContainersNoShell => "containers-no-shell",
             Self::ContainersNotSent => "containers-not-sent",
@@ -346,6 +358,9 @@ impl FailureSet for DaemonFailure {
             | Self::ContainersEngineLate
             | Self::ContainersEngineNotReachable
             | Self::ContainersProgramFailed
+            | Self::ContainersRemovedAtStop
+            | Self::ContainersRemovalUnknown
+            | Self::ContainersDaemonStops
             | Self::ContainersNoShell
             | Self::SurveyBadOptions
             | Self::SurveySettingNotSaved

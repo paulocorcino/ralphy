@@ -109,6 +109,9 @@ export async function operate(target: Selection, operation: Operation): Promise<
     const payload = { daemon, engine, id };
     const reply = await window.WBDaemon.observe(`engine.container.${operation}`, payload);
     if (!WBFail.isError(reply)) return null;
+    // A container that is gone is stopped, and the pane says that it was removed.
+    const isGone = WBFail.codeOf(reply) === "containers-no-container";
+    if (isGone && operation === "stop") return null;
     return { cause: causeOf(reply), engineText: reply.engine_text ?? "" };
   } catch {
     const cause = WBFail.failed({ status: "error", reason: WBFail.transport }, failed);

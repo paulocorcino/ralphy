@@ -4,7 +4,7 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use ralphy_containers::{ContainerOperation, Engine, EngineAnswer};
-use ralphy_containers::{EngineError, EngineKind, FoundEngine};
+use ralphy_containers::{EngineError, EngineKind, FoundEngine, IsEnding};
 
 use super::engines::Engines;
 use super::ObjectId;
@@ -139,8 +139,10 @@ impl Row {
         &self,
         id: &ObjectId,
         operation: ContainerOperation,
+        is_ending: IsEnding<'_>,
     ) -> Result<(), EngineError> {
-        self.engine.operate(id.as_str(), operation).await
+        let done = self.engine.operate(id.as_str(), operation, is_ending);
+        done.await
     }
 
     /// The engine did not answer the call.

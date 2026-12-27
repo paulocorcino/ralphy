@@ -1,8 +1,13 @@
 //! The stop of the daemon: what asks for it, and who hears it.
 
 use std::sync::{Arc, OnceLock, Weak};
+use std::time::Duration;
 
 use crate::session::SessionManager;
+
+/// How long the stop waits for what runs in containers: the cleanup of a shell takes 3.4 s
+/// (spike D8), and `ralphy daemon stop` waits 10 s in all.
+pub(crate) const CONTAINERS_WAIT: Duration = Duration::from_secs(5);
 
 /// One task waits for the signal and fans it out on the watch: every `/ws`
 /// loop and every listener's graceful shutdown wait on a receiver, so a

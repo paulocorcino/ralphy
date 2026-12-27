@@ -237,7 +237,7 @@
                     <td class="containers-port-action">
                       <a class="btn containers-port-open" x-show="p.open" :href="p.href" target="_blank" rel="noopener noreferrer">
                         <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i> Open</a>
-                      <button type="button" class="btn containers-port-copy" @click="copyAddress(p)"
+                      <button type="button" class="btn containers-port-copy" x-show="p.copyText" @click="copyAddress(p)"
                               x-text="addressLabel(p)"></button>
                     </td>
                   </tr>

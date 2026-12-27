@@ -29,6 +29,8 @@ pub(crate) struct RouterDependencies {
     /// Where this daemon looks for container engines; only `serve` looks on
     /// this machine.
     pub(crate) engines: ralphy_containers::EngineSearch,
+    /// Tracks the operations on containers, so the stop of `serve` can wait for them.
+    pub(crate) operations: crate::mux::Sockets,
 }
 
 impl RouterDependencies {
@@ -43,6 +45,7 @@ impl RouterDependencies {
             quota_tick: false,
             cloud_storage: None,
             engines: ralphy_containers::EngineSearch::default(),
+            operations: crate::mux::Sockets::default(),
         }
     }
 }

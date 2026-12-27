@@ -1,5 +1,6 @@
 {
   "container": {
+    "auto_remove": false,
     "command": {
       "arguments": {
         "masked": true
