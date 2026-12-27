@@ -1,0 +1,65 @@
+{
+  "status": "ok",
+  "values": {
+    "arguments": [
+      "node",
+      "dist/server.js",
+      "--token=forbidden-argument"
+    ],
+    "check": [
+      "curl forbidden-check"
+    ],
+    "check_output": "forbidden-health-output",
+    "environment": [
+      {
+        "name": "DATABASE_URL",
+        "value": "postgres://sa:forbidden=env@db/shop"
+      },
+      {
+        "name": "EMPTY",
+        "value": ""
+      },
+      {
+        "name": "PATH",
+        "value": "/usr/bin"
+      },
+      {
+        "name": "GREETING",
+        "value": "forbidden words"
+      }
+    ],
+    "labels": [
+      {
+        "key": "com.docker.compose.project",
+        "value": "shop"
+      },
+      {
+        "key": "com.docker.compose.project.config_files",
+        "value": "/forbidden/shop/compose.yaml"
+      },
+      {
+        "key": "com.docker.compose.project.working_dir",
+        "value": "/forbidden/shop"
+      },
+      {
+        "key": "com.docker.compose.service",
+        "value": "api"
+      },
+      {
+        "key": "example.token",
+        "value": "forbidden-label-value"
+      }
+    ],
+    "mounts": [
+      {
+        "destination": "/app/src",
+        "source": "/forbidden/bind source"
+      },
+      {
+        "destination": "/cache",
+        "source": "/forbidden/volume"
+      }
+    ],
+    "truncated": false
+  }
+}

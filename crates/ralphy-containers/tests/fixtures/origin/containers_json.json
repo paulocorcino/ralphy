@@ -1,0 +1,230 @@
+[
+  {
+    "Id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "Names": [
+      "/shop-api-1"
+    ],
+    "Image": "postgres:17",
+    "ImageID": "sha256:forbidden",
+    "Command": "x",
+    "Created": 1797721357,
+    "Ports": [],
+    "Labels": {},
+    "State": "running",
+    "Status": "Up 3 hours",
+    "NetworkSettings": {
+      "Networks": {
+        "shop_default": {
+          "IPAMConfig": null,
+          "Links": null,
+          "Aliases": null,
+          "MacAddress": "forbidden-mac",
+          "NetworkID": "net-shop",
+          "EndpointID": "forbidden-endpoint",
+          "Gateway": "172.19.0.1",
+          "IPAddress": "172.19.0.4",
+          "IPPrefixLen": 16,
+          "IPv6Gateway": "",
+          "GlobalIPv6Address": "",
+          "DNSNames": [
+            "forbidden-dns-name"
+          ]
+        }
+      }
+    },
+    "Mounts": []
+  },
+  {
+    "Id": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "Names": [
+      "/shop-web-1"
+    ],
+    "Image": "postgres:17",
+    "ImageID": "sha256:forbidden",
+    "Command": "x",
+    "Created": 1797721357,
+    "Ports": [],
+    "Labels": {},
+    "State": "running",
+    "Status": "Up 3 hours",
+    "NetworkSettings": {
+      "Networks": {
+        "shop_default": {
+          "IPAMConfig": null,
+          "Links": null,
+          "Aliases": null,
+          "MacAddress": "forbidden-mac",
+          "NetworkID": "net-shop",
+          "EndpointID": "forbidden-endpoint",
+          "Gateway": "172.19.0.1",
+          "IPAddress": "172.19.0.3",
+          "IPPrefixLen": 16,
+          "IPv6Gateway": "",
+          "GlobalIPv6Address": "",
+          "DNSNames": [
+            "forbidden-dns-name"
+          ]
+        }
+      }
+    },
+    "Mounts": []
+  },
+  {
+    "Id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "Names": [
+      "/shop-db-1"
+    ],
+    "Image": "postgres:17",
+    "ImageID": "sha256:forbidden",
+    "Command": "x",
+    "Created": 1797721357,
+    "Ports": [],
+    "Labels": {},
+    "State": "running",
+    "Status": "Up 3 hours",
+    "NetworkSettings": {
+      "Networks": {
+        "shop_default": {
+          "IPAMConfig": null,
+          "Links": null,
+          "Aliases": [
+            "db"
+          ],
+          "MacAddress": "forbidden-mac",
+          "NetworkID": "net-shop",
+          "EndpointID": "forbidden-endpoint",
+          "Gateway": "172.19.0.1",
+          "IPAddress": "172.19.0.2",
+          "IPPrefixLen": 16,
+          "IPv6Gateway": "",
+          "GlobalIPv6Address": "",
+          "DNSNames": [
+            "forbidden-dns-name"
+          ]
+        },
+        "shop_admin": {
+          "IPAMConfig": null,
+          "Links": null,
+          "Aliases": null,
+          "MacAddress": "forbidden-mac",
+          "NetworkID": "net-admin",
+          "EndpointID": "forbidden-endpoint",
+          "Gateway": "172.20.0.1",
+          "IPAddress": "172.20.0.3",
+          "IPPrefixLen": 16,
+          "IPv6Gateway": "",
+          "GlobalIPv6Address": "",
+          "DNSNames": [
+            "forbidden-dns-name"
+          ]
+        }
+      }
+    },
+    "Mounts": []
+  },
+  {
+    "Id": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "Names": [
+      "/other"
+    ],
+    "Image": "postgres:17",
+    "ImageID": "sha256:forbidden",
+    "Command": "x",
+    "Created": 1797721357,
+    "Ports": [],
+    "Labels": {},
+    "State": "running",
+    "Status": "Up 3 hours",
+    "NetworkSettings": {
+      "Networks": {
+        "bridge": {
+          "IPAMConfig": null,
+          "Links": null,
+          "Aliases": null,
+          "MacAddress": "forbidden-mac",
+          "NetworkID": "net-bridge",
+          "EndpointID": "forbidden-endpoint",
+          "Gateway": "172.19.0.1",
+          "IPAddress": "172.17.0.2",
+          "IPPrefixLen": 16,
+          "IPv6Gateway": "",
+          "GlobalIPv6Address": "",
+          "DNSNames": [
+            "forbidden-dns-name"
+          ]
+        }
+      }
+    },
+    "Mounts": []
+  },
+  {
+    "Id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    "Names": [
+      "/shop-old-1"
+    ],
+    "Image": "postgres:17",
+    "ImageID": "sha256:forbidden",
+    "Command": "x",
+    "Created": 1797721357,
+    "Ports": [],
+    "Labels": {},
+    "State": "exited",
+    "Status": "Up 3 hours",
+    "NetworkSettings": {
+      "Networks": {
+        "shop_default": {
+          "IPAMConfig": null,
+          "Links": null,
+          "Aliases": null,
+          "MacAddress": "forbidden-mac",
+          "NetworkID": "net-shop",
+          "EndpointID": "forbidden-endpoint",
+          "Gateway": "",
+          "IPAddress": "",
+          "IPPrefixLen": 16,
+          "IPv6Gateway": "",
+          "GlobalIPv6Address": "",
+          "DNSNames": [
+            "forbidden-dns-name"
+          ]
+        }
+      }
+    },
+    "Mounts": []
+  },
+  {
+    "Id": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    "Names": [
+      "/same-name"
+    ],
+    "Image": "postgres:17",
+    "ImageID": "sha256:forbidden",
+    "Command": "x",
+    "Created": 1797721357,
+    "Ports": [],
+    "Labels": {},
+    "State": "running",
+    "Status": "Up 3 hours",
+    "NetworkSettings": {
+      "Networks": {
+        "shop_default": {
+          "IPAMConfig": null,
+          "Links": null,
+          "Aliases": null,
+          "MacAddress": "forbidden-mac",
+          "NetworkID": "net-another",
+          "EndpointID": "forbidden-endpoint",
+          "Gateway": "172.19.0.1",
+          "IPAddress": "10.0.0.9",
+          "IPPrefixLen": 16,
+          "IPv6Gateway": "",
+          "GlobalIPv6Address": "",
+          "DNSNames": [
+            "forbidden-dns-name"
+          ]
+        }
+      }
+    },
+    "Mounts": []
+  }
+]

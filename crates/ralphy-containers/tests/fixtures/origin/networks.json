@@ -1,0 +1,20 @@
+[
+  {
+    "Name": "bridge",
+    "Id": "net-bridge",
+    "Driver": "bridge",
+    "Scope": "local"
+  },
+  {
+    "Name": "shop_default",
+    "Id": "net-shop",
+    "Driver": "bridge",
+    "Scope": "local"
+  },
+  {
+    "Name": "shop_admin",
+    "Id": "net-admin",
+    "Driver": "macvlan",
+    "Scope": "local"
+  }
+]

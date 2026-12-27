@@ -1,0 +1,22 @@
+[
+  {
+    "Path": "/srv",
+    "Kind": 0
+  },
+  {
+    "Path": "/srv/out",
+    "Kind": 0
+  },
+  {
+    "Path": "/srv/out/report.pdf",
+    "Kind": 1
+  },
+  {
+    "Path": "/srv/settings.json",
+    "Kind": 0
+  },
+  {
+    "Path": "/srv-old",
+    "Kind": 2
+  }
+]

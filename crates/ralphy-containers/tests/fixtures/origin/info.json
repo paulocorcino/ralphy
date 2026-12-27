@@ -1,0 +1,45 @@
+{
+  "ID": "11111111-2222-4333-8444-555555555555",
+  "Containers": 2,
+  "ContainersRunning": 1,
+  "ContainersPaused": 0,
+  "ContainersStopped": 1,
+  "Images": 2,
+  "Driver": "overlay2",
+  "DriverStatus": [
+    [
+      "Backing Filesystem",
+      "extfs"
+    ]
+  ],
+  "SystemTime": "2026-12-26T23:24:03.868409055Z",
+  "LoggingDriver": "json-file",
+  "CgroupDriver": "cgroupfs",
+  "CgroupVersion": "2",
+  "KernelVersion": "6.18.58",
+  "OperatingSystem": "Example Linux 3.0",
+  "OSVersion": "3.0",
+  "OSType": "linux",
+  "Architecture": "x86_64",
+  "NCPU": 12,
+  "MemTotal": 16729772032,
+  "DockerRootDir": "/var/lib/docker",
+  "HttpProxy": "http://user:forbidden-proxy@proxy.example:3128",
+  "HttpsProxy": "",
+  "NoProxy": "",
+  "Name": "forbidden-host",
+  "Labels": [
+    "token=forbidden-engine-label"
+  ],
+  "ExperimentalBuild": false,
+  "ServerVersion": "25.0.3",
+  "Swarm": {
+    "NodeID": "",
+    "NodeAddr": "",
+    "LocalNodeState": "inactive"
+  },
+  "SecurityOptions": [
+    "name=seccomp,profile=builtin"
+  ],
+  "Warnings": null
+}

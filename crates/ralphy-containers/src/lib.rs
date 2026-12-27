@@ -15,6 +15,7 @@ mod list;
 mod live;
 mod logs;
 mod operation;
+mod origin;
 mod place;
 mod program;
 mod said;
@@ -41,10 +42,15 @@ pub use said::EngineText;
 pub use search::{EngineSearch, Found, LateEngine, SearchFailed, TriedAddress};
 pub use shell::{ShellOffer, ShellRefused, ShellStays, ShellToken};
 pub use shown::{
+    Change, ChangeKind, ContainerNetwork, ContainerOrigin, LabelPaths, Layer, Neighbor,
+    RebuiltDockerfile, RebuiltLine,
+};
+pub use shown::{
     Command, ComposeProject, ContainerDetail, ContainerHealth, ContainerList, ContainerLoad,
     ContainerState, EngineContainer, EngineFacts, HealthResult, HealthStatus, Label, LoadSample,
     Masked, Mount, Port, Protocol, ResourceLimits, Restart, RestartPolicy, Variable,
 };
+pub use shown::{ContainerValues, RevealedLabel, RevealedMount, RevealedVariable, SecretText};
 pub use state::{EngineReason, EngineState};
 pub use transport::Transport;
 pub use tunnel::{TunnelCommand, TunnelEnd};

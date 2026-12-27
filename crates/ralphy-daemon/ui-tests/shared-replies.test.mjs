@@ -258,6 +258,32 @@ test("api-containers-detail: a value that may not be shown is a mark", () => {
   }
 });
 
+test("api-containers-origin: a file is a project and a path inside it", () => {
+  const origin = fixture("api-containers-origin");
+  assert.equal(origin.state, "ready");
+  for (const file of [origin.compose.file, origin.dockerfile]) {
+    assert.deepEqual(Object.keys(file).toSorted(), ["path", "repo"]);
+  }
+  assert.ok(!("rebuilt" in origin), "a project has the real Dockerfile");
+});
+
+test("api-containers-origin--rebuilt: a container with no file has rebuilt lines", () => {
+  const { compose, dockerfile, rebuilt, networks } = fixture("api-containers-origin--rebuilt");
+  assert.deepEqual([compose.file, dockerfile], [undefined, undefined]);
+  for (const { text, lost } of rebuilt.lines) {
+    assert.deepEqual([typeof text, typeof lost], ["string", "boolean"]);
+  }
+  assert.ok(networks.some((network) => network.neighbors.length > 0));
+});
+
+test("engine.container.reveal: each value that the detail marks is a text", () => {
+  const { status, values } = fixture("engine.container.reveal");
+  assert.equal(status, "ok");
+  for (const { name, value } of values.environment) assert.equal(typeof value, "string", name);
+  for (const { key, value } of values.labels) assert.equal(typeof value, "string", key);
+  for (const { source } of values.mounts) assert.equal(typeof source, "string");
+});
+
 test("containers-log: a line has its stream and its text, and a time when it was asked", () => {
   const [timed, plain] = fixture("containers-log").lines;
   assert.equal(timed.stream, "stdout");

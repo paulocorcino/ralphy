@@ -266,6 +266,8 @@ pub enum Verb {
     EngineContainerStop,
     /// Stop a container and start it again (Engine).
     EngineContainerRestart,
+    /// Show the values of a container that its detail has a mark for (Engine).
+    EngineContainerReveal,
 }
 
 impl Verb {
@@ -371,6 +373,7 @@ impl Verb {
             "engine.container.start" => Some(Verb::EngineContainerStart),
             "engine.container.stop" => Some(Verb::EngineContainerStop),
             "engine.container.restart" => Some(Verb::EngineContainerRestart),
+            "engine.container.reveal" => Some(Verb::EngineContainerReveal),
             _ => None,
         }
     }

@@ -83,8 +83,8 @@ pub(crate) async fn answer_one(ctx: &CommandCtx, cmd: &Command, who: &SocketAudi
     if let Some(reply) = vault_verbs::answer(ctx, cmd, verb, who).await {
         return Answer::Reply(reply);
     }
-    if let Some(operation) = verb.container_operation() {
-        return Answer::Reply(engine_verbs::answer(ctx, cmd, operation, who).await);
+    if let Some(action) = verb.engine_action() {
+        return Answer::Reply(engine_verbs::answer(ctx, cmd, action, who).await);
     }
     let own = quota_verbs::answer(ctx, cmd, verb)
         .or_else(|| containers_verbs::answer(ctx, cmd, verb))

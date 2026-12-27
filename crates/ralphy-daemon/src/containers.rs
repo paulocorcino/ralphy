@@ -20,12 +20,14 @@ mod followed;
 mod ids;
 mod one;
 mod operate;
+mod origin;
 mod reader;
 mod said;
 mod setting;
 mod shell;
 #[cfg(test)]
 mod tests;
+mod values;
 
 use engines::{Answered, Cause, Engines, Heard};
 use failures::Failures;
@@ -36,7 +38,7 @@ use feed::Subscription;
 pub(crate) use feed::{EngineId, Load, News};
 pub(crate) use fleet::{PageFeed, PeerNews, Told};
 pub(crate) use ids::{EngineKey, ObjectId};
-pub(crate) use one::{Detail, LogEnd};
+pub(crate) use one::{LogEnd, OneRead};
 pub(crate) use operate::{NotDone, Why};
 pub(crate) use said::with_engine_text;
 pub(crate) use setting::set_enabled;

@@ -1,0 +1,68 @@
+[
+  {
+    "Id": "sha256:0a91",
+    "ParentId": "",
+    "RepoTags": [
+      "shop-api:dev"
+    ],
+    "RepoDigests": [],
+    "Created": 1797700009,
+    "Size": 9000388,
+    "SharedSize": -1,
+    "Labels": null,
+    "Containers": -1
+  },
+  {
+    "Id": "sha256:0b01",
+    "ParentId": "",
+    "RepoTags": [
+      "<none>:<none>"
+    ],
+    "RepoDigests": [],
+    "Created": 1797000060,
+    "Size": 9000388,
+    "SharedSize": -1,
+    "Labels": null,
+    "Containers": -1
+  },
+  {
+    "Id": "sha256:0b02",
+    "ParentId": "",
+    "RepoTags": [
+      "node:22-alpine",
+      "node:22"
+    ],
+    "RepoDigests": [],
+    "Created": 1797000060,
+    "Size": 9000388,
+    "SharedSize": -1,
+    "Labels": null,
+    "Containers": -1
+  },
+  {
+    "Id": "sha256:0b03",
+    "ParentId": "",
+    "RepoTags": [
+      "lookalike:1"
+    ],
+    "RepoDigests": [],
+    "Created": 1797000060,
+    "Size": 9000388,
+    "SharedSize": -1,
+    "Labels": null,
+    "Containers": -1
+  },
+  {
+    "Id": "sha256:0b04",
+    "ParentId": "",
+    "RepoTags": [
+      "rootfs:1"
+    ],
+    "RepoDigests": [],
+    "Created": 1797000000,
+    "Size": 9000388,
+    "SharedSize": -1,
+    "Labels": null,
+    "Containers": -1
+  }
+]

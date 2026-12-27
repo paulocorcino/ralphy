@@ -5,8 +5,10 @@
 //! the switch of this daemon alone, with no engine.
 //!
 //! `GET /api/containers/detail?daemon=&engine=&id=`: one container of this daemon,
-//! or of the peer that `daemon` names.
+//! or of the peer that `daemon` names. `GET /api/containers/origin`, with the same
+//! query, answers where it comes from and what it reaches.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use axum::extract::{Query, State};
@@ -16,7 +18,7 @@ use axum::routing::get;
 use axum::{Extension, Json, Router};
 
 use super::{Caller, RouterShared};
-use crate::containers::{Containers, Detail, EngineKey, ObjectId, Search, View};
+use crate::containers::{Containers, EngineKey, ObjectId, OneRead, Search, View};
 use crate::peer::client::RELAYED_DEVICE;
 use crate::peer::join::name_unanswered;
 use crate::wording::{failure_reply, DaemonFailure};
@@ -65,15 +67,31 @@ struct DetailQuery {
     id: String,
 }
 
-/// The reply of the detail route, with what was asked: a late reply is told from
+/// What is read of one container.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Part {
+    Detail,
+    Origin,
+}
+
+impl Part {
+    fn path(self) -> &'static str {
+        match self {
+            Self::Detail => "/api/containers/detail",
+            Self::Origin => "/api/containers/origin",
+        }
+    }
+}
+
+/// The reply of a route of one container, with what was asked: a late reply is told from
 /// that of the container the page shows now.
 #[derive(Debug, serde::Serialize)]
-struct DetailReply {
+struct OneReply<T> {
     daemon: Option<String>,
     engine: String,
     id: String,
     #[serde(flatten)]
-    detail: Detail,
+    read: OneRead<T>,
 }
 
 /// Whether the caller may read what it asks. A machine client, which is a peer
@@ -113,7 +131,9 @@ async fn view(containers: &Containers, query: &ContainersQuery) -> anyhow::Resul
 
 /// The row of this daemon.
 async fn own_row(
-    State(ContainersState { containers, peers }): &Shared,
+    State(ContainersState {
+        containers, peers, ..
+    }): &Shared,
     query: &ContainersQuery,
     headers: &HeaderMap,
 ) -> anyhow::Result<DaemonContainers> {
@@ -175,21 +195,41 @@ fn bad_target(status: StatusCode) -> Response {
 }
 
 /// One container of this daemon.
-async fn own_detail(
-    State(ContainersState { containers, peers }): &Shared,
+async fn own_part(
+    part: Part,
+    State(ContainersState {
+        containers,
+        peers,
+        registry,
+    }): &Shared,
     query: DetailQuery,
     (engine, id): (EngineKey, ObjectId),
     headers: &HeaderMap,
 ) -> Response {
-    match containers.detail(&engine, &id).await {
-        Ok(detail) => Json(DetailReply {
-            daemon: peers.daemon_id.clone(),
+    let asked = (peers.daemon_id.clone(), query);
+    match part {
+        Part::Detail => one_reply(containers.detail(&engine, &id).await, asked, headers),
+        Part::Origin => {
+            let origin = containers.origin(&engine, &id, registry).await;
+            one_reply(origin, asked, headers)
+        }
+    }
+}
+
+fn one_reply<T: serde::Serialize>(
+    read: anyhow::Result<OneRead<T>>,
+    (daemon, query): (Option<String>, DetailQuery),
+    headers: &HeaderMap,
+) -> Response {
+    match read {
+        Ok(read) => Json(OneReply {
+            daemon,
             engine: query.engine,
             id: query.id,
-            detail: if gets_engine_text(headers) {
-                detail
+            read: if gets_engine_text(headers) {
+                read
             } else {
-                detail.without_engine_text()
+                read.without_engine_text()
             },
         })
         .into_response(),
@@ -201,6 +241,8 @@ async fn own_detail(
 struct ContainersState {
     containers: Arc<Containers>,
     peers: Peers,
+    /// The projects of this daemon, whose files an origin can name.
+    registry: PathBuf,
 }
 
 type Shared = State<ContainersState>;
@@ -213,10 +255,13 @@ pub(crate) fn containers_routes(s: &RouterShared) -> Router {
             bound_port: s.bound_port,
             daemon_id: s.daemon_id.clone(),
         },
+        registry: s.registry_path.clone(),
     };
+    let one = |part| get(move |a, b, c, d| get_part(part, a, b, c, d));
     Router::new()
         .route("/api/containers", get(get_list))
-        .route("/api/containers/detail", get(get_detail))
+        .route("/api/containers/detail", one(Part::Detail))
+        .route("/api/containers/origin", one(Part::Origin))
         .with_state(state)
 }
 
@@ -244,7 +289,8 @@ async fn get_list(
 
 /// The shapes are checked before anything reads an engine or asks a peer (ADR-0105
 /// D10). A machine client reads only this daemon, so a peer never asks another one.
-async fn get_detail(
+async fn get_part(
+    part: Part,
     shared: Shared,
     Query(query): Query<DetailQuery>,
     caller: Option<Extension<Caller>>,
@@ -259,8 +305,8 @@ async fn get_detail(
         return bad_target(StatusCode::BAD_REQUEST);
     };
     if is_own {
-        return own_detail(&shared, query, (engine, id), &headers).await;
+        return own_part(part, &shared, query, (engine, id), &headers).await;
     }
-    let answer = shared.peers.detail(&query, &device_of(caller)).await;
+    let answer = shared.peers.part(part, &query, &device_of(caller)).await;
     answer.unwrap_or_else(|| bad_target(StatusCode::NOT_FOUND))
 }

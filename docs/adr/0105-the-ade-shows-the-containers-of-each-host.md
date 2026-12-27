@@ -28,7 +28,9 @@ and, as a decision of the operator, D17 (the text of an error); and after a
 second review: D5 (the time that grows), D10 (the usual stop time), D15 (a
 container with no shell) and D21 (a log that is followed again); and after the
 review of the peers: D9 (a peer that gave no list), D11 (what counts as not
-sent) and D13 (a peer that is read again).
+sent) and D13 (a peer that is read again); and with the origin of a container:
+D17 (build arguments, the reveal on a peer, the network facts) and D18 (the
+Dockerfile, for which there is no label).
 
 ## Context
 
@@ -467,6 +469,30 @@ limits:
   daemon. The places are the list, the detail, the reply of an Engine verb and
   the `session-end` of a shell.
 
+*Amendment of 2026-12-27: the origin and the values of a container.*
+
+- **Build arguments in a `RUN` line.** An image history keeps the values of the
+  build arguments in front of each command: `|2 TOKEN=abc MODE=x /bin/sh -c …`
+  from the classic builder, `RUN |2 TOKEN=abc MODE=x /bin/sh -c …` from
+  BuildKit (measured with Docker 28.1.1). Those values are marked, also when
+  they hold spaces. When the names cannot be known surely, the whole part in
+  front of the command is marked, and when the start of the command cannot be
+  known, the whole line. The command itself stays as it was written: a secret
+  that a person typed in it is shown. One case is not told apart: the classic
+  builder, a `RUN` with no shell, and an argument whose value holds the text
+  of a shell call. The end of that value is then shown as the command.
+- **The networks of a container** show the name, the driver, the address, the
+  gateway and the aliases, and the name, the address and the aliases of each
+  other container of this host on the same network.
+- **The reveal on a peer.** `engine.container.reveal` goes to a peer as each
+  Engine verb does. Each daemon checks its own request: the daemon of the page
+  sends nothing to the peer when the page is on a connection where a secret may
+  not go, and the peer refuses a relayed request that came on one. The audit
+  line is on the peer, and is written before the values are read. A caller with
+  a bearer gets no values; a relay gets them only with the header
+  `x-ralphy-relayed-device`. The values are in no log line, no audit line, no
+  stored file and no error of either daemon.
+
 **D18. The origin of a container is read in this order:**
 
 1. When the labels of the compose project or of the image build name a path
@@ -478,6 +504,14 @@ limits:
    `COPY` and `ADD`, the build stages before the last one) are marked.
 3. It also shows the `run` command rebuilt from the container, and the
    files the container changed since it started (the container diff).
+
+*Amendment of 2026-12-27:* no known label names the Dockerfile. So the real one
+is named only when compose built the image (the image itself has the label of the
+service) and exactly one of `<working folder>/<service>/Dockerfile` and
+`<working folder>/Dockerfile` is in a project. Then there is no rebuilt one. A
+path of a label is not looked up when it is relative, longer than 4096 bytes, or
+may be on another computer (`\\server\share`). A path in no project is not
+in the answer. The container diff has at most 500 entries.
 
 **D19. A published port offers "Copy address" always, and "Open"** only when
 the page's own address is a loopback name and the container is on the

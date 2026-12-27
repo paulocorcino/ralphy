@@ -1,0 +1,21 @@
+{
+  "Id": "sha256:0a91",
+  "RepoTags": [
+    "shop-api:dev"
+  ],
+  "Config": {
+    "Env": [
+      "PATH=/usr/bin"
+    ],
+    "Cmd": [
+      "node"
+    ],
+    "Entrypoint": [
+      "docker-entrypoint.sh"
+    ],
+    "Labels": {
+      "com.docker.compose.project": "shop",
+      "com.docker.compose.service": "api"
+    }
+  }
+}

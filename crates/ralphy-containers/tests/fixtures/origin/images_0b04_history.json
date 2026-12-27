@@ -1,0 +1,10 @@
+[
+  {
+    "Id": "<missing>",
+    "Created": 1797000000,
+    "CreatedBy": "ADD rootfs.tar.gz / # buildkit",
+    "Tags": null,
+    "Size": 9000000,
+    "Comment": "buildkit.dockerfile.v0"
+  }
+]

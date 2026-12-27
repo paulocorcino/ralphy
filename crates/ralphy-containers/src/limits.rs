@@ -24,6 +24,9 @@ pub struct Limits {
     pub sampled: usize,
     /// The bytes of one detail answer.
     pub detail: usize,
+    /// A part of an origin answer that the answer can go without, as the files that a
+    /// container changed.
+    pub extra: Duration,
     /// The lines that a log follow starts with.
     pub log_tail: usize,
     /// How long an unused engine tunnel stays open. The pool looks once per
@@ -77,6 +80,7 @@ impl Default for Limits {
             containers: 2_000,
             sampled: 50,
             detail: 1024 * 1024,
+            extra: Duration::from_secs(5),
             log_tail: 500,
             idle: Duration::from_secs(15),
             idle_tunnels: 2,

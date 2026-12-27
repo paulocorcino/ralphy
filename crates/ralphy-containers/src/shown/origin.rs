@@ -1,0 +1,165 @@
+//! The origin of one container: what made it, what it changed and what it reaches.
+
+use std::collections::BTreeSet;
+
+use bollard::models::{ContainerInspectResponse, ContainerSummary, FilesystemChange};
+use bollard::models::{ImageConfig, ImageHistoryResponseItem, Network};
+use serde::Serialize;
+
+use super::size::Room;
+use super::{container_detail, ComposeProject, COMPOSE_SERVICE};
+use crate::EngineKind;
+
+mod changes;
+mod dockerfile;
+mod network;
+mod run;
+
+pub use changes::{Change, ChangeKind};
+pub(crate) use dockerfile::Base;
+pub use dockerfile::{Layer, RebuiltDockerfile, RebuiltLine};
+pub use network::{ContainerNetwork, Neighbor};
+
+const COMPOSE_FILES: &str = "com.docker.compose.project.config_files";
+const COMPOSE_FOLDER: &str = "com.docker.compose.project.working_dir";
+
+/// What may be shown of the origin of one container.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ContainerOrigin {
+    pub compose: Option<ComposeProject>,
+    /// The newest first; empty when the engine has no history of the image.
+    pub layers: Vec<Layer>,
+    pub rebuilt: Option<RebuiltDockerfile>,
+    /// The command that makes such a container, in the quotes of this host.
+    pub run: String,
+    /// `None` when the engine did not say it in time.
+    pub changes: Option<Vec<Change>>,
+    pub networks: Vec<ContainerNetwork>,
+    /// Items of the lists are left out, to stay under a limit.
+    pub truncated: bool,
+}
+
+/// The paths that the labels of a container name. Who made the image wrote them, so
+/// they are no part of an answer: only a file of a project may be (ADR-0105 D18).
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct LabelPaths {
+    pub compose_files: Vec<String>,
+    /// The folder and the service of an image that compose built.
+    pub build: Option<(String, String)>,
+}
+
+impl std::fmt::Debug for LabelPaths {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "LabelPaths({} compose files)", self.compose_files.len())
+    }
+}
+
+/// The answers of an engine about one container.
+#[derive(Debug)]
+pub(crate) struct Read {
+    pub(crate) kind: EngineKind,
+    pub(crate) inspected: ContainerInspectResponse,
+    /// `None` for an image that the engine has no more.
+    pub(crate) image: Option<Image>,
+    pub(crate) changes: Option<Vec<FilesystemChange>>,
+    /// The networks of the engine, and its containers that run.
+    pub(crate) networks: Vec<Network>,
+    pub(crate) running: Vec<ContainerSummary>,
+}
+
+#[derive(Debug)]
+pub(crate) struct Image {
+    pub(crate) config: ImageConfig,
+    /// The newest first, as the engine gives it.
+    pub(crate) history: Vec<ImageHistoryResponseItem>,
+    pub(crate) base: Option<Base>,
+}
+
+/// The origin in `read`, in at most `most` bytes of JSON.
+pub(crate) fn container_origin(read: Read, most: usize) -> (ContainerOrigin, LabelPaths) {
+    let inspected = read.inspected;
+    let id = inspected.id.clone().unwrap_or_default();
+    let config = inspected.config.clone().unwrap_or_default();
+    let host = inspected.host_config.clone().unwrap_or_default();
+    let endpoints = inspected.network_settings.clone();
+    let endpoints = endpoints.and_then(|settings| settings.networks);
+    // The run command has a name for each item of the detail: half is enough for it.
+    let detail = container_detail(inspected, most / 2);
+    let image = read.image;
+    let of_image = image.as_ref().map(|image| &image.config);
+    let given = run::Given::of(&config, &host, of_image);
+    let names = dockerfile::Names {
+        variables: names(config.env.as_ref()),
+        labels: config
+            .labels
+            .iter()
+            .flatten()
+            .map(|(key, _)| key.clone())
+            .collect(),
+    };
+    let rebuilt = image.as_ref();
+    let rebuilt =
+        rebuilt.and_then(|image| dockerfile::rebuilt(&image.history, image.base.as_ref(), &names));
+    let (layers, rebuilt) = rebuilt.unzip();
+    let changes = read.changes.map(changes::changes);
+    let is_cut = detail.truncated || changes.as_ref().is_some_and(|(_, is_cut)| *is_cut);
+    let origin = ContainerOrigin {
+        compose: detail.compose.clone(),
+        layers: layers.unwrap_or_default(),
+        rebuilt,
+        run: run::run_command(read.kind, &detail, &given),
+        changes: changes.map(|(changes, _)| changes),
+        networks: network::networks(
+            &id,
+            endpoints.unwrap_or_default(),
+            &read.networks,
+            &read.running,
+        ),
+        truncated: is_cut,
+    };
+    (cut(origin, most), label_paths(&config, of_image))
+}
+
+fn names(environment: Option<&Vec<String>>) -> BTreeSet<String> {
+    let entries = environment.into_iter().flatten();
+    let names = entries.map(|entry| {
+        entry
+            .split_once('=')
+            .map_or(entry.as_str(), |(name, _)| name)
+    });
+    names.map(str::to_owned).collect()
+}
+
+fn label_paths(
+    config: &bollard::models::ContainerConfig,
+    image: Option<&ImageConfig>,
+) -> LabelPaths {
+    let label = |key: &str| config.labels.as_ref()?.get(key).cloned();
+    let files = label(COMPOSE_FILES).unwrap_or_default();
+    // The container of any service has the label, but only an image that compose built.
+    let built = image.and_then(|image| image.labels.as_ref()?.get(COMPOSE_SERVICE).cloned());
+    LabelPaths {
+        compose_files: files
+            .split(',')
+            .map(|file| file.trim().to_owned())
+            .collect(),
+        build: label(COMPOSE_FOLDER).zip(built),
+    }
+}
+
+/// `origin` in at most `most` bytes of JSON. Whole items leave the ends of the lists.
+fn cut(mut origin: ContainerOrigin, most: usize) -> ContainerOrigin {
+    let networks = std::mem::take(&mut origin.networks);
+    let layers = std::mem::take(&mut origin.layers);
+    let rebuilt = origin.rebuilt.take();
+    let changes = origin.changes.take();
+    let mut room = Room::around(&origin, most);
+    origin.networks = room.keep(networks);
+    origin.layers = room.keep(layers);
+    origin.rebuilt = rebuilt.map(|rebuilt| RebuiltDockerfile {
+        lines: room.keep(rebuilt.lines),
+    });
+    origin.changes = changes.map(|changes| room.keep(changes));
+    origin.truncated |= room.is_cut();
+    origin
+}

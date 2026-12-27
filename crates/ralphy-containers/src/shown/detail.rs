@@ -9,11 +9,11 @@ use bollard::models::{
 };
 use serde::Serialize;
 
+use super::size::Room;
 use super::{command, compose, state, Command, ComposeProject, ContainerState, Masked};
 use super::{Port, Protocol};
 
 mod health;
-mod size;
 
 pub use health::{ContainerHealth, HealthResult, HealthStatus};
 
@@ -136,7 +136,27 @@ pub(crate) fn container_detail(
         image: config.image,
         truncated: false,
     };
-    size::cut(detail, most)
+    cut(detail, most)
+}
+
+/// `detail` in at most `most` bytes of JSON. Whole items leave the ends of the
+/// lists; the longest lists come last, so they lose the most.
+fn cut(mut detail: ContainerDetail, most: usize) -> ContainerDetail {
+    let lists = (
+        std::mem::take(&mut detail.ports),
+        std::mem::take(&mut detail.networks),
+        std::mem::take(&mut detail.mounts),
+        std::mem::take(&mut detail.environment),
+        std::mem::take(&mut detail.labels),
+    );
+    let mut room = Room::around(&detail, most);
+    detail.ports = room.keep(lists.0);
+    detail.networks = room.keep(lists.1);
+    detail.mounts = room.keep(lists.2);
+    detail.environment = room.keep(lists.3);
+    detail.labels = room.keep(lists.4);
+    detail.truncated = room.is_cut();
+    detail
 }
 
 /// The engine writes a slash before the name.
@@ -208,7 +228,7 @@ fn cpus(host: &HostConfig) -> Option<f64> {
 }
 
 /// The ports now, or for a container that does not run the ones it will publish.
-fn ports(now: Option<PortMap>, configured: Option<PortMap>) -> Vec<Port> {
+pub(super) fn ports(now: Option<PortMap>, configured: Option<PortMap>) -> Vec<Port> {
     let now = now.filter(|ports| !ports.is_empty());
     let map = now.or(configured).unwrap_or_default();
     let mut ports: Vec<Port> = map

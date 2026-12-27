@@ -16,6 +16,9 @@ use crate::EngineKind;
 
 mod detail;
 mod load;
+pub(crate) mod origin;
+mod size;
+mod values;
 
 pub(crate) use detail::container_detail;
 pub use detail::{
@@ -24,9 +27,17 @@ pub use detail::{
 };
 pub(crate) use load::container_load;
 pub use load::{ContainerLoad, LoadSample};
+pub use origin::{
+    Change, ChangeKind, ContainerNetwork, ContainerOrigin, LabelPaths, Layer, Neighbor,
+    RebuiltDockerfile, RebuiltLine,
+};
+pub(crate) use values::container_values;
+pub use values::{ContainerValues, RevealedLabel, RevealedMount, RevealedVariable, SecretText};
 
 const COMPOSE_PROJECT: &str = "com.docker.compose.project";
 const COMPOSE_SERVICE: &str = "com.docker.compose.service";
+/// What a text has in the place of a value that may not be shown.
+const MARK: &str = "•••";
 
 /// A value that exists and may not be shown. It is written as
 /// `{"masked": true}`, which no real value of an answer can be.
@@ -199,10 +210,19 @@ fn own_name(names: &[String]) -> Option<String> {
 
 /// The engine joins the program and its arguments with spaces.
 fn command(line: &str) -> Option<Command> {
-    let mut words = line.split_whitespace();
-    let program = words.next()?.to_owned();
-    let arguments = words.next().map(Masked::hide);
-    Some(Command { program, arguments })
+    let (program, rest) = first_program(line)?;
+    let arguments = Some(rest).filter(|rest| !rest.is_empty());
+    Some(Command {
+        program: program.to_owned(),
+        arguments: arguments.map(Masked::hide),
+    })
+}
+
+/// The program of a command line, and the rest of the line.
+fn first_program(line: &str) -> Option<(&str, &str)> {
+    let line = line.trim();
+    let (program, rest) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
+    (!program.is_empty()).then(|| (program, rest.trim_start()))
 }
 
 fn compose(labels: &HashMap<String, String>) -> Option<ComposeProject> {

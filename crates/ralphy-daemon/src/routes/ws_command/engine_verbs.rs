@@ -1,15 +1,14 @@
 //! The Engine verbs on the `spawn` channel and `POST /api/command` (ADR-0105
-//! D10, D12): start, stop or restart a container. The daemon calls its own engine
-//! itself, and no repo is involved. The verb for a container of a peer is relayed to
+//! D10, D12): start, stop or restart a container, or show its values. The daemon calls
+//! its own engine itself, and no repo is involved. The verb for a container of a peer is relayed to
 //! that peer, which never routes it again (D11).
 
-use ralphy_containers::ContainerOperation;
 use ralphy_wording::Failure;
 
 use super::CommandCtx;
 use crate::audit::Actor;
 use crate::containers::{with_engine_text, Containers, NotDone, Why};
-use crate::dispatch::EngineTarget;
+use crate::dispatch::{EngineAction, EngineTarget};
 use crate::peer::client::{self, ForPage, NoReply, SelfRef};
 use crate::peer::read_peer_store;
 use crate::protocol::Command;
@@ -22,13 +21,16 @@ use crate::DaemonFailure;
 pub(super) async fn answer(
     ctx: &CommandCtx,
     cmd: &Command,
-    operation: ContainerOperation,
+    action: EngineAction,
     who: &SocketAudit,
 ) -> serde_json::Value {
     // Only an operator session may change a container (ADR-0105 D12). The daemon
     // has no console token yet: ADR-0076 brings it, and its refusal here.
     if who.actor == Actor::Bearer {
         return not_served(cmd, who, DaemonFailure::ContainersOperatorOnly);
+    }
+    if let Some(failure) = in_clear(action, ctx.secret_ok) {
+        return not_served(cmd, who, failure);
     }
     let Some(target) = EngineTarget::of(&cmd.payload) else {
         return not_served(cmd, who, DaemonFailure::ContainersBadTarget);
@@ -37,7 +39,16 @@ pub(super) async fn answer(
         Some(daemon) if Some(daemon) != ctx.daemon_id.as_ref() => {
             on_peer(ctx, cmd, (daemon, &target), who).await
         }
-        Some(_) | None => here(&ctx.containers, cmd, (&target, operation), who).await,
+        Some(_) | None => here(&ctx.containers, cmd, (&target, action), who).await,
+    }
+}
+
+/// Why `action` may not run on this connection: its reply would carry a secret where one
+/// may not go. Each daemon of a relay asks this of the request that it got.
+fn in_clear(action: EngineAction, secret_ok: bool) -> Option<DaemonFailure> {
+    match action {
+        EngineAction::Reveal if !secret_ok => Some(DaemonFailure::VaultSecretInClear),
+        EngineAction::Reveal | EngineAction::Operate(_) => None,
     }
 }
 
@@ -46,16 +57,19 @@ pub(super) async fn answer(
 pub(crate) async fn answer_a_relay(
     (containers, own): (&Containers, Option<&str>),
     cmd: &Command,
-    operation: ContainerOperation,
-    who: &SocketAudit,
+    action: EngineAction,
+    (who, secret_ok): (&SocketAudit, bool),
 ) -> serde_json::Value {
     if !who.is_operator() {
         return not_served(cmd, who, DaemonFailure::ContainersOperatorOnly);
     }
+    if let Some(failure) = in_clear(action, secret_ok) {
+        return not_served(cmd, who, failure);
+    }
     let target = EngineTarget::of(&cmd.payload);
     let target = target.filter(|target| target.daemon.is_none() || target.daemon.as_deref() == own);
     match target {
-        Some(target) => here(containers, cmd, (&target, operation), who).await,
+        Some(target) => here(containers, cmd, (&target, action), who).await,
         None => not_served(cmd, who, DaemonFailure::ContainersBadTarget),
     }
 }
@@ -63,14 +77,24 @@ pub(crate) async fn answer_a_relay(
 async fn here(
     containers: &Containers,
     cmd: &Command,
-    (EngineTarget { engine, id, .. }, operation): (&EngineTarget, ContainerOperation),
+    (EngineTarget { engine, id, .. }, action): (&EngineTarget, EngineAction),
     who: &SocketAudit,
 ) -> serde_json::Value {
     let name = containers.name_of(id);
     let container = name.as_deref().unwrap_or(id.as_str());
     who.record_engine(cmd, Some((engine.as_str(), container)));
-    match containers.operate(engine, id, operation).await {
-        Ok(()) => serde_json::json!({ "status": "ok" }),
+    let done = match action {
+        EngineAction::Operate(operation) => {
+            let done = containers.operate(engine, id, operation).await;
+            done.map(|()| serde_json::json!({ "status": "ok" }))
+        }
+        EngineAction::Reveal => {
+            let values = containers.reveal(engine, id).await;
+            values.map(|values| serde_json::json!({ "status": "ok", "values": values }))
+        }
+    };
+    match done {
+        Ok(reply) => reply,
         Err(NotDone { why, text }) => {
             let reply = failure_reply(&not_done_failure(why));
             with_engine_text(reply, text.as_ref())

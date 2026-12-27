@@ -1,5 +1,5 @@
-//! The Engine family (ADR-0105 D10): the verbs that change a container, and the
-//! shape of the container that a page names.
+//! The Engine family (ADR-0105 D10): the verbs that change a container or show
+//! its values, and the shape of the container that a page names.
 
 use ralphy_containers::ContainerOperation;
 use serde_json::Value;
@@ -7,13 +7,23 @@ use serde_json::Value;
 use super::Verb;
 use crate::containers::{EngineKey, ObjectId};
 
+/// What an Engine verb does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum EngineAction {
+    Operate(ContainerOperation),
+    /// Its reply holds secrets.
+    Reveal,
+}
+
 impl Verb {
-    /// What this verb does to a container; `None` for a verb of another family.
-    pub(crate) fn container_operation(self) -> Option<ContainerOperation> {
+    /// What this verb does with a container; `None` for a verb of another family.
+    pub(crate) fn engine_action(self) -> Option<EngineAction> {
+        use ContainerOperation::{Restart, Start, Stop};
         let operations = [
-            (Verb::EngineContainerStart, ContainerOperation::Start),
-            (Verb::EngineContainerStop, ContainerOperation::Stop),
-            (Verb::EngineContainerRestart, ContainerOperation::Restart),
+            (Verb::EngineContainerStart, EngineAction::Operate(Start)),
+            (Verb::EngineContainerStop, EngineAction::Operate(Stop)),
+            (Verb::EngineContainerRestart, EngineAction::Operate(Restart)),
+            (Verb::EngineContainerReveal, EngineAction::Reveal),
         ];
         let own = operations.into_iter().find(|(verb, _)| *verb == self);
         own.map(|(_, operation)| operation)

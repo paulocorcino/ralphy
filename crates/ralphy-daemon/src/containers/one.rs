@@ -1,5 +1,5 @@
 //! The reads of one container (ADR-0105 D9, D13): its detail, and the end of its
-//! log follow.
+//! log follow. Its origin is read in the same way.
 
 use ralphy_containers::{ContainerDetail, Engine, EngineAnswer, EngineCause};
 use ralphy_containers::{EngineError, EngineReason, EngineState, EngineText};
@@ -10,10 +10,9 @@ use super::{followed, Containers, EngineKey, ObjectId, Search};
 /// What a read of one container gives.
 #[derive(Debug, serde::Serialize)]
 #[serde(tag = "state", rename_all = "kebab-case")]
-pub(crate) enum Detail {
-    Ready {
-        container: Box<ContainerDetail>,
-    },
+pub(crate) enum OneRead<T> {
+    /// The fields of `T` are beside the state.
+    Ready(T),
     /// The engine has no container with this ID.
     NoContainer,
     /// This daemon has no engine with this ID.
@@ -23,6 +22,11 @@ pub(crate) enum Detail {
     },
     /// The operator turned the view off: no engine was called.
     Off,
+}
+
+#[derive(Debug, serde::Serialize)]
+pub(crate) struct Detail {
+    container: Box<ContainerDetail>,
 }
 
 /// Why the engine gave no answer, in the words of the list.
@@ -37,7 +41,7 @@ pub(crate) struct Failure {
     pub(super) engine_text: Option<EngineText>,
 }
 
-impl From<EngineAnswer> for Detail {
+impl<T> From<EngineAnswer> for OneRead<T> {
     fn from(answer: EngineAnswer) -> Self {
         let failure = Failure {
             state: answer.state,
@@ -82,20 +86,35 @@ pub(super) type Client = (followed::Row, Result<Engine, Box<EngineAnswer>>);
 
 impl Containers {
     /// The container `id` of `engine` now.
-    pub(crate) async fn detail(&self, engine: &EngineKey, id: &ObjectId) -> anyhow::Result<Detail> {
+    pub(crate) async fn detail(
+        &self,
+        engine: &EngineKey,
+        id: &ObjectId,
+    ) -> anyhow::Result<OneRead<Detail>> {
+        let read = self.read_one(engine, async |_, client| {
+            let container = Box::new(client.detail(id.as_str()).await?);
+            Ok(Detail { container })
+        });
+        read.await
+    }
+
+    /// What `read` gives for one container of `engine`.
+    pub(super) async fn read_one<T>(
+        &self,
+        engine: &EngineKey,
+        read: impl AsyncFnOnce(&followed::Row, &Engine) -> Result<T, EngineError>,
+    ) -> anyhow::Result<OneRead<T>> {
         if !self.enabled() {
-            return Ok(Detail::Off);
+            return Ok(OneRead::Off);
         }
         let (row, client) = match self.client(engine).await? {
             Some((row, Ok(client))) => (row, client),
             Some((_, Err(failure))) => return Ok((*failure).into()),
-            None => return Ok(Detail::NoEngine),
+            None => return Ok(OneRead::NoEngine),
         };
-        Ok(match client.detail(id.as_str()).await {
-            Ok(detail) => Detail::Ready {
-                container: Box::new(detail),
-            },
-            Err(error) if is_gone(&error) => Detail::NoContainer,
+        Ok(match read(&row, &client).await {
+            Ok(read) => OneRead::Ready(read),
+            Err(error) if is_gone(&error) => OneRead::NoContainer,
             Err(error) => row.unread(error).into(),
         })
     }
