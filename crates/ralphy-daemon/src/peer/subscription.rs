@@ -15,7 +15,7 @@ use serde_json::{Map, Value};
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
-use super::client::{open_channel, PeerChannel, PeerEvent, SelfRef};
+use super::client::{open_channel, PeerChannel, PeerEvent, SelfRef, SILENCE};
 use super::{renew, PeerDescriptor};
 use crate::protocol::{self, Command, Frame};
 
@@ -58,7 +58,7 @@ impl Timing {
     pub(crate) const PRODUCTION: Timing = Timing {
         linger: Duration::from_secs(30),
         retry: Duration::from_secs(15),
-        silence: Duration::from_secs(10),
+        silence: SILENCE,
     };
 }
 

@@ -36,7 +36,7 @@ impl DeviceId {
         DeviceId(bytes)
     }
 
-    fn parse(hex: &str) -> Option<DeviceId> {
+    pub(crate) fn parse(hex: &str) -> Option<DeviceId> {
         let bytes = from_hex(hex)?;
         Some(DeviceId(bytes.try_into().ok()?))
     }

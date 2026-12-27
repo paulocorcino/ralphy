@@ -318,6 +318,25 @@ fn peer_session_query_forwards_each_shape() {
             json!({"id": 7, "daemon": "peer"}),
         ),
         (
+            "a shell in a container has no project, no record and no host",
+            SessionQuery {
+                daemon: Some("peer".into()),
+                record: Some("w-a_1".into()),
+                holder: Some("tab-1".into()),
+                attempt: Some(2),
+                gzip: Some(1),
+                engine_shell: Some(
+                    serde_json::from_value(json!({"engine": "e", "container": "c"}))
+                        .expect("a shell reads"),
+                ),
+                ..console()
+            },
+            json!({
+                "console": 1, "engine_shell": {"engine": "e", "container": "c"},
+                "holder": "tab-1", "attempt": 2, "gzip": 1
+            }),
+        ),
+        (
             "launch ignores host",
             SessionQuery {
                 daemon: Some("peer".into()),

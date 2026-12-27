@@ -1,17 +1,15 @@
 //! The free-console launch of a console open (`console: 1`): relayed to a peer,
 //! joined to the live session of its window record, or spawned here. A shell in a
-//! container (ADR-0105 D15) is always spawned here.
+//! container (ADR-0105 D15) is spawned here, or relayed to the peer of its engine.
 
 use std::path::PathBuf;
 
 use axum::http::StatusCode;
-use ralphy_wording::Failure;
 
 use super::peer_console::PeerConsole;
 use super::refuse::Refusal;
 use super::upgrade::{Launched, Open, Opened, Placement};
 use super::{EngineShell, SessionLabels};
-use crate::audit::Actor;
 use crate::containers::{EngineKey, NoShell, NotDone, ObjectId, Why};
 use crate::routes::not_done_failure;
 use crate::{session, DaemonFailure};
@@ -92,22 +90,25 @@ impl Open {
 
     /// Open a shell in the container that `asked` names. No desk record is read: the
     /// console ends with its page.
-    pub(super) async fn container_shell(self, asked: EngineShell) -> Opened {
+    pub(super) async fn container_shell(mut self, asked: EngineShell) -> Opened {
         // Only an operator session may change a container (ADR-0105 D12).
-        if self.who.actor == Actor::Bearer {
-            return failed(DaemonFailure::ContainersOperatorOnly.failure(&[]));
+        if !self.who.is_operator() {
+            return failed(DaemonFailure::ContainersOperatorOnly);
         }
-        let own = self.query.daemon.as_deref();
-        let own = own.is_none_or(|daemon| daemon == self.daemon_id);
         let target = EngineKey::parse(&asked.engine).zip(ObjectId::parse(&asked.container));
-        let Some((engine, id)) = target.filter(|_| own) else {
-            return failed(DaemonFailure::ContainersBadTarget.failure(&[]));
+        let Some((engine, id)) = target else {
+            return failed(DaemonFailure::ContainersBadTarget);
         };
+        let other = self.query.daemon.take();
+        if let Some(daemon) = other.filter(|daemon| *daemon != self.daemon_id) {
+            return self.shell_on_peer(&daemon, asked).await;
+        }
         let (shell, command) = match self.containers.shell(&engine, &id).await {
             Ok(opened) => opened,
             Err(NoShell::NoProgram(program)) => {
-                let program = [("program", program)];
-                return failed(DaemonFailure::ContainersNoProgram.failure(&program));
+                let failure = DaemonFailure::ContainersNoProgram;
+                let failure = failure.failure(&[("program", program)]);
+                return Opened::Refused(Refusal::Fail(failure, None));
             }
             Err(NoShell::NoneThere(text)) => {
                 let failure = DaemonFailure::ContainersNoShell.failure(&[]);
@@ -118,7 +119,9 @@ impl Open {
         let (program, args) = command.into_parts();
         let cwd = session::console_cwd(None);
         let mut spec = session::fixed_spec((program.into(), args), cwd, (24, 80));
-        let name = self.containers.name_of(&id).unwrap_or(asked.container);
+        let name = self.containers.name_of(&id);
+        let name = name.unwrap_or_else(|| asked.container.clone());
+        self.query.engine_shell = Some(asked);
         spec.name = Some(name.clone());
         let permit = self.sessions.admit(self.query.start_priority()).await;
         let launched = Launched {
@@ -134,8 +137,8 @@ impl Open {
     }
 }
 
-fn failed(failure: Failure) -> Opened {
-    Opened::Refused(Refusal::Fail(failure, None))
+pub(super) fn failed(failure: DaemonFailure) -> Opened {
+    Opened::Refused(Refusal::Fail(failure.failure(&[]), None))
 }
 
 fn not_opened(NotDone { why, text }: NotDone) -> Opened {

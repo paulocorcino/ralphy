@@ -354,9 +354,7 @@ pub(crate) fn open(kind: ChannelKind, opening: Opening, ctx: &Ctx) -> Result<Cha
             ctx.run_exits.clone(),
         ),
         ChannelKind::Machine => machine::open(opening, &ctx.machine),
-        ChannelKind::Containers => {
-            containers::open(opening, &ctx.containers, ctx.daemon_id.clone())
-        }
+        ChannelKind::Containers => containers::open(opening, ctx),
     }
 }
 

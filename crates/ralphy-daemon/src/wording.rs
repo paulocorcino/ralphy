@@ -128,6 +128,10 @@ pub enum DaemonFailure {
     ContainersNoProgram,
     /// A shell was asked for in a container that has none.
     ContainersNoShell,
+    /// An operation did not reach the peer of the container.
+    ContainersNotSent,
+    /// The peer got an operation, or may have, and gave no reply.
+    ContainersResultUnknown,
     /// `consoles.survey` came with no `on` that is true or false.
     SurveyBadOptions,
     /// The console survey setting could not be written to `daemon.toml`.
@@ -202,6 +206,8 @@ impl FailureSet for DaemonFailure {
             Self::ContainersEngineRefused,
             Self::ContainersNoProgram,
             Self::ContainersNoShell,
+            Self::ContainersNotSent,
+            Self::ContainersResultUnknown,
             Self::SurveyBadOptions,
             Self::SurveySettingNotSaved,
             Self::AutomaticSleepBadOptions,
@@ -269,6 +275,8 @@ impl FailureSet for DaemonFailure {
             Self::ContainersEngineRefused => "containers-engine-refused",
             Self::ContainersNoProgram => "containers-no-program",
             Self::ContainersNoShell => "containers-no-shell",
+            Self::ContainersNotSent => "containers-not-sent",
+            Self::ContainersResultUnknown => "containers-result-unknown",
             Self::SurveyBadOptions => "survey-bad-options",
             Self::SurveySettingNotSaved => "survey-setting-not-saved",
             Self::AutomaticSleepBadOptions => "automatic-sleep-bad-options",
@@ -284,7 +292,8 @@ impl FailureSet for DaemonFailure {
             Self::ContainersNoProgram => &["program"],
             Self::VaultBadVariable | Self::VaultKindNeedsValue => &["field"],
             Self::VaultSameVariable => &["first", "second"],
-            Self::VaultPeerOlder => &["env"],
+            Self::VaultPeerOlder | Self::ContainersResultUnknown => &["env"],
+            Self::ContainersNotSent => &["why"],
             Self::VaultBadProfile => &["profile"],
             Self::VaultOperatorOnly
             | Self::VaultPasswordInClear

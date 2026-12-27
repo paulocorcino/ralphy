@@ -11,7 +11,7 @@ use super::traffic::Tab;
 // The console channel of a peer's session logs the same traffic line.
 pub(crate) use super::traffic::{Traffic, SESSION_OPEN};
 use super::upgrade::Opened;
-use super::{PeerRelay, SessionQuery};
+use super::{EngineShell, PeerRelay, SessionQuery};
 use crate::mux::{Out, Permit, WriterClosed};
 use crate::peer;
 use crate::routes::audit_layer::{ConsoleRecord, SocketAudit};
@@ -29,6 +29,8 @@ pub(crate) fn peer_session_open(query: &SessionQuery, slug: &str) -> Value {
     let mut fields = Map::new();
     if let Some(id) = query.id {
         reattach_fields(&mut fields, query, id, slug);
+    } else if let (Some(1), Some(shell)) = (query.console, &query.engine_shell) {
+        shell_fields(&mut fields, query, shell);
     } else if query.console == Some(1) {
         // A free console on a peer with no distro (ADR-0067 §7): the peer
         // opens it in its own checkout of `slug`.
@@ -70,6 +72,16 @@ fn console_fields(fields: &mut Map<String, Value>, query: &SessionQuery, slug: &
         }
     }
     push_record(fields, query);
+    push_holder(fields, query);
+    push_gzip(fields, query);
+    push_link(fields, query);
+}
+
+/// The fields of a shell in a container of the peer. It has no project and no record.
+fn shell_fields(fields: &mut Map<String, Value>, query: &SessionQuery, shell: &EngineShell) {
+    fields.insert("console".into(), json!(1));
+    let shell = json!({ "engine": shell.engine, "container": shell.container });
+    fields.insert("engine_shell".into(), shell);
     push_holder(fields, query);
     push_gzip(fields, query);
     push_link(fields, query);
@@ -185,7 +197,13 @@ pub(crate) struct PeerDial<'a> {
 /// later, on the channel.
 pub(crate) async fn dial_peer(dial: PeerDial<'_>, opening: Opening) -> Opened {
     let PeerDial { peer, fields, me } = dial;
-    match peer::client::open_channel(peer, me, "console", fields).await {
+    // The peer reads them for a shell in a container only, and a reattach by ID does not
+    // say here what its session is.
+    let page = opening.who.for_page(me.daemon_id);
+    let headers = page.as_ref().map(peer::client::ForPage::headers);
+    let headers = headers.as_ref().map_or(&[][..], |headers| &headers[..]);
+    let open = peer::client::open_channel_with(peer, me, "console", fields, headers);
+    match Box::pin(open).await {
         Ok(channel) => {
             let Opening { tab, who, record } = opening;
             let traffic = Traffic::peer(

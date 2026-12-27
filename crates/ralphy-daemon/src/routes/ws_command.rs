@@ -10,7 +10,7 @@ use std::time::Duration;
 mod automatic_sleep_verbs;
 mod containers_verbs;
 mod engine_verbs;
-pub(crate) use engine_verbs::not_done_failure;
+pub(crate) use engine_verbs::{answer_a_relay, not_done_failure};
 mod host;
 mod oneshot;
 mod preview_verb;

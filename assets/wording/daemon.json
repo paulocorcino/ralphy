@@ -214,7 +214,7 @@
     },
     "containers-operator-only": {
       "cause": "only the ADE can change a container",
-      "note": "An Engine verb came with the daemon token: from the CLI or from a peer. Only a browser session of the ADE may start, stop or restart a container."
+      "note": "An Engine verb or a shell came with the daemon token, and not for a page of another daemon. Only a browser session of the ADE may change a container."
     },
     "containers-off": {
       "cause": "the containers view is off",
@@ -253,6 +253,16 @@
     "containers-no-shell": {
       "cause": "this container has no shell",
       "note": "A shell in a container was asked for, and the engine found no shell program in it. Nothing was started. The text of the engine is beside it, for the operator only."
+    },
+    "containers-not-sent": {
+      "cause": "nothing was sent to the container",
+      "remedy": "{why}",
+      "note": "A start, a stop or a restart for a container of a connected computer. That computer did not answer before the operation was sent, or refused the request. The remedy is the state of the computer, in whole sentences."
+    },
+    "containers-result-unknown": {
+      "cause": "the result is unknown, because {env} did not answer",
+      "remedy": "It may still do it.",
+      "note": "A start, a stop or a restart was sent to a connected computer, and no reply came within 55 seconds, or the connection was lost. Ralphy does not send it again."
     },
     "containers-setting-not-saved": {
       "cause": "Ralphy could not save the containers setting",

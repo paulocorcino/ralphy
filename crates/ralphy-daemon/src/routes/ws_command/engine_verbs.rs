@@ -1,21 +1,24 @@
 //! The Engine verbs on the `spawn` channel and `POST /api/command` (ADR-0105
-//! D10, D12): start, stop or restart a container of this daemon. The daemon
-//! calls the engine itself, and no repo is involved.
+//! D10, D12): start, stop or restart a container. The daemon calls its own engine
+//! itself, and no repo is involved. The verb for a container of a peer is relayed to
+//! that peer, which never routes it again (D11).
 
 use ralphy_containers::ContainerOperation;
 use ralphy_wording::Failure;
 
 use super::CommandCtx;
 use crate::audit::Actor;
-use crate::containers::{with_engine_text, NotDone, Why};
+use crate::containers::{with_engine_text, Containers, NotDone, Why};
 use crate::dispatch::EngineTarget;
+use crate::peer::client::{self, ForPage, NoReply, SelfRef};
+use crate::peer::read_peer_store;
 use crate::protocol::Command;
 use crate::routes::audit_layer::SocketAudit;
 use crate::wording::failure_reply;
 use crate::DaemonFailure;
 
-/// The one reply to an Engine verb. Each request writes one audit line, before
-/// the engine is asked.
+/// The one reply to an Engine verb of a page. Each request writes one audit line: here,
+/// before the engine is asked, or on the peer that gets it.
 pub(super) async fn answer(
     ctx: &CommandCtx,
     cmd: &Command,
@@ -25,19 +28,48 @@ pub(super) async fn answer(
     // Only an operator session may change a container (ADR-0105 D12). The daemon
     // has no console token yet: ADR-0076 brings it, and its refusal here.
     if who.actor == Actor::Bearer {
-        who.record_engine(cmd, None);
-        return refusal(DaemonFailure::ContainersOperatorOnly);
+        return not_served(cmd, who, DaemonFailure::ContainersOperatorOnly);
     }
-    let target = EngineTarget::of(&cmd.payload)
-        .filter(|target| target.daemon.is_none() || target.daemon == ctx.daemon_id);
-    let Some(EngineTarget { engine, id, .. }) = target else {
-        who.record_engine(cmd, None);
-        return refusal(DaemonFailure::ContainersBadTarget);
+    let Some(target) = EngineTarget::of(&cmd.payload) else {
+        return not_served(cmd, who, DaemonFailure::ContainersBadTarget);
     };
-    let name = ctx.containers.name_of(&id);
+    match &target.daemon {
+        Some(daemon) if Some(daemon) != ctx.daemon_id.as_ref() => {
+            on_peer(ctx, cmd, (daemon, &target), who).await
+        }
+        Some(_) | None => here(&ctx.containers, cmd, (&target, operation), who).await,
+    }
+}
+
+/// The one reply to an Engine verb that another daemon relayed to this one, whose ID is
+/// `own`. A verb that names another daemon is refused: a peer never relays.
+pub(crate) async fn answer_a_relay(
+    (containers, own): (&Containers, Option<&str>),
+    cmd: &Command,
+    operation: ContainerOperation,
+    who: &SocketAudit,
+) -> serde_json::Value {
+    if !who.is_operator() {
+        return not_served(cmd, who, DaemonFailure::ContainersOperatorOnly);
+    }
+    let target = EngineTarget::of(&cmd.payload);
+    let target = target.filter(|target| target.daemon.is_none() || target.daemon.as_deref() == own);
+    match target {
+        Some(target) => here(containers, cmd, (&target, operation), who).await,
+        None => not_served(cmd, who, DaemonFailure::ContainersBadTarget),
+    }
+}
+
+async fn here(
+    containers: &Containers,
+    cmd: &Command,
+    (EngineTarget { engine, id, .. }, operation): (&EngineTarget, ContainerOperation),
+    who: &SocketAudit,
+) -> serde_json::Value {
+    let name = containers.name_of(id);
     let container = name.as_deref().unwrap_or(id.as_str());
     who.record_engine(cmd, Some((engine.as_str(), container)));
-    match ctx.containers.operate(&engine, &id, operation).await {
+    match containers.operate(engine, id, operation).await {
         Ok(()) => serde_json::json!({ "status": "ok" }),
         Err(NotDone { why, text }) => {
             let reply = failure_reply(&not_done_failure(why));
@@ -46,7 +78,43 @@ pub(super) async fn answer(
     }
 }
 
-fn refusal(failure: DaemonFailure) -> serde_json::Value {
+/// Relays the verb to the peer `daemon`, which writes the audit line. The only line here
+/// is that of a verb that the peer did not get.
+async fn on_peer(
+    ctx: &CommandCtx,
+    cmd: &Command,
+    (daemon, target): (&str, &EngineTarget),
+    who: &SocketAudit,
+) -> serde_json::Value {
+    let (peers, _rejected) = read_peer_store(ctx.peers_dir.clone()).await;
+    let Some(peer) = peers.iter().find(|peer| peer.daemon_id == daemon) else {
+        return not_served(cmd, who, DaemonFailure::ContainersBadTarget);
+    };
+    let mut relayed = cmd.clone();
+    if let Some(fields) = relayed.payload.as_object_mut() {
+        fields.remove("daemon");
+    }
+    let own = ctx.daemon_id.as_deref().unwrap_or_default();
+    let me = SelfRef {
+        port: ctx.bound_port,
+        daemon_id: own,
+    };
+    match client::operate(peer, me, &relayed, &ForPage::new(who.device, own)).await {
+        Ok(reply) => reply,
+        Err(NoReply::NotSent(why)) => {
+            who.record_not_sent(cmd, (target.engine.as_str(), target.id.as_str()), daemon);
+            failure_reply(&DaemonFailure::ContainersNotSent.failure(&[("why", &why)]))
+        }
+        Err(NoReply::Unknown) => {
+            let peer = [("env", peer.environment.as_str())];
+            failure_reply(&DaemonFailure::ContainersResultUnknown.failure(&peer))
+        }
+    }
+}
+
+/// Records a verb that names no container it may change, and refuses it.
+fn not_served(cmd: &Command, who: &SocketAudit, failure: DaemonFailure) -> serde_json::Value {
+    who.record_engine(cmd, None);
     failure_reply(&failure.failure(&[]))
 }
 

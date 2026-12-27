@@ -262,7 +262,12 @@ trusted as much as the local daemon (ADR-0072, trust zones), and it can
 already open a console on that machine. The peer serves the verb against its
 own engines and never routes it again. The daemon that runs the operation
 writes the audit line, with the device and the daemon that relayed it. The
-relaying daemon writes no second line.
+relaying daemon writes no second line. It writes the one line of an operation
+that it could not send, because the peer has none. It waits 55 s for the reply.
+After that time, or when the link drops, the result is unknown, and the
+operation is not sent again. The two names travel as the headers
+`x-ralphy-relayed-device` and `x-ralphy-relayed-by`, which count only with the
+peer's bearer token. A shell on a peer is relayed and audited in the same way.
 
 **D12. A console token and an MCP tool cannot call** the routes of D9 or
 the verbs of D10. Only an operator session can.

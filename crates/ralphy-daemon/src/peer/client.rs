@@ -32,7 +32,9 @@ mod status;
 mod stream;
 
 pub use channel::{open_channel, PeerChannel, PeerEvent};
-pub(crate) use containers::{get_containers, RELAYED_DEVICE};
+pub(crate) use channel::{open_channel_with, SILENCE};
+pub(crate) use containers::{get_containers, operate, ForPage, NoReply};
+pub(crate) use containers::{RELAYED_BY, RELAYED_DEVICE};
 use diagnose::diagnose_failed_dial;
 pub(crate) use diagnose::transport_failed;
 pub use diagnose::{classify_tunnel, classify_unreachable, with_lost};
@@ -302,6 +304,7 @@ async fn websocket(
     path: &str,
     purpose: &str,
     me: SelfRef<'_>,
+    extra: &[(&'static str, &str)],
 ) -> std::result::Result<PeerSocket, SocketError> {
     let status = probe(d, me).await;
     if status != PeerStatus::Reachable {
@@ -334,14 +337,16 @@ async fn websocket(
             why: format!("building the {purpose} request: {e}"),
         })
     })?;
-    request.headers_mut().insert(
-        header::AUTHORIZATION,
-        format!("Bearer {}", d.token).parse().map_err(|e| {
+    let bearer = format!("Bearer {}", d.token);
+    let credential = [(header::AUTHORIZATION.as_str(), bearer.as_str())];
+    for (name, value) in credential.iter().chain(extra) {
+        let value = value.parse().map_err(|e| {
             SocketError::Peer(PeerStatus::Unreachable {
-                why: format!("building the peer credential: {e}"),
+                why: format!("building the header {name}: {e}"),
             })
-        })?,
-    );
+        })?;
+        request.headers_mut().insert(*name, value);
+    }
 
     let (socket, _) = tokio::time::timeout(
         PEER_TIMEOUT,

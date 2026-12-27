@@ -22,19 +22,23 @@ use crate::live::{list_channel, listen, next, only_events, wait_until, DOCKER, P
 use crate::page::{self, Channel};
 use crate::{later, Daemon, Fake, DAEMON_ID};
 
-const PEER: &str = "01ARZ3NDEKTSV4RRFFQ69G5FB1";
-const OTHER: &str = "01ARZ3NDEKTSV4RRFFQ69G5FB2";
+pub(crate) const PEER: &str = "01ARZ3NDEKTSV4RRFFQ69G5FB1";
+pub(crate) const OTHER: &str = "01ARZ3NDEKTSV4RRFFQ69G5FB2";
 const OLD: &str = "01ARZ3NDEKTSV4RRFFQ69G5FB3";
-const TOKEN: &str = "peer-token";
+pub(crate) const TOKEN: &str = "peer-token";
 
 /// A daemon that a peer descriptor leads to, with the engine `engine`.
-async fn peer(engine: &Fake) -> (Daemon, u16) {
+pub(crate) async fn peer(engine: &Fake) -> (Daemon, u16) {
     let limits = Limits {
         watch: only_events(),
         idle: Duration::from_millis(300),
         ..Limits::default()
     };
-    let search = EngineSearch::of([engine.place()], Daemon::patient(&limits));
+    serve_peer(EngineSearch::of([engine.place()], Daemon::patient(&limits))).await
+}
+
+/// A daemon that a peer descriptor leads to, which looks for engines with `search`.
+pub(crate) async fn serve_peer(search: EngineSearch) -> (Daemon, u16) {
     let policy = AuthPolicy::Bearer(TOKEN.to_owned());
     let auth = AuthState::fixed(policy, SessionEpoch::in_memory_detached());
     let store = tempfile::tempdir().expect("this test needs a temp dir");
@@ -44,40 +48,48 @@ async fn peer(engine: &Fake) -> (Daemon, u16) {
 }
 
 /// A daemon whose peer store names `peers`, by ID and port.
-fn main_daemon(engine: &Fake, peers: &[(&str, u16)]) -> Daemon {
+pub(crate) fn main_daemon(engine: &Fake, peers: &[(&str, u16)]) -> Daemon {
     let limits = Limits {
         watch: only_events(),
         ..Limits::default()
     };
     let daemon = Daemon::with_limits([engine.place()], AuthState::localhost(), &limits);
     for (id, port) in peers {
-        let descriptor = PeerDescriptor {
-            daemon_id: (*id).to_owned(),
-            name: "peer".to_owned(),
-            avatar: "🐙".to_owned(),
-            address: "127.0.0.1".to_owned(),
-            port: *port,
-            environment: "Linux: peer".to_owned(),
-            os: String::new(),
-            token: TOKEN.to_owned(),
-            protocol_version: PEER_PROTOCOL_VERSION,
-            tunnel: None,
-            nudge: None,
-        };
-        write_descriptor(daemon.store.path(), &descriptor).expect("the descriptor is written");
+        name_peer(&daemon, &descriptor(id, *port));
     }
     daemon
 }
 
+pub(crate) fn descriptor(id: &str, port: u16) -> PeerDescriptor {
+    PeerDescriptor {
+        daemon_id: id.to_owned(),
+        name: "peer".to_owned(),
+        avatar: "🐙".to_owned(),
+        address: "127.0.0.1".to_owned(),
+        port,
+        environment: "Linux: peer".to_owned(),
+        os: String::new(),
+        token: TOKEN.to_owned(),
+        protocol_version: PEER_PROTOCOL_VERSION,
+        tunnel: None,
+        nudge: None,
+    }
+}
+
+/// Puts a peer in the store of `daemon`.
+pub(crate) fn name_peer(daemon: &Daemon, peer: &PeerDescriptor) {
+    write_descriptor(daemon.store.path(), peer).expect("the descriptor is written");
+}
+
 /// A port with no listener.
-async fn closed_port() -> u16 {
+pub(crate) async fn closed_port() -> u16 {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await;
     let address = listener.expect("bind a local port").local_addr();
     address.expect("read the address").port()
 }
 
 /// A peer that says it is `id` and has the routes `routes` only.
-async fn stand_in(id: &str, routes: Router) -> u16 {
+pub(crate) async fn stand_in(id: &str, routes: Router) -> u16 {
     let hello = json!({ "daemon_id": id, "protocol_version": PEER_PROTOCOL_VERSION });
     let hello = get(move || async move { Json(hello) });
     let routes = routes.route("/api/peer/hello", hello);

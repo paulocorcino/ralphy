@@ -4,14 +4,12 @@
 //! `containers.load` per load sample, for each daemon of the local fleet. An open
 //! with `own: true`, what a main daemon sends, gets this daemon only, so two
 //! daemons that are peers of each other never loop. The `logs` level follows one
-//! container.
-
-use std::sync::Arc;
+//! container, of this daemon or of a peer.
 
 use tokio::sync::mpsc;
 
-use super::{Channel, CloseReason, Opening};
-use crate::containers::{Containers, EngineId, Load, News, PageFeed, PeerNews, Told};
+use super::{Channel, CloseReason, Ctx, Opening};
+use crate::containers::{EngineId, Load, News, PageFeed, PeerNews, Told};
 use crate::mux::ChannelSender;
 use crate::routes::send_command_on;
 
@@ -36,15 +34,12 @@ impl Level {
 
 /// Serve a `containers` channel; an open with no level this kind knows is refused.
 // The refusal of a console token (ADR-0105 D12) comes with ADR-0076, as in `machine`.
-pub(super) fn open(
-    opening: Opening,
-    containers: &Arc<Containers>,
-    daemon: Option<String>,
-) -> Result<Channel, CloseReason> {
+pub(super) fn open(opening: Opening, ctx: &Ctx) -> Result<Channel, CloseReason> {
     match Level::of(&opening.payload) {
         Some(Level::List) => {
             let own = super::own_only(&opening.payload);
-            let feed = containers.feed(own);
+            let feed = ctx.containers.feed(own);
+            let daemon = ctx.daemon_id.clone();
             let out = opening.out;
             Ok(Channel::spawn(async move |frames| {
                 // The main daemon hears that the channel is open, and reads what
@@ -55,7 +50,7 @@ pub(super) fn open(
                 }
             }))
         }
-        Some(Level::Logs) => logs::open(opening, containers),
+        Some(Level::Logs) => logs::open(opening, ctx),
         None => Err(CloseReason::Refused),
     }
 }

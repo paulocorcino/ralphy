@@ -13,6 +13,7 @@ mod lost;
 mod operations;
 mod peers;
 mod read;
+mod relayed;
 mod said;
 mod shell;
 mod wsl;
