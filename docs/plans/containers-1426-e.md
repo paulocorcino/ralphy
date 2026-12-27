@@ -601,6 +601,19 @@ scratch store after "Show values": neither holds the value the check's container
 ## End-to-end summary (parent fills after final stage)
 | Stage | Title | Tier | Effort | Model used | Checks proven | Commit SHA | Status | Report |
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
+| 1 | Origin and network facts, and the reveal verb | critical | extended | opus | 9/9 | `d083974ab` | integrated | stage-1-report |
+| 2 | The Origin and Network tabs and Show values | standard | standard | sonnet | 5/5 | `a443e6a86` | integrated | stage-2-report |
+| 3 | The Stats tab and the row sparklines | standard | standard | sonnet | 6/6 | `0f062a4e6` | integrated | stage-3-report |
+
+Review: `reports/containers-1426-e_reviewer_001.md`, `pass-with-fixes` after two `fail`; fixes in `3f459a217`, `3cb1f6520` and
+`f28515e59`. At `3e17fdae2` the Final gates (suite 5868), the doctests, `verify-all` and the browser check (163/163) are green.
+
+The whole life of a container, through the page, on Docker, `wslc` and Podman (`tests/browser/containers/wb_containers_cycle.py`):
+309/309, two runs in a row. It found four defects that no fake engine showed. The operator's `sqlserver_dev` was read only: its
+password is in no answer, log, audit line or stored file, and Show values gives it.
+
+Not measured: Windows containers. No engine for them runs on this machine.
+
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
 
