@@ -291,6 +291,12 @@ tab stays active. "Expand" of a machine whose tab is detached brings its window
 to the front. A reload of the page loses the link to the window, which stays
 open: "Expand" then opens a tab. The view is in the URL of the window.
 
+*Amendment (2026-12-26).* The load summary shows up to three disks, not only
+the fullest: each with its full % and free space, in the order of the daemon.
+A machine with more shows the three fullest and a button, `+5 disks`, that
+shows all of them in the same place. A disk that is not shown is never fuller
+than one that is. A disk whose space is not known shows "—" and the reason.
+
 **D15. Top consumers is one flat table** of the 10 heaviest by CPU,
 memory or I/O, with a "Belongs to" column (D4): a console, an engine
 container, an operating system service, or "—". On Windows the I/O column is all I/O of the process

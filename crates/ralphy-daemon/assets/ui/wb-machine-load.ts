@@ -35,7 +35,7 @@ export type BarLevel = "" | "is-warn" | "is-high" | "is-unknown";
 
 /** One row of the load summary. */
 export type SummaryRow = {
-  key: MeterPart | "disk" | "network" | GpuLine["key"];
+  key: MeterPart | "disk" | `disk:${string}` | "network" | GpuLine["key"];
   /** The name of the row's icon, for `x-icon`. */
   icon: string;
   label: string;
@@ -61,6 +61,8 @@ const HIGH_AT = 95;
 /** The commit shares at which the daemon calls memory low, then short (`memory_state.rs`). */
 const RESERVED_WARN_AT = 90;
 const RESERVED_HIGH_AT = 95;
+/** The disks the load summary shows before the operator asks for all. */
+const SHOWN_DISKS = 3;
 const GIB = 1024 ** 3;
 const RATE_UNITS = ["B/s", "KB/s", "MB/s", "GB/s"];
 
@@ -203,29 +205,44 @@ function cpuRow(entry: MeterEntry): SummaryRow {
   return cpu === null ? unknownRow(head, reasonText(entry.unknown.cpu)) : knownRow(head, cpu, "");
 }
 
-// The volume with the largest share used, among those with both numbers.
-function fullestVolume(volumes: DetailVolume[]) {
-  let fullest: { mount: string; free: number; percent: number } | null = null;
-  for (const v of volumes) {
-    if (v.total === null || v.free === null) continue;
-    const percent = percentOf(v.total - v.free, v.total);
-    if (fullest === null || percent > fullest.percent) {
-      fullest = { mount: v.mount, free: v.free, percent };
-    }
-  }
-  return fullest;
+// The share used of a volume, or `null` when a number is not known.
+function volumePercent(v: DetailVolume): number | null {
+  return v.total === null || v.free === null ? null : percentOf(v.total - v.free, v.total);
 }
 
-// The row of the fullest disk, or none before the first read.
-function diskRow(frame: DetailFrame): SummaryRow[] {
-  const head = { key: "disk", icon: ICONS.disk } as const;
-  const fullest = fullestVolume(frame.volumes ?? []);
-  if (fullest !== null) {
-    const free = `${gigabytesText(fullest.free)} free`;
-    return [knownRow({ ...head, label: `Disk ${fullest.mount}` }, fullest.percent, free)];
+// The `SHOWN_DISKS` fullest volumes in the order of the daemon, so that a row
+// keeps its place; a volume that is not known counts as the least full.
+function fullestVolumes(volumes: DetailVolume[]): DetailVolume[] {
+  const byShare = volumes.toSorted((a, b) => (volumePercent(b) ?? -1) - (volumePercent(a) ?? -1));
+  const kept = new Set(byShare.slice(0, SHOWN_DISKS));
+  return volumes.filter((v) => kept.has(v));
+}
+
+function volumeRow(v: DetailVolume): SummaryRow {
+  const head = { key: `disk:${v.mount}`, icon: ICONS.disk, label: `Disk ${v.mount}` } as const;
+  const percent = volumePercent(v);
+  if (percent === null || v.free === null) {
+    return unknownRow(head, reasonText(v.unknown.free ?? v.unknown.total));
   }
+  return knownRow(head, percent, `${gigabytesText(v.free)} free`);
+}
+
+// The rows of the disks, or none before the first read.
+function diskRows(frame: DetailFrame, allDisks: boolean): SummaryRow[] {
+  const volumes = frame.volumes ?? [];
+  const shown = allDisks ? volumes : fullestVolumes(volumes);
+  if (shown.length > 0) return shown.map((v) => volumeRow(v));
   const why = frame.unknown?.volumes;
-  return why === undefined ? [] : [unknownRow({ ...head, label: "Disk" }, reasonText(why))];
+  const head = { key: "disk", icon: ICONS.disk, label: "Disk" } as const;
+  return why === undefined ? [] : [unknownRow(head, reasonText(why))];
+}
+
+/** The text of the button that shows or hides the other disks, or "" when there are none. */
+export function moreDisksText(frame: DetailFrame | undefined, allDisks: boolean): string {
+  const more = (frame?.volumes ?? []).length - SHOWN_DISKS;
+  if (more <= 0) return "";
+  if (allDisks) return "Fewer disks";
+  return more === 1 ? "+1 disk" : `+${more} disks`;
 }
 
 // The rows of the GPUs: a bar for each, or one dash row with the reason there is none.
@@ -274,14 +291,21 @@ function networkRow(frame: DetailFrame): SummaryRow[] {
   ];
 }
 
-/** The rows of the load summary, from the meter's `entry` and the `summary` frame, if any. */
-export function summaryRows(entry: MeterEntry, frame: DetailFrame | undefined): SummaryRow[] {
+/**
+ * The rows of the load summary, from the meter's `entry` and the `summary` frame, if any;
+ * `allDisks` shows every disk, not only the fullest.
+ */
+export function summaryRows(
+  entry: MeterEntry,
+  frame: DetailFrame | undefined,
+  allDisks: boolean,
+): SummaryRow[] {
   const live = frame?.state === "live" ? frame : null;
   return [
     cpuRow(entry),
     ...memoryRow(entry),
     ...(live === null ? [] : gpuRows(live)),
     ...amountRow(entry, "swap", "Swap", entry.swap),
-    ...(live === null ? [] : [...networkRow(live), ...diskRow(live)]),
+    ...(live === null ? [] : [...networkRow(live), ...diskRows(live, allDisks)]),
   ];
 }

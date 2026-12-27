@@ -106,6 +106,7 @@ import "./wb-viewer-archive.test.mjs";
 import "./wb-fleet.test.mjs";
 import "./wb-float.test.mjs";
 import "./wb-machine-meter.test.mjs";
+import "./wb-machine-disks.test.mjs";
 import "./wb-machine-peers.test.mjs";
 import "./wb-chart.test.mjs";
 import "./wb-resources.test.mjs";

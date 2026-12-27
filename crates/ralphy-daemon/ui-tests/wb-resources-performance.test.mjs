@@ -360,7 +360,7 @@ test("one disk with no volume listed shows its free space as unknown", () => {
   assert.deepEqual([free.value, free.why], ["—", "Not known"], "never 0.0 GB");
 });
 
-test("the summary shows the fullest disk and the network", () => {
+test("the summary shows the disks and the network", () => {
   const sockets = pageSockets();
   const { state, window } = loadShell();
   window.WBDaemon = sockets.d;
@@ -398,6 +398,7 @@ test("the summary shows the fullest disk and the network", () => {
     ["GPU", "18 %", ""],
     ["Network", "↑ 8.0 KB/s · ↓ 12.0 KB/s", ""],
     ["Disk C:", "75 %", "128.0 GB free"],
+    ["Disk D:", "10 %", "900.0 GB free"],
   ]);
 
   runIn(scope, binding(meter, "machine-meter", "@click"));
