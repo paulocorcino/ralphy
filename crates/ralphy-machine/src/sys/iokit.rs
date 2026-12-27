@@ -8,8 +8,9 @@ use objc2_core_foundation::{
 };
 use objc2_io_kit::{
     io_iterator_t, io_object_t, kIOServicePlane, IOBSDNameMatching, IOIteratorNext,
-    IOObjectRelease, IORegistryEntryCreateCFProperty, IORegistryEntryGetChildEntry,
-    IORegistryEntryGetParentEntry, IOServiceGetMatchingServices, IOServiceMatching,
+    IOObjectConformsTo, IOObjectRelease, IORegistryEntryCreateCFProperty,
+    IORegistryEntryGetChildEntry, IORegistryEntryGetParentEntry, IOServiceGetMatchingServices,
+    IOServiceMatching,
 };
 
 use crate::{Known, Unknown};
@@ -28,6 +29,13 @@ impl Object {
         Some(IOIteratorNext(self.0))
             .filter(|next| *next != 0)
             .map(Self)
+    }
+
+    /// Whether the object is of `class` or of a class under it.
+    #[expect(unsafe_code, reason = "FFI: IOObjectConformsTo")]
+    pub(crate) fn is(&self, class: &CStr) -> bool {
+        // SAFETY: the object is live and `class` is NUL-terminated; the call only reads it.
+        unsafe { IOObjectConformsTo(self.0, class.as_ptr().cast_mut().cast()) }
     }
 
     #[expect(unsafe_code, reason = "FFI: IORegistryEntryGetChildEntry")]
