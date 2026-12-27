@@ -11,6 +11,7 @@ mod live;
 mod log_lines;
 mod search;
 mod tunnels;
+mod wsl;
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};

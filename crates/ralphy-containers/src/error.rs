@@ -6,7 +6,9 @@ use std::io;
 
 use bollard::errors::Error as ClientError;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+use crate::TunnelEnd;
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum EngineError {
     /// The socket, the pipe or the tunnel program does not exist.
     #[error("the engine is not installed")]
@@ -25,6 +27,9 @@ pub enum EngineError {
     /// The connection could not be made, or it ended before the answer.
     #[error("the engine API is not reachable")]
     NotReachable,
+    /// The program of the engine tunnel failed.
+    #[error("the engine tunnel failed: {0}")]
+    TunnelFailed(TunnelEnd),
 }
 
 impl EngineError {
@@ -45,7 +50,10 @@ impl EngineError {
         if is_bad_answer(error) {
             return Self::BadAnswer;
         }
-        io_cause(error).map_or(Self::NotReachable, of_io)
+        if let Some(end) = tunnel_end(error) {
+            return Self::TunnelFailed(end.clone());
+        }
+        io_causes(error).next().map_or(Self::NotReachable, of_io)
     }
 
     /// The error of an engine that a search reached: its socket or pipe that is
@@ -58,7 +66,8 @@ impl EngineError {
             | Self::TimedOut
             | Self::Refused { .. }
             | Self::BadAnswer
-            | Self::NotReachable) => other,
+            | Self::NotReachable
+            | Self::TunnelFailed(_)) => other,
         }
     }
 }
@@ -81,26 +90,33 @@ fn refusal(status: u16, message: &str) -> EngineError {
     }
 }
 
-fn io_cause(error: &ClientError) -> Option<io::ErrorKind> {
-    if let ClientError::IOError { err } = error {
-        return Some(err.kind());
-    }
-    let mut cause = error.source();
-    while let Some(error) = cause {
-        if let Some(io) = error.downcast_ref::<io::Error>() {
-            return Some(io.kind());
-        }
-        cause = error.source();
-    }
-    None
+/// The errors under `error`, the nearest first.
+fn causes(error: &ClientError) -> impl Iterator<Item = &(dyn StdError + 'static)> {
+    // The source of this variant is that of its inner error, not that error.
+    let inner: Option<&(dyn StdError + 'static)> = if let ClientError::IOError { err } = error {
+        Some(err)
+    } else {
+        error.source()
+    };
+    std::iter::successors(inner, |&error| error.source())
 }
 
-fn of_io(kind: io::ErrorKind) -> EngineError {
+fn io_causes(error: &ClientError) -> impl Iterator<Item = &io::Error> {
+    causes(error).filter_map(|cause| cause.downcast_ref())
+}
+
+/// How a tunnel failed during a call. A stream does not say it: `bollard` keeps
+/// only the text of an error there.
+fn tunnel_end(error: &ClientError) -> Option<&TunnelEnd> {
+    io_causes(error).find_map(|io| io.get_ref()?.downcast_ref())
+}
+
+fn of_io(error: &io::Error) -> EngineError {
     let known = [
         (io::ErrorKind::NotFound, EngineError::NotInstalled),
         (io::ErrorKind::PermissionDenied, EngineError::NoAccess),
         (io::ErrorKind::ConnectionRefused, EngineError::Stopped),
     ];
-    let state = known.into_iter().find(|(known, _)| *known == kind);
+    let state = known.into_iter().find(|(known, _)| *known == error.kind());
     state.map_or(EngineError::NotReachable, |(_, state)| state)
 }

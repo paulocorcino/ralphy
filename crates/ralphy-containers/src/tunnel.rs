@@ -7,7 +7,7 @@ use std::io;
 use std::path::PathBuf;
 use std::pin::Pin;
 use std::process::Stdio;
-use std::task::{Context, Poll};
+use std::task::{ready, Context, Poll};
 
 use bollard::errors::Error as ClientError;
 use bollard::BollardRequest;
@@ -20,6 +20,11 @@ use tokio::io::{AsyncRead, AsyncWrite, Join, ReadBuf};
 use tokio::process::{ChildStdin, ChildStdout, Command};
 
 use crate::Limits;
+
+mod end;
+
+use end::End;
+pub use end::TunnelEnd;
 
 /// The program of a tunnel and its fixed arguments, never a shell line.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -39,18 +44,30 @@ impl TunnelCommand {
         }
     }
 
-    fn open(&self) -> io::Result<Tunnel> {
-        let mut command = Command::new(&self.program);
+    /// The same program with `more` arguments after its own.
+    pub(crate) fn and(mut self, more: impl IntoIterator<Item = impl Into<OsString>>) -> Self {
+        self.arguments.extend(more.into_iter().map(Into::into));
+        self
+    }
+
+    pub(crate) fn as_std(&self) -> std::process::Command {
+        let mut command = std::process::Command::new(&self.program);
+        command.args(&self.arguments);
         command
-            .args(&self.arguments)
+    }
+
+    fn open(&self) -> io::Result<Tunnel> {
+        let mut command = Command::from(self.as_std());
+        command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null());
+            .stderr(Stdio::piped());
         ralphy_proc_util::no_window(command.as_std_mut());
         let mut child = command.spawn()?;
-        match (child.stdout.take(), child.stdin.take()) {
-            (Some(output), Some(input)) => Ok(Tunnel {
+        match (child.stdout.take(), child.stdin.take(), child.stderr.take()) {
+            (Some(output), Some(input), Some(errors)) => Ok(Tunnel {
                 pipes: tokio::io::join(output, input),
+                end: End::of(child, errors),
             }),
             _ => Err(io::Error::other("the tunnel has no pipes")),
         }
@@ -80,6 +97,22 @@ pub(crate) fn pooled(
 /// child: a killed one would leave its process in the session (spike W6, W9).
 struct Tunnel {
     pipes: Join<ChildStdout, ChildStdin>,
+    end: End,
+}
+
+impl Tunnel {
+    /// `written`, with the end of the program in place of a broken pipe.
+    fn or_end<T>(
+        &mut self,
+        cx: &mut Context<'_>,
+        written: Poll<io::Result<T>>,
+    ) -> Poll<io::Result<T>> {
+        let Poll::Ready(Err(broken)) = written else {
+            return written;
+        };
+        let end = ready!(self.end.poll(cx));
+        Poll::Ready(Err(end.err().unwrap_or(broken)))
+    }
 }
 
 #[derive(Clone)]
@@ -113,7 +146,12 @@ impl AsyncRead for Tunnel {
         cx: &mut Context<'_>,
         buf: &mut ReadBuf<'_>,
     ) -> Poll<io::Result<()>> {
-        Pin::new(&mut self.pipes).poll_read(cx, buf)
+        let room = buf.remaining();
+        ready!(Pin::new(&mut self.pipes).poll_read(cx, buf))?;
+        if buf.remaining() < room || room == 0 {
+            return Poll::Ready(Ok(()));
+        }
+        self.end.poll(cx)
     }
 }
 
@@ -123,11 +161,13 @@ impl AsyncWrite for Tunnel {
         cx: &mut Context<'_>,
         bytes: &[u8],
     ) -> Poll<io::Result<usize>> {
-        Pin::new(&mut self.pipes).poll_write(cx, bytes)
+        let written = Pin::new(&mut self.pipes).poll_write(cx, bytes);
+        self.or_end(cx, written)
     }
 
     fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        Pin::new(&mut self.pipes).poll_flush(cx)
+        let written = Pin::new(&mut self.pipes).poll_flush(cx);
+        self.or_end(cx, written)
     }
 
     fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {

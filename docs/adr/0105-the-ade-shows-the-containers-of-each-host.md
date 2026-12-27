@@ -547,7 +547,6 @@ The spike of slice 0 answered the rest. Still open:
 - An endpoint whose engine is starting or does not answer.
 - A current Podman release, and Podman with a systemd user session.
 - Apple container on macOS 26, through socktainer and through its CLI.
-- The load budget of D14 with busy containers. Measured in slice 1.
 
 Measured on 2026-12-26 (spike results, T6, T7 and D8):
 
@@ -560,6 +559,12 @@ Measured on 2026-12-26 (spike results, T6, T7 and D8):
   `busybox` and `debian` as root, `debian` as user 1000, and a root shell
   with a child that runs as user 1000. One process outside the limit of D15
   stayed, as expected.
+
+Measured on 2026-12-27 (spike results, B2):
+
+- The load budget of D14 with 30 busy containers, over 60 s, in a release
+  build: 0.10 % of one core for Docker through its pipe, and 0.08 % for WSL
+  containers through engine tunnels. The limit is 1 %.
 
 ## Compliance
 

@@ -1,0 +1,35 @@
+##### B2 30 busy containers, one engine after the other (tests/probe.rs, release build)
+in time: [TriedAddress { address: "npipe:////./pipe/dockerDesktopLinuxEngine", state: Ready, code: None }, TriedAddress { address: "npipe:////./pipe/docker_engine", state: Ready, code: None }, TriedAddress { address: "npipe:////./pipe/dockerDesktopWindowsEngine", state: Stopped, code: None }, TriedAddress { address: "npipe:////./pipe/podman-machine-default", state: NotInstalled, code: None }, TriedAddress { address: "engine tunnel", state: Ready, code: None }]
+## docker
+  containers=31 busy_percent=75 took=219.7481ms
+  containers=31 busy_percent=74 took=216.6472ms
+  containers=31 busy_percent=73 took=216.2998ms
+  containers=31 busy_percent=74 took=212.4149ms
+  containers=31 busy_percent=75 took=209.4468ms
+  containers=31 busy_percent=73 took=204.6634ms
+  containers=31 busy_percent=74 took=207.6387ms
+  containers=31 busy_percent=74 took=213.0117ms
+  containers=31 busy_percent=74 took=202.3364ms
+  containers=31 busy_percent=75 took=215.5387ms
+  containers=31 busy_percent=74 took=230.9777ms
+  containers=31 busy_percent=73 took=209.0301ms
+  cpu_ms=63 wall_s=62.6
+removed 30: Ok(ExitStatus(ExitStatus(0)))
+RESULT load-budget docker percent=0.10
+in time: [TriedAddress { address: "npipe:////./pipe/dockerDesktopLinuxEngine", state: Ready, code: None }, TriedAddress { address: "npipe:////./pipe/docker_engine", state: Ready, code: None }, TriedAddress { address: "npipe:////./pipe/dockerDesktopWindowsEngine", state: Stopped, code: None }, TriedAddress { address: "npipe:////./pipe/podman-machine-default", state: NotInstalled, code: None }, TriedAddress { address: "engine tunnel", state: Ready, code: None }]
+## wslc
+  containers=30 busy_percent=64 took=75.4545ms
+  containers=30 busy_percent=67 took=72.9168ms
+  containers=30 busy_percent=66 took=71.8392ms
+  containers=30 busy_percent=64 took=71.3745ms
+  containers=30 busy_percent=66 took=72.5128ms
+  containers=30 busy_percent=64 took=71.2779ms
+  containers=30 busy_percent=66 took=71.5421ms
+  containers=30 busy_percent=66 took=71.4344ms
+  containers=30 busy_percent=68 took=71.5323ms
+  containers=30 busy_percent=65 took=71.6551ms
+  containers=30 busy_percent=66 took=73.2672ms
+  containers=30 busy_percent=66 took=73.053ms
+  cpu_ms=47 wall_s=61.0
+removed 30: Ok(ExitStatus(ExitStatus(0)))
+RESULT load-budget wslc percent=0.08

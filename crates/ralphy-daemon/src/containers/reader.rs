@@ -57,9 +57,8 @@ impl Reader {
         while marks.changed().await.is_ok() {
             tokio::time::sleep(self.times.group).await;
             marks.mark_unchanged();
-            self.known.send_modify(|known| {
-                *known.changes.entry(self.id.clone()).or_default() += 1;
-            });
+            self.known
+                .send_modify(|known| known.change(self.id.clone()));
         }
     }
 

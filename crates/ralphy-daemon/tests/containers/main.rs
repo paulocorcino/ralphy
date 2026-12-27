@@ -8,6 +8,7 @@
 mod access;
 mod live;
 mod read;
+mod wsl;
 
 #[path = "../support/golden.rs"]
 mod golden;
@@ -62,8 +63,12 @@ impl Fake {
     }
 
     fn place(&self) -> Place {
+        Place::tunnel(self.command())
+    }
+
+    fn command(&self) -> TunnelCommand {
         let program = PathBuf::from(env!("CARGO_BIN_EXE_daemon_engine_test_child"));
-        Place::tunnel(TunnelCommand::new(program, self.arguments.clone()))
+        TunnelCommand::new(program, self.arguments.clone())
     }
 
     /// Everything the engine saw, a new connection included.
@@ -112,14 +117,18 @@ impl Daemon {
         auth: Arc<AuthState>,
         limits: Limits,
     ) -> Self {
-        let store = tempfile::tempdir().expect("this test needs a temp dir");
-        let (stop, stopped) = tokio::sync::watch::channel(false);
         // Longer than the fake takes to start on a busy machine.
         let limits = Limits {
             search: Duration::from_secs(30),
             tunnel_health: Duration::from_secs(30),
             ..limits
         };
+        Self::searching(EngineSearch::of(places, limits), auth)
+    }
+
+    fn searching(search: EngineSearch, auth: Arc<AuthState>) -> Self {
+        let store = tempfile::tempdir().expect("this test needs a temp dir");
+        let (stop, stopped) = tokio::sync::watch::channel(false);
         let identity = Identity {
             id: DAEMON_ID.parse().expect("the test id parses"),
             name: "anvil".to_owned(),
@@ -130,7 +139,7 @@ impl Daemon {
             store.path().join("repos.toml"),
             (PathBuf::from("does-not-exist"), StorePaths::default()),
             (Instant::now(), stopped),
-            (auth, EngineSearch::of(places, limits)),
+            (auth, search),
         );
         Self {
             router,

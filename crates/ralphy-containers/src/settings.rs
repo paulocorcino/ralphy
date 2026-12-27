@@ -8,7 +8,7 @@ use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
-use crate::Place;
+use crate::{Place, TunnelCommand, TunnelMarker, WslContainers};
 
 /// The facts of the account that name an address.
 #[derive(Debug, Default)]
@@ -44,6 +44,16 @@ pub(crate) fn places_of_this_machine() -> Vec<Place> {
         usual_sockets(&account)
     };
     named_places(&account).into_iter().chain(usual).collect()
+}
+
+/// The `wslc` of this machine, which only Windows has. It reads the `PATH`.
+pub(crate) fn wsl_containers(marker: TunnelMarker) -> Option<WslContainers> {
+    if !cfg!(windows) {
+        return None;
+    }
+    let program = ralphy_proc_util::locate_program("wslc")?;
+    let command = TunnelCommand::new(program, Vec::<OsString>::new());
+    Some(WslContainers::new(command, marker))
 }
 
 fn filled(variable: &str) -> Option<OsString> {

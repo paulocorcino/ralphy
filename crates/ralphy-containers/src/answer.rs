@@ -28,6 +28,9 @@ pub struct EngineAnswer {
     pub state: EngineState,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<EngineReason>,
+    /// The error code or the exit code of an engine tunnel that failed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
     /// The address that failed, when the operator's settings name it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub endpoint: Option<String>,
@@ -103,6 +106,7 @@ impl EngineAnswer {
             kind,
             state: failure.state,
             reason: failure.reason,
+            code: failure.end.map(|end| end.to_string()),
             endpoint: None,
             version: None,
             cpus: None,
@@ -118,6 +122,7 @@ impl EngineAnswer {
     /// supported has nothing else to tell it from another one.
     fn fails_as(&self, other: &Self) -> bool {
         (self.kind, self.state, self.reason) == (other.kind, other.state, other.reason)
+            && self.code == other.code
             && (self.state != EngineState::NotSupported || self.endpoint == other.endpoint)
     }
 

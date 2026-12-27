@@ -18,6 +18,7 @@ mod shown;
 mod state;
 mod transport;
 mod tunnel;
+mod wsl;
 
 pub use answer::{EngineAnswer, FoundEngine};
 pub use client::Engine;
@@ -26,11 +27,12 @@ pub use error::EngineError;
 pub use kind::EngineKind;
 pub use limits::{Limits, WatchTimes};
 pub use place::Place;
-pub use search::{EngineSearch, Found, SearchFailed, TriedAddress};
+pub use search::{EngineSearch, Found, LateEngine, SearchFailed, TriedAddress};
 pub use shown::{
     Command, ComposeProject, ContainerList, ContainerLoad, ContainerState, EngineContainer,
     EngineFacts, LoadSample, Masked, Port, Protocol,
 };
 pub use state::{EngineReason, EngineState};
 pub use transport::Transport;
-pub use tunnel::TunnelCommand;
+pub use tunnel::{TunnelCommand, TunnelEnd};
+pub use wsl::{SweepFailed, TunnelMarker, WslContainers};

@@ -31,6 +31,13 @@ pub(super) struct Known {
     load: Option<Arc<Load>>,
 }
 
+impl Known {
+    /// The lists of `engine` may have changed.
+    pub(super) fn change(&mut self, engine: EngineId) {
+        *self.changes.entry(engine).or_default() += 1;
+    }
+}
+
 /// One load sample of every engine that has one.
 #[derive(Debug, PartialEq, serde::Serialize)]
 pub(crate) struct Load {
@@ -70,6 +77,13 @@ pub(crate) enum News {
     /// The lists of this engine may have changed.
     Changed(EngineId),
     Load(Arc<Load>),
+}
+
+impl Feed {
+    /// What the reads tell the pages through.
+    pub(super) fn known(&self) -> watch::Sender<Known> {
+        self.known.clone()
+    }
 }
 
 impl Containers {

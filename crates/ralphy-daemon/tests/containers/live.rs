@@ -12,7 +12,7 @@ use crate::page::{self, Channel};
 use crate::{Daemon, Fake, DAEMON_ID};
 
 /// How long a test waits for something that must happen.
-const PATIENCE: Duration = Duration::from_secs(20);
+pub(crate) const PATIENCE: Duration = Duration::from_secs(20);
 /// How long a test waits for something that must not happen.
 const QUIET: Duration = Duration::from_millis(800);
 const NEVER: Duration = Duration::from_secs(3600);
@@ -22,7 +22,7 @@ const DIE: &str = r#"{"Type":"container","Action":"die","Actor":{"ID":"c1"}}"#;
 const PULL: &str = r#"{"Type":"image","Action":"pull","Actor":{"ID":"busybox:1.37"}}"#;
 
 /// The ID in the fixture `docker`.
-const DOCKER: &str = "11111111-2222-4333-8444-555555555555";
+pub(crate) const DOCKER: &str = "11111111-2222-4333-8444-555555555555";
 
 /// Times where only the event stream speaks.
 fn only_events() -> WatchTimes {
@@ -49,21 +49,27 @@ async fn serve<const N: usize>(engines: [&Fake; N], watch: WatchTimes) -> (Daemo
 async fn serve_within<const N: usize>(engines: [&Fake; N], limits: Limits) -> (Daemon, u16) {
     let places = engines.map(Fake::place);
     let daemon = Daemon::with_limits(places, AuthState::localhost(), limits);
+    let port = listen(&daemon).await;
+    (daemon, port)
+}
+
+/// The port where `daemon` answers.
+pub(crate) async fn listen(daemon: &Daemon) -> u16 {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await;
     let listener = listener.expect("bind a local port");
     let port = listener.local_addr().expect("read the address").port();
     let router = daemon.router.clone();
     tokio::spawn(async move { axum::serve(listener, router).await.expect("serve the test") });
-    (daemon, port)
+    port
 }
 
-async fn list_channel(port: u16) -> Channel {
+pub(crate) async fn list_channel(port: u16) -> Channel {
     let socket = page::connect(port).await;
     Channel::open(socket, "containers", json!({ "level": "list" })).await
 }
 
 /// The payload of the next `verb` on `channel` within `within`.
-async fn next(channel: &mut Channel, verb: &str, within: Duration) -> Option<Value> {
+pub(crate) async fn next(channel: &mut Channel, verb: &str, within: Duration) -> Option<Value> {
     let read = async {
         loop {
             let message = channel.next().await?.expect("the page socket reads");
@@ -86,7 +92,7 @@ async fn next(channel: &mut Channel, verb: &str, within: Duration) -> Option<Val
     tokio::time::timeout(within, read).await.ok().flatten()
 }
 
-async fn wait_until(what: &str, mut done: impl FnMut() -> bool) {
+pub(crate) async fn wait_until(what: &str, mut done: impl FnMut() -> bool) {
     let until = Instant::now() + PATIENCE;
     while !done() {
         assert!(Instant::now() < until, "not in time: {what}");

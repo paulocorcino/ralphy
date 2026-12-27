@@ -15,6 +15,10 @@
 //! - `--events <file>` makes `/events` a stream of the lines that file gets while
 //!   it is open. `streaming` in the log says that it is open, and the line `end`
 //!   ends it.
+//! - `--ends-with <text>` writes that text to standard error and fails, as `wslc`
+//!   does. A line `fail <text>` of the events does it while they are open.
+//! - `--session <file>` answers the commands that a session of WSL containers
+//!   runs: `sh` prints the file, and `kill <pid> …` is a line of the log.
 //! - `--die-once <path>` ends at the first request of that path, with no answer.
 
 use std::fs::OpenOptions;
@@ -26,7 +30,12 @@ use std::time::Duration;
 
 pub(crate) fn main() -> ExitCode {
     let asked = Asked::read(std::env::args().skip(1));
-    match serve(&asked) {
+    let command = std::env::args().skip_while(|word| word != "run").skip(1);
+    let ended = match &asked.session {
+        Some(session) => in_session(&asked, session, &command.collect::<Vec<_>>()),
+        None => serve(&asked),
+    };
+    match ended {
         Ok(()) => ExitCode::SUCCESS,
         Err(_unread) => ExitCode::FAILURE,
     }
@@ -42,6 +51,8 @@ struct Asked {
     silent_at: Option<(String, usize)>,
     events: Option<PathBuf>,
     die_once: Option<String>,
+    ends_with: Option<String>,
+    session: Option<PathBuf>,
 }
 
 impl Asked {
@@ -57,6 +68,8 @@ impl Asked {
                 "--silent-at" => asked.silent_at = path_and_number(&value),
                 "--events" => asked.events = Some(value.into()),
                 "--die-once" => asked.die_once = Some(value),
+                "--ends-with" => asked.ends_with = Some(value),
+                "--session" => asked.session = Some(value.into()),
                 _ => {}
             }
         }
@@ -80,8 +93,31 @@ fn path_and_number<T: std::str::FromStr>(value: &str) -> Option<(String, T)> {
     Some((path.to_owned(), number.parse().ok()?))
 }
 
+/// Runs what `wslc system session run` got: a tunnel, or a command of a sweep.
+fn in_session(asked: &Asked, session: &Path, command: &[String]) -> io::Result<()> {
+    match command.split_first() {
+        Some((program, _)) if program == "sh" => {
+            note(&asked.log, "listed")?;
+            io::stdout().write_all(&std::fs::read(session)?)
+        }
+        Some((program, processes)) if program == "kill" => {
+            note(&asked.log, &format!("kill {}", processes.join(",")))
+        }
+        _ => serve(asked),
+    }
+}
+
+/// Fails with `text` on standard error.
+fn fail(text: &str) -> io::Result<()> {
+    writeln!(io::stderr(), "{text}")?;
+    Err(io::Error::other("asked to fail"))
+}
+
 fn serve(asked: &Asked) -> io::Result<()> {
     note(&asked.log, "open")?;
+    if let Some(text) = &asked.ends_with {
+        return fail(text);
+    }
     let requests = requests_of_stdin();
     while let Ok(request) = requests.recv() {
         note(&asked.log, &request)?;
@@ -151,6 +187,9 @@ fn stream(log: &Path, events: &Path, requests: &Receiver<String>) -> io::Result<
         for line in new.lines() {
             if line == "end" {
                 return Ok(());
+            }
+            if let Some(text) = line.strip_prefix("fail ") {
+                return fail(text);
             }
             write!(out, "{:x}\r\n{line}\n\r\n", line.len() + 1)?;
         }
