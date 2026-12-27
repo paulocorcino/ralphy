@@ -2,11 +2,15 @@
 //! media below it and the product name of its device above it. A normal
 //! user may read the registry.
 
+use std::ffi::CStr;
+
 use objc2_core_foundation::{CFNumber, CFString};
 
 use super::{macos, DiskCounters};
 use crate::sys::iokit::{dictionary, matching, named, text, value, Object};
 use crate::Known;
+
+const DRIVER: &CStr = c"IOBlockStorageDriver";
 
 /// The model of each disk seen, read once.
 #[derive(Debug, Default)]
@@ -15,7 +19,7 @@ pub(super) struct State {
 }
 
 pub(super) fn read(state: &mut State) -> Known<Vec<DiskCounters>> {
-    let drivers = matching(c"IOBlockStorageDriver")?;
+    let drivers = matching(DRIVER)?;
     let mut disks = Vec::new();
     while let Some(driver) = drivers.next() {
         if let Some(mut counters) = counters(&driver) {
@@ -31,16 +35,14 @@ pub(super) fn read(state: &mut State) -> Known<Vec<DiskCounters>> {
 const ANCESTORS: usize = 32;
 
 /// The disk under the media of `device`: the search goes up to its driver,
-/// whose child is the media of the whole disk.
+/// whose child is the media of the whole disk. The class decides, because the
+/// scheme of an APFS container has `Statistics` too (macOS 12.7).
 pub(super) fn of_volume(device: &str) -> Vec<String> {
     let media = device.strip_prefix("/dev/").and_then(named);
     std::iter::successors(media, Object::parent)
         .take(ANCESTORS)
-        .find_map(|entry| {
-            dictionary(&entry, "Statistics")
-                .and_then(|statistics| value::<CFNumber>(&statistics, macos::BYTES_READ))?;
-            text(&entry.child()?, "BSD Name")
-        })
+        .find(|entry| entry.is(DRIVER))
+        .and_then(|driver| text(&driver.child()?, "BSD Name"))
         .into_iter()
         .collect()
 }
