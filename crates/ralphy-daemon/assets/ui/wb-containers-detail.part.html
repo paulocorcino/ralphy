@@ -105,7 +105,7 @@
 
           <div class="containers-read" x-data="wbContainersOrigin"
                @workbench:containers-view.window="follow($event.detail)"
-               @workbench:containers-listed.window="reread()">
+               @workbench:containers-listed.window="listed($event.detail)">
           <div class="more-line" x-show="notice">
             <p class="containers-detail-note containers-origin-note" x-text="notice"></p>
             <span class="more-detail" x-effect="more($el, noticeText)"></span>

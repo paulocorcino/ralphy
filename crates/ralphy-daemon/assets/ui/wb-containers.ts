@@ -174,7 +174,7 @@ export function wbContainers() {
         // The rail and the setting speak of the switch of this daemon, the first row.
         sendWindow(window, "workbench:containers-state", { on: daemons[0]?.state !== "off" });
         // The pane reads its container again with each new list.
-        sendWindow(window, "workbench:containers-listed", { daemons });
+        sendWindow(window, "workbench:containers-listed", { daemons, fresh });
       } catch {
         this.error = UNREAD;
       }

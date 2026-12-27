@@ -384,6 +384,8 @@ interface WindowEventMap {
   /** The list of the Containers tab was read. */
   "workbench:containers-listed": CustomEvent<{
     daemons: import("./wb-containers-wire.d.ts").DaemonContainers[];
+    /** The user asked for this read with Refresh. */
+    fresh: boolean;
   }>;
   /** Whether the Containers tab keeps its channel. */
   "workbench:containers-holding": CustomEvent<{ on: boolean }>;

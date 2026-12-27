@@ -58,11 +58,17 @@ type Reader = {
 
 const readsOrigin = (view: DetailView) => view === "origin" || view === "network";
 
+// What tells that the shown container itself changed. A read of the origin asks the engine for
+// the history and the changes of the disk, so a change of another container makes none.
+const factsKey = (detail: ContainerDetail | null) =>
+  detail === null ? "" : JSON.stringify([detail.state, detail.started, detail.networks]);
+
 /** The read of the origin: it reads only while one of its two tabs shows a container. */
 function originReader() {
   // Only the last read that was asked is shown.
   let asked = 0;
   let shown = "";
+  let facts = "";
   return {
     follow(reader: Reader, at: PaneView) {
       const target = readsOrigin(at.view) ? at.target : null;
@@ -70,7 +76,14 @@ function originReader() {
       reader.detail = at.detail;
       reader.local = at.local;
       const key = target === null ? "" : keyOf(target);
-      if (key === shown) return;
+      const now = factsKey(at.detail);
+      // The first detail of a container changes nothing: its read is in flight.
+      const changed = facts !== "" && now !== facts;
+      facts = now;
+      if (key === shown) {
+        if (changed && target !== null) void reader.read(target);
+        return;
+      }
       shown = key;
       asked += 1;
       reader.target = target;
@@ -166,9 +179,9 @@ export function wbContainersOrigin() {
     follow(this: Origin, at: PaneView) {
       reader.follow(this, at);
     },
-    // The list was read, so the container may have changed.
-    reread(this: Origin) {
-      if (this.target !== null) void this.read(this.target);
+    // A Refresh reads again; any other change comes with the detail, through `follow`.
+    listed(this: Origin, { fresh }: { fresh: boolean }) {
+      if (fresh && this.target !== null) void this.read(this.target);
     },
     async read(this: Origin, target: Selection) {
       await reader.read(this, target);

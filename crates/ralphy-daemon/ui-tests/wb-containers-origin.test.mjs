@@ -173,3 +173,23 @@ test("a refused reveal says why in words about a container", async (t) => {
   assert.equal(page.pane.revealText, "the engine said this");
   assert.equal(page.pane.values, null);
 });
+
+test("only a change of the shown container reads its origin again", async (t) => {
+  const page = await originPage(t);
+  const list = async (fresh) => {
+    await page.tab.load(fresh);
+    await flush();
+    return page.reads.length;
+  };
+  page.list = structuredClone(fixture("api-containers"));
+  page.list.daemons[0].engines[0].containers.pop();
+  assert.equal(await list(false), 1, "another container changed");
+
+  page.detail = structuredClone(fixture("api-containers-detail"));
+  page.detail.container.started += 60;
+  assert.equal(await list(false), 2, "it started again");
+  page.detail = structuredClone(page.detail);
+  page.detail.container.networks = [...page.detail.container.networks, "extra"];
+  assert.equal(await list(false), 3, "it joined a network");
+  assert.equal(await list(true), 4, "Refresh");
+});
