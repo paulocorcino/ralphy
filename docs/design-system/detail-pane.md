@@ -87,5 +87,5 @@ Every control is a native button or checkbox. The pane adds no shortcut.
 ## Files
 
 - `styles/16-containers-detail.css`
-- `wb-containers-detail.part.html`, `wb-containers-detail.ts`, `wb-containers-actions.ts`,
+- `wb-containers-detail.part.html`, `wb-containers-detail.ts`, `wb-containers-facts.ts`, `wb-containers-actions.ts`,
   `wb-containers-logs.ts`, `wb-containers-log-lines.ts`
