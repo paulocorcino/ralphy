@@ -599,6 +599,19 @@ and leave it to a person.
 ## End-to-end summary (parent fills after final stage)
 | Stage | Title | Tier | Effort | Model used | Checks proven | Commit SHA | Status | Report |
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
+| 1 | The joined read and the shared peer subscription | judgment | extended | opus | 6/6 | `db7e43c01` | integrated | stage-1-report |
+| 2 | Engine verbs, logs and shells on a peer | critical | extended | opus | 7/7 | `b1f064a25` | integrated | stage-2-report |
+| 3 | Every host in the Containers tab | standard | standard | sonnet | 5/5 | `e5ed5ec11` | integrated | stage-3-report |
+
+Review: `reports/containers-1426-d_reviewer_001.md`, `pass-with-fixes`; fixes in `0dcf51657` and `ae01d1b91`. At the last one the
+Final gates (suite 5829), the doctests, `verify-all` and the browser check with Docker, `wslc` and a second daemon (112/112) are
+green. The test of C3.5 has a new name: it covers two more states.
+
+Real WSL peer (Podman 3.4.4 and Docker Desktop, two scratch daemons): logs, operations, shells, a peer that stops and returns, and
+the idle cost pass. Docker Desktop was listed twice; the fix was proven in that same check.
+
+Left for a person: a look at the view with the operator's own WSL peer, after both daemons run this version.
+
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
 
@@ -786,7 +799,7 @@ Read also: `crates/ralphy-daemon/assets/ui/wb-fleet.ts`, `crates/ralphy-daemon/a
 - C3.2 — an engine reached from two hosts says so on the second · Proof: `ui-tests: an engine shown elsewhere says where`
 - C3.3 — an operation, a log and a shell name the daemon of their container · Proof: `ui-tests: each action names the daemon of its container`
 - C3.4 — one name on two hosts is two rows · Proof: `ui-tests: one container name on two hosts is two rows`
-- C3.5 — a peer that needs an update says so · Proof: `ui-tests: a peer without containers support asks for an update`
+- C3.5 — a peer that needs an update says so · Proof: `ui-tests: a peer that answered without a list says what to do`
 Verify script: `docs/plans/containers-1426-d-verify-stage-3.py`
 
 <!-- STAGE 3: manual -->
