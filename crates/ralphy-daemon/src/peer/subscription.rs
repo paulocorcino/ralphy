@@ -20,8 +20,10 @@ use super::{renew, PeerDescriptor};
 use crate::protocol::{self, Command, Frame};
 
 mod kind;
+mod store;
 
 pub(crate) use kind::SharedKind;
+pub(crate) use store::{PeersWatch, StorePeers};
 
 /// The reason of a `channel.closed` for a kind or an open the peer does not
 /// serve (`CloseReason::Refused` of the mux).

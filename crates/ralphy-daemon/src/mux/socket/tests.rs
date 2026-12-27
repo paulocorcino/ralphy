@@ -53,11 +53,13 @@ fn page(
                 ralphy_containers::EngineSearch::default(),
             ),
             machine: crate::machine::Machine::start_native(
-                std::path::PathBuf::from("does-not-exist"),
-                crate::peer::client::SelfRef {
-                    port: 0,
-                    daemon_id: "",
-                },
+                crate::peer::subscription::StorePeers::new(
+                    std::path::PathBuf::from("does-not-exist"),
+                    crate::peer::client::SelfRef {
+                        port: 0,
+                        daemon_id: "",
+                    },
+                ),
                 std::sync::Weak::new(),
             ),
         },
