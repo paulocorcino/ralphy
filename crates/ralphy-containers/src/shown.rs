@@ -153,9 +153,10 @@ pub(crate) fn facts(kind: EngineKind, info: SystemInfo) -> EngineFacts {
 }
 
 /// Docker Desktop gives a WSL distro a socket to the engine of Windows, and that
-/// engine says "Docker Desktop" on both sides (ADR-0105 D9).
+/// engine says "Docker Desktop" on both sides, and 28.1.1 can add
+/// "(containerized)" (ADR-0105 D9).
 fn runs_here(system: Option<&str>, on_linux: bool) -> bool {
-    !(on_linux && system == Some("Docker Desktop"))
+    !(on_linux && system.is_some_and(|name| name.starts_with("Docker Desktop")))
 }
 
 /// Podman makes a new ID for each call (measured on 3.4.4), so its ID is a hash
@@ -253,6 +254,7 @@ mod tests {
     fn docker_desktop_does_not_run_where_linux_reaches_it() {
         let rows = [
             (Some("Docker Desktop"), true, false),
+            (Some("Docker Desktop (containerized)"), true, false),
             (Some("Docker Desktop"), false, true),
             (Some("Ubuntu 24.04.1 LTS"), true, true),
             (None, true, true),
