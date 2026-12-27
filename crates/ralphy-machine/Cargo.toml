@@ -6,6 +6,12 @@ license.workspace = true
 repository.workspace = true
 description = "Leaf crate that reads the facts of the whole machine (CPU, memory, volumes, disks and network) by native calls, with no privilege and no spawned process, and turns two readings into a rate."
 
+[dependencies]
+# Addresses, gateway, MAC and link speed of each interface; no Wi-Fi or Android extra.
+netdev = { version = "0.48.1", default-features = false, features = [
+    "gateway",
+] }
+
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 

@@ -1,11 +1,12 @@
 //! `/proc/diskstats`, and the model of each disk and the disks of a volume
 //! from `/sys`.
 
+use std::ffi::OsString;
 use std::io::Read;
 use std::path::Path;
 
 use super::{linux, DiskCounters};
-use crate::{Known, Unknown};
+use crate::{volumes, Known, Unknown};
 
 /// The text of the last read, kept so a reading does not allocate it again,
 /// and the model of each disk seen, read once.
@@ -13,6 +14,7 @@ use crate::{Known, Unknown};
 pub(super) struct State {
     text: String,
     models: Vec<(String, Option<String>)>,
+    wsl: Option<bool>,
 }
 
 pub(super) fn read(state: &mut State) -> Known<Vec<DiskCounters>> {
@@ -23,8 +25,29 @@ pub(super) fn read(state: &mut State) -> Known<Vec<DiskCounters>> {
     let mut disks = linux::diskstats(&state.text);
     for disk in &mut disks {
         disk.model = model(&mut state.models, &disk.name);
+        disk.size = size(&disk.name);
     }
-    Ok(disks)
+    let wsl = *state.wsl.get_or_insert_with(|| {
+        std::fs::read_to_string("/proc/sys/kernel/osrelease")
+            .is_ok_and(|release| linux::is_wsl(&release))
+    });
+    let own = if wsl { of_local_volumes() } else { Vec::new() };
+    Ok(linux::shown(disks, wsl, &own))
+}
+
+/// The disks that hold a local volume.
+fn of_local_volumes() -> Vec<String> {
+    let mountinfo = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
+    volumes::linux::local_mounts(&mountinfo)
+        .iter()
+        .flat_map(|mount| of_volume(mount.device))
+        .collect()
+}
+
+/// The size file counts sectors of 512 bytes, whatever the disk's own sector size.
+fn size(name: &str) -> Option<u64> {
+    let sectors = std::fs::read_to_string(format!("/sys/block/{name}/size")).ok()?;
+    sectors.trim().parse::<u64>().ok()?.checked_mul(512)
 }
 
 fn model(models: &mut Vec<(String, Option<String>)>, name: &str) -> Option<String> {
@@ -44,12 +67,40 @@ const LAYERS: u32 = 8;
 
 pub(super) fn of_volume(device: &str) -> Vec<String> {
     let mut names = Vec::new();
-    whole_disks(
-        &Path::new("/sys/dev/block").join(device),
-        LAYERS,
-        &mut names,
-    );
+    if device.starts_with('/') {
+        for part in btrfs_parts(Path::new("/sys/fs/btrfs"), Path::new(device)) {
+            whole_disks(
+                &Path::new("/sys/class/block").join(part),
+                LAYERS,
+                &mut names,
+            );
+        }
+    } else {
+        let device = Path::new("/sys/dev/block").join(device);
+        whole_disks(&device, LAYERS, &mut names);
+    }
     names
+}
+
+/// The devices of the Btrfs file system that `device` is part of, by name;
+/// `device` alone when `btrfs`, its folder of `/sys`, does not list it.
+fn btrfs_parts(btrfs: &Path, device: &Path) -> Vec<OsString> {
+    let Some(name) = device
+        .canonicalize()
+        .ok()
+        .and_then(|path| path.file_name().map(OsString::from))
+    else {
+        return Vec::new();
+    };
+    let names = |folder: &Path| -> Vec<OsString> {
+        std::fs::read_dir(folder)
+            .map_or_default(|entries| entries.flatten().map(|entry| entry.file_name()).collect())
+    };
+    names(btrfs)
+        .iter()
+        .map(|id| names(&btrfs.join(id).join("devices")))
+        .find(|parts| parts.contains(&name))
+        .unwrap_or_else(|| vec![name])
 }
 
 /// Adds the disks under one block device of `/sys`: those of each device a
@@ -107,5 +158,25 @@ mod tests {
         assert_eq!(disks("sda"), ["sda"], "a disk with no partition");
         assert_eq!(disks("dm-0"), ["nvme0n1", "sda"], "a volume over two disks");
         assert!(disks("0:52").is_empty(), "a device with no entry");
+    }
+
+    #[test]
+    fn a_btrfs_volume_is_on_every_device_of_its_file_system() {
+        let root = tempfile::tempdir().expect("a temp dir");
+        let at = |path: &str| root.path().join(path);
+        for part in ["one/devices/sda2", "one/devices/sdb1", "two/devices/sdc1"] {
+            create_dir_all(at(part)).expect("a device of a file system");
+        }
+        for device in ["sda2", "sdd1"] {
+            write(at(device), "").expect("a device file");
+        }
+        let parts = |device: &str| {
+            let mut parts = btrfs_parts(root.path(), &at(device));
+            parts.sort();
+            parts
+        };
+        assert_eq!(parts("sda2"), ["sda2", "sdb1"]);
+        assert_eq!(parts("sdd1"), ["sdd1"], "a device no file system lists");
+        assert!(parts("missing").is_empty(), "a path with no file");
     }
 }

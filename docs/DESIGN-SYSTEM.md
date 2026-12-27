@@ -511,11 +511,17 @@ The approved mockup is `resources/03-performance.png`.
   two lines of numbers in `--text-muted` at `--fs-xs` with tabular
   figures. CPU shows `37 %`; memory shows `38 %` and `6.0 of 16.0 GB`; a
   GPU is `GPU` (`GPU 1`, `GPU 2` for two) and shows `18 %` and the name of
-  the card; a disk shows its model and `25 % busy · 128.0 GB free`, or
-  `C: 128.0 GB, E: 10.0 GB free` with two volumes; an interface shows
-  `↑ 4.0 KB/s · ↓ 8.0 KB/s` (sent, then received). The selected row is on
+  the card; a disk shows its model and `25 % busy · 384.0 of 512.0 GB`, or
+  `C: 384.0 of 512.0 GB, E: 502.0 of 512.0 GB` with two volumes, or the size
+  of the disk when no volume of it is known; an interface shows
+  `↑ 4.0 KB/s · ↓ 8.0 KB/s` (sent, then received) and its address, or
+  `Not connected`. The selected row is on
   `--console-bg` with a `--console-text` line at its left; hover shows
   `--surface-hi`.
+- An interface with no address is not in the list: a button
+  `.resources-more` at the end of the list, `+3 interfaces with no address`,
+  in `--console-text` at `--fs-xs`, shows them all. The selected one always
+  shows. When no interface has an address, all show and there is no button.
 - A value that is not known shows `—`, and the row's title says why, with
   the words of the [load summary](./design-system/machine-meter.md).
 - In a tab of 560px or less, such as on a phone, the list takes the full
@@ -575,13 +581,26 @@ Code: `stats` in `wb-resources-stats.ts`.
   Reserved memory on Windows (`Of 40.5 GB, RAM and page file`) or Swap on
   Linux and macOS. GPU: GPU in use, Video memory (`Of 12.0 GB`, or `Shared`
   for a GPU with less than 1 GB of its own). Disk: Busy, Read, Write, and for
-  each volume on it `Free on C:` (`Of 931.4 GB`).
+  each volume on it `Used on C:` (`Of 931.4 GB, 250.3 GB free`).
   Interface: Received, Sent.
 - A fact the note needs that is not known leaves the note out.
 - A value that is not known is `—` with no unit, never `0`; the cell's
   title says why, with the words of the
   [load summary](./design-system/machine-meter.md). A disk with no
-  volume that Ralphy knows shows one cell, `Free`, with `—`.
+  volume that Ralphy knows shows one cell, `Size`.
+
+### Fact list
+
+The facts of the selected network interface that change rarely, under its
+[Stat row](#stat-row): a `<dl class="resources-facts">` with one row per fact,
+the label in `--text-muted` in a column of 7rem and the value in
+`--text-strong`. Code: `interfaceFacts` in `wb-resources-network.ts`.
+
+- In this order: IPv4 address, Subnet mask (`255.255.255.0 (/24)`), Gateway,
+  IPv6 address, MAC address, Link speed (`585 Mb/s`, `2.5 Gb/s`).
+- A fact that is not known has no row. An interface that is not connected
+  shows Status, `Not connected`, and its MAC address.
+- A value that is a rate or a size belongs in the stat row, not here.
 
 ### Top consumers table
 

@@ -231,21 +231,28 @@ test("selecting an item shows its large chart and numbers", async () => {
     assert.deepEqual(stats.Busy.slice(0, 2), ["25", "%"]);
     assert.deepEqual(stats.Read.slice(0, 2), ["1.0", "MB/s"]);
     assert.deepEqual(stats.Write.slice(0, 2), ["2.0", "MB/s"]);
-    assert.deepEqual(stats["Free on C:"], ["128.0", "GB", "", "Of 512.0 GB"], "an older peer: the one disk holds every volume");
+    assert.deepEqual(stats["Used on C:"], ["384.0", "GB", "", "Of 512.0 GB, 128.0 GB free"], "an older peer: the one disk holds every volume");
   } finally {
     await page.restore();
   }
+});
+
+const moreButton = ({ tab, markup }) => ({
+  text: valueIn(tab, binding(markup, "resources-more", "x-text")),
+  click: () => runIn(tab, binding(markup, "resources-more", "@click")),
 });
 
 test("the range buttons offer 1 h and 24 h only for CPU and memory", async () => {
   const page = performancePage();
   try {
     page.push(detailWith());
-    assert.deepEqual(
-      itemRows(page).map((r) => r.name),
-      ["CPU", "Memory", "GPU", "Ethernet", "Wi-Fi", "Disk 0", "Disk 1"],
-      "every GPU, interface and disk",
-    );
+    const names = () => itemRows(page).map((r) => r.name);
+    const inUse = ["CPU", "Memory", "GPU", "Ethernet", "Disk 0", "Disk 1"];
+    assert.deepEqual(names(), inUse, "every GPU and disk, and the interface with an address");
+    assert.equal(moreButton(page).text, "+1 interface with no address");
+    moreButton(page).click();
+    assert.deepEqual(names(), inUse.toSpliced(4, 0, "Wi-Fi"), "and the other one on request");
+    assert.equal(moreButton(page).text, "");
     const both = ["60 s", "5 min", "1 h", "24 h"];
     const short = ["60 s", "5 min"];
     for (const [name, ranges] of [["CPU", both], ["Memory", both], ["Disk 0", short], ["Ethernet", short]]) {
@@ -286,6 +293,7 @@ test("an unknown value shows a dash with its reason as tooltip", async () => {
   const page = performancePage();
   try {
     page.push(detailWith());
+    moreButton(page).click();
     const rows = itemRows(page);
     const disk1 = rows.find((r) => r.name === "Disk 1");
     assert.equal(disk1.title, "Waiting for the second reading");

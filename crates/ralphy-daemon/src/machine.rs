@@ -7,6 +7,7 @@
 //! the `top` view holds the process table, and the `ports` view the listening sockets.
 
 mod belongs;
+mod devices;
 mod fleet;
 mod gpu;
 mod history;

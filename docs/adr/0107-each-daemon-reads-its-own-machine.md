@@ -303,6 +303,22 @@ A machine with more shows the three fullest and a button, `+5 disks`, that
 shows all of them in the same place. A disk that is not shown is never fuller
 than one that is. A disk whose space is not known shows "—" and the reason.
 
+*Amendment (2026-12-27).* A disk shows the used, the whole and the free space
+of each volume, or its own size when no volume of it is known. In WSL only the
+disks that hold a volume of the distribution show: the virtual machine has the
+disks of every distribution, of Docker Desktop and of its own system too. An
+open disk image on macOS and a card reader with no card do not show. The disks
+of a Btrfs volume come from `/sys/fs/btrfs`, because its device number names no
+device.
+
+*Amendment (2026-12-27).* An interface shows its address, mask, gateway, IPv6
+address, MAC address and link speed. They come from the `netdev` crate, one
+list each 10 s (about 5 ms on Windows 11): it reads the three systems, and one
+reader per system by hand would be a copy of it. The byte counters stay native
+calls, because they are read each second. An interface with no address shows
+only on request: a Mac has 15 of them for one in use. The name servers and the
+MTU do not show: they are of the machine, or of no use to the operator.
+
 A narrow tab (560px or less, such as on a phone) shows one thing at a time:
 the list of items, then the chart of the item the operator taps, with a button
 back to the list. It has no "Detach". The width of the tab decides, not the

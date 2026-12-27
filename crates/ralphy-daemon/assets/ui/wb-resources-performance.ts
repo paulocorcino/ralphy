@@ -7,6 +7,7 @@ import { gigabytes, upDownText } from "./wb-machine-load.ts";
 import { DASH, reasonText } from "./wb-machine-reason.ts";
 import { processorText } from "./wb-resources-cores.ts";
 import { gpuAt, gpuLabel, gpuModel, gpusOf } from "./wb-resources-gpu.ts";
+import { addressText, inUse, moreText } from "./wb-resources-network.ts";
 import type {
   DetailDisk,
   DetailFrame,
@@ -156,12 +157,23 @@ export function volumesOf(frame: DetailFrame, disk: DetailDisk): DetailVolume[] 
   });
 }
 
-// " · 128.0 GB free", with the name of each volume when the disk has more than one.
-function freeText(volumes: DetailVolume[]): string {
-  const known = volumes.flatMap((v) => (v.free === null ? [] : [{ mount: v.mount, free: v.free }]));
-  if (known.length === 0) return "";
-  const name = (mount: string) => (volumes.length === 1 ? "" : `${mount} `);
-  return ` · ${known.map((v) => `${name(v.mount)}${gigabytes(v.free)} GB`).join(", ")} free`;
+/** The space in use and the whole space of `v`, or null when one is not known. */
+export function spaceOf(v: DetailVolume): { used: number; total: number } | null {
+  return v.free === null || v.total === null ? null : { used: v.total - v.free, total: v.total };
+}
+
+// " · 384.0 of 512.0 GB", with the name of each volume when the disk has more than
+// one; the size of the disk when no volume of it is known.
+function spaceText(disk: DetailDisk, volumes: DetailVolume[]): string {
+  const known = volumes.flatMap((v) => {
+    const space = spaceOf(v);
+    const name = volumes.length === 1 ? "" : `${v.mount} `;
+    return space === null
+      ? []
+      : [`${name}${gigabytes(space.used)} of ${gigabytes(space.total)} GB`];
+  });
+  if (known.length > 0) return ` · ${known.join(", ")}`;
+  return disk.size == null ? "" : ` · ${gigabytes(disk.size)} GB`;
 }
 
 // The busy share of each frame, a gap where not known.
@@ -183,7 +195,7 @@ function diskRow(frame: DetailFrame, disk: DetailDisk, frames: DetailFrame[]): D
     key: `disk:${disk.name}`,
     label: disk.name,
     value: disk.model ?? "",
-    detail: `${busy} busy${freeText(volumesOf(frame, disk))}`,
+    detail: `${busy} busy${spaceText(disk, volumesOf(frame, disk))}`,
     why: disk.busy === null ? reasonText(disk.unknown.busy) : "",
     spark: GOLD,
     data: [times(frames), busySeries(frames, disk.name)],
@@ -196,7 +208,7 @@ function interfaceRow(i: DetailInterface, frames: DetailFrame[]): DeviceRow {
     key: `net:${i.name}`,
     label: i.name,
     value: upDownText(i.sent, i.received),
-    detail: "",
+    detail: addressText(i),
     why: unknown === undefined ? "" : reasonText(unknown),
     spark: BLUE,
     data: [times(frames), relativeSeries(frames, i.name)],
@@ -218,14 +230,29 @@ function gpuRow(frame: DetailFrame, index: number, gpu: DetailGpu, frames: Detai
   } satisfies DeviceRow;
 }
 
-/** The rows of every GPU, every interface, then every disk, of the last frame. */
-export function deviceRows(readings: Readings): DeviceRow[] {
+/** Which interfaces the list shows: `chosen` is the selected item. */
+export type ListChoice = { allInterfaces: boolean; chosen: ItemKey };
+const EVERY_ROW: ListChoice = { allInterfaces: true, chosen: "cpu" };
+
+function interfacesShown(frame: DetailFrame, choice: ListChoice): DetailInterface[] {
+  const all = frame.network ?? [];
+  return choice.allInterfaces ? all : inUse(all, nameOf(choice.chosen));
+}
+
+/** The text of the button that shows the other interfaces, or "". */
+export function moreInterfaces(frame: DetailFrame | undefined, choice: ListChoice): string {
+  if (frame === undefined) return "";
+  return moreText((frame.network ?? []).length - interfacesShown(frame, choice).length);
+}
+
+/** The rows of every GPU, the interfaces of `choice`, then every disk, of the last frame. */
+export function deviceRows(readings: Readings, choice: ListChoice = EVERY_ROW): DeviceRow[] {
   const frame = readings.frames.at(-1);
   if (frame === undefined) return [];
   const recent = readings.frames.slice(-60);
   return [
     ...gpusOf(frame).map((g, i) => gpuRow(frame, i, g, recent)),
-    ...(frame.network ?? []).map((i) => interfaceRow(i, recent)),
+    ...interfacesShown(frame, choice).map((i) => interfaceRow(i, recent)),
     ...(frame.disks ?? []).map((d) => diskRow(frame, d, recent)),
   ];
 }

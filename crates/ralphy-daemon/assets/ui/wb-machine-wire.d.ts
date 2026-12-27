@@ -16,6 +16,8 @@ export type Unknown<K extends string> = Partial<Record<K, UnknownReason>>;
 export type DetailDisk = {
   name: string;
   model: string | null;
+  /** In bytes; absent from an older peer. */
+  size?: number | null;
   busy: number | null;
   read: number | null;
   write: number | null;
@@ -26,7 +28,18 @@ export type DetailInterface = {
   name: string;
   received: number | null;
   sent: number | null;
+  /** `null` when the system does not list it; absent from an older peer. */
+  facts?: InterfaceFacts | null;
   unknown: Unknown<"received" | "sent">;
+};
+/** What one interface is connected to; one that is not connected has no address. */
+export type InterfaceFacts = {
+  connected: boolean;
+  ipv4: { address: string; mask: string; prefix: number }[];
+  ipv6: string[];
+  gateway: string | null;
+  mac: string | null;
+  bits_per_second: number | null;
 };
 /** One GPU: its busy share and its video memory in bytes. */
 export type DetailGpu = {

@@ -25,6 +25,8 @@ pub struct DiskCounters {
     pub name: String,
     /// The product name of the device, when the system gives it.
     pub model: Option<String>,
+    /// In bytes, when the system gives it.
+    pub size: Option<u64>,
     pub read_bytes: u64,
     pub written_bytes: u64,
     pub busy: BusyTime,
@@ -36,6 +38,8 @@ pub struct DiskCounters {
 pub struct Disk {
     pub name: String,
     pub model: Option<String>,
+    /// In bytes, when the system gives it.
+    pub size: Option<u64>,
     /// The busy share in percent, at most 100; `NotSupported` where the
     /// system gives no busy time.
     pub busy: Known<Option<f64>>,
@@ -50,6 +54,7 @@ pub fn between(earlier: &[DiskCounters], later: &[DiskCounters], elapsed: Durati
         .map(|(before, now)| Disk {
             name: now.name.clone(),
             model: now.model.clone(),
+            size: now.size,
             busy: busy_share(before.map(|before| before.busy), now.busy, elapsed),
             read_per_second: before
                 .and_then(|before| per_second(before.read_bytes, now.read_bytes, elapsed)),
@@ -127,7 +132,9 @@ impl Disks {
             Ok((state, Instant::now(), counters))
         })?;
         self.native = Some(state);
-        let counters = counters?;
+        let mut counters = counters?;
+        // A card reader with no card.
+        counters.retain(|disk| disk.size != Some(0));
         let disks = match &self.previous {
             Some((was, earlier)) => between(earlier, &counters, at.duration_since(*was)),
             None => between(&[], &counters, Duration::ZERO),
@@ -139,7 +146,8 @@ impl Disks {
 
 /// The names of the disks a volume is on, as [`Disk::name`] gives them; empty
 /// when the system does not say. `volume` is the drive on Windows (`C:`), the
-/// device number on Linux (`8:2`) and the device on macOS (`/dev/disk1s1`).
+/// device number on Linux (`8:2`), or its path for a file system with no device
+/// of its own (Btrfs), and the device on macOS (`/dev/disk1s1`).
 pub(crate) fn of_volume(volume: &str) -> Vec<String> {
     native::of_volume(volume)
 }
@@ -153,6 +161,22 @@ pub mod linux {
     /// Devices that are not a disk of the machine: memory, files, device
     /// mapper and RAID layers over a disk already listed, optical and floppy.
     const NOT_A_DISK: [&str; 8] = ["ram", "loop", "zram", "dm-", "md", "sr", "fd", "nbd"];
+
+    /// Whether `/proc/sys/kernel/osrelease` is the kernel of WSL.
+    pub fn is_wsl(osrelease: &str) -> bool {
+        osrelease.to_ascii_lowercase().contains("microsoft")
+    }
+
+    /// The disks this machine shows. WSL gives each distribution the disks of
+    /// every other one, of Docker Desktop and of its own system: there, only a
+    /// disk that holds a volume of this distribution stays, when one does.
+    pub fn shown(disks: Vec<DiskCounters>, wsl: bool, own: &[String]) -> Vec<DiskCounters> {
+        if !wsl || own.is_empty() {
+            return disks;
+        }
+        let mine = |disk: &DiskCounters| own.contains(&disk.name);
+        disks.into_iter().filter(mine).collect()
+    }
 
     /// The whole disks of `/proc/diskstats`: no partition, no virtual device.
     pub fn diskstats(text: &str) -> Vec<DiskCounters> {
@@ -180,6 +204,7 @@ pub mod linux {
         Some(DiskCounters {
             name: name.to_owned(),
             model: None,
+            size: None,
             read_bytes: field(3)?.checked_mul(SECTOR)?,
             written_bytes: field(7)?.checked_mul(SECTOR)?,
             busy: BusyTime::InFlightMs(field(10)?),
@@ -239,6 +264,7 @@ pub mod windows {
         DiskCounters {
             name: disk_name(number),
             model: None,
+            size: None,
             read_bytes: record.bytes_read,
             written_bytes: record.bytes_written,
             busy: BusyTime::Idle {
@@ -278,6 +304,7 @@ pub mod macos {
         Some(DiskCounters {
             name: bsd_name.to_owned(),
             model: None,
+            size: None,
             read_bytes: statistic(BYTES_READ)?,
             written_bytes: statistic(BYTES_WRITTEN)?,
             busy: BusyTime::NotGiven,
