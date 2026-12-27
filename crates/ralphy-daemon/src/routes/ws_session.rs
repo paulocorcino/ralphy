@@ -102,7 +102,7 @@ pub(crate) struct SessionQuery {
 }
 
 /// The container to open a shell in. The daemon makes the command line.
-#[derive(serde::Deserialize)]
+#[derive(Clone, serde::Deserialize)]
 pub(crate) struct EngineShell {
     engine: String,
     container: String,

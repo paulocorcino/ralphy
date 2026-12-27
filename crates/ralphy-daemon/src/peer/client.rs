@@ -38,6 +38,7 @@ pub(crate) use containers::{RELAYED_BY, RELAYED_DEVICE};
 use diagnose::diagnose_failed_dial;
 pub(crate) use diagnose::transport_failed;
 pub use diagnose::{classify_tunnel, classify_unreachable, with_lost};
+pub(crate) use handshake::probe_undiagnosed;
 pub use status::PeerStatus;
 pub use stream::{get_stream, StreamDeadlines, STREAM_DEADLINES};
 
@@ -93,7 +94,7 @@ fn vault_body_cap() -> usize {
 /// How long a peer has to send the bytes of a vault: about 36 MiB in base64, over loopback.
 const VAULT_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// How long a request may take, and how large a body it may read.
+/// How long a request may take, its body included, and how large a body it may read.
 #[derive(Debug, Clone, Copy)]
 struct Bounds {
     response_timeout: Duration,
@@ -428,7 +429,8 @@ async fn send(
         .body(Full::new(Bytes::from(bytes)))
         .context("building the peer request")?;
 
-    let resp = tokio::time::timeout(response_timeout, pool().request(req))
+    let until = tokio::time::Instant::now() + response_timeout;
+    let resp = tokio::time::timeout_at(until, pool().request(req))
         .await
         .with_context(|| format!("request to {authority}{path} timed out"))?
         // A peer that is not there is the common case, and it deserves the plain
@@ -446,8 +448,8 @@ async fn send(
     let status = resp.status().as_u16();
     // Cap the body: `probe` collects from any loopback port a descriptor names,
     // before anything about the answer has been validated.
-    let body = tokio::time::timeout(
-        response_timeout,
+    let body = tokio::time::timeout_at(
+        until,
         http_body_util::Limited::new(resp.into_body(), body_cap).collect(),
     )
     .await

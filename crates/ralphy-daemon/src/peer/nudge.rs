@@ -283,16 +283,31 @@ pub fn is_distro_running(distro: &str) -> Result<bool> {
         .stdin(Stdio::null())
         .creation_flags(CREATE_NO_WINDOW);
     crate::child_env::remove_secrets(&mut cmd);
-    let out = cmd
-        .output()
-        .context("asking wsl.exe which distros are running")?;
+    let listed =
+        output_of(cmd, LISTING_LIMIT).context("asking wsl.exe which distros are running")?;
     // The exit status is deliberately NOT checked: `--list --running` exits
     // non-zero precisely when the list is empty, which is a legitimate answer and
     // not a failure. A host that cannot answer at all fails to spawn above, and
     // that is the case worth propagating. Anything unparseable can only ever make
     // this say "not running" — the safe direction, since the nudge that follows
     // is the right act either way.
-    Ok(running_contains(&decode_wsl_output(&out.stdout), distro))
+    Ok(running_contains(&decode_wsl_output(&listed), distro))
+}
+
+/// How long `wsl.exe` has to list the distros. It can hang while WSL starts or stops.
+#[cfg(windows)]
+const LISTING_LIMIT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// The stdout of `cmd`, which is ended when it runs longer than `limit`.
+#[cfg(any(windows, test))]
+fn output_of(mut cmd: std::process::Command, limit: std::time::Duration) -> Result<Vec<u8>> {
+    use std::process::Stdio;
+
+    cmd.stdout(Stdio::piped()).stderr(Stdio::null());
+    let until = std::time::Instant::now() + limit;
+    let output = ralphy_proc_util::output_until(cmd.spawn()?, Some(until))?;
+    let output = output.ok_or_else(|| anyhow::anyhow!("no answer in {limit:?}"))?;
+    Ok(output.stdout)
 }
 
 /// `wsl.exe` is only present on a Windows host; anywhere else the question has

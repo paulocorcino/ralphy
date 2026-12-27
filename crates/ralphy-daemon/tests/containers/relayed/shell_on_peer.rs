@@ -11,7 +11,9 @@ use crate::live::{listen, next, wait_until, DOCKER, PATIENCE, QUIET};
 use crate::lost::Lines;
 use crate::operations::lines_of;
 use crate::page::{self, Channel};
-use crate::peers::{descriptor, main_daemon, name_peer, peer, serve_peer, PEER, TOKEN};
+use crate::peers::{
+    closed_port, descriptor, main_daemon, name_peer, peer, serve_peer, PEER, TOKEN,
+};
 use crate::said::{failing, stored, WORDS};
 use crate::shell::{self, custody, refused, shown_until, type_in, with_bearer};
 use crate::{later, Fake, DAEMON_ID};
@@ -91,6 +93,23 @@ async fn a_shell_on_a_peer_that_lost_its_page_ends_there() {
         wait_until("the shell ends on the peer", is_ended).await;
         drop(kept);
     }
+}
+
+#[tokio::test]
+async fn a_shell_that_is_not_sent_has_its_line_here() {
+    let own = Fake::new("docker", "1.44");
+    let main = main_daemon(&own, &[(PEER, closed_port().await)]);
+    let mut page = page::console(listen(&main).await, shell_of_the_peer()).await;
+    let end = next(&mut page, "session-end", PATIENCE).await;
+    assert!(end.is_some(), "the page hears why");
+    let lines = lines_of(&main, "console_launch");
+    let [line] = lines.as_slice() else {
+        panic!("one line: {lines:?}");
+    };
+    let said = ["peer", "engine", "target", "agent"].map(|name| line[name].clone());
+    let wanted = [PEER, DOCKER, &database(), "console"].map(|text| json!(text));
+    assert_eq!(said, wanted, "{line}");
+    assert_eq!(line.get("repo"), None, "{line}");
 }
 
 #[tokio::test]

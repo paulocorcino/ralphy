@@ -166,6 +166,30 @@ fn distro_liveness_answers_without_starting_anything() {
     );
 }
 
+/// Runs long only as the child of the test after this one.
+#[test]
+fn a_child_that_is_slow_to_end() {
+    if std::env::var_os(SLOW_CHILD).is_some() {
+        std::thread::sleep(std::time::Duration::from_secs(20));
+    }
+}
+
+const SLOW_CHILD: &str = "RALPHY_TEST_SLOW_CHILD";
+
+#[test]
+fn a_listing_that_does_not_end_is_stopped() {
+    let mut cmd = std::process::Command::new(std::env::current_exe().expect("this test's exe"));
+    cmd.args(["--exact", "peer::nudge::tests::a_child_that_is_slow_to_end"]);
+    let quick = output_of(cmd, std::time::Duration::from_secs(60)).expect("it ends");
+    assert!(String::from_utf8_lossy(&quick).contains("1 passed"));
+
+    let mut cmd = std::process::Command::new(std::env::current_exe().expect("this test's exe"));
+    cmd.args(["--exact", "peer::nudge::tests::a_child_that_is_slow_to_end"]);
+    cmd.env(SLOW_CHILD, "1");
+    let late = output_of(cmd, std::time::Duration::from_millis(300)).expect_err("it is slow");
+    assert_eq!(late.to_string(), "no answer in 300ms");
+}
+
 /// Off Windows the question has no answer, and the caller must get an error to
 /// degrade to "unknown" rather than a `false` that would read as "stopped".
 #[cfg(not(windows))]

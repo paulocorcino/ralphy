@@ -5,6 +5,9 @@ use std::collections::HashSet;
 
 use serde_json::{Map, Value};
 
+use crate::peer::client::PeerStatus;
+
+/// What a row says of its daemon. A closed set, as `DaemonContainers` of the page.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub(super) enum HostState {
@@ -12,8 +15,37 @@ pub(super) enum HostState {
     /// The operator of that host turned the view off.
     Off,
     NoAnswer,
-    /// The peer is older than the containers view.
+    /// The peer is older than this daemon.
     NeedsUpdate,
+    /// The peer is newer than this daemon, which needs the update.
+    Newer,
+    TokenRefused,
+}
+
+impl HostState {
+    /// The state of a peer that a probe found not reachable; `None` for one to ask.
+    pub(super) fn of_peer(status: &PeerStatus) -> Option<Self> {
+        match status {
+            PeerStatus::Reachable => None,
+            PeerStatus::Unauthorized { .. } => Some(Self::TokenRefused),
+            PeerStatus::VersionMismatch { theirs, ours } if theirs > ours => Some(Self::Newer),
+            PeerStatus::VersionMismatch { .. } => Some(Self::NeedsUpdate),
+            PeerStatus::Asleep { .. }
+            | PeerStatus::Unreachable { .. }
+            | PeerStatus::Refused { .. }
+            | PeerStatus::TunnelClosed { .. }
+            | PeerStatus::TunnelSilent { .. }
+            | PeerStatus::TunnelLost { .. } => Some(Self::NoAnswer),
+        }
+    }
+
+    /// Whether the daemon said what its engines are.
+    pub(super) fn gave_list(self) -> bool {
+        match self {
+            Self::On | Self::Off => true,
+            Self::NoAnswer | Self::NeedsUpdate | Self::Newer | Self::TokenRefused => false,
+        }
+    }
 }
 
 /// The containers of one daemon.

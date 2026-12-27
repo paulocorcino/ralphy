@@ -156,3 +156,38 @@ async fn a_tunnel_peer_that_answers_ends_the_wait_of_its_readings() {
         "an accepted token starts them again"
     );
 }
+
+/// The diagnosis of a tunnel peer starts `ssh`, and its status is then about the tunnel.
+#[tokio::test]
+async fn an_undiagnosed_probe_does_not_ask_about_the_tunnel() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    drop(listener);
+    let peer = PeerDescriptor {
+        daemon_id: "undiagnosed".to_owned(),
+        name: "forge".to_owned(),
+        avatar: String::new(),
+        address: "127.0.0.1".to_owned(),
+        port,
+        environment: "Linux".to_owned(),
+        os: "linux".to_owned(),
+        token: "tok".to_owned(),
+        protocol_version: PEER_PROTOCOL_VERSION,
+        nudge: None,
+        tunnel: Some(crate::peer::TunnelSpec {
+            destination: "ralphy-check.invalid".to_owned(),
+            peer_port: 7257,
+            peer_socket: None,
+            local_port: port,
+            identity_file: None,
+            uses_peer_key: false,
+            local_name: None,
+        }),
+    };
+    let me = SelfRef {
+        port: 1,
+        daemon_id: "me",
+    };
+    let status = probe_undiagnosed(&peer, me).await;
+    assert_eq!(status.state(), "unreachable", "{status:?}");
+}

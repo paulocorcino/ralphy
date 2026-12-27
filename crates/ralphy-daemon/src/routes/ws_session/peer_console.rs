@@ -21,15 +21,18 @@ use crate::routes::audit_layer::SocketAudit;
 use crate::{fleet, peer, session, DaemonFailure};
 
 impl Open {
-    /// Open the shell `asked` on the peer `daemon`, which writes its audit line. A relay
-    /// to this daemon is refused: a peer never relays.
+    /// Open the shell `asked` on the peer `daemon`, which writes its audit line. The line
+    /// here is that of a shell that the peer did not get. A relay to this daemon is
+    /// refused: a peer never relays.
     pub(super) async fn shell_on_peer(mut self, daemon: &str, asked: EngineShell) -> Opened {
         let (peers, _rejected) = peer::read_peer_store(self.peers_dir.clone()).await;
         let peer = peers.iter().find(|peer| peer.daemon_id == daemon);
         let Some(peer) = peer.filter(|_| self.who.actor != Actor::Bearer) else {
             return failed(DaemonFailure::ContainersBadTarget);
         };
-        self.query.engine_shell = Some(asked);
+        self.query.engine_shell = Some(asked.clone());
+        let who = self.who.clone();
+        let record = relayed_record(&self.query, "", daemon, &self.tab);
         let dial = PeerDial {
             peer,
             fields: peer_session_open(&self.query, ""),
@@ -43,7 +46,11 @@ impl Open {
             who: self.who,
             record: None,
         };
-        dial_peer(dial, opening).await
+        let opened = dial_peer(dial, opening).await;
+        if let (Opened::Refused(_), Some(record)) = (&opened, record) {
+            who.shell_not_sent(&record, (&asked.engine, &asked.container));
+        }
+        opened
     }
 }
 

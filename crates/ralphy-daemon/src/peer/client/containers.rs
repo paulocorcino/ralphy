@@ -6,7 +6,7 @@ use anyhow::Result;
 use serde_json::Value;
 use tokio::time::Instant;
 
-use super::{probe, send, Bounds, Content, PeerStatus, SelfRef};
+use super::{probe, send, transport_failed, Bounds, Content, PeerStatus, SelfRef};
 use crate::device::DeviceId;
 use crate::peer::PeerDescriptor;
 use crate::protocol::Command;
@@ -17,22 +17,18 @@ pub(crate) const RELAYED_DEVICE: &str = "x-ralphy-relayed-device";
 /// The header beside it: the ID of the daemon that relays (ADR-0105 D11).
 pub(crate) const RELAYED_BY: &str = "x-ralphy-relayed-by";
 
-/// How long a peer has to answer. Longer than [`super::PEER_TIMEOUT`]: the peer can
-/// search for its engines for 3 s, and then wait 10 s for one of them. The page
-/// waits 20 s.
-const PEER_CONTAINERS_TIMEOUT: Duration = Duration::from_secs(15);
-
-/// `GET <path>` from `d`, for a page of the device `device`.
+/// `GET <path>` from `d` until `until`, for a page of the device `device`.
 pub(crate) async fn get_containers(
     d: &PeerDescriptor,
     path: &str,
     device: &str,
+    until: Instant,
 ) -> Result<(u16, Vec<u8>)> {
     let content = Content {
         json: None,
         extra: &[(RELAYED_DEVICE, device)],
     };
-    let bounds = Bounds::timeout(PEER_CONTAINERS_TIMEOUT);
+    let bounds = Bounds::timeout(until.saturating_duration_since(Instant::now()));
     send(d, "GET", path, Some(content), bounds).await
 }
 
@@ -69,6 +65,13 @@ pub(crate) enum NoReply {
     Unknown,
 }
 
+/// Whether no connection was made, so that no byte of the request left. Every other
+/// failure can come after the request.
+fn has_no_connection(error: &anyhow::Error) -> bool {
+    let error = error.downcast_ref::<hyper_util::client::legacy::Error>();
+    error.is_some_and(hyper_util::client::legacy::Error::is_connect)
+}
+
 /// The reply of `d` to the Engine verb `command`, which is sent at most once.
 pub(crate) async fn operate(
     d: &PeerDescriptor,
@@ -86,20 +89,23 @@ pub(crate) async fn operate(
         json: Some(&body),
         extra: &page.headers(),
     };
-    let bounds = Bounds::timeout(PEER_OPERATION_TIMEOUT);
+    let bounds = Bounds::timeout(until.saturating_duration_since(Instant::now()));
     let sent = send(d, "POST", "/api/peer/command", Some(content), bounds);
-    let why = match tokio::time::timeout_at(until, sent).await {
-        Ok(Ok((200, body))) => match serde_json::from_slice(&body) {
+    let why = match sent.await {
+        Ok((200, body)) => match serde_json::from_slice(&body) {
             Ok(reply) => return Ok(reply),
             Err(error) => format!("the reply does not read: {error}"),
         },
-        Ok(Ok((status @ 400..=499, _))) => {
+        Ok((status @ 400..=499, _)) => {
             let why = format!("{} refused it with HTTP {status}.", d.environment);
             return Err(NoReply::NotSent(why));
         }
-        Ok(Ok((status, _))) => format!("the peer answered HTTP {status}"),
-        Ok(Err(error)) => format!("{error:#}"),
-        Err(_late) => "no reply in time".to_owned(),
+        Ok((status, _)) => format!("the peer answered HTTP {status}"),
+        Err(error) if has_no_connection(&error) => {
+            let why = transport_failed(d, format!("{error:#}")).await;
+            return Err(NoReply::NotSent(why));
+        }
+        Err(error) => format!("{error:#}"),
     };
     tracing::warn!(peer = %d.daemon_id, why, "the result of a relayed operation is unknown");
     Err(NoReply::Unknown)

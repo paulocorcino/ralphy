@@ -145,6 +145,9 @@ async fn joined(
         log_not_read(&error);
         Host::without_engines(peers.daemon_id.clone(), HostState::NoAnswer)
     });
+    let reads = others.iter();
+    let reads = reads.filter_map(|one| Some((one.daemon.clone()?, one.state.gave_list())));
+    shared.containers.peers_were_read(reads);
     let silent = others.iter().filter(|one| one.state == HostState::NoAnswer);
     let silent: Vec<String> = silent.filter_map(|one| one.daemon.clone()).collect();
     let mut daemons = vec![own];

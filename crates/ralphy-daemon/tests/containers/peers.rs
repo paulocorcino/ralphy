@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::http::{header, Request, StatusCode};
-use axum::routing::get;
+use axum::routing::{get, MethodRouter};
 use axum::{Json, Router};
 use ralphy_containers::{EngineSearch, Limits};
 use ralphy_daemon::auth::{AuthPolicy, AuthState};
@@ -24,7 +24,9 @@ use crate::{later, Daemon, Fake, DAEMON_ID};
 
 pub(crate) const PEER: &str = "01ARZ3NDEKTSV4RRFFQ69G5FB1";
 pub(crate) const OTHER: &str = "01ARZ3NDEKTSV4RRFFQ69G5FB2";
-const OLD: &str = "01ARZ3NDEKTSV4RRFFQ69G5FB3";
+pub(crate) const OLD: &str = "01ARZ3NDEKTSV4RRFFQ69G5FB3";
+pub(crate) const NEWER: &str = "01ARZ3NDEKTSV4RRFFQ69G5FB4";
+pub(crate) const REFUSING: &str = "01ARZ3NDEKTSV4RRFFQ69G5FB5";
 pub(crate) const TOKEN: &str = "peer-token";
 
 /// A daemon that a peer descriptor leads to, with the engine `engine`.
@@ -91,7 +93,11 @@ pub(crate) async fn closed_port() -> u16 {
 /// A peer that says it is `id` and has the routes `routes` only.
 pub(crate) async fn stand_in(id: &str, routes: Router) -> u16 {
     let hello = json!({ "daemon_id": id, "protocol_version": PEER_PROTOCOL_VERSION });
-    let hello = get(move || async move { Json(hello) });
+    stand_in_saying(get(move || async move { Json(hello) }), routes).await
+}
+
+/// A peer that answers `hello` to who it is, and has the routes `routes` only.
+pub(crate) async fn stand_in_saying(hello: MethodRouter, routes: Router) -> u16 {
     let routes = routes.route("/api/peer/hello", hello);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await;
     let listener = listener.expect("bind a local port");
@@ -101,7 +107,7 @@ pub(crate) async fn stand_in(id: &str, routes: Router) -> u16 {
 }
 
 /// The joined reply, and the peers that its header names.
-async fn joined(daemon: &Daemon) -> (Value, String) {
+pub(crate) async fn joined(daemon: &Daemon) -> (Value, String) {
     let request = Request::get("/api/containers").header(header::HOST, "127.0.0.1");
     let request = request.body(axum::body::Body::empty()).expect("a request");
     let reply = daemon.router.clone().oneshot(request).await;
@@ -115,7 +121,7 @@ async fn joined(daemon: &Daemon) -> (Value, String) {
 }
 
 /// The ID and the state of each daemon, and how many engines it has.
-fn hosts(reply: &Value) -> Vec<Value> {
+pub(crate) fn hosts(reply: &Value) -> Vec<Value> {
     let daemons = reply["daemons"].as_array().expect("a list of daemons");
     let count = |row: &Value| row["engines"].as_array().map_or(0, Vec::len);
     let row = |row: &Value| json!([row["daemon"], row["state"], count(row)]);
@@ -163,7 +169,16 @@ async fn the_joined_reply_keeps_its_shape() {
     let answer = get(move || async move { Json(json!({ "daemons": [row] })) });
     let wsl = stand_in(PEER, Router::new().route("/api/containers", answer)).await;
     let old = stand_in(OLD, Router::new()).await;
-    let peers = [(PEER, wsl), (OTHER, closed_port().await), (OLD, old)];
+    let newer = json!({ "daemon_id": NEWER, "protocol_version": PEER_PROTOCOL_VERSION + 1 });
+    let newer = get(move || async move { Json(newer) });
+    let refusing = get(|| async { StatusCode::UNAUTHORIZED });
+    let peers = [
+        (PEER, wsl),
+        (OTHER, closed_port().await),
+        (OLD, old),
+        (NEWER, stand_in_saying(newer, Router::new()).await),
+        (REFUSING, stand_in_saying(refusing, Router::new()).await),
+    ];
     let (reply, _) = joined(&main_daemon(&own, &peers)).await;
     assert_eq!(reply["daemons"][1]["also_here"], json!([DOCKER]), "{reply}");
     crate::golden::check("api-containers--fleet", reply, &[]);
@@ -308,14 +323,14 @@ async fn a_peer_without_the_channel_is_read_every_30_seconds() {
 
 /// What a stand-in peer saw on its page sockets.
 #[derive(Debug, Default)]
-struct Sockets {
+pub(crate) struct Sockets {
     opened: AtomicUsize,
     ended: AtomicUsize,
 }
 
 /// Sends one load frame on each `containers` channel that asks for the peer's own
 /// list, and beats until the socket ends.
-async fn follow(mut socket: WebSocket, seen: Arc<Sockets>) {
+pub(crate) async fn follow(mut socket: WebSocket, seen: Arc<Sockets>) {
     let mut beat = tokio::time::interval(Duration::from_secs(1));
     loop {
         let message = tokio::select! {

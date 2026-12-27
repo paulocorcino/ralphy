@@ -7,7 +7,7 @@ import { fixture, loadComponent, runIn, valueIn } from "./harness.mjs";
 import { LIST, PANE, binding, listen, openPage, withLocals } from "./wb-containers-page.mjs";
 import { flush, pageSockets } from "./wb-daemon-fixture.mjs";
 
-const [HERE, WSL, SILENT, OLD] = fixture("api-containers--fleet").daemons.map((row) => row.daemon);
+const [HERE, WSL, SILENT, OLD, NEWER, REFUSING] = fixture("api-containers--fleet").daemons.map((row) => row.daemon);
 const MINUTE = 60000;
 
 const fleet = () => structuredClone(fixture("api-containers--fleet"));
@@ -164,8 +164,13 @@ test("one container name on two hosts is two rows", async (t) => {
   assert.deepEqual([first, second].map((e) => valueIn(page.tab, `opened(${JSON.stringify(e.key)})`)), [false, true]);
 });
 
-test("a peer without containers support asks for an update", async (t) => {
+test("a peer that answered without a list says what to do", async (t) => {
   const page = await pageWith(t, fleet());
+  const notes = [NEWER, REFUSING].map((daemon) => text(page, hostOf(page, daemon), "containers-host-note"));
+  assert.deepEqual(notes, [
+    "Its Ralphy is newer. Update the computer that serves this page.",
+    "This host refused the token.",
+  ]);
   const h = hostOf(page, OLD);
   assert.equal(text(page, h, "containers-host-note"), "Update Ralphy on this computer.");
   assert.equal(h.running, "");
@@ -175,7 +180,7 @@ test("a peer without containers support asks for an update", async (t) => {
 test("the hosts follow the order of the Projects sidebar", async (t) => {
   const peers = [peer(WSL, "zeta"), peer(SILENT, "alpha"), peer(OLD, "mid")];
   const page = await pageWith(t, fleet(), peers);
-  assert.deepEqual(hosts(page).map((h) => h.key), [HERE, SILENT, OLD, WSL]);
+  assert.deepEqual(hosts(page).map((h) => h.key), [HERE, SILENT, OLD, WSL, NEWER, REFUSING]);
   assert.equal(hostOf(page, HERE).group.local, true);
   assert.equal(hostOf(page, SILENT).group.environment, "alpha");
 });

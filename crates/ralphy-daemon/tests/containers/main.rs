@@ -11,6 +11,7 @@ mod live;
 mod logs;
 mod lost;
 mod operations;
+mod peer_reads;
 mod peers;
 mod read;
 mod relayed;

@@ -5,9 +5,16 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use serde_json::Value;
+use tokio::sync::watch;
+use tokio::time::Instant;
 
 use super::{Containers, EngineId, News, Subscription};
 use crate::peer::subscription::{Heard, PeerState, PeersWatch, SharedKind};
+
+mod again;
+
+pub(super) use again::PeerReads;
+use again::{due_at, Again, Failed};
 
 /// What one page follows.
 pub(crate) struct PageFeed {
@@ -40,6 +47,7 @@ impl Containers {
             peers: peers.map(|peers| PeersFeed {
                 watch: peers.watch(SharedKind::Containers, Value::Null),
                 known: BTreeMap::new(),
+                failed: self.peer_reads.follow(),
                 reread: false,
             }),
         }
@@ -62,6 +70,7 @@ impl PageFeed {
 struct PeersFeed {
     watch: PeersWatch,
     known: BTreeMap<String, Known>,
+    failed: watch::Receiver<Failed>,
     /// The store is due to be read again.
     reread: bool,
 }
@@ -71,6 +80,7 @@ struct PeersFeed {
 struct Known {
     heard: Heard,
     connected: bool,
+    again: Again,
 }
 
 impl PeersFeed {
@@ -84,10 +94,20 @@ impl PeersFeed {
                 news = self.without_channel();
             }
             news.extend(self.unheard());
+            news.extend(self.unread_and_due());
             if !news.is_empty() {
                 return news;
             }
-            self.reread = self.watch.wake().await;
+            let due = self
+                .known
+                .values()
+                .filter_map(|known| known.again.due())
+                .min();
+            tokio::select! {
+                reread = self.watch.wake() => self.reread = reread,
+                Ok(()) = self.failed.changed() => {}
+                () = due_at(due) => {}
+            }
         }
     }
 
@@ -105,6 +125,21 @@ impl PeersFeed {
             news.into_iter().map(move |one| (daemon.clone(), one))
         });
         news.into_iter().flatten().collect()
+    }
+
+    /// The peers whose last read failed while their channel is connected: such a peer
+    /// has nothing to tell, so the page would never read it again.
+    fn unread_and_due(&mut self) -> Vec<(String, PeerNews)> {
+        let failed = self.failed.borrow_and_update();
+        let now = Instant::now();
+        let mut news = Vec::new();
+        for (daemon, known) in &mut self.known {
+            let failed = failed.of(daemon).filter(|_| known.connected);
+            if known.again.is_due(failed, now) {
+                news.push((daemon.clone(), PeerNews::Changed(None)));
+            }
+        }
+        news
     }
 
     /// A peer that has no such channel tells nothing, so its list is read each
@@ -140,8 +175,8 @@ impl Known {
         if !(lost && std::mem::take(&mut self.connected)) {
             return Vec::new();
         }
-        self.heard.load = None;
-        vec![PeerNews::Changed(None)]
+        let load = self.heard.load.take().and_then(emptied).map(PeerNews::Load);
+        load.into_iter().chain([PeerNews::Changed(None)]).collect()
     }
 
     fn compare(&mut self, now: Heard) -> Vec<PeerNews> {
@@ -157,6 +192,13 @@ impl Known {
         }
         news
     }
+}
+
+/// The load sample `load` with no container, which takes the old numbers off the page.
+fn emptied(mut load: Value) -> Option<Value> {
+    let fields = load.as_object_mut()?;
+    fields.insert("engines".to_owned(), Value::Array(Vec::new()));
+    Some(load)
 }
 
 /// What the peer said, while it is connected.
@@ -201,8 +243,10 @@ mod tests {
         let (mut known, _) = Known::joining(None);
         let lost = Some(&PeerState::Disconnected);
         assert_eq!(known.hear(lost), [], "the page has read that it is silent");
-        known.hear(Some(&live(&json!({ "e1": 1 }), &Value::Null)));
-        assert_eq!(known.hear(lost), [PeerNews::Changed(None)]);
+        let load = json!({ "at_ms": 7, "engines": [{ "id": "e1", "containers": [] }] });
+        known.hear(Some(&live(&json!({ "e1": 1 }), &load)));
+        let no_numbers = PeerNews::Load(json!({ "at_ms": 7, "engines": [] }));
+        assert_eq!(known.hear(lost), [no_numbers, PeerNews::Changed(None)]);
         assert_eq!(known.hear(lost), []);
     }
 }

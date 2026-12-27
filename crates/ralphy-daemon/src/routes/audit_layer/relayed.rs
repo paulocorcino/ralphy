@@ -79,6 +79,15 @@ impl SocketAudit {
         event
     }
 
+    /// Record a shell that did not reach its peer: `target` is the engine and the
+    /// container.
+    pub(crate) fn shell_not_sent(&self, record: &ConsoleRecord, target: (&str, &str)) {
+        let mut event = console_event(record, self.device, self.actor, self.ip.clone());
+        event.engine = Some(audit::clip(target.0));
+        event.target = Some(audit::clip(target.1));
+        self.record_console(record, event);
+    }
+
     /// Record the launch of a shell in a container.
     pub(crate) fn container_shell(&self, record: &ConsoleRecord) {
         let mut event = console_event(record, self.device, self.actor, self.ip.clone());

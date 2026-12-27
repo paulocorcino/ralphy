@@ -125,6 +125,16 @@
       "daemon": "01ARZ3NDEKTSV4RRFFQ69G5FB3",
       "engines": [],
       "state": "needs-update"
+    },
+    {
+      "daemon": "01ARZ3NDEKTSV4RRFFQ69G5FB4",
+      "engines": [],
+      "state": "newer"
+    },
+    {
+      "daemon": "01ARZ3NDEKTSV4RRFFQ69G5FB5",
+      "engines": [],
+      "state": "token-refused"
     }
   ]
 }

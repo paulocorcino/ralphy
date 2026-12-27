@@ -222,6 +222,8 @@ test("api-containers--fleet: a daemon with no known engine has a state that says
       ["on", 1],
       ["no-answer", 0],
       ["needs-update", 0],
+      ["newer", 0],
+      ["token-refused", 0],
     ],
   );
   assert.deepEqual(daemons[1].also_here, [daemons[0].engines[0].id]);

@@ -95,8 +95,9 @@ export type EngineAnswer = {
 
 export type DaemonContainers = {
   daemon: string | null;
-  /** `no-answer` and `needs-update` are of a peer: the daemon of the page says them. */
-  state: "on" | "off" | "no-answer" | "needs-update";
+  /** After `off`, the states of a peer that gave no list: the daemon of the page says them.
+   * A `newer` peer needs an update of that daemon. */
+  state: "on" | "off" | "no-answer" | "needs-update" | "newer" | "token-refused";
   engines: EngineAnswer[];
   /** The engines of another row that this daemon reaches too. */
   also_here?: string[];

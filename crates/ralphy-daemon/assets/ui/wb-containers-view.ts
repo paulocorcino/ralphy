@@ -323,6 +323,10 @@ function noteOf({ state }: DaemonContainers): string {
       return "No answer: the list of this host is not shown.";
     case "needs-update":
       return "Update Ralphy on this computer.";
+    case "newer":
+      return "Its Ralphy is newer. Update the computer that serves this page.";
+    case "token-refused":
+      return "This host refused the token.";
     default: {
       const unknown: never = state;
       return String(unknown);

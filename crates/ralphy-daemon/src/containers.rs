@@ -63,6 +63,8 @@ pub(crate) struct Containers {
     answered: Answered,
     /// The peers whose containers a page shows too.
     peers: Option<StorePeers>,
+    /// The last read of each of these peers.
+    peer_reads: fleet::PeerReads,
 }
 
 /// Which search a read uses.
@@ -115,6 +117,7 @@ impl Containers {
             names: operate::Names::default(),
             answered: Answered::default(),
             peers,
+            peer_reads: fleet::PeerReads::default(),
         })
     }
 

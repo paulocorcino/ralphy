@@ -10,7 +10,9 @@ use axum::body::Body;
 use axum::http::{header, Request, StatusCode};
 use axum::routing::post;
 use axum::Router;
+use ralphy_daemon::peer::PEER_PROTOCOL_VERSION;
 use serde_json::{json, Value};
+use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::sync::watch;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
 use tower::ServiceExt as _;
@@ -289,6 +291,33 @@ async fn an_operation_that_is_not_sent_says_so() {
     };
     let named = (&line["target"], &line["peer"]);
     assert_eq!(named, (&json!(database()), &json!(PEER)), "{line}");
+}
+
+/// A peer that says who it is and is gone before the operation.
+#[tokio::test]
+async fn an_operation_with_no_connection_is_not_sent() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await;
+    let listener = listener.expect("bind a local port");
+    let port = listener.local_addr().expect("read the address").port();
+    let says = json!({ "daemon_id": PEER, "protocol_version": PEER_PROTOCOL_VERSION }).to_string();
+    let head = "HTTP/1.1 200 OK\r\nconnection: close\r\ncontent-length:";
+    let answer = format!("{head} {}\r\n\r\n{says}", says.len());
+    let once = async move {
+        let (mut socket, _) = listener.accept().await.expect("a connection");
+        drop(listener);
+        let mut request = [0; 2048];
+        let read = socket.read(&mut request).await;
+        assert!(read.expect("the hello is read") > 0);
+        let sent = socket.write_all(answer.as_bytes()).await;
+        sent.expect("the hello is answered");
+    };
+    let own = Fake::new("docker", "1.44");
+    let main = main_daemon(&own, &[(PEER, port)]);
+    let (reply, ()) = tokio::join!(stop(&main, "/api/command", on(PEER), &[]), once);
+    assert_eq!(reply["failure"]["code"], "containers-not-sent", "{reply}");
+    let lines = audit_lines(&main);
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert_eq!(lines[0]["peer"], PEER, "{lines:?}");
 }
 
 async fn log_of_the_peer(port: u16) -> Channel {
