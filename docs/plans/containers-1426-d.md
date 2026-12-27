@@ -302,6 +302,23 @@ What the investigation found, and what this phase does about it:
 - **Protocol:** `PEER_PROTOCOL_VERSION` stays 7. A peer without the route answers 404 and shows "Update Ralphy on this
   computer"; one without the channel answers `refused`, and its list is read when the view opens and every 30 s.
 
+Rulings of the parent after phase C (2026-12-27), where the phase changed what this plan was written on:
+- **The engine's own text (`engine_text`, ADR-0105 D17) crosses to a peer's page.** A bearer gets no such text, and a peer is
+  asked with a bearer: a machine has one token, so its holder is a peer daemon or the CLI. RULING: the daemon of the page adds
+  the header `x-ralphy-relayed-device` to the read, the verb or the shell open only when its own caller is a signed-in page (or
+  the local page of a daemon with no login); a peer gives the text to a machine bearer with that header, and to no other
+  bearer. A bearer that calls the daemon of the page gets none, from any host. The header is no security border: who holds the
+  token of a machine is trusted as its daemon (D11, ADR-0072). It keeps the text away from a caller that did not ask for it.
+  The text is in no log or audit line of either daemon. Write this in the last bullet of the D17 amendment. Places: the list,
+  the detail, the reply of an Engine verb, `session-end`. Stage 1 does the reads, Stage 2 the verbs and the shell.
+- **Time limits.** An operation can take 50 s on its daemon and the page waits 60 s: the relay of an Engine verb waits 55 s.
+- **Podman's ID is a hash of `Name` and `DockerRootDir`**, so two computers or two distros can have the same one. The join never
+  takes two engines for one by the ID alone: `runs_here` is needed, and only Docker Desktop's engine is reached from two hosts.
+- **`fresh=1` of a Refresh goes to every peer**; without it a peer answers from the search it keeps (5 to 60 s, D5).
+- **A log follow of a peer** keeps the five end reasons of phase C and the 2 s between two automatic follows. A peer link that
+  drops is an end with a reason, never a silent stop.
+- **The later tries of a shell's cleanup run on the peer** that runs the shell; the daemon of the page starts none.
+
 ## Swept (requirements the source did not state)
 Each theme resolves to the check ids that cover it, to `existing: <where the
 code already enforces it>`, or to `not in scope — <why>`. Every theme gets an
@@ -330,7 +347,8 @@ build to these rows; a stage that finds a new door records it in its report.
   and the daemon is on Linux. The join keeps the row with `true`, and the other host gets `also_here: [<engine id>]`. Rejected:
   a guess in the page; it does not know the peer's system.
 - **Who asked, on a relayed operation** — two headers on `/api/peer/command`, `x-ralphy-relayed-device` and
-  `x-ralphy-relayed-by`, read only for the Engine class and only from a peer's token; the audit event gains `relayed_by`.
+  `x-ralphy-relayed-by`, read only from a machine bearer, for the Engine class, the containers reads and a container shell;
+  the audit event gains `relayed_by`.
   Rejected: fields in the payload; a page could write them.
 
 ## Global conventions
@@ -564,6 +582,7 @@ Verdict mapping:
 ## Critical files (cross-stage index)
 Files that more than one stage changes; every other file has one stage.
 
+- `docs/adr/0105-the-ade-shows-the-containers-of-each-host.md`: Stage 1, Stage 2
 - `crates/ralphy-daemon/src/peer/client/`: Stage 1, Stage 2
 - `crates/ralphy-daemon/tests/containers/`: Stage 1, Stage 2
 
@@ -605,6 +624,7 @@ when its stage is launched or integrated, and copied into that stage's brief. --
 
 <!-- STAGE 1: files -->
 **Files:**
+- `docs/adr/0105-the-ade-shows-the-containers-of-each-host.md` - D17, how a relay gives the engine text
 - `crates/ralphy-daemon/src/peer/subscription.rs` - split first (495 lines): the `machine` payload functions move out; then the
   new kind
 - `crates/ralphy-daemon/src/peer/subscription/` - the split, the new kind, their tests
@@ -669,6 +689,7 @@ asked. It passes 60k because the four relays share one rule, who asked and where
 
 <!-- STAGE 2: files -->
 **Files:**
+- `docs/adr/0105-the-ade-shows-the-containers-of-each-host.md` - D11, only when the build differs
 - `crates/ralphy-daemon/src/routes/ws_command/engine_verbs.rs` - the relay, with who asked
 - `crates/ralphy-daemon/src/routes/ws_command.rs` - no line here for a relayed Engine verb (phase A split this file)
 - `crates/ralphy-daemon/src/routes/api_peer.rs` - Engine verbs are served here and never routed again
@@ -703,6 +724,7 @@ Read also: `crates/ralphy-daemon/src/mux/kinds/machine/detail.rs`,
 - C2.4 — closing the page's channel ends the follow on the peer · Proof: `nextest -p ralphy-daemon closing_the_page_ends_the_follow_on_the_peer`
 - C2.5 — a relay that times out is sent once and says the result is unknown · Proof: `nextest -p ralphy-daemon a_relay_that_times_out_is_sent_once`
 - C2.6 — a shell on a WSL peer is relayed · Proof: `nextest -p ralphy-daemon a_container_shell_on_a_wsl_peer_is_relayed`
+- C2.7 — a peer's engine text reaches a page and no bearer · Proof: `nextest -p ralphy-daemon the_words_of_a_peers_engine_reach_no_bearer`
 Verify script: `docs/plans/containers-1426-d-verify-stage-2.py`
 
 <!-- STAGE 2: manual -->
@@ -737,7 +759,7 @@ Verify script: `docs/plans/containers-1426-d-verify-stage-2.py`
 - `crates/ralphy-daemon/assets/ui/wb-containers-logs.ts` - the daemon of the log
 - `crates/ralphy-daemon/assets/ui/wb-containers-wire.d.ts` - the optional fields
 - `crates/ralphy-daemon/assets/ui/wb-session-route.ts` - the daemon of a shell
-- `crates/ralphy-daemon/assets/ui/styles/15-containers.css` - the states of a host
+- `crates/ralphy-daemon/assets/ui/styles/15-containers.css` - split first (479 lines): the detail pane moves to its own sheet; then the states of a host
 - `crates/ralphy-daemon/ui-tests/` - `wb-containers-hosts.test.mjs` and the barrel
 - `crates/xtask/tests/ratchets/peer_reply_pin.rs` - the new hash
 - `docs/design-system/container-row.md` - the host row and its states
