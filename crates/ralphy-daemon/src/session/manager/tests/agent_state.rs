@@ -2,7 +2,7 @@
 //! changes, the silence rule, the operator's input, and the order of a tick
 //! and an input.
 
-use std::time::Duration;
+use std::time::{Duration, UNIX_EPOCH};
 
 use super::*;
 use crate::agent_state::{HookVendor, SILENT_AFTER, STALE_AFTER};
