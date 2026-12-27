@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use anyhow::{anyhow, Context as _};
-use ralphy_containers::{Engine, ShellRefused, ShellStays, ShellToken, TunnelCommand};
+use ralphy_containers::{Engine, EngineText, ShellRefused, ShellStays, ShellToken, TunnelCommand};
 
 use super::{Containers, EngineKey, NotDone, ObjectId, Search, Why};
 use crate::session::{ContainerShell, EndShell, ShellCleanup, ShellLeft};
@@ -14,6 +14,8 @@ use crate::session::{ContainerShell, EndShell, ShellCleanup, ShellLeft};
 pub(crate) enum NoShell {
     /// The command-line program of the engine is not on this machine.
     NoProgram(&'static str),
+    /// The container has none, with what the engine said.
+    NoneThere(EngineText),
     NotDone(NotDone),
 }
 
@@ -21,6 +23,7 @@ impl From<ShellRefused> for NoShell {
     fn from(refused: ShellRefused) -> Self {
         match refused {
             ShellRefused::NoProgram(program) => Self::NoProgram(program),
+            ShellRefused::NoShell(text) => Self::NoneThere(text),
             ShellRefused::Engine(error) => Self::NotDone(error.into()),
         }
     }

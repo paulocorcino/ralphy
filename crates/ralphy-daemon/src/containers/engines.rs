@@ -6,9 +6,9 @@ use ralphy_containers::{EngineSearch, FoundEngine, LateEngine, TriedAddress};
 use tokio::sync::{watch, SetOnce};
 use tokio::time::Instant;
 
+use super::failures::{Failing, Failures};
 use super::feed::Known;
 use super::followed::Followed;
-use super::FAILURE_KEPT;
 use crate::session::Answers;
 
 #[derive(Debug)]
@@ -21,14 +21,19 @@ pub(super) struct Engines {
 #[derive(Debug)]
 struct Late {
     engines: Vec<FoundEngine>,
+    /// Those of the whole search.
+    failing: Vec<Failing>,
     /// When the search asked no engine any more.
     ended: Instant,
 }
 
 impl Late {
-    fn now(engines: Vec<FoundEngine>) -> Self {
-        let ended = Instant::now();
-        Self { engines, ended }
+    fn now(in_time: &[FoundEngine], engines: Vec<FoundEngine>, failures: &Failures) -> Self {
+        Self {
+            failing: failures.take(in_time.iter().chain(&engines)),
+            engines,
+            ended: Instant::now(),
+        }
     }
 }
 
@@ -42,10 +47,13 @@ impl Engines {
     /// Whether an engine failed in a way that can pass, and that was some time
     /// ago. The watch itself asks an engine that it follows.
     pub(super) fn failure_is_old(&self, followed: &[Arc<Followed>]) -> bool {
-        let ended = self.late.get().map(|late| late.ended);
+        let Some(late) = self.late.get() else {
+            return false;
+        };
+        let age = late.ended.elapsed();
         let is_followed = |one: &FoundEngine| followed.iter().any(|old| one.fails_at(old.engine()));
-        let can_pass = |one: &FoundEngine| one.failure_can_pass() && !is_followed(one);
-        ended.is_some_and(|ended| ended.elapsed() >= FAILURE_KEPT) && self.iter().any(can_pass)
+        let mut old = late.failing.iter().filter(|one| age >= one.kept);
+        old.any(|one| !is_followed(&one.engine))
     }
 
     /// Waits until this search asks no engine any more.
@@ -62,6 +70,7 @@ pub(super) struct Heard {
     /// The pages. They hear of a late engine only.
     pub(super) known: watch::Sender<Known>,
     pub(super) answered: Answered,
+    pub(super) failures: Failures,
 }
 
 impl Heard {
@@ -107,11 +116,11 @@ pub(super) async fn run(
     let found = search.run().await?;
     log_tried(&found.tried, cause);
     heard.found(&found.engines);
+    let in_time = found.engines;
     let late = match found.late {
         Some(_) => SetOnce::new(),
-        None => SetOnce::new_with(Some(Late::now(Vec::new()))),
+        None => SetOnce::new_with(Some(Late::now(&in_time, Vec::new(), &heard.failures))),
     };
-    let in_time = found.engines;
     let engines = Arc::new(Engines { in_time, late });
     if let Some(late) = found.late {
         tokio::spawn(add(late, cause, Arc::clone(&engines), heard));
@@ -123,7 +132,7 @@ async fn add(late: LateEngine, cause: Cause, engines: Arc<Engines>, heard: Heard
     let found = late.answer().await;
     log_tried(&found.tried, cause);
     // The pages and the shells that hear of the engine then find it.
-    let settled = Late::now(found.engines.clone());
+    let settled = Late::now(&engines.in_time, found.engines.clone(), &heard.failures);
     if engines.late.set(settled).is_ok() {
         heard.found_late(&found.engines);
     }

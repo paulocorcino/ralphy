@@ -8,12 +8,29 @@ use bollard::Docker;
 use futures_util::StreamExt as _;
 
 use crate::client::within;
-use crate::{Engine, EngineError};
+use crate::{Engine, EngineCause, EngineError, EngineText};
 
 /// The bytes of output that are kept: the program is that of an unknown image.
 const LONGEST: usize = 64 * 1024;
 /// How often the end of a command is asked for, once its output ended.
 const ENDED_EVERY: Duration = Duration::from_millis(50);
+
+/// How a command came to its end.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Ended {
+    Well,
+    /// The engine did not find its program, so nothing ran; with its words.
+    NoProgram(EngineText),
+    /// Any other end.
+    Badly,
+}
+
+/// Whether an engine says that the container has not the program. Docker and WSL
+/// containers write `exec: "sh": executable file not found in $PATH`, and Podman
+/// 3.4.4 "executable file `sh` not found in $PATH" (measured).
+pub(crate) fn names_no_program(text: &EngineText) -> bool {
+    text.contains("not found in $PATH")
+}
 
 /// A command that is made and does not run yet.
 pub(crate) struct Exec {
@@ -39,6 +56,27 @@ impl Engine {
             docker: docker.with_timeout(limit + Duration::from_secs(1)),
             limit,
             id: made.id,
+        })
+    }
+
+    /// Runs `command` in the container `id` to its end.
+    pub(crate) async fn run(&self, id: &str, command: Vec<&str>) -> Result<Ended, EngineError> {
+        let exec = self.exec(id, command).await?;
+        let printed = match exec.output().await {
+            Ok(printed) => EngineText::of(&printed),
+            Err(error) if matches!(error.cause(), EngineCause::Refused { .. }) => {
+                let text = error.text().filter(|text| names_no_program(text));
+                let no_program = |text: &EngineText| Ended::NoProgram(text.clone());
+                return Ok(text.map_or(Ended::Badly, no_program));
+            }
+            Err(error) => return Err(error),
+        };
+        // Docker and Podman 3.4.4 give 127 to a program that is not there, and WSL
+        // containers 126 (measured).
+        Ok(match (exec.code().await?, printed) {
+            (Some(0), _) => Ended::Well,
+            (Some(126 | 127), Some(text)) if names_no_program(&text) => Ended::NoProgram(text),
+            _ => Ended::Badly,
         })
     }
 }

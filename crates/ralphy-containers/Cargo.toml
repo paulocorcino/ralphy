@@ -38,7 +38,7 @@ tower-service = "0.3"
 
 [dev-dependencies]
 tempfile.workspace = true
-tokio = { version = "1", features = ["macros", "net", "rt"] }
+tokio = { version = "1", features = ["macros", "net", "rt", "test-util"] }
 
 [lints]
 workspace = true

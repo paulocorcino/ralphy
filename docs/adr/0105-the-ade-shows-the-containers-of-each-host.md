@@ -24,7 +24,9 @@ and "Not measured"; and with the ID of a Podman engine: D5.
 Revised again 2026-12-27: D15 (a cleanup that fails is tried again, and its
 tries end), D21 (the log lines that the page keeps, and the time of a stop),
 D5 (a search with a failure that can pass), D10 (the stop time of a restart),
-and, as a decision of the operator, D17 (the text of an error).
+and, as a decision of the operator, D17 (the text of an error); and after a
+second review: D5 (the time that grows), D10 (the usual stop time), D15 (a
+container with no shell) and D21 (a log that is followed again).
 
 ## Context
 
@@ -164,9 +166,12 @@ only for an **ephemeral console** (D15).
 
 **D5. Each daemon finds the engines of its own machine** when a page first
 opens the view, never on the daemon's start path, and again when the view
-opens and the last search is older than 60 s. When an engine did not answer in time, refused the request or gave no
-connection, that search is old after 5 s, because a busy engine answers again
-soon; an engine that is stopped or not installed stays at 60 s, and an engine
+opens and the last search is older than 60 s. When an engine did not answer in
+time, refused the request or gave no connection, that search is old after 5 s,
+because a busy engine answers again soon. While the same engine fails again in
+the same way, the time grows: 5, 10, 20, 40, then 60 s, so an engine that
+always fails does not cost a full search every 5 s. An engine that answers, or
+a Refresh of the page, starts it again at 5 s. An engine that is stopped or not installed stays at 60 s, and an engine
 that the daemon follows for an open page is asked by its own reader, not by a
 new search. The Refresh button asks for a
 new search whatever the age of the last one (`fresh=1`), and shares a search
@@ -245,7 +250,8 @@ Ralphy projects and workspace images: `engine.container.start`,
 daemon checks the shape of each before it reaches the engine.
 
 A stop and a restart give the program of the container its own stop time
-(`StopTimeout`, else 10 s). Podman 3.4.4 restarts with a time of 0 when the
+(`StopTimeout`). When the container names none, it is the default of the
+engine: 30 s for Windows containers, and 10 s for the others. Podman 3.4.4 restarts with a time of 0 when the
 call names none, and so kills at once (measured), so a restart on Podman
 always names the time. Docker reads it from the container.
 
@@ -330,6 +336,14 @@ them. The reference is checked against the image reference grammar first.
 When the engine's CLI is not on the `PATH`, the button is disabled and says
 why. `exec -it` asks the terminal for the cursor position before it starts
 the shell; the ADE's terminal answers, so no change is needed there.
+
+The daemon asks the engine which shell the container has before it opens the
+console. When the engine finds neither, nothing is started: the window says
+"This container has no shell.", with the words of the engine under "More
+detail", and there is nothing to clean up. Docker and Podman 3.4.4 give exit
+code 127 for a program that is not there, and `wslc` gives 126; all three say
+`not found in $PATH` (measured), and the daemon asks for both the code and
+these words. After any other failure it opens `sh`, as before.
 
 The shell does not end with its client: on Docker and on `wslc`, a killed
 `exec -it` client leaves its shell running in the container (spike W6, D4),
@@ -455,6 +469,9 @@ ADR-0090 D12 names.
 - 2,000 containers per engine;
 - a log follow starts at the last 500 lines, and a frame holds at most
   64 KiB; the page keeps the last 5,000 lines, and at most 8 MiB of text;
+- the page follows a log again by itself when its container runs again, with at
+  least 2 s between two such follows. The lines on the page stay, and only the
+  new ones are added, so a reader who scrolled up is not moved;
 - a history or a detail answer is cut at 1 MiB;
 - an API call has a timeout of 10 s (the `bollard` default of 120 s is not
   used); a stream has none, and D13 checks it;

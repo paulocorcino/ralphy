@@ -227,6 +227,26 @@ async fn a_watched_engine_that_fails_makes_no_early_search() {
 }
 
 #[tokio::test]
+async fn an_engine_that_fails_in_other_words_is_no_news() {
+    let outage = Outage::new();
+    let engine = outage.of(Fake::new("docker", "1.44"));
+    let (daemon, port) = serve_places([engine.place()], &often()).await;
+    let mut channel = watched(&engine, port).await;
+    heard(&mut channel).await;
+    outage.is("busy");
+    engine.say(&["end"]);
+    let told = next(&mut channel, "containers.dirty", PATIENCE).await;
+    assert!(told.is_some(), "the page is told of the loss");
+    let words = async || engines(&daemon.containers().await)[0]["engine_text"].clone();
+    let before = words().await;
+    let tries = engine.asked("/_ping");
+    let more = next(&mut channel, "containers.dirty", QUIET).await;
+    assert_eq!(more, None, "it is the same failure");
+    assert!(engine.asked("/_ping") > tries, "it failed again");
+    assert_ne!(words().await, before, "in other words");
+}
+
+#[tokio::test]
 async fn an_engine_that_starts_is_shown_with_no_refresh() {
     let program = Program::new();
     let engine = Fake::new("docker", "1.44");

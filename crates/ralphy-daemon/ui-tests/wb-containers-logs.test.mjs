@@ -220,6 +220,82 @@ test("a log that ended is read again only when the container runs again", () => 
   assert.equal(page.opens().length, 2);
 });
 
+// The follow of `page` ends because the container did, and the container runs again.
+const runAgain = (page) => {
+  page.send("containers.log.end", fixture("containers-log-end"));
+  page.tail(SELECTED, true);
+};
+
+const texts = (...all) => ({ lines: all.map((text) => line(text)) });
+
+const scrollUp = (page) => {
+  page.box.scrollTop = 100;
+  runIn(withLocals(page.logs, { $el: page.box }), binding("containers-log", "@scroll"));
+};
+
+test("a container that restarts again and again is followed every 2 seconds at most", (t) => {
+  let now = 0;
+  t.mock.method(performance, "now", () => now);
+  const page = logsPage();
+  const waits = () => page.timers.filter(({ ms }) => ms > 0 && ms <= 2000);
+  const fire = () => {
+    page.withFakes(() => waits().at(-1).fn());
+  };
+  runAgain(page);
+  assert.equal(page.opens().length, 2, "the first time at once");
+  now = 500;
+  runAgain(page);
+  assert.equal(page.opens().length, 2);
+  assert.deepEqual(waits().map(({ ms }) => ms), [1500]);
+  now = 2000;
+  fire();
+  assert.equal(page.opens().length, 3);
+  now = 5000;
+  runAgain(page);
+  assert.equal(page.opens().length, 4, "the last time is long ago");
+
+  // The pane closes, or shows another container.
+  for (const [other, opens] of [[null, 0], [{ ...SELECTED, id: "b".repeat(64) }, 1]]) {
+    page.tail();
+    runAgain(page);
+    const before = page.opens().length;
+    const waiting = waits().length;
+    page.tail(other);
+    now += 2000;
+    fire();
+    assert.equal(page.opens().length, before + opens, "no timer is left");
+    page.tail(null);
+    page.tail();
+    runAgain(page);
+    runAgain(page);
+    assert.ok(waits().length > waiting, "a wait was there to end");
+    page.tail(null);
+  }
+});
+
+test("a log that is followed again does not move a reader who scrolled up", () => {
+  const many = Array.from({ length: 600 }, () => "tick");
+  const rows = [
+    [["a", "b"], [["a", "b", "c"]], ["a", "b", "c"]],
+    [["x", "x", "y"], [["x"], ["x", "y", "x"], ["z"]], ["x", "x", "y", "x", "z"]],
+    [["a", "b"], [["c"]], ["a", "b", "c"]],
+    [many, [many.slice(100), ["new"]], [...many, "new"]],
+  ];
+  for (const [known, frames, wanted] of rows) {
+    const page = logsPage();
+    page.send("containers.log", texts(...known));
+    page.draw();
+    scrollUp(page);
+    runAgain(page);
+    assert.equal(page.opens().length, 2);
+    assert.deepEqual(page.draw(), known, "the lines stay");
+    for (const frame of frames) page.send("containers.log", texts(...frame));
+    assert.deepEqual(page.draw(), wanted);
+    assert.equal(page.box.scrollTop, 100);
+    assert.equal(valueIn(page.logs, binding("containers-logs-follow", ":checked")), false);
+  }
+});
+
 test("the log follows its end until the operator scrolls up", () => {
   const page = logsPage();
   page.send("containers.log", { lines: [line("one")] });

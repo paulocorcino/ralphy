@@ -129,6 +129,16 @@ impl FoundEngine {
         )
     }
 
+    /// Whether this is the failure `before` again: the same one, at an address
+    /// where that one was.
+    pub fn fails_again(&self, before: &Self) -> bool {
+        let (Standing::Failed(now), Standing::Failed(then)) = (&self.standing, &before.standing)
+        else {
+            return false;
+        };
+        now.fails_as(then) && self.ways.iter().any(|way| before.ways.contains(way))
+    }
+
     fn is_at_client_of(&self, before: &Self) -> bool {
         let client = before.ways.first();
         self.answered().is_some() && client.is_some_and(|way| self.ways.contains(way))

@@ -15,7 +15,7 @@ use tokio_tungstenite::tungstenite::Message;
 
 use crate::detail::database;
 use crate::live::{listen, next, wait_until, DOCKER, PATIENCE};
-use crate::lost::Lines;
+use crate::lost::{Lines, Outage};
 use crate::page::{self, Channel};
 use crate::{later, Daemon, Fake};
 
@@ -187,6 +187,48 @@ async fn the_words_of_a_failed_cleanup_are_for_the_page_and_not_for_the_console(
     let log = lines.text();
     assert!(log.contains("may still run"), "the log has the failure");
     assert!(!log.contains("OCI"), "{log}");
+}
+
+#[tokio::test]
+async fn a_container_with_no_shell_says_so_and_starts_nothing() {
+    let engine = Fake::new("docker", "1.44").with("--shells", "none");
+    let daemon = Daemon::searching(search(&engine), AuthState::localhost());
+    let port = listen(&daemon).await;
+    let mut page = page::console(port, open(DOCKER, &database())).await;
+    let end = next(&mut page, "session-end", PATIENCE).await;
+    let end = end.expect("a refused launch is told why");
+    assert_eq!(end["message"], "this container has no shell", "{end}");
+    assert_eq!(end["failure"]["code"], "containers-no-shell");
+    assert_eq!(end["engine_text"], "not found in $PATH");
+
+    let made = execs(&engine).len();
+    later(6).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(execs(&engine).len(), made, "there is nothing to end");
+    assert!(!engine.log().contains("client "), "no client started");
+    let (_, list) = daemon.get("/api/sessions", None).await;
+    assert_eq!(list, json!([]));
+}
+
+#[tokio::test]
+async fn the_next_try_of_a_cleanup_searches_for_the_engine_again() {
+    let outage = Outage::new();
+    let engine = outage.of(Fake::new("docker", "1.44"));
+    let daemon = Daemon::searching(search(&engine), AuthState::localhost());
+    let port = listen(&daemon).await;
+    let (mut page, _) = opened(port).await;
+    outage.is("stopped");
+    daemon.get("/api/containers?local=1&fresh=1", None).await;
+    type_in(&mut page, b"quit\r").await;
+    let shown = shown_to_the_end(&mut page).await;
+    assert!(shown.contains("may still run"), "{shown}");
+    assert_ne!(custody(&daemon)["consoles"], json!([]), "it is kept");
+
+    outage.is("");
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    later(5).await;
+    let is_empty = || custody(&daemon)["consoles"] == json!([]);
+    wait_until("the next try ends it", is_empty).await;
 }
 
 /// What the page shows from now to the end of its session.

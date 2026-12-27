@@ -250,6 +250,10 @@
       "cause": "{program} is not installed on this computer",
       "note": "A shell in a container was asked for. The command-line program of its engine (docker, podman or wslc) opens it, and it is not on the PATH of the daemon. No engine was asked."
     },
+    "containers-no-shell": {
+      "cause": "this container has no shell",
+      "note": "A shell in a container was asked for, and the engine found no shell program in it. Nothing was started. The text of the engine is beside it, for the operator only."
+    },
     "containers-setting-not-saved": {
       "cause": "Ralphy could not save the containers setting",
       "remedy": "The daemon log has the cause.",

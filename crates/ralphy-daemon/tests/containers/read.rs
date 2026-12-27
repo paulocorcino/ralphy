@@ -52,6 +52,39 @@ async fn a_failure_that_can_pass_is_kept_for_5_seconds() {
 }
 
 #[tokio::test]
+async fn a_search_is_kept_longer_while_its_engine_fails_again() {
+    let (outage, other_outage) = (Outage::new(), Outage::new());
+    let engine = outage.of(Fake::new("docker", "1.44"));
+    let other = other_outage.of(Fake::new("docker", "1.44"));
+    let places = [engine.place(), other.place()];
+    let daemon = Daemon::new(places, AuthState::localhost());
+    let searches = || engine.asked("/version");
+    // Each read but the first finds the last search kept, and then old.
+    let kept_for = async |times: &[u64]| {
+        for time in times {
+            let before = searches();
+            crate::later(time - 2).await;
+            daemon.containers().await;
+            assert_eq!(searches(), before, "{times:?}: before {time} s");
+            crate::later(2).await;
+            daemon.containers().await;
+            assert!(searches() > before, "{times:?}: after {time} s");
+        }
+    };
+    outage.is("busy");
+    daemon.containers().await;
+    kept_for(&[5, 10, 20, 40, 60, 60]).await;
+
+    daemon.get("/api/containers?local=1&fresh=1", None).await;
+    kept_for(&[5, 10]).await;
+
+    // The engine answers, and another one fails in the same way.
+    outage.is("");
+    other_outage.is("busy");
+    kept_for(&[20, 5, 10]).await;
+}
+
+#[tokio::test]
 async fn the_local_route_answers_engines_and_containers() {
     let docker = Fake::new("docker", "1.44");
     let podman = Fake::new("podman", "1.40");

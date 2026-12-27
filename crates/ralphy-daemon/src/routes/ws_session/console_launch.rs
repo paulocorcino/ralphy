@@ -109,6 +109,10 @@ impl Open {
                 let program = [("program", program)];
                 return failed(DaemonFailure::ContainersNoProgram.failure(&program));
             }
+            Err(NoShell::NoneThere(text)) => {
+                let failure = DaemonFailure::ContainersNoShell.failure(&[]);
+                return Opened::Refused(Refusal::Fail(failure, Some(text)));
+            }
             Err(NoShell::NotDone(not_done)) => return not_opened(not_done),
         };
         let (program, args) = command.into_parts();

@@ -126,6 +126,8 @@ pub enum DaemonFailure {
     ContainersEngineRefused,
     /// A shell was asked for, and this computer has not the program that opens it.
     ContainersNoProgram,
+    /// A shell was asked for in a container that has none.
+    ContainersNoShell,
     /// `consoles.survey` came with no `on` that is true or false.
     SurveyBadOptions,
     /// The console survey setting could not be written to `daemon.toml`.
@@ -199,6 +201,7 @@ impl FailureSet for DaemonFailure {
             Self::ContainersEngineNotReachable,
             Self::ContainersEngineRefused,
             Self::ContainersNoProgram,
+            Self::ContainersNoShell,
             Self::SurveyBadOptions,
             Self::SurveySettingNotSaved,
             Self::AutomaticSleepBadOptions,
@@ -265,6 +268,7 @@ impl FailureSet for DaemonFailure {
             Self::ContainersEngineNotReachable => "containers-engine-not-reachable",
             Self::ContainersEngineRefused => "containers-engine-refused",
             Self::ContainersNoProgram => "containers-no-program",
+            Self::ContainersNoShell => "containers-no-shell",
             Self::SurveyBadOptions => "survey-bad-options",
             Self::SurveySettingNotSaved => "survey-setting-not-saved",
             Self::AutomaticSleepBadOptions => "automatic-sleep-bad-options",
@@ -328,6 +332,7 @@ impl FailureSet for DaemonFailure {
             | Self::ContainersPortInUse
             | Self::ContainersEngineLate
             | Self::ContainersEngineNotReachable
+            | Self::ContainersNoShell
             | Self::SurveyBadOptions
             | Self::SurveySettingNotSaved
             | Self::AutomaticSleepBadOptions

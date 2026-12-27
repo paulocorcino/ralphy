@@ -89,12 +89,20 @@ async fn an_operation_has_the_stop_time_of_its_container() {
         longest_operation: Duration::from_secs(3),
         ..Limits::default()
     };
-    let rows = [(1, 1_500..2_900), (600, 3_000..20_000), (-1, 3_000..20_000)];
+    // The last one counts the time in which the engine says the stop time.
+    let rows = [
+        (1, 0, 1_500..2_900),
+        (600, 0, 3_000..20_000),
+        (-1, 0, 3_000..20_000),
+        (600, 2_000, 3_000..4_800),
+    ];
     for (operation, word) in [OPERATIONS[1], OPERATIONS[2]] {
-        for (stop, wanted) in &rows {
+        for (stop, slow, wanted) in &rows {
             let fixtures = container_with(Some(*stop));
             let silent = format!("/containers/{}/{word}=1", "a".repeat(64));
+            let slow = format!("/containers/{}/json={slow}", "a".repeat(64));
             let fake = Fake::serving(fixtures.path(), "1.44").with("--silent-at", &silent);
+            let fake = fake.with("--delay", &slow);
             let engine = fake.connect(&limits).await.expect("it connects");
             let started = Instant::now();
             let id = "a".repeat(64);
@@ -103,6 +111,44 @@ async fn an_operation_has_the_stop_time_of_its_container() {
             assert_eq!(done, Ok(Err(EngineCause::TimedOut.into())));
             let took = started.elapsed().as_millis();
             assert!(wanted.contains(&took), "{word} {stop}: {took} ms");
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_container_without_a_stop_time_has_that_of_its_engine() {
+    let limits = Limits {
+        after_stop: Duration::from_secs(2),
+        ..Limits::default()
+    };
+    let id = "a".repeat(64);
+    let rows = [
+        (EngineKind::DockerLinux, 10),
+        (EngineKind::WslContainers, 10),
+        (EngineKind::DockerWindows, 30),
+    ];
+    for (kind, stop) in rows {
+        for (operation, word) in [OPERATIONS[1], OPERATIONS[2]] {
+            let fixtures = container_with(None);
+            let silent = format!("/containers/{id}/{word}=1");
+            let fake = Fake::serving(fixtures.path(), "1.44").with("--silent-at", &silent);
+            let engine = fake.connect(&limits).await.expect("it connects");
+            let done = engine.operate(kind, &id, operation);
+            tokio::pin!(done);
+            let asked = format!("POST /v1.44/containers/{id}/{word}");
+            tokio::select! {
+                early = &mut done => panic!("{kind:?} {word}: {early:?}"),
+                () = fake.wait_for(&asked, 1) => {}
+            }
+            for (seconds, ended) in [(stop, false), (2, true)] {
+                // Only the clock of the client: the engine is a real process.
+                tokio::time::pause();
+                tokio::time::advance(Duration::from_secs(seconds)).await;
+                tokio::time::resume();
+                let now = tokio::time::timeout(Duration::from_millis(300), &mut done).await;
+                let wanted = ended.then_some(Err(EngineCause::TimedOut.into()));
+                assert_eq!(now.ok(), wanted, "{kind:?} {word}: {seconds} s more");
+            }
         }
     }
 }

@@ -28,13 +28,19 @@ pub(super) fn answer(asked: &Asked, path: &str) -> Option<(u16, Vec<u8>)> {
         return has_container(asked, container).then(|| (201, id.to_string().into_bytes()));
     }
     let id = path.strip_prefix("/exec/")?.strip_suffix("/json")?;
-    let code = if has_shell(asked, &command(asked, id)) {
-        0
-    } else {
-        127
-    };
+    let code = code_of(asked, &command(asked, id));
     let now = json!({ "Running": false, "ExitCode": code });
     Some((200, now.to_string().into_bytes()))
+}
+
+/// Whether the question of the client in `sh` finds `bash`.
+fn code_of(asked: &Asked, command: &[String]) -> u8 {
+    let asks_for_bash = command.get(2).is_some_and(|text| text.starts_with("bash "));
+    if has_shell(asked, command) {
+        u8::from(asks_for_bash && !has_shell(asked, &["bash".to_owned()]))
+    } else {
+        127
+    }
 }
 
 /// Runs the command, as Podman 3.4 and Docker answer: a program that is not there

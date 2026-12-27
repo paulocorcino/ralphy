@@ -4,6 +4,7 @@
 use bollard::query_parameters::InspectContainerOptions;
 
 use super::ShellToken;
+use crate::exec::names_no_program;
 use crate::{Engine, EngineCause, EngineError, EngineText};
 
 const NO_CONTAINER: EngineCause = EngineCause::Refused { status: 404 };
@@ -124,7 +125,7 @@ impl Engine {
 /// An engine can refuse to start a program that is not there.
 fn without_program(error: EngineError) -> ShellStays {
     match error.text() {
-        Some(text) if text.contains("not found in $PATH") => ShellStays::NoTool(Some(text.clone())),
+        Some(text) if names_no_program(text) => ShellStays::NoTool(Some(text.clone())),
         _ => error.into(),
     }
 }

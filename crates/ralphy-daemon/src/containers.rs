@@ -12,6 +12,7 @@ use ralphy_containers::{EngineAnswer, EngineSearch, TunnelMarker};
 use crate::single_flight::SingleFlight;
 
 mod engines;
+mod failures;
 mod feed;
 mod followed;
 mod ids;
@@ -25,6 +26,7 @@ mod shell;
 mod tests;
 
 use engines::{Answered, Cause, Engines, Heard};
+use failures::Failures;
 #[cfg(test)]
 pub(crate) use feed::EngineLoad;
 use feed::Feed;
@@ -38,10 +40,9 @@ use setting::Setting;
 pub(crate) use shell::NoShell;
 
 /// How long the found engines are used before the next read, or the watch of an
-/// open page, searches again.
+/// open page, searches again. It is shorter after a failure that can pass, as that
+/// of a busy engine: [`failures`].
 const SEARCH_KEPT: Duration = Duration::from_secs(60);
-/// The same for a search with a failure that can pass, as that of a busy engine.
-const FAILURE_KEPT: Duration = Duration::from_secs(5);
 
 #[derive(Debug)]
 pub(crate) struct Containers {
@@ -49,6 +50,7 @@ pub(crate) struct Containers {
     search: EngineSearch,
     /// The last search, shared by the reads that come at the same time.
     found: SingleFlight<(), Arc<Engines>>,
+    failures: Failures,
     /// Whether the tunnels of dead daemons were ended.
     swept: AtomicBool,
     /// What the pages that show the engines hear.
@@ -90,6 +92,7 @@ impl Containers {
             setting: Setting::beside(store),
             search,
             found: SingleFlight::new(SEARCH_KEPT),
+            failures: Failures::default(),
             swept: AtomicBool::new(false),
             feed: Feed::default(),
             names: operate::Names::default(),
@@ -124,6 +127,7 @@ impl Containers {
         let heard = Heard {
             known: self.feed.known(),
             answered: self.answered.clone(),
+            failures: self.failures.clone(),
         };
         let search = || engines::run(search, cause, heard);
         let followed = self.followed();
@@ -138,7 +142,10 @@ impl Containers {
 
     async fn found_by(&self, which: Search) -> anyhow::Result<Arc<Engines>> {
         match which {
-            Search::New => self.found.forget_kept(&()),
+            Search::New => {
+                self.failures.forget();
+                self.found.forget_kept(&());
+            }
             Search::Kept => {
                 if let Some(found) = self.feed.roll().and_then(|roll| roll.found()) {
                     return Ok(found);

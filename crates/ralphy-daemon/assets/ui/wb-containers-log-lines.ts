@@ -16,6 +16,33 @@ export function reportsError({ stream, text }: LogLine): boolean {
   return stream === "stderr" || ERROR_WORDS.test(text);
 }
 
+/** The most lines with which the daemon starts a log. */
+const FIRST_LINES = 500;
+
+const sameLine = (a: LogLine | undefined, b: LogLine | undefined) =>
+  a?.text === b?.text && a?.stream === b?.stream && a?.at === b?.at;
+
+/** Takes the lines of a log that is opened again, and gives those that come after
+    `known`: the daemon sends the last lines a second time. */
+export function linesAfter(known: readonly LogLine[]) {
+  let last = known.slice(-FIRST_LINES);
+  let waiting: LogLine[] = [];
+  return (batch: LogLine[]): LogLine[] => {
+    if (last.length === 0) return batch;
+    waiting.push(...batch);
+    // The longest end of the known lines with which the new ones start.
+    const start = last.findIndex((_, at) =>
+      last.slice(at, at + waiting.length).every((line, i) => sameLine(line, waiting[i])),
+    );
+    const again = start === -1 ? 0 : last.length - start;
+    if (waiting.length < again) return [];
+    const after = waiting.slice(again);
+    last = [];
+    waiting = [];
+    return after;
+  };
+}
+
 /** The last lines, within the two limits. */
 export function logRing() {
   const encoder = new TextEncoder();

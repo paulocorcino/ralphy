@@ -3,7 +3,9 @@
 
 use serde::Serialize;
 
-use crate::{Engine, EngineCause, EngineError, EngineKind, FoundEngine, Transport, TunnelCommand};
+use crate::exec::Ended;
+use crate::{Engine, EngineCause, EngineError, EngineKind, EngineText};
+use crate::{FoundEngine, Transport, TunnelCommand};
 
 mod cleanup;
 
@@ -12,6 +14,9 @@ pub use cleanup::ShellStays;
 /// The variable that marks each process of a shell.
 const MARKER: &str = "RALPHY_SHELL";
 const TOKEN_BYTES: usize = 16;
+/// Ends well when `bash` runs, and with 1 when it does not: 126 and 127 then say
+/// that `sh` itself is not there.
+const HAS_BASH: &str = "bash -c 'exit 0' || exit 1";
 
 /// Which console a shell belongs to: random, and not a secret.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,6 +55,9 @@ pub enum ShellOffer {
 pub enum ShellRefused {
     #[error("{0} is not installed")]
     NoProgram(&'static str),
+    /// The container has no shell to start, with what the engine said.
+    #[error("the container has no shell")]
+    NoShell(EngineText),
     #[error(transparent)]
     Engine(#[from] EngineError),
 }
@@ -100,25 +108,31 @@ fn shell_arguments(id: &str, token: &ShellToken, shell: &str) -> [String; 6] {
 impl Engine {
     /// The better shell when the container has it, else the one that every image
     /// with a shell has.
-    async fn first_shell(&self, kind: EngineKind, id: &str) -> Result<&'static str, EngineError> {
-        let (better, run, other) = match kind {
-            EngineKind::DockerWindows => ("powershell", "-Command", "cmd"),
-            EngineKind::DockerLinux | EngineKind::Podman | EngineKind::WslContainers => {
-                ("bash", "-c", "sh")
+    async fn first_shell(&self, kind: EngineKind, id: &str) -> Result<&'static str, ShellRefused> {
+        match kind {
+            EngineKind::DockerWindows => {
+                let asked = vec!["powershell", "-Command", "exit 0"];
+                let has = self.run(id, asked).await? == Ended::Well;
+                Ok(if has { "powershell" } else { "cmd" })
             }
-        };
-        let has = self.runs(id, vec![better, run, "exit 0"]).await?;
-        Ok(if has { better } else { other })
+            EngineKind::DockerLinux | EngineKind::Podman | EngineKind::WslContainers => {
+                self.bash_or_sh(id).await
+            }
+        }
     }
 
-    /// Whether `command` ends well. An engine refuses to start a program that is
-    /// not there, or gives it an exit code.
-    async fn runs(&self, id: &str, command: Vec<&str>) -> Result<bool, EngineError> {
-        let exec = self.exec(id, command).await?;
-        match exec.output().await {
-            Ok(_) => Ok(exec.code().await? == Some(0)),
-            Err(error) if matches!(error.cause(), EngineCause::Refused { .. }) => Ok(false),
-            Err(error) => Err(error),
+    /// One question, but in a container with no `sh`. It has no shell only when the
+    /// engine finds none of both: after any other failure, `sh` is tried.
+    async fn bash_or_sh(&self, id: &str) -> Result<&'static str, ShellRefused> {
+        let without_sh = match self.run(id, vec!["sh", "-c", HAS_BASH]).await? {
+            Ended::Well => return Ok("bash"),
+            Ended::Badly => return Ok("sh"),
+            Ended::NoProgram(text) => text,
+        };
+        match self.run(id, vec!["bash", "-c", "exit 0"]).await? {
+            Ended::Well => Ok("bash"),
+            Ended::Badly => Ok("sh"),
+            Ended::NoProgram(_) => Err(ShellRefused::NoShell(without_sh)),
         }
     }
 }

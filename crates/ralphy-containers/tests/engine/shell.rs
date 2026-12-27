@@ -48,6 +48,29 @@ async fn bash_is_taken_before_sh() {
         assert_eq!(made.len(), 1, "one question: {made:?}");
     }
 
+    // The words of an engine for a program that is not there, or other ones.
+    let words = r#"exec: "sh": executable file not found in $PATH"#;
+    let other = "exec format error";
+    let start = "/exec/1/start=400";
+    let said = |text: &str| json!({ "message": text }).to_string();
+    let rows = [
+        (["bash", "", ""], Ok("bash")),
+        (["none", "", ""], Err(json!("not found in $PATH"))),
+        (["none", start, &said(words)], Err(json!(words))),
+        (["none", start, &said(other)], Ok("sh")),
+    ];
+    for ([shells, status, says], wanted) in rows {
+        let fake = Fake::new("docker", "1.44").with("--shells", shells);
+        let fake = fake.with("--status", status).with("--says", says);
+        let engine = found(&fake, programs.clone()).await;
+        let shell = match engine.shell(&id, &token).await {
+            Ok(command) => Ok(command.into_parts().1.pop().expect("it has arguments")),
+            Err(ShellRefused::NoShell(text)) => Err(json!(text)),
+            Err(other) => panic!("{shells} {status}: {other:?}"),
+        };
+        assert_eq!(shell, wanted.map(Into::into), "{shells} {status} {says}");
+    }
+
     let fake = Fake::new("docker", "1.44");
     let engine = found(&fake, programs).await;
     let gone = engine.shell(&"f".repeat(64), &token).await;

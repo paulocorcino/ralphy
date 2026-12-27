@@ -10,7 +10,8 @@ Scenario j  Shell opens a tab with a shell in the container; a reload keeps the
 Scenario k  on a phone the pane covers the list, and Shell opens there too
 Scenario l  a start on a port in use says so, and "More detail" has the text of
             the engine; a container that ends with code 1 after Start offers its
-            log; a shell in an image with no `sh` shows the text of the engine.
+            log; an image with no `sh` says that it has no shell, with the text of
+            the engine.
             The first two on a phone too
 """
 
@@ -313,6 +314,10 @@ def scenario_no_shell(page, check, shots):
     strip.locator(".btn").click()
     text = strip.locator(".more-detail-text").inner_text()
     check("l a shell with no `sh` has the text", "sh" in text and "not found" in text, strip.inner_text())
+    said = strip.inner_text()
+    check("l and says that there is no shell", said.startswith("This container has no shell."), said)
+    whole = page.locator(".session-window.tab-shown").inner_text() + screen(page)
+    check("l and not that one may still run", "still run" not in whole, whole[-300:])
     page.screenshot(path=str(shots / "shell-error-detail.png"))
     page.locator(".tab.active .tab-close").click()
 

@@ -31,8 +31,8 @@
 //!   runs: `sh` prints the file, and `kill <pid> …` is a line of the log.
 //! - `--kill-fails <pid>,…` makes `kill` fail, and those processes are gone.
 //! - `--outage <file>` is a state that a test changes: with `stopped` in the file
-//!   each answer is a 500 with no body, with `busy` a 503, and with `silent` there
-//!   is no answer.
+//!   each answer is a 500 with no body, with `busy` a 503 in words that are new
+//!   each time, and with `silent` there is no answer.
 //! - `--outlives <ms>` runs that long after the end of the input, and writes
 //!   `still` to the log all that time.
 //! - `--die-once <path>` ends at the first request of that path, with no answer.
@@ -385,7 +385,8 @@ fn body_of(asked: &Asked, version: Option<&str>, path: &str) -> (u16, Vec<u8>) {
         return (500, Vec::new());
     }
     if asked.outage_is("busy") {
-        return (503, Vec::new());
+        let busy = r#"{"message":"busy, call {{call}}"}"#;
+        return (503, filled(asked, path, busy).into_bytes());
     }
     if let Some((_, status)) = asked.status.as_ref().filter(|(bad, _)| bad == path) {
         return (*status, asked.says.clone().into_bytes());

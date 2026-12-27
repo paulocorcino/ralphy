@@ -131,11 +131,14 @@ test("a container that ends soon after its start offers its log", async (t) => {
   assert.deepEqual(await after("Start", 1, 2), [line, ["Ended"]]);
 
   // Both buttons open the log, also when it shows already.
+  runIn(page.pane, "hold({ on: true })");
   for (const [view, button] of [["overview", "containers-view-logs"], ["logs", "containers-code-logs"]]) {
     runIn(page.pane, `showTab('${view}')`);
     page.tails.length = 0;
     runIn(page.pane, binding(PANE, button, "@click"));
     assert.equal(valueIn(page.pane, "view"), "logs");
+    const tailed = page.tails.map(({ target }) => target?.name ?? null);
+    assert.deepEqual(tailed, [null, "shop-db-1"], `${view}: the log is read from its start again`);
   }
   runIn(page.pane, "showTab('overview')");
 
