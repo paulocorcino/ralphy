@@ -10,10 +10,16 @@ use ralphy_containers::{EngineAnswer, EngineSearch, FoundEngine};
 
 use crate::single_flight::SingleFlight;
 
+mod feed;
+mod reader;
 mod setting;
 #[cfg(test)]
 mod tests;
 
+#[cfg(test)]
+pub(crate) use feed::EngineLoad;
+use feed::Feed;
+pub(crate) use feed::{EngineId, Load, News, Subscription};
 pub(crate) use setting::set_enabled;
 use setting::Setting;
 
@@ -26,6 +32,8 @@ pub(crate) struct Containers {
     search: EngineSearch,
     /// The last search, shared by the reads that come at the same time.
     found: SingleFlight<(), Arc<[FoundEngine]>>,
+    /// What the pages that show the engines hear.
+    feed: Feed,
 }
 
 /// Which search a read uses.
@@ -53,6 +61,7 @@ impl Containers {
             setting: Setting::beside(store),
             search,
             found: SingleFlight::new(SEARCH_KEPT),
+            feed: Feed::default(),
         })
     }
 
@@ -74,6 +83,12 @@ impl Containers {
         on
     }
 
+    /// The engines of the last search, or of one made now.
+    async fn engines(&self) -> anyhow::Result<Arc<[FoundEngine]>> {
+        let search = self.search.clone();
+        Ok(self.found.get((), || run(search)).await?)
+    }
+
     /// Every engine of this machine with its containers now, or its reason.
     pub(crate) async fn read(&self, which: Search) -> anyhow::Result<View> {
         if !self.enabled() {
@@ -82,8 +97,7 @@ impl Containers {
         if which == Search::New {
             self.found.forget_kept(&());
         }
-        let search = self.search.clone();
-        let found = self.found.get((), || run(search)).await?;
+        let found = self.engines().await?;
         let answers = found.iter().map(FoundEngine::read);
         Ok(View::On(join_all(answers).await))
     }

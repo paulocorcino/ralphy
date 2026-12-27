@@ -7,6 +7,7 @@
 
 mod calls;
 mod list;
+mod live;
 mod log_lines;
 mod search;
 mod tunnels;
@@ -37,11 +38,14 @@ impl Fake {
     fn serving(fixtures: &Path, api: &str) -> Self {
         let temp = tempfile::tempdir().expect("this test needs a temp dir");
         let log = temp.path().join("calls.log");
+        let events = temp.path().join("events.log");
         let arguments = [
             "--fixtures".into(),
             fixtures.into(),
             "--log".into(),
             log.into(),
+            "--events".into(),
+            events.into(),
             "--api".into(),
             api.into(),
         ];
@@ -68,6 +72,17 @@ impl Fake {
     /// This engine as an address of a search.
     fn place(&self) -> Place {
         Place::tunnel(self.command())
+    }
+
+    /// Sends `lines` on the event stream that is open.
+    fn say(&self, lines: &[&str]) {
+        let events = self.temp.path().join("events.log");
+        let mut text = std::fs::read_to_string(&events).unwrap_or_default();
+        for line in lines {
+            text.push_str(line);
+            text.push('\n');
+        }
+        std::fs::write(events, text).expect("the event file is written");
     }
 
     /// Every line of the log so far.

@@ -4,7 +4,7 @@ use serde::Serialize;
 
 use crate::place::Reached;
 use crate::state::Failure;
-use crate::{ContainerList, EngineContainer, EngineFacts, EngineKind};
+use crate::{ContainerList, Engine, EngineContainer, EngineFacts, EngineKind};
 use crate::{EngineReason, EngineState, Place};
 
 /// An engine of this machine, or why there is none at its address.
@@ -70,6 +70,14 @@ impl FoundEngine {
             }
             (Standing::Failed(one), Standing::Failed(two)) => one.fails_as(two),
             _ => false,
+        }
+    }
+
+    /// The client and the facts of an engine that answered the search.
+    pub fn answered(&self) -> Option<(&Engine, &EngineFacts)> {
+        match &self.standing {
+            Standing::Reached(reached) => Some((&reached.engine, &reached.facts)),
+            Standing::Failed(_) => None,
         }
     }
 

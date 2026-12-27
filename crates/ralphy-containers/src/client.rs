@@ -49,6 +49,11 @@ impl Engine {
         Ok(shown::facts(kind, info))
     }
 
+    /// Whether the engine answers now.
+    pub async fn ping(&self) -> Result<(), EngineError> {
+        self.call(self.docker.ping()).await.map(drop)
+    }
+
     /// One call of this engine, ended at the call limit.
     pub(crate) async fn call<T>(
         &self,

@@ -66,6 +66,10 @@ impl EngineSearch {
         }
     }
 
+    pub fn limits(&self) -> &Limits {
+        &self.limits
+    }
+
     /// Tries every address at the same time, and ends at the search limit.
     pub async fn run(&self) -> Result<Found, SearchFailed> {
         let until = Instant::now() + self.limits.search;

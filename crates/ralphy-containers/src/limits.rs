@@ -14,12 +14,42 @@ pub struct Limits {
     pub search: Duration,
     /// The containers of one list answer; the rest is counted.
     pub containers: usize,
+    /// The running containers of one load sample.
+    pub sampled: usize,
     /// How long an unused engine tunnel stays open. The pool looks once per
     /// this time, so a tunnel closes between one and two of them. It is longer
     /// than the 5 s between two load samples (measured, spike T7).
     pub idle: Duration,
     /// The unused engine tunnels that stay open.
     pub idle_tunnels: usize,
+    pub watch: WatchTimes,
+}
+
+/// How often a daemon looks at an engine while a page shows it (ADR-0105 D7,
+/// D13, D14).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WatchTimes {
+    /// The changes within this time are told once.
+    pub group: Duration,
+    pub load: Duration,
+    /// A limited engine may send no event, so its list is read this often.
+    pub limited: Duration,
+    /// A quiet stream is told from a dead one by a `ping`.
+    pub ping: Duration,
+    /// The shortest time between two openings of one event stream.
+    pub reopen: Duration,
+}
+
+impl Default for WatchTimes {
+    fn default() -> Self {
+        Self {
+            group: Duration::from_millis(250),
+            load: Duration::from_secs(5),
+            limited: Duration::from_secs(30),
+            ping: Duration::from_secs(60),
+            reopen: Duration::from_secs(5),
+        }
+    }
 }
 
 impl Default for Limits {
@@ -30,8 +60,10 @@ impl Default for Limits {
             socket_health: Duration::from_secs(2),
             search: Duration::from_secs(3),
             containers: 2_000,
+            sampled: 50,
             idle: Duration::from_secs(15),
             idle_tunnels: 2,
+            watch: WatchTimes::default(),
         }
     }
 }

@@ -8,6 +8,7 @@
 
 mod changes;
 mod console;
+mod containers;
 mod machine;
 mod peer;
 mod spawn;
@@ -39,6 +40,7 @@ pub(crate) enum ChannelKind {
     Changes,
     Spawn,
     Machine,
+    Containers,
 }
 
 impl ChannelKind {
@@ -51,6 +53,7 @@ impl ChannelKind {
             "changes" => Some(ChannelKind::Changes),
             "spawn" => Some(ChannelKind::Spawn),
             "machine" => Some(ChannelKind::Machine),
+            "containers" => Some(ChannelKind::Containers),
             _ => None,
         }
     }
@@ -65,7 +68,8 @@ impl ChannelKind {
             | ChannelKind::Runs
             | ChannelKind::Changes
             | ChannelKind::Spawn
-            | ChannelKind::Machine => None,
+            | ChannelKind::Machine
+            | ChannelKind::Containers => None,
         }
     }
 }
@@ -153,6 +157,8 @@ pub(crate) struct Ctx {
     pub(crate) cloud_now: crate::peer::cloud_sender::SendNow,
     /// The CPU and memory of this daemon's machine, read every 5 s.
     pub(crate) machine: Arc<crate::machine::Machine>,
+    /// The container engines of this machine, read only for a page.
+    pub(crate) containers: Arc<crate::containers::Containers>,
 }
 
 impl Ctx {
@@ -342,6 +348,9 @@ pub(crate) fn open(kind: ChannelKind, opening: Opening, ctx: &Ctx) -> Result<Cha
             ctx.run_exits.clone(),
         ),
         ChannelKind::Machine => machine::open(opening, &ctx.machine),
+        ChannelKind::Containers => {
+            containers::open(opening, &ctx.containers, ctx.daemon_id.clone())
+        }
     }
 }
 
@@ -405,6 +414,7 @@ mod tests {
             ("changes", Some(ChannelKind::Changes)),
             ("spawn", Some(ChannelKind::Spawn)),
             ("machine", Some(ChannelKind::Machine)),
+            ("containers", Some(ChannelKind::Containers)),
             ("Tree", None),
             ("", None),
         ];

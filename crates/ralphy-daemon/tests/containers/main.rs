@@ -6,10 +6,13 @@
 )]
 
 mod access;
+mod live;
 mod read;
 
 #[path = "../support/golden.rs"]
 mod golden;
+#[path = "../support/page.rs"]
+pub mod page;
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -45,6 +48,8 @@ impl Fake {
             fixtures.into(),
             "--log".into(),
             log.path().join("calls.log").into(),
+            "--events".into(),
+            log.path().join("events.log").into(),
             "--api".into(),
             api.into(),
         ];
@@ -66,6 +71,22 @@ impl Fake {
         std::fs::read_to_string(self.log.path().join("calls.log")).unwrap_or_default()
     }
 
+    /// Sends `lines` on the event streams that are open.
+    fn say(&self, lines: &[&str]) {
+        let events = self.log.path().join("events.log");
+        let mut text = std::fs::read_to_string(&events).unwrap_or_default();
+        for line in lines {
+            text.push_str(line);
+            text.push('\n');
+        }
+        std::fs::write(events, text).expect("the event file is written");
+    }
+
+    /// How often `line` is in the log.
+    fn count(&self, line: &str) -> usize {
+        self.log().lines().filter(|found| *found == line).count()
+    }
+
     /// How many requests of `path` the engine got.
     fn asked(&self, path: &str) -> usize {
         let log = self.log();
@@ -83,13 +104,21 @@ struct Daemon {
 
 impl Daemon {
     fn new(places: impl IntoIterator<Item = Place>, auth: Arc<AuthState>) -> Self {
+        Self::with_limits(places, auth, Limits::default())
+    }
+
+    fn with_limits(
+        places: impl IntoIterator<Item = Place>,
+        auth: Arc<AuthState>,
+        limits: Limits,
+    ) -> Self {
         let store = tempfile::tempdir().expect("this test needs a temp dir");
         let (stop, stopped) = tokio::sync::watch::channel(false);
         // Longer than the fake takes to start on a busy machine.
         let limits = Limits {
             search: Duration::from_secs(30),
             tunnel_health: Duration::from_secs(30),
-            ..Limits::default()
+            ..limits
         };
         let identity = Identity {
             id: DAEMON_ID.parse().expect("the test id parses"),

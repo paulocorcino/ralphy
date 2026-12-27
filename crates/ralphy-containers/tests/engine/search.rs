@@ -1,6 +1,5 @@
 //! The search for engines, and what it says about each one.
 
-use std::path::Path;
 use std::time::Duration;
 
 use ralphy_containers::{
@@ -175,17 +174,9 @@ async fn an_engine_that_is_not_installed_has_a_row_only_beside_another_one() {
 
 #[tokio::test]
 async fn a_podman_engine_with_cgroupfs_is_limited() {
-    let fixtures = tempfile::tempdir().expect("this test needs a temp dir");
-    let recorded = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/podman");
-    for name in ["version", "info", "containers_json"] {
-        let file = format!("{name}.json");
-        let text = std::fs::read_to_string(recorded.join(&file)).expect("a fixture reads");
-        let text = text.replace("\"systemd\"", "\"cgroupfs\"");
-        std::fs::write(fixtures.path().join(file), text).expect("a fixture is written");
-    }
     // Docker has the same manager here, and its stats are right.
     let rows = [
-        (Fake::serving(fixtures.path(), "1.40"), true),
+        (Fake::new("podman-limited", "1.40"), true),
         (Fake::new("podman", "1.40"), false),
         (Fake::new("docker", "1.44"), false),
     ];

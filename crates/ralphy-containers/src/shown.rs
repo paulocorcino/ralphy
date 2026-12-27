@@ -14,6 +14,11 @@ use sha2::{Digest, Sha256};
 
 use crate::EngineKind;
 
+mod load;
+
+pub(crate) use load::container_load;
+pub use load::{ContainerLoad, LoadSample};
+
 const COMPOSE_PROJECT: &str = "com.docker.compose.project";
 const COMPOSE_SERVICE: &str = "com.docker.compose.service";
 

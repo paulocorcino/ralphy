@@ -10,6 +10,7 @@ mod error;
 mod kind;
 mod limits;
 mod list;
+mod live;
 mod place;
 mod search;
 mod settings;
@@ -23,12 +24,12 @@ pub use client::Engine;
 pub use endpoint::{Endpoint, EndpointRefused};
 pub use error::EngineError;
 pub use kind::EngineKind;
-pub use limits::Limits;
+pub use limits::{Limits, WatchTimes};
 pub use place::Place;
 pub use search::{EngineSearch, Found, SearchFailed, TriedAddress};
 pub use shown::{
-    Command, ComposeProject, ContainerList, ContainerState, EngineContainer, EngineFacts, Masked,
-    Port, Protocol,
+    Command, ComposeProject, ContainerList, ContainerLoad, ContainerState, EngineContainer,
+    EngineFacts, LoadSample, Masked, Port, Protocol,
 };
 pub use state::{EngineReason, EngineState};
 pub use transport::Transport;
