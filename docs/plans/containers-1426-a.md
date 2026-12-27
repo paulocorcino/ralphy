@@ -612,6 +612,16 @@ Run the browser check of Stage 4 only if a commit after it changed the ADE. Read
 ## End-to-end summary (parent fills after final stage)
 | Stage | Title | Tier | Effort | Model used | Checks proven | Commit SHA | Status | Report |
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
+| 1 | Measure what the decision left open | judgment | standard | opus | 5/5 | `6a66c9a73` | integrated | stage-1-report |
+| 2 | The crate: one client, two transports | critical | extended | opus | 8/8 | `2e33a483c` | integrated | stage-2-report |
+| 3 | Discovery, states, the route and the switch | judgment | extended | opus | 9/9 | `3182c873d` | integrated | stage-3-report |
+| 4 | The Containers tab and its setting | standard | standard | sonnet | 6/6 | `734631e04` | integrated | stage-4-report |
+
+Review: `reports/containers-1426-a_reviewer_001.md`, `pass-with-fixes`, fixes in `0761bb706`. At that commit the Final gates, the
+doctests, `verify-all` and the browser check with real Docker engines are green.
+
+Stage 1 ran twice: its first run stopped on D15, and the ruling is in `## Context`.
+
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
 
