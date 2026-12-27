@@ -51,9 +51,12 @@ pub(crate) fn stored(folder: &Path) -> String {
     files.map(read).collect()
 }
 
-#[tokio::test]
-async fn the_words_of_an_engine_are_in_the_reply_and_in_no_log() {
-    let (lines, _log) = Lines::of(tracing::Level::TRACE);
+#[test]
+fn the_words_of_an_engine_are_in_the_reply_and_in_no_log() {
+    Lines::of_every_thread(tracing::Level::TRACE, words_in_the_reply_only);
+}
+
+async fn words_in_the_reply_only(lines: Lines) {
     let start = json!({ "daemon": DAEMON_ID, "engine": DOCKER, "id": database() });
     let engine = failing("/containers/{id}/start");
     let done = daemon(&engine, AuthState::localhost());
@@ -88,8 +91,8 @@ async fn the_words_of_an_engine_are_in_the_reply_and_in_no_log() {
     let mut page = page::console(port, open).await;
     let end = next(&mut page, "session-end", PATIENCE).await;
     let end = end.expect("a refused launch is told why");
-    assert_eq!(end["reason"], "refused", "{end}");
-    assert_eq!(end["engine_text"], WORDS, "{end}");
+    assert_eq!(end.get("reason"), Some(&json!("refused")), "{end}");
+    assert_eq!(end.get("engine_text"), Some(&json!(WORDS)), "{end}");
     kept += &stored(daemon.store.path());
 
     let log = lines.text();

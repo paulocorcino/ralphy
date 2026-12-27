@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use bollard::models::{ContainerInspectResponse, ContainerSummary, FilesystemChange};
+use bollard::models::{ContainerInspectResponse, ContainerSummary};
 use bollard::models::{ImageConfig, ImageHistoryResponseItem, Network};
 use serde::Serialize;
 
@@ -15,10 +15,12 @@ mod dockerfile;
 mod network;
 mod run;
 
+pub(crate) use changes::changes;
 pub use changes::{Change, ChangeKind};
 pub(crate) use dockerfile::Base;
 pub use dockerfile::{Layer, RebuiltDockerfile, RebuiltLine};
 pub use network::{ContainerNetwork, Neighbor};
+pub use run::RunShell;
 
 const COMPOSE_FILES: &str = "com.docker.compose.project.config_files";
 const COMPOSE_FOLDER: &str = "com.docker.compose.project.working_dir";
@@ -32,6 +34,7 @@ pub struct ContainerOrigin {
     pub rebuilt: Option<RebuiltDockerfile>,
     /// The command that makes such a container, in the quotes of this host.
     pub run: String,
+    pub run_shell: RunShell,
     /// `None` when the engine did not say it in time.
     pub changes: Option<Vec<Change>>,
     pub networks: Vec<ContainerNetwork>,
@@ -61,7 +64,8 @@ pub(crate) struct Read {
     pub(crate) inspected: ContainerInspectResponse,
     /// `None` for an image that the engine has no more.
     pub(crate) image: Option<Image>,
-    pub(crate) changes: Option<Vec<FilesystemChange>>,
+    /// The files that changed, and whether some are left out.
+    pub(crate) changes: Option<(Vec<Change>, bool)>,
     /// The networks of the engine, and its containers that run.
     pub(crate) networks: Vec<Network>,
     pub(crate) running: Vec<ContainerSummary>,
@@ -88,7 +92,7 @@ pub(crate) fn container_origin(read: Read, most: usize) -> (ContainerOrigin, Lab
     let image = read.image;
     let of_image = image.as_ref().map(|image| &image.config);
     let given = run::Given::of(&config, &host, of_image);
-    let names = dockerfile::Names {
+    let known = dockerfile::Known {
         variables: names(config.env.as_ref()),
         labels: config
             .labels
@@ -96,18 +100,25 @@ pub(crate) fn container_origin(read: Read, most: usize) -> (ContainerOrigin, Lab
             .flatten()
             .map(|(key, _)| key.clone())
             .collect(),
+        command: of_image
+            .and_then(|image| image.cmd.clone())
+            .unwrap_or_default(),
+        has_entrypoint: of_image
+            .and_then(|image| image.entrypoint.as_ref())
+            .is_some_and(|words| !words.is_empty()),
     };
     let rebuilt = image.as_ref();
     let rebuilt =
-        rebuilt.and_then(|image| dockerfile::rebuilt(&image.history, image.base.as_ref(), &names));
+        rebuilt.and_then(|image| dockerfile::rebuilt(&image.history, image.base.as_ref(), &known));
     let (layers, rebuilt) = rebuilt.unzip();
-    let changes = read.changes.map(changes::changes);
+    let changes = read.changes;
     let is_cut = detail.truncated || changes.as_ref().is_some_and(|(_, is_cut)| *is_cut);
     let origin = ContainerOrigin {
         compose: detail.compose.clone(),
         layers: layers.unwrap_or_default(),
         rebuilt,
         run: run::run_command(read.kind, &detail, &given),
+        run_shell: RunShell::of_this_host(),
         changes: changes.map(|(changes, _)| changes),
         networks: network::networks(
             &id,

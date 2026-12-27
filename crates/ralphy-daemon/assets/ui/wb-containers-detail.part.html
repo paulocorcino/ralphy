@@ -129,7 +129,7 @@
               </div>
               <div class="containers-load-chart" x-effect="drawChart($el)"></div>
             </section>
-            <p class="containers-detail-note containers-stats-rhythm" x-show="loaded()">Every 5 s while this view is open.</p>
+            <p class="containers-detail-note containers-stats-rhythm" x-show="live()">Every 5 s while this view is open.</p>
           </div>
 
           <div class="containers-read" x-data="wbContainersOrigin"
@@ -197,6 +197,7 @@
               <div class="sec-card-head">
                 <span class="sec-card-title"><i class="bi bi-terminal" aria-hidden="true"></i> Run command</span>
                 <span class="badge">Rebuilt from the container</span>
+                <span class="containers-run-shell" x-show="runShell()" x-text="runShell()"></span>
                 <button type="button" class="btn containers-copy containers-copy-run" @click="copyRun()"
                         x-text="copyLabel('run')"></button>
               </div>

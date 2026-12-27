@@ -67,6 +67,11 @@ test("a container with no source shows what was rebuilt", async (t) => {
   const marked = rows.filter((l) => valueIn(withLocals(page.originTab, { l }), "l.lost"));
   assert.deepEqual(marked.map((l) => l.text), ["# Earlier build stages are not kept in an image.", "COPY package.json ./"]);
   assert.equal(valueIn(page.originTab, "run()"), golden.run);
+  const shell = () => valueIn(page.originTab, binding(PANE, "containers-run-shell", "x-text"));
+  for (const [name, text] of [["powershell", "For PowerShell"], ["posix", "For a POSIX shell"], [undefined, ""]]) {
+    page.originTab.take({ ...golden, run_shell: name });
+    assert.equal(shell(), text);
+  }
   assert.equal(valueIn(page.originTab, "imageFacts()"), "200 MB · 11 layers");
   assert.deepEqual(valueIn(page.originTab, "changes()").map((c) => [c.kind, c.path]), [
     ["Changed", "/srv/settings.json"],
@@ -143,6 +148,12 @@ test("shown values go when the container changes", async (t) => {
     Object.defineProperty(globalThis.document, "visibilityState", { configurable: true, value: before });
   });
   await gone("the tab behind another one", () => runIn(page.pane, "hold({ on: false })"));
+  const ready = page.detail;
+  page.detail = { ...ready, state: "not-read", container: undefined, failure: { state: "stopped" } };
+  await gone("a container that cannot be read", () => page.tab.load());
+  page.detail = ready;
+  await page.tab.load();
+  await flush();
   await gone("another container", () => page.select("cache"));
   assert.equal(page.value(), mask);
   assert.equal(command(), "docker-entrypoint.sh ••••••••");
@@ -192,4 +203,50 @@ test("only a change of the shown container reads its origin again", async (t) =>
   page.detail.container.networks = [...page.detail.container.networks, "extra"];
   assert.equal(await list(false), 3, "it joined a network");
   assert.equal(await list(true), 4, "Refresh");
+});
+
+test("the origin is read again when its engine comes back", async (t) => {
+  const page = await originPage(t);
+  const detail = async (change) => {
+    page.detail = { ...fixture("api-containers-detail"), ...change };
+    await page.tab.load();
+    await flush();
+  };
+  const away = { state: "not-read", container: undefined, failure: { state: "stopped" } };
+  const started = structuredClone(fixture("api-containers-detail").container);
+  started.started += 60;
+  await detail(away);
+  assert.equal(page.reads.length, 1, "nothing to read while the engine is away");
+  await detail({});
+  assert.equal(page.reads.length, 1, "the same container has the same origin");
+  await detail(away);
+  await detail({ container: started });
+  assert.equal(page.reads.length, 2, "it started while the engine was away");
+
+  // The origin could not be read, and the engine says nothing of the container either.
+  page.origin = { ...fixture("api-containers-origin"), ...away };
+  await detail(away);
+  await page.tab.load(true);
+  await flush();
+  assert.equal(page.reads.length, 3);
+  assert.equal(valueIn(page.originTab, "ready()"), false);
+  page.origin = fixture("api-containers-origin");
+  await detail({ container: started });
+  assert.equal(page.reads.length, 4);
+  assert.equal(valueIn(page.originTab, "ready()"), true);
+  assert.equal(page.originTab.notice, "");
+});
+
+test("a late origin of another container is dropped", async (t) => {
+  const page = await originPage(t);
+  let answer;
+  page.origin = new Promise((resolve) => { answer = () => resolve(fixture("api-containers-origin--rebuilt")); });
+  await page.select("cache");
+  page.origin = fixture("api-containers-origin");
+  await page.select("shop-db-1");
+  answer();
+  await flush();
+  assert.equal(page.reads.length, 3);
+  assert.equal(page.shown("containers-rebuilt"), false, "the origin of shop-db-1 stays");
+  assert.equal(valueIn(page.originTab, "composeFile()"), "deploy/compose.yaml");
 });

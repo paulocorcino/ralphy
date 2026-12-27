@@ -13,7 +13,7 @@
 import { component } from "./wb-alpine.ts";
 import { liveChartDeps, sparkline, timeChart } from "./wb-chart.ts";
 import type { Chart, ChartData, ChartDeps, TimeSpec } from "./wb-chart.ts";
-import { loadChart, loadKey, tilesOf } from "./wb-containers-load.ts";
+import { idleTiles, loadChart, loadKey, tilesOf } from "./wb-containers-load.ts";
 import type { Point, Ring, Tile } from "./wb-containers-load.ts";
 import type { PaneView } from "./wb-containers-origin.ts";
 import type { DaemonContainers } from "./wb-containers-wire.d.ts";
@@ -76,20 +76,28 @@ export function wbContainersStats(deps: ChartDeps = liveChartDeps) {
       if (target === null || this.beat === 0) return [];
       return ring.get(loadKey(target.daemon ?? "local", target.engine, target.id)) ?? [];
     },
-    /** Why there is no load to show, or "". */
+    limited() {
+      return this.engine()?.limited === true;
+    },
+    /** Why there is no load now, or "". */
     note() {
       if (!this.read) return "";
-      if (this.engine()?.limited === true) {
+      if (this.limited()) {
         return "This engine does not give the load of its containers.";
       }
       if (!this.running) return "The container is not running.";
       return this.points().length === 0 ? "No load sample yet." : "";
     },
+    /** Whether there are lines to show: a container that stopped keeps those it has. */
     loaded() {
-      return this.read && this.note() === "";
+      return this.read && !this.limited() && this.points().length > 0;
+    },
+    live() {
+      return this.loaded() && this.running;
     },
     tiles() {
-      return this.loaded() ? tilesOf(this.points()) : [];
+      if (!this.loaded()) return [];
+      return this.running ? tilesOf(this.points()) : idleTiles(this.points());
     },
     drawSpark(holder: HTMLElement, tile: Tile) {
       const points = this.points();

@@ -75,7 +75,9 @@ async fn a_compose_file_in_a_project_is_named_by_its_project() {
     assert_eq!(status, StatusCode::OK, "{reply}");
     let wanted = json!({ "repo": REPO, "path": "deploy/compose.yaml" });
     assert_eq!(reply["compose"]["file"], wanted, "{reply}");
-    crate::golden::check("api-containers-origin", reply, &[]);
+    let shell = if cfg!(windows) { "powershell" } else { "posix" };
+    assert_eq!(reply["run_shell"], shell, "the quotes are of this host");
+    crate::golden::check("api-containers-origin", reply, &["/run_shell"]);
 
     // A project in the answer of a peer is one of that peer.
     let own = Fake::new("docker", "1.44");
@@ -112,7 +114,7 @@ fn a_label_path_outside_every_project_is_not_answered() {
         for said in [reply.to_string(), log] {
             assert!(!said.contains("forbidden"), "{said}");
         }
-        crate::golden::check("api-containers-origin--rebuilt", reply, &[]);
+        crate::golden::check("api-containers-origin--rebuilt", reply, &["/run_shell"]);
 
         register(&daemon, &secret);
         let (_, reply) = daemon.get(&path(DAEMON_ID), None).await;

@@ -112,9 +112,12 @@ async fn a_shell_that_is_not_sent_has_its_line_here() {
     assert_eq!(line.get("repo"), None, "{line}");
 }
 
-#[tokio::test]
-async fn the_words_of_a_peers_engine_reach_no_bearer() {
-    let (lines, _log) = Lines::of(tracing::Level::TRACE);
+#[test]
+fn the_words_of_a_peers_engine_reach_no_bearer() {
+    Lines::of_every_thread(tracing::Level::TRACE, words_reach_no_bearer);
+}
+
+async fn words_reach_no_bearer(lines: Lines) {
     let own = Fake::new("docker", "1.44");
     let theirs = failing("/containers/{id}/stop");
     let (peer, port) = peer(&theirs).await;
@@ -126,7 +129,7 @@ async fn the_words_of_a_peers_engine_reach_no_bearer() {
     ];
     for (headers, words) in rows {
         let reply = stop(&main, "/api/command", on(PEER), &headers).await;
-        assert_eq!(reply["status"], "error", "{reply}");
+        assert_eq!(reply.get("status"), Some(&json!("error")), "{reply}");
         let said = reply.get("engine_text").and_then(Value::as_str);
         assert_eq!(said, words, "{reply}");
     }

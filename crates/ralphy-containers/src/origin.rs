@@ -11,6 +11,8 @@ use futures_util::future::join_all;
 use crate::shown::origin::{container_origin, Base, Image, Read};
 use crate::{ContainerOrigin, Engine, EngineCause, EngineError, EngineKind, LabelPaths};
 
+mod changes;
+
 /// The images of this host whose history is compared, the newest first.
 const MOST_BASES: usize = 8;
 /// What an image with no name has as its name.
@@ -42,7 +44,7 @@ impl Engine {
         let networks = self.call(docker.list_networks(None::<ListNetworksOptions>));
         let (image, changes, networks, running) = tokio::join!(
             self.image(image.unwrap_or_default()),
-            self.extra(self.call(docker.container_changes(id))),
+            self.extra(self.changed_files(id)),
             self.extra(networks),
             running,
         );
@@ -50,7 +52,7 @@ impl Engine {
             kind,
             inspected,
             image: image?,
-            changes: changes.map(Option::unwrap_or_default),
+            changes,
             networks: networks.unwrap_or_default(),
             running: running?,
         })

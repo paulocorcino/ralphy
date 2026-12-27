@@ -44,18 +44,22 @@ impl Shells {
             .any(|shell| value.contains(shell.as_str()));
     }
 
-    /// What comes in `text` after one of the shells and `word`.
-    pub(super) fn after<'t>(&self, text: &'t str, word: &str) -> Option<&'t str> {
+    /// What comes in `text` after one of the shells.
+    fn after<'t>(&self, text: &'t str) -> Option<&'t str> {
         let mut shells = self.known.iter();
-        shells.find_map(|shell| text.strip_prefix(shell.as_str())?.strip_prefix(word))
+        shells.find_map(|shell| text.strip_prefix(shell.as_str())?.strip_prefix(' '))
     }
 
     /// The command of `text`, where `declared` are the names of the build arguments.
-    pub(super) fn command(&self, text: &str, declared: &BTreeSet<String>) -> String {
-        let Some(with_arguments) = text.strip_prefix('|') else {
-            let command = self.after(text, " ").unwrap_or(text);
-            return command.trim().to_owned();
-        };
+    /// `None` for a text with no arguments and no shell: any words can be there.
+    pub(super) fn command(&self, text: &str, declared: &BTreeSet<String>) -> Option<String> {
+        match text.strip_prefix('|') {
+            Some(with_arguments) => Some(self.behind_arguments(with_arguments, declared)),
+            None => self.after(text).map(|command| command.trim().to_owned()),
+        }
+    }
+
+    fn behind_arguments(&self, with_arguments: &str, declared: &BTreeSet<String>) -> String {
         let (count, rest) = with_arguments.split_once(' ').unwrap_or_default();
         let Some((head, command)) = self.split(rest).filter(|_| !self.in_a_value) else {
             return MARK.to_owned();

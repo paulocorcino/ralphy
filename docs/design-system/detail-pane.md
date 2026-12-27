@@ -90,7 +90,8 @@ From `wb-containers-detail.part.html`:
   an icon, a badge that says what the card is (`In project FinCal`,
   `Rebuilt · approximate`), then rows, a text block or a list. A text that
   was rebuilt has a `Copy` button and no `Open`: it is no file. A block of
-  text is `.containers-code`.
+  text is `.containers-code`. The run command says for which shell its quotes
+  are, `For PowerShell` or `For a POSIX shell`, beside its badge.
 - **Lost line:** a line of a rebuilt file that lost its source,
   `.containers-lost`: `--warn`, a dotted underline and a warning icon. One
   line above the block says what the mark means.
@@ -98,11 +99,14 @@ From `wb-containers-detail.part.html`:
   [card](./card.md) `Last 5 minutes` with a
   [Time chart](../DESIGN-SYSTEM.md#time-chart) 220px high, CPU on the left
   scale and memory on the right one, and one line that says how often the
-  load is read. An engine that gives no load, a container that does not run
-  and one with no sample yet show one note in their place.
+  load is read. An engine that gives no load and a container with no sample
+  yet show one note in their place. A container that stops keeps the lines it
+  has, under the note `The container is not running.`; its tiles show a dash
+  and the last line goes. With no line kept, only the note shows.
 - **Network:** tables as the mounts table, `.containers-mounts`, and the
   containers it reaches as [badges](./chip-badge.md). A published port has
-  `Open` or `Copy address`. Up to 480px of the tab a table scrolls sideways.
+  `Open` or `Copy address`; while the container does not run, only `Copy
+  address`. A port that the engine has not chosen yet has no row. Up to 480px of the tab a table scrolls sideways.
 - **Log:** `.containers-log`, on `--window-bg`, the lines as text nodes. A
   line of an error is in `--danger`. Above it: `All` and `Errors`, the
   checkboxes `Follow` and `Time`, and the number of lines. With `Errors` on,

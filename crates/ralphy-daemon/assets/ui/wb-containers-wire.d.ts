@@ -249,6 +249,8 @@ export type OriginFacts = {
   /** Never with `dockerfile`. */
   rebuilt?: { lines: RebuiltLine[] };
   run: string;
+  /** Whose quotes `run` has. */
+  run_shell?: "powershell" | "posix";
   /** `null` when the engine did not say them in time. */
   changes: FileChange[] | null;
   networks: ContainerNetwork[];

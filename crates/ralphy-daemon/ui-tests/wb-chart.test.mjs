@@ -5,6 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { UPLOT_PATH, sparkline, timeChart } from "../assets/ui/wb-chart.ts";
+import { axisTimes } from "../assets/ui/wb-time.ts";
 import { VENDOR_FAILURE_TEXT } from "../assets/ui/wb-vendor-load.ts";
 
 // The tokens as `getComputedStyle` gives them: with the space after the colon.
@@ -149,6 +150,18 @@ test("a chart whose library fails to load shows the failure text", async () => {
   chart.update(DATA);
   await settle();
   assert.equal(at.textContent, VENDOR_FAILURE_TEXT);
+});
+
+test("the times under a chart are those of the page", async () => {
+  const ticks = [1_800_000_000, 1_800_000_030];
+  const one = [{ stroke: "--console-text" }];
+  for (const spec of [{ series: one }, { series: one, units: { left: "%", right: " MB" } }]) {
+    const uplot = fakeUplot();
+    const { deps } = chartDeps(() => Promise.resolve({ ok: true, module: uplot.module }));
+    timeChart(holder(), spec, deps).update(DATA);
+    await settle();
+    assert.deepEqual(uplot.made[0].opts.axes[0].values(null, ticks), axisTimes(ticks));
+  }
 });
 
 test("a time chart takes a second scale on the right", async () => {

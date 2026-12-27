@@ -137,6 +137,31 @@ function ringOf(page, id) {
   return ring.get(`${fixture("containers-load").daemon}/11111111-2222-4333-8444-555555555555/${id}`) ?? [];
 }
 
+test("a container that stops keeps its lines and its tiles show a dash", async (t) => {
+  const page = await statsPage(t);
+  await page.show();
+  const note = () => valueIn(page.stats, binding(PANE, "containers-stats-note", "x-text"));
+  await page.give(frame(0), frame(5));
+  assert.equal(page.shown("containers-stats-rhythm"), true);
+  page.detail = structuredClone(fixture("api-containers-detail"));
+  page.detail.container.state = "exited";
+  await page.tab.load();
+  await flush();
+  assert.equal(note(), "The container is not running.");
+  assert.equal(page.shown("containers-load-card"), true);
+  assert.equal(page.shown("containers-stats-rhythm"), false);
+  assert.equal(valueIn(page.stats, "points()").length, 2);
+  const tiles = valueIn(page.stats, "tiles()");
+  assert.equal(tiles.length, 5);
+  assert.deepEqual([...new Set(tiles.map((one) => `${one.value}${one.note}${one.bar}`))], ["—"]);
+
+  // Another one that does not run, with no line kept.
+  page.stats.sample({ ring: new Map() });
+  assert.equal(note(), "The container is not running.");
+  assert.equal(page.shown("containers-tiles"), false);
+  assert.equal(page.shown("containers-load-card"), false);
+});
+
 test("a hidden Stats tab draws nothing", async (t) => {
   const page = await statsPage(t);
   const draw = async () => {

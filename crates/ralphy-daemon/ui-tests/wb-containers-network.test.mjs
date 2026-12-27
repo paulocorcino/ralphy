@@ -13,10 +13,11 @@ const PEER = "01ARZ3NDEKTSV4RRFFQ69G5FB1";
 const published = (port, inside, ip, protocol = "tcp") => ({ private: inside, public: port, ip, protocol });
 
 // The pane on the Network tab of `shop-db-1`, whose container publishes `ports`.
-async function networkPage(t, ports) {
+async function networkPage(t, ports, state = "running") {
   const page = await openPage(t);
   const detail = structuredClone(fixture("api-containers-detail"));
   detail.container.ports = ports ?? detail.container.ports;
+  detail.container.state = state;
   page.detail = detail;
   const tab = page.nest("wbContainersOrigin", "containers-read");
   page.front();
@@ -49,6 +50,12 @@ test("Open shows only on a loopback page of the same daemon", async (t) => {
   page.pane.listed({ daemons: list.daemons });
   await flush();
   assert.deepEqual(links(), [[5353, ""], [8080, ""]]);
+  assert.equal(page.open(), "");
+});
+
+test("a container that does not run has no Open, and an unknown port no row", async (t) => {
+  const page = await networkPage(t, [...PORTS, published(0, 9229, "127.0.0.1")], "exited");
+  assert.deepEqual(page.rows().map((p) => [p.port, p.open, p.copy]), [[5353, false, true], [8080, false, true]]);
   assert.equal(page.open(), "");
 });
 

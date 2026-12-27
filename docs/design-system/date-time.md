@@ -27,6 +27,7 @@ Choose by what the reader does with the time.
 | Needs only the day                               | `dayText`        | `15 Oct 2026`                                       |
 | Reads a date that has no time, such as a release | `calendarDay`    | `6 Dec 2026`                                        |
 | Has a code that expires in minutes               | `clockTime`      | `14:02`                                             |
+| Reads the ticks under a chart                    | `axisTimes`      | `14:02`; with ticks under a minute, `14:02:30`      |
 | Finds a file by its name                         | `fileStamp`      | `2026-10-15-1948`                                   |
 | Reads how long something has run                 | `runningTime`    | `8d 21h`, `2h 14m`, `5m`, `12s`                     |
 

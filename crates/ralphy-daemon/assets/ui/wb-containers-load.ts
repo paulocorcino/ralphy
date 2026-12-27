@@ -138,6 +138,10 @@ function pairTile(points: Point[], load: ContainerLoad, { key, label, totals }: 
   return { key, label, value, note: known ? `${since} since start` : "", bar: "" };
 }
 
+/** The tiles of a container that does not run: no number of its last sample is true now. */
+export const idleTiles = (points: Point[]): Tile[] =>
+  tilesOf(points).map((tile) => ({ ...tile, value: DASH, note: "", bar: "" }));
+
 /** The tiles of the last sample; none without a sample. */
 export function tilesOf(points: Point[]): Tile[] {
   const load = points.at(-1)?.load;

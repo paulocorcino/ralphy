@@ -118,6 +118,7 @@
     }
   ],
   "run": "wslc run -d --name shop-api-1 --restart unless-stopped -p 8080:80 -p 127.0.0.1::9229 -v •••:/app/src:ro -v shop_cache:/cache --network shop_admin --network shop_default --cpus 1.5 --memory 1g -e DATABASE_URL=••• -e EMPTY=••• -e GREETING=••• shop-api:dev •••",
+  "run_shell": "<run_shell>",
   "state": "ready",
   "truncated": false
 }

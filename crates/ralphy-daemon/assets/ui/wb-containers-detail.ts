@@ -199,9 +199,9 @@ export function wbContainersDetail() {
       return `Open :${this.openPort()?.port ?? ""}`;
     },
     openPort() {
-      if (this.target === null || this.detail === null || !this.running) return null;
+      if (this.target === null || this.detail === null) return null;
       const here = this.onPageDaemon();
-      const ports = publishedPorts(this.detail.ports, window.location.hostname, here);
+      const ports = publishedPorts(this.detail, window.location.hostname, here);
       return ports.find((port) => port.open) ?? null;
     },
     /** The operation that runs on the container of the pane. */

@@ -161,9 +161,12 @@ async fn a_failed_cleanup_is_told_to_the_page() {
     assert_eq!(kept, &json!(database()), "the next start tries again");
 }
 
-#[tokio::test]
-async fn the_words_of_a_failed_cleanup_are_for_the_page_and_not_for_the_console() {
-    let (lines, _log) = Lines::of(tracing::Level::TRACE);
+#[test]
+fn the_words_of_a_failed_cleanup_are_for_the_page_and_not_for_the_console() {
+    Lines::of_every_thread(tracing::Level::TRACE, words_of_a_failed_cleanup);
+}
+
+async fn words_of_a_failed_cleanup(lines: Lines) {
     let words = "OCI runtime exec failed: /proc/self/fd: no such file";
     let engine = Fake::new("docker", "1.44").with("--status", "/exec/2/start=500");
     let engine = engine.with("--says", &json!({ "message": words }).to_string());
@@ -180,7 +183,8 @@ async fn the_words_of_a_failed_cleanup_are_for_the_page_and_not_for_the_console(
     let shown = shown_until(&mut page, "may still run in the container.").await;
     assert!(!shown.contains("OCI"), "{shown}");
     let end = next(&mut page, "session-end", PATIENCE).await;
-    assert_eq!(end.expect("the page hears it")["engine_text"], words);
+    let end = end.expect("the page hears it");
+    assert_eq!(end.get("engine_text"), Some(&json!(words)));
     let end = next(&mut machine, "session-end", PATIENCE).await;
     let end = end.expect("the machine client hears it");
     assert_eq!(end.get("engine_text"), None, "{end}");

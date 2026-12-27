@@ -1,5 +1,6 @@
 //! The Dockerfile of an image, rebuilt from its history (ADR-0105 D18). Every text
-//! of a layer is written here, so a value that D17 hides has one way out: none.
+//! of a layer is written here, so a value that D17 hides has one way out: none. The
+//! forms are those of Docker 28.1.1 (docs/research/containers-spike-0105.md, E).
 
 use std::collections::BTreeSet;
 
@@ -13,7 +14,9 @@ mod run;
 use run::Shells;
 
 /// The words of the classic builder in place of a command that it did not run.
-const NOT_RUN: &str = " #(nop)";
+const NOT_RUN: &str = " #(nop) ";
+/// How the comment of an entry that `BuildKit` wrote starts.
+const BUILDKIT: &str = "buildkit";
 const STAGES_LOST: &str = "# Earlier build stages are not kept in an image.";
 const NO_BASE: &str = "# The base image was not found on this host.";
 const NO_COMMAND: &str = "# A layer with no command.";
@@ -47,11 +50,16 @@ pub(crate) struct Base {
     pub(crate) entries: usize,
 }
 
-/// The names that a line may show before a `=`: a word of a value can look like one.
+/// What the image and the container say beside the history.
 #[derive(Debug, Default)]
-pub(super) struct Names {
+pub(super) struct Known {
+    /// The names that a line may show before a `=`: a word of a value can look like one.
     pub(super) variables: BTreeSet<String>,
     pub(super) labels: BTreeSet<String>,
+    /// The `Cmd` of the image, which the entry of a commit has as its text.
+    pub(super) command: Vec<String>,
+    /// The image has an entrypoint, so the words of `command` are its arguments.
+    pub(super) has_entrypoint: bool,
 }
 
 /// The layers of an image, the newest first as the engine gives them, and its
@@ -59,14 +67,14 @@ pub(super) struct Names {
 pub(super) fn rebuilt(
     history: &[ImageHistoryResponseItem],
     base: Option<&Base>,
-    names: &Names,
+    known: &Known,
 ) -> Option<(Vec<Layer>, RebuiltDockerfile)> {
     if history.is_empty() {
         return None;
     }
-    let mut reader = Reader::of(history, names);
+    let mut reader = Reader::of(history, known);
     let oldest_first = history.iter().rev();
-    let steps = oldest_first.map(|entry| (reader.line(&entry.created_by), size(entry)));
+    let steps = oldest_first.map(|entry| (reader.line(entry), size(entry)));
     let mut steps: Vec<(RebuiltLine, Option<u64>)> = steps.collect();
     let mut lines = vec![lost(STAGES_LOST.to_owned())];
     match base {
@@ -122,7 +130,7 @@ enum Instruction {
 
 impl Instruction {
     fn of(word: &str) -> Option<Self> {
-        Some(match word {
+        Some(match word.to_ascii_uppercase().as_str() {
             "RUN" => Self::Run,
             "ENV" => Self::Env,
             "LABEL" => Self::Label,
@@ -139,9 +147,40 @@ impl Instruction {
     }
 }
 
+/// The text of one entry, in its parts.
+struct Line<'t> {
+    text: &'t str,
+    /// `None` for a text that is not surely an instruction.
+    instruction: Option<Instruction>,
+    word: &'t str,
+    rest: &'t str,
+    /// A builder says that it wrote the text, so it is not the `Cmd` of a container.
+    is_by_builder: bool,
+}
+
+impl<'t> Line<'t> {
+    fn of(entry: &'t ImageHistoryResponseItem) -> Self {
+        let text = entry.created_by.trim();
+        let text = text.strip_suffix("# buildkit").unwrap_or(text).trim_end();
+        let not_run = text.split_once(NOT_RUN).map(|(_, rest)| rest.trim());
+        let is_by_builder = not_run.is_some() || entry.comment.starts_with(BUILDKIT);
+        let text = not_run.unwrap_or(text);
+        let (word, rest) = text.split_once(char::is_whitespace).unwrap_or((text, ""));
+        // `env TOKEN=x node` can be the `Cmd` of a container that was committed.
+        let is_sure = is_by_builder || word.chars().all(|c| c.is_ascii_uppercase());
+        Self {
+            text,
+            instruction: Instruction::of(word).filter(|_| is_sure),
+            word,
+            rest: rest.trim(),
+            is_by_builder,
+        }
+    }
+}
+
 /// Reads the entries of one history, the oldest first.
 struct Reader<'a> {
-    names: &'a Names,
+    known: &'a Known,
     /// The names of the build arguments so far.
     arguments: BTreeSet<String>,
     shells: Shells,
@@ -150,54 +189,76 @@ struct Reader<'a> {
 }
 
 impl<'a> Reader<'a> {
-    fn of(history: &[ImageHistoryResponseItem], names: &'a Names) -> Self {
-        let set = |text: &str| text.contains("ENTRYPOINT [") && !text.contains("ENTRYPOINT []");
+    fn of(history: &[ImageHistoryResponseItem], known: &'a Known) -> Self {
+        let sets = |entry: &ImageHistoryResponseItem| {
+            let line = Line::of(entry);
+            line.instruction == Some(Instruction::Entrypoint) && line.rest != "[]"
+        };
         Self {
-            names,
+            known,
             arguments: BTreeSet::new(),
             shells: Shells::default(),
-            has_entrypoint: history.iter().any(|entry| set(&entry.created_by)),
+            has_entrypoint: known.has_entrypoint || history.iter().any(sets),
         }
     }
 
-    fn line(&mut self, created_by: &str) -> RebuiltLine {
-        let text = created_by.trim();
-        let text = text.strip_suffix("# buildkit").unwrap_or(text).trim_end();
-        let text = self.shells.after(text, NOT_RUN).unwrap_or(text).trim();
-        if text.is_empty() {
+    fn line(&mut self, entry: &ImageHistoryResponseItem) -> RebuiltLine {
+        let line = Line::of(entry);
+        if line.text.is_empty() {
             return lost(NO_COMMAND.to_owned());
         }
-        let (word, rest) = text.split_once(' ').unwrap_or((text, ""));
-        let rest = rest.trim();
-        let Some(instruction) = Instruction::of(word) else {
-            return kept(format!(
-                "RUN {}",
-                self.shells.command(text, &self.arguments)
-            ));
+        if !line.is_by_builder && self.is_of_a_commit(line.text) {
+            return lost(format!("RUN {}", self.committed()));
+        }
+        // The classic builder writes only the command of a `RUN`.
+        let of_run = (Instruction::Run, "RUN", line.text);
+        let (instruction, word, rest) = line
+            .instruction
+            .map_or(of_run, |instruction| (instruction, line.word, line.rest));
+        let word = word.to_ascii_uppercase();
+        let Some(shown) = self.shown(instruction, rest) else {
+            // `BuildKit` writes the words of a `RUN` with no shell as they are.
+            if line.is_by_builder && line.instruction.is_some() {
+                return kept(format!("{word} {rest}"));
+            }
+            return lost(format!("{word} {MARK}"));
         };
-        let rest = self.shown(instruction, rest);
-        let line = format!("{word} {rest}");
-        match instruction {
-            Instruction::Copy => lost(line),
-            Instruction::Run
-            | Instruction::Env
-            | Instruction::Label
-            | Instruction::Arg
-            | Instruction::Entrypoint
-            | Instruction::Cmd
-            | Instruction::List
-            | Instruction::Shell
-            | Instruction::Hidden
-            | Instruction::Plain => kept(line),
+        let text = format!("{word} {shown}");
+        if instruction == Instruction::Copy {
+            lost(text)
+        } else {
+            kept(text)
         }
     }
 
-    /// What may be shown after the word of `instruction`.
-    fn shown(&mut self, instruction: Instruction, rest: &str) -> String {
-        match instruction {
-            Instruction::Run => self.shells.command(rest, &self.arguments),
-            Instruction::Env => pairs(rest, &self.names.variables),
-            Instruction::Label => pairs(rest, &self.names.labels),
+    /// Whether `text` is the `Cmd` of a container that was committed: the engine writes
+    /// it as the text of the new layer, and the new image has it as its `Cmd`.
+    fn is_of_a_commit(&self, text: &str) -> bool {
+        text == self.known.command.join(" ").trim()
+    }
+
+    /// The program of a committed container. With an entrypoint its first word is an
+    /// argument too.
+    fn committed(&self) -> String {
+        let first = self.known.command.first();
+        let first = first.filter(|_| !self.has_entrypoint);
+        let Some((word, rest)) = first.and_then(|first| first_program(first)) else {
+            return MARK.to_owned();
+        };
+        if rest.is_empty() && self.known.command.len() == 1 {
+            word.to_owned()
+        } else {
+            format!("{word} {MARK}")
+        }
+    }
+
+    /// What may be shown after the word of `instruction`; `None` for a `RUN` in a form
+    /// that is not known.
+    fn shown(&mut self, instruction: Instruction, rest: &str) -> Option<String> {
+        Some(match instruction {
+            Instruction::Run => return self.shells.command(rest, &self.arguments),
+            Instruction::Env => pairs(rest, &self.known.variables),
+            Instruction::Label => pairs(rest, &self.known.labels),
             Instruction::Arg => self.argument(rest),
             Instruction::Entrypoint => program(rest, false),
             Instruction::Cmd => program(rest, self.has_entrypoint),
@@ -205,11 +266,11 @@ impl<'a> Reader<'a> {
             Instruction::List => list(rest),
             Instruction::Shell => {
                 self.shells.add(rest);
-                rest.to_owned()
+                shell(rest)
             }
             Instruction::Hidden => MARK.to_owned(),
             Instruction::Plain => rest.to_owned(),
-        }
+        })
     }
 
     /// `ARG`: every word before the first `=` is a name, and nothing after it surely is.
@@ -267,6 +328,13 @@ fn program(rest: &str, only_arguments: bool) -> String {
         (false, true) => format!("[\"{word}\", {MARK}]"),
         (false, false) => format!("[\"{word}\"]"),
     }
+}
+
+/// `[/bin/bash -o pipefail -c]` with its program only.
+fn shell(rest: &str) -> String {
+    let list = rest.trim_matches(['[', ']']).replace(['"', ','], " ");
+    let program = first_program(&list).map_or("", |(program, _)| program);
+    format!("[{program} {MARK}]")
 }
 
 /// The first word of the list `rest`, and whether something comes after it.

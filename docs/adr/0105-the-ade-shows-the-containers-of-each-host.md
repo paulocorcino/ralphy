@@ -481,6 +481,22 @@ limits:
   that a person typed in it is shown. One case is not told apart: the classic
   builder, a `RUN` with no shell, and an argument whose value holds the text
   of a shell call. The end of that value is then shown as the command.
+- **A committed container in an image history.** `docker commit` writes the
+  whole `Cmd` of the container as the text of the new layer, with no sign that
+  it is one: `mysqld --password=secret`. So a text of a layer is shown only when
+  a builder surely wrote it: it has the mark of the classic builder (`#(nop)`),
+  the comment of BuildKit, an instruction in capitals, or it is a `RUN` in a
+  known form (build arguments, or a known shell). Any other text is
+  `RUN •••`. The new image has the same `Cmd`, so a text that is equal to it is
+  a commit, also with a shell: that line has the program and a mark, or only a
+  mark when the image has an entrypoint, whose arguments the words are then. One
+  case is not told apart: a commit of `/bin/sh -c <command>` whose image got
+  another `Cmd`, from `--change` or from a later build. Its text is that of a `RUN` of the classic builder, and is
+  shown as one (docs/research/containers-spike-0105.md, part E).
+- **The other lines of a rebuilt Dockerfile** show names, paths, ports, a
+  user, a signal and a maintainer, as this list allows. The builders write a
+  variable in such a line as its value (`WORKDIR /srv/$X`), so a person who
+  used a secret as a folder or a user name sees it there.
 - **The networks of a container** show the name, the driver, the address, the
   gateway and the aliases, and the name, the address and the aliases of each
   other container of this host on the same network.
@@ -512,6 +528,8 @@ service) and exactly one of `<working folder>/<service>/Dockerfile` and
 path of a label is not looked up when it is relative, longer than 4096 bytes, or
 may be on another computer (`\\server\share`). A path in no project is not
 in the answer. The container diff has at most 500 entries.
+The run command says whose quotes it has, those of PowerShell on Windows and of a
+POSIX shell elsewhere.
 
 **D19. A published port offers "Copy address" always, and "Open"** only when
 the page's own address is a loopback name and the container is on the
@@ -535,6 +553,10 @@ ADR-0090 D12 names.
   least 2 s between two such follows. The lines on the page stay, and only the
   new ones are added, so a reader who scrolled up is not moved;
 - a history or a detail answer is cut at 1 MiB;
+- of the container diff, at most 16 MiB are read, and then the answer says that
+  some items are left out;
+- the files of a container are looked for in the projects for at most 3 s, and
+  then the answer names none;
 - an API call has a timeout of 10 s (the `bollard` default of 120 s is not
   used); a stream has none, and D13 checks it;
 - a start and an exec have 20 s; a stop and a restart have the stop time of the

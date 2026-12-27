@@ -43,7 +43,7 @@ pub use search::{EngineSearch, Found, LateEngine, SearchFailed, TriedAddress};
 pub use shell::{ShellOffer, ShellRefused, ShellStays, ShellToken};
 pub use shown::{
     Change, ChangeKind, ContainerNetwork, ContainerOrigin, LabelPaths, Layer, Neighbor,
-    RebuiltDockerfile, RebuiltLine,
+    RebuiltDockerfile, RebuiltLine, RunShell,
 };
 pub use shown::{
     Command, ComposeProject, ContainerDetail, ContainerHealth, ContainerList, ContainerLoad,

@@ -3,6 +3,7 @@
 // is made (ADR-0091 D8). A chart reads its colors from the design tokens when
 // it is made, draws nothing while it is hidden (ADR-0107 D4), and has no
 // timer: its owner calls `update` when new data comes.
+import { axisTimes } from "./wb-time.ts";
 import { loadVendor } from "./wb-vendor-load.ts";
 import type { VendorLoad } from "./wb-vendor-load.ts";
 
@@ -30,6 +31,8 @@ type AxisOptions = {
   /** The side of the box: 1 is the right one. */
   side?: 1;
   size?: number;
+  /** The least room between two ticks, in pixels. */
+  space?: number;
   values?: (plot: unknown, splits: number[]) => string[];
   stroke?: string;
   font?: string;
@@ -198,6 +201,13 @@ function axisOf(color: Colors): AxisOptions {
   };
 }
 
+// Room for a time with its seconds.
+const timeAxis = (color: Colors): AxisOptions => ({
+  ...axisOf(color),
+  space: 64,
+  values: (_plot, ticks) => axisTimes(ticks),
+});
+
 // From 0 to a little over the highest value, so that two lines compare.
 const fromZero = (_plot: unknown, _min: null, max: number | null) => [0, (max ?? 0) * 1.25 || 1];
 
@@ -211,7 +221,7 @@ function sidesOf(spec: TimeSpec, color: Colors): Sides {
   const x = { time: true };
   if (units === undefined) {
     const y = range === undefined ? {} : { range };
-    return { scales: { x, y }, axes: [axisOf(color), axisOf(color)] };
+    return { scales: { x, y }, axes: [timeAxis(color), axisOf(color)] };
   }
   const left = { ...axisOf(color), values: withUnit(units.left) };
   const right: AxisOptions = {
@@ -224,7 +234,7 @@ function sidesOf(spec: TimeSpec, color: Colors): Sides {
     grid: { stroke: color("--border"), width: 0 },
   };
   const scales = { x, y: { range: fromZero }, right: { range: fromZero } };
-  return { scales, axes: [axisOf(color), left, right] };
+  return { scales, axes: [timeAxis(color), left, right] };
 }
 
 function timeOptions(holder: HTMLElement, spec: TimeSpec, color: Colors): PlotOptions {

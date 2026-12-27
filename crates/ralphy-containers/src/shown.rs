@@ -29,7 +29,7 @@ pub(crate) use load::container_load;
 pub use load::{ContainerLoad, LoadSample};
 pub use origin::{
     Change, ChangeKind, ContainerNetwork, ContainerOrigin, LabelPaths, Layer, Neighbor,
-    RebuiltDockerfile, RebuiltLine,
+    RebuiltDockerfile, RebuiltLine, RunShell,
 };
 pub(crate) use values::container_values;
 pub use values::{ContainerValues, RevealedLabel, RevealedMount, RevealedVariable, SecretText};

@@ -83,6 +83,48 @@ fn a_path_that_may_be_of_another_computer_is_not_asked_for() {
         };
         assert_eq!(is_on_this_computer(Path::new(path)), wanted, "{path}");
     }
+
+    // The same files with a plain path are found, so each of these is refused first.
+    let (temp, mut projects) = projects();
+    let here = Path::new(env!("CARGO_MANIFEST_DIR"));
+    projects.upsert("acme/here", &here.to_string_lossy());
+    let is_found = |path: &str| project_file(&projects, path).is_some();
+    let relative = here.join("Cargo.toml");
+    assert!(is_found(relative.to_str().expect("a path of text")));
+    assert!(!is_found("Cargo.toml"), "a relative path");
+    if cfg!(windows) {
+        let file = temp.path().join(r"shop\deploy\compose.yaml");
+        let file = file.to_str().expect("a temp path is text");
+        assert!(is_found(file));
+        assert!(!is_found(&format!(r"\\.\{file}")), "a path of a device");
+    }
+}
+
+#[tokio::test]
+async fn files_that_are_not_found_in_time_are_none() {
+    let compose = || ProjectFile {
+        repo: "acme/shop".to_owned(),
+        path: "compose.yaml".to_owned(),
+    };
+    let find = move || Files {
+        compose: Some(compose()),
+        dockerfile: None,
+    };
+    let found = found_within(Duration::from_secs(60), find).await;
+    assert!(found.compose.is_some(), "a quick disk");
+    let (end, held) = std::sync::mpsc::channel::<()>();
+    let slow = move || {
+        // Until the test ends.
+        held.recv().unwrap_or_default();
+        find()
+    };
+    let found = tokio::time::timeout(
+        Duration::from_secs(20),
+        found_within(Duration::from_millis(50), slow),
+    );
+    let found = found.await.expect("the limit ends it");
+    assert!(found.compose.is_none(), "a slow disk");
+    drop(end);
 }
 
 #[test]

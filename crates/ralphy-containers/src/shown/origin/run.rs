@@ -4,6 +4,7 @@
 use std::collections::BTreeSet;
 
 use bollard::models::{ContainerConfig, HostConfig, ImageConfig};
+use serde::Serialize;
 
 use crate::shown::detail::ports;
 use crate::shown::{first_program, ContainerDetail, Mount, Port, Protocol, RestartPolicy, MARK};
@@ -118,7 +119,7 @@ pub(super) fn run_command(kind: EngineKind, detail: &ContainerDetail, given: &Gi
     }
     words.push(detail.image.clone().unwrap_or_else(|| MARK.to_owned()));
     words.extend(given.command.iter().cloned());
-    let shell = Shell::of_this_host();
+    let shell = RunShell::of_this_host();
     let words = words.iter().map(|word| shell.quoted(word));
     words.collect::<Vec<_>>().join(" ")
 }
@@ -207,14 +208,15 @@ fn memory(bytes: u64) -> String {
 }
 
 /// Whose quotes the command has.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Shell {
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RunShell {
     Posix,
     PowerShell,
 }
 
-impl Shell {
-    fn of_this_host() -> Self {
+impl RunShell {
+    pub(super) fn of_this_host() -> Self {
         if cfg!(windows) {
             Self::PowerShell
         } else {
@@ -265,8 +267,8 @@ mod tests {
             ("[::1]:80:80", "'[::1]:80:80'", "'[::1]:80:80'"),
         ];
         for (word, posix, powershell) in rows {
-            assert_eq!(Shell::Posix.quoted(word), posix, "{word}");
-            assert_eq!(Shell::PowerShell.quoted(word), powershell, "{word}");
+            assert_eq!(RunShell::Posix.quoted(word), posix, "{word}");
+            assert_eq!(RunShell::PowerShell.quoted(word), powershell, "{word}");
         }
     }
 }

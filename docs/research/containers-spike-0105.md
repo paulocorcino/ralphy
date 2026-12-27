@@ -458,6 +458,53 @@ done
 echo "sessions$sids"; echo "left $left"
 ```
 
+## E — The texts of an image history, measured on 2026-12-27
+
+Docker Engine 28.1.1 on Docker Desktop, with the containerd image store. The
+images were built from `alpine` with both builders, and the containers were
+committed with `docker commit`; all values were made up. Every object had the
+label `ralphy.check=1426` and is removed.
+
+**E1. What a commit writes.** 🔬 `CreatedBy` is the `Cmd` of the container,
+joined with spaces. The entrypoint is not in it.
+
+| The container ran                                    | `CreatedBy`                          | `Cmd` of the new image                 |
+| ---------------------------------------------------- | ------------------------------------ | -------------------------------------- |
+| `echo --password=made-up`                            | `echo --password=made-up`            | the same words                         |
+| `--entrypoint /bin/echo`, then `--password=made-up`  | `--password=made-up`                 | the same words, with the entrypoint    |
+| `/bin/sh -c 'echo --password=made-up'`               | `/bin/sh -c echo --password=made-up` | the same three words                   |
+| `sh -c 'echo --password=made-up'`                    | `sh -c echo --password=made-up`      | the same three words                   |
+| nothing of its own                                   | `/bin/sh`, the `Cmd` of the image    | the same word                          |
+
+The base was a BuildKit image or a classic one: the text was the same.
+
+**E2. Can a commit be told from a `RUN` of the classic builder?** 🔬 Both
+write `/bin/sh -c <command>`.
+
+- The comment is empty for both. `docker commit -m` fills it, and nobody has to.
+- The author is empty for both, unless `-a` is given.
+- The size is 0 for a commit of a container that wrote nothing, and for a
+  `RUN` that wrote nothing.
+- The position says nothing: a build can go on from a committed image.
+- **The `Cmd` of the image says it.** It is the text of a commit, until a later
+  `CMD` or commit replaces it. `docker commit --change` can set another at once.
+  A `RUN` never changes it. When the `Cmd` is another one, nothing in the
+  history tells the two apart.
+
+**E3. What the builders write.** 🔬
+
+- BuildKit: every entry has the comment `buildkit.dockerfile.v0`. `ENV`, `ARG`
+  and the others are in capitals with one space, also when the Dockerfile has
+  `env` or a tab.
+- The classic builder: every line but a `RUN` has `#(nop)` after the shell. The
+  shell is that of the last `SHELL` line, and the `SHELL` line itself has the new
+  one: `/bin/ash -e -c #(nop)  SHELL [/bin/ash -e -c]`.
+- An entrypoint in the shell form is `ENTRYPOINT ["/bin/sh" "-c" "…"]` with both.
+- `WORKDIR /srv/$W` and `USER $W` have the value of `W`.
+- `COPY <<EOF /f` has the name of the text and not the text.
+- Another tool writes what it wants: the first entry of `debian` is
+  `# debian.sh --arch 'amd64' out/ …`.
+
 ## What the results mean for ADR-0105
 
 Confirmed:

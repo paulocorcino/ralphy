@@ -3,6 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  axisTimes,
   calendarDay,
   clockTime,
   dayText,
@@ -17,6 +18,8 @@ import {
 const at = (...parts) => new Date(...parts).getTime();
 // Monday 5 January 2026, 14:02:47.
 const NOW = at(2026, 0, 5, 14, 2, 47);
+// Three ticks of a chart in seconds, `step` apart.
+const ticks = (step) => [0, 1, 2].map((n) => at(2026, 0, 5, 15, 44, 0) / 1000 + n * step);
 
 test("a value that is no instant gives no text", () => {
   const forms = [calendarDay, clockTime, dayText, exactTime, fullTime, momentTime, nextTime];
@@ -30,6 +33,12 @@ test("a time of day has 24 hours, and midnight is 00", () => {
   assert.equal(clockTime(NOW), "14:02");
   assert.equal(clockTime(new Date(NOW).toISOString()), "14:02");
   assert.equal(clockTime(at(2026, 0, 5, 0, 5)), "00:05");
+});
+
+test("the ticks of a chart have seconds only when they are under a minute apart", () => {
+  assert.deepEqual(axisTimes(ticks(30)), ["15:44:00", "15:44:30", "15:45:00"]);
+  assert.deepEqual(axisTimes(ticks(60)), ["15:44", "15:45", "15:46"]);
+  assert.deepEqual(axisTimes([]), []);
 });
 
 test("a moment leaves out the parts that are the same as now", () => {

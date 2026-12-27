@@ -28,6 +28,14 @@ export function clockTime(at: Instant) {
   return show(at, CLOCK);
 }
 
+/** `14:02`, or `14:02:30` when the ticks are closer than a minute: the times under a chart, from
+ * its ticks in seconds. The day is left out, because a chart names its span. */
+export function axisTimes(ticks: number[]) {
+  const [first = 0, second = Infinity] = ticks;
+  const parts = second - first < 60 ? { ...CLOCK, second: "2-digit" as const } : CLOCK;
+  return ticks.map((at) => show(at * 1000, parts));
+}
+
 /** A moment in a line of text, with only the parts that are not of today:
  * `14:02`, `15 Oct, 14:02` on another day, `15 Oct 2025, 14:02` in another year. */
 export function momentTime(at: Instant, now: Instant = Date.now()) {

@@ -68,7 +68,16 @@ function originReader() {
   // Only the last read that was asked is shown.
   let asked = 0;
   let shown = "";
+  // The last facts of the shown container. An engine that is away gives none.
   let facts = "";
+  let reading = false;
+  // Takes the facts of a new detail, and tells whether the origin must be read for them.
+  const seesChange = (now: string, origin: OriginFacts | null) => {
+    if (now === "") return false;
+    const changed = facts !== "" && now !== facts;
+    facts = now;
+    return changed || (origin === null && !reading);
+  };
   return {
     follow(reader: Reader, at: PaneView) {
       const target = readsOrigin(at.view) ? at.target : null;
@@ -77,14 +86,13 @@ function originReader() {
       reader.local = at.local;
       const key = target === null ? "" : keyOf(target);
       const now = factsKey(at.detail);
-      // The first detail of a container changes nothing: its read is in flight.
-      const changed = facts !== "" && now !== facts;
-      facts = now;
       if (key === shown) {
-        if (changed && target !== null) void reader.read(target);
+        if (target !== null && seesChange(now, reader.origin)) void reader.read(target);
         return;
       }
       shown = key;
+      facts = now;
+      reading = false;
       asked += 1;
       reader.target = target;
       reader.origin = null;
@@ -96,6 +104,7 @@ function originReader() {
     async read(reader: Reader, target: Selection) {
       asked += 1;
       const turn = asked;
+      reading = true;
       try {
         const query = queryOf(target);
         const res = await apiFetch("GET /api/containers/origin?id", { query });
@@ -106,6 +115,8 @@ function originReader() {
         if (turn !== asked) return;
         reader.notice = UNREAD;
         reader.noticeText = "";
+      } finally {
+        if (turn === asked) reading = false;
       }
     },
   };
@@ -123,6 +134,8 @@ const CHANGES: Record<FileChange["kind"], { kind: string; tone: string }> = {
   added: { kind: "Added", tone: "tone-live" },
   deleted: { kind: "Deleted", tone: "tone-danger" },
 };
+
+const RUN_SHELLS = { powershell: "For PowerShell", posix: "For a POSIX shell" };
 
 const fileText = ({ repo, path }: ProjectFile, name: string) =>
   `${name === "" ? repo : name} · ${path}`;
@@ -248,6 +261,11 @@ export function wbContainersOrigin() {
     run(this: Origin) {
       return this.origin?.run ?? "";
     },
+    /** Whose quotes the run command has. */
+    runShell(this: Origin) {
+      const shell = this.origin?.run_shell;
+      return shell === undefined ? "" : RUN_SHELLS[shell];
+    },
     changes(this: Origin) {
       return (this.origin?.changes ?? []).map(({ kind, path }) => ({ ...CHANGES[kind], path }));
     },
@@ -275,8 +293,8 @@ export function wbContainersOrigin() {
       this.copied = (await copyText(text)) ? "rebuilt" : "";
     },
     ports(this: Origin) {
-      const ports = this.detail?.ports ?? [];
-      return this.target ? publishedPorts(ports, window.location.hostname, this.local) : [];
+      if (this.target === null || this.detail === null) return [];
+      return publishedPorts(this.detail, window.location.hostname, this.local);
     },
     noPorts(this: Origin & { ports(): PublishedPort[] }) {
       return this.detail !== null && this.ports().length === 0;

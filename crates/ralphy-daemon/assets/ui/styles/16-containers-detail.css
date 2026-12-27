@@ -220,6 +220,7 @@
   margin-left: auto;
 }
 .containers-card-count,
+.containers-run-shell,
 .containers-image-name {
   font-size: var(--fs-sm);
   color: var(--text-muted);

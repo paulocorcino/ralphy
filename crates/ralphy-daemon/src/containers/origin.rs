@@ -3,9 +3,10 @@
 //! as a file of a registered project.
 
 use std::path::{Component, Path, Prefix};
+use std::time::Duration;
 
 use ralphy_containers::{Change, ContainerNetwork, ContainerOrigin, EngineCause};
-use ralphy_containers::{LabelPaths, Layer, RebuiltDockerfile};
+use ralphy_containers::{LabelPaths, Layer, RebuiltDockerfile, RunShell};
 
 use super::one::OneRead;
 use super::{Containers, EngineKey, ObjectId};
@@ -16,6 +17,8 @@ use crate::routes::blocking_read;
 
 /// The compose files of one label that are looked for.
 const MOST_FILES: usize = 8;
+/// How long the files are looked for: a folder of a project can be on a slow disk.
+const FILES_LIMIT: Duration = Duration::from_secs(3);
 const DOCKERFILE: &str = "Dockerfile";
 
 /// The origin of a container, with its fields at the top of the reply.
@@ -30,6 +33,7 @@ pub(crate) struct Origin {
     #[serde(skip_serializing_if = "Option::is_none")]
     rebuilt: Option<RebuiltDockerfile>,
     run: String,
+    run_shell: RunShell,
     changes: Option<Vec<Change>>,
     networks: Vec<ContainerNetwork>,
     truncated: bool,
@@ -69,6 +73,7 @@ impl Origin {
             dockerfile: files.dockerfile,
             layers: origin.layers,
             run: origin.run,
+            run_shell: origin.run_shell,
             changes: origin.changes,
             networks: origin.networks,
             truncated: origin.truncated,
@@ -89,11 +94,20 @@ impl Containers {
             let kind = kind.ok_or(EngineCause::NotReachable)?;
             let (origin, paths) = client.origin(kind, id.as_str()).await?;
             let registry = registry.to_owned();
-            let files = blocking_read(move || files(&registry, &paths)).await;
-            Ok(Origin::with(origin, files.unwrap_or_default()))
+            let files = found_within(FILES_LIMIT, move || files(&registry, &paths)).await;
+            Ok(Origin::with(origin, files))
         });
         read.await
     }
+}
+
+/// What `find` finds on a thread of its own, or no file after `limit`.
+async fn found_within(limit: Duration, find: impl FnOnce() -> Files + Send + 'static) -> Files {
+    let found = tokio::time::timeout(limit, blocking_read(find)).await;
+    if found.is_err() {
+        tracing::warn!("the files of a container were not found in time");
+    }
+    found.ok().flatten().unwrap_or_default()
 }
 
 fn files(registry: &Path, paths: &LabelPaths) -> Files {

@@ -8,6 +8,7 @@ use serde_json::{json, Value};
 use crate::Fake;
 
 const HISTORY: &str = "images_0a91_history.json";
+const IMAGE: &str = "images_0a91_json.json";
 const MARK: &str = "\u{2022}\u{2022}\u{2022}";
 
 fn folder() -> std::path::PathBuf {
@@ -55,14 +56,21 @@ async fn origin(changed: &[(&str, Option<Value>)]) -> Value {
     answer
 }
 
-/// The lines of a Dockerfile whose layers were made by `newest_first`.
+/// The lines of a Dockerfile whose layers were made by `newest_first`, in an image
+/// that sets no program.
 async fn lines_of(newest_first: &[&str]) -> Vec<String> {
+    lines_in(newest_first, &json!({}), "").await
+}
+
+/// The same for an image with `config`, where each entry has `comment`.
+async fn lines_in(newest_first: &[&str], config: &Value, comment: &str) -> Vec<String> {
     let entry = |text: &&str| {
         json!({ "Id": "", "Created": 7, "CreatedBy": text, "Tags": null,
-            "Size": 0, "Comment": "" })
+            "Size": 0, "Comment": comment })
     };
     let history = newest_first.iter().map(entry).collect();
-    let origin = origin(&[(HISTORY, Some(history))]).await;
+    let image = json!({ "Id": "sha256:0a91", "Config": config });
+    let origin = origin(&[(HISTORY, Some(history)), (IMAGE, Some(image))]).await;
     let lines = origin.pointer("/rebuilt/lines").and_then(Value::as_array);
     let lines = lines.expect("the history has lines");
     let text = |line: &Value| line["text"].as_str().map(str::to_owned);
@@ -235,9 +243,97 @@ async fn a_line_of_either_builder_shows_no_value() {
         ("ONBUILD ENV A=forbidden".into(), "ONBUILD •••"),
         (format!("{nop} VOLUME [/data /x]"), "VOLUME /data /x"),
         (String::new(), "# A layer with no command."),
+        // The line that sets a shell is written with that shell.
+        (
+            "/bin/ash -e -c #(nop)  SHELL [/bin/ash -e -c forbidden]".into(),
+            "SHELL [/bin/ash •••]",
+        ),
+        (format!("{nop} FROMAGE forbidden"), "RUN •••"),
     ];
     for (entry, wanted) in rows {
         assert_eq!(lines_of(&[&entry]).await, [wanted], "{entry}");
+    }
+    let of_buildkit = [
+        ("env TOKEN=forbidden", "ENV TOKEN=•••"),
+        ("ENV\tTOKEN=forbidden", "ENV TOKEN=•••"),
+        ("arg TOKEN=forbidden", "ARG TOKEN=•••"),
+        ("RUN /bin/echo a b # buildkit", "RUN /bin/echo a b"),
+    ];
+    for (entry, wanted) in of_buildkit {
+        let lines = lines_in(&[entry], &json!({}), "buildkit.dockerfile.v0").await;
+        assert_eq!(lines, [wanted], "{entry}");
+    }
+}
+
+#[tokio::test]
+async fn the_words_of_cmd_are_arguments_of_any_entrypoint() {
+    let nop = "/bin/sh -c #(nop) ";
+    let cmd = format!("{nop} CMD [\"forbidden\" \"x\"]");
+    let entrypoints = [
+        r#"ENTRYPOINT ["/entry"]"#,
+        r#"ENTRYPOINT &{["/entry"]}"#,
+        "ENTRYPOINT /entry -x",
+        "ENTRYPOINT\t[/entry]",
+    ];
+    for entrypoint in entrypoints {
+        let entrypoint = format!("{nop} {entrypoint}");
+        let lines = lines_of(&[&cmd, &entrypoint]).await;
+        assert_eq!(lines.last().map(String::as_str), Some("CMD [•••]"));
+    }
+    let none = format!("{nop} ENTRYPOINT []");
+    let program = r#"CMD ["node" "x"]"#;
+    let lines = lines_of(&[program, &none]).await;
+    assert_eq!(lines, ["ENTRYPOINT []", "CMD [\"node\", •••]"]);
+    // One that no line of the history sets, as `docker commit` keeps it.
+    let config = json!({ "Entrypoint": ["/entry"] });
+    let lines = lines_in(&[&cmd], &config, "").await;
+    assert_eq!(lines, ["CMD [•••]"]);
+}
+
+/// `docker commit` writes the `Cmd` of the container as the text of the new layer, and
+/// the new image has the same `Cmd` (Docker 28.1.1).
+#[tokio::test]
+async fn a_commit_shows_no_argument_of_its_container() {
+    let rows = [
+        (
+            json!({ "Cmd": ["mysqld", "--password=forbidden"] }),
+            "RUN mysqld •••",
+        ),
+        (
+            json!({ "Cmd": ["/bin/sh", "-c", "app --password=forbidden"] }),
+            "RUN /bin/sh •••",
+        ),
+        (
+            json!({ "Cmd": ["env", "TOKEN=forbidden", "node"] }),
+            "RUN env •••",
+        ),
+        (json!({ "Cmd": ["USER", "forbidden"] }), "RUN USER •••"),
+        (
+            json!({ "Cmd": ["app --password=forbidden"] }),
+            "RUN app •••",
+        ),
+        (json!({ "Cmd": ["sh"] }), "RUN sh"),
+        // The arguments of an entrypoint: the first one can be a value too.
+        (
+            json!({ "Cmd": ["--password=forbidden"], "Entrypoint": ["/entry"] }),
+            "RUN •••",
+        ),
+    ];
+    for (config, wanted) in rows {
+        let words: Vec<String> = serde_json::from_value(config["Cmd"].clone()).expect("words");
+        let lines = lines_in(&[&words.join(" ")], &config, "").await;
+        assert_eq!(lines, [wanted], "{config}");
+    }
+    // The image has another `Cmd` now, so nothing says what the first word is.
+    for text in [
+        "mysqld --password=forbidden",
+        "forbidden x",
+        "sh -c forbidden",
+        "run forbidden",
+        "user forbidden",
+    ] {
+        let lines = lines_in(&[text], &json!({ "Cmd": ["node"] }), "").await;
+        assert_eq!(lines, ["RUN •••"], "{text}");
     }
 }
 
@@ -324,6 +420,36 @@ async fn the_changes_of_a_container_are_listed_by_kind_up_to_500() {
     let many = origin(&[(&file, Some(added.collect()))]).await;
     assert_eq!(many["changes"].as_array().map(Vec::len), Some(500));
     assert_eq!(many["truncated"], true);
+
+    // The size limit ends the answer inside an item.
+    let limits = Limits {
+        changes: 100,
+        ..Limits::default()
+    };
+    let (fake, _files) = engine(&[(
+        &file,
+        Some(json!([
+            { "Path": "/a", "Kind": 1 },
+            { "Path": "/b", "Kind": 2 },
+            { "Path": format!("/{}", "c".repeat(100)), "Kind": 1 },
+        ])),
+    )]);
+    let engine = fake.connect(&limits).await.expect("it connects");
+    let read = engine
+        .origin(EngineKind::DockerLinux, &"a".repeat(64))
+        .await;
+    let (cut, _) = read.expect("the fake has the container");
+    let wanted = json!([change("added", "/a"), change("deleted", "/b")]);
+    assert_eq!((json!(cut.changes), cut.truncated), (wanted, true));
+
+    let empty = origin(&[(&file, Some(Value::Null))]).await;
+    assert_eq!(
+        empty["changes"],
+        json!([]),
+        "Docker says null for no change"
+    );
+    let odd = origin(&[(&file, Some(json!([{ "Path": 1 }])))]).await;
+    assert_eq!(odd["changes"], Value::Null, "an answer that does not read");
 
     let none = origin(&[(&file, None)]).await;
     assert_eq!(none["changes"], Value::Null, "the engine did not say it");

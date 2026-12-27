@@ -4,7 +4,7 @@
 
    The component of the Origin tab (`wb-containers-origin.ts`) shows it: the networks come
    with its read. */
-import type { ContainerNetwork, ContainerPort } from "./wb-containers-wire.d.ts";
+import type { ContainerDetail, ContainerNetwork, ContainerPort } from "./wb-containers-wire.d.ts";
 import { DASH } from "./wb-machine-reason.ts";
 import { listenAddress, localhostIsTheMachine, portAction } from "./wb-port-action.ts";
 
@@ -30,7 +30,8 @@ type Published = ContainerPort & { public: number };
 // Docker names one port once for IPv4 and once for IPv6: it is one row, the IPv4 address first.
 function grouped(ports: ContainerPort[]) {
   const rows = new Map<string, { port: Published; addresses: string[] }>();
-  const published = ports.filter((port): port is Published => port.public !== null);
+  // Port 0 is one that the engine has not chosen yet.
+  const published = ports.filter((port): port is Published => (port.public ?? 0) !== 0);
   for (const port of published) {
     const key = `${port.public} ${port.private} ${port.protocol ?? "tcp"}`;
     const row = rows.get(key) ?? { port, addresses: [] };
@@ -47,7 +48,7 @@ function grouped(ports: ContainerPort[]) {
 /** The published ports by their port of the host, each with its one action (ADR-0105 D19).
  * `isPageDaemon`: the container is on the daemon of the page. */
 export function publishedPorts(
-  ports: ContainerPort[],
+  { ports, state }: Pick<ContainerDetail, "ports" | "state">,
   pageHost: string,
   isPageDaemon: boolean,
 ): PublishedPort[] {
@@ -57,6 +58,8 @@ export function publishedPorts(
     const socket = { port: port.public, inside, protocol, addresses };
     const action = portAction(pageHost, isPageDaemon, socket);
     const [address = "0.0.0.0"] = addresses;
+    // A container that does not run answers on no port.
+    const href = action.kind === "open" && state === "running" ? action.href : "";
     const here = localhostIsTheMachine(pageHost, isPageDaemon);
     return {
       key,
@@ -64,9 +67,9 @@ export function publishedPorts(
       host: listenAddress(address, port.public, false),
       inside,
       protocol,
-      href: action.kind === "open" ? action.href : "",
-      open: action.kind === "open",
-      copy: action.kind === "copy",
+      href,
+      open: href !== "",
+      copy: href === "",
       copyText: listenAddress(address, port.public, here),
     };
   });

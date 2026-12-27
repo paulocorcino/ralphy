@@ -480,7 +480,8 @@ A large chart of one value over time, with axes. Code: `timeChart` in
 `wb-chart.ts`, drawn by uPlot; the Performance sub-tab shows it for the
 selected item (`03-performance.png`, `04-performance-24h.png`).
 
-- The x axis shows the time of the readings, the y axis the value. The
+- The x axis shows the time of the readings, written by `axisTimes`
+  ([Date and time](./design-system/date-time.md)), the y axis the value. The
   axis text is `--text-muted` at `--fs-xs` in `--font-mono`; the grid and
   the ticks are `--border`.
 - Each series names its line and fill tokens, as the sparkline does.
