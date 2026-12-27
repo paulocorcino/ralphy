@@ -85,6 +85,22 @@ async fn the_sweep_ends_the_tunnels_of_another_daemon_only() {
 }
 
 #[tokio::test]
+async fn a_sweep_fails_only_when_a_process_stays() {
+    let folder = tempfile::tempdir().expect("this test needs a temp dir");
+    let session = folder.path().join("session");
+    let path = session.to_str().expect("a temp path is text");
+    for (gone, swept) in [("11,13", true), ("11", false)] {
+        std::fs::write(&session, "11 old\n12 now\n13 older\n").expect("the file is written");
+        let fake = Fake::new("docker", "1.44")
+            .with("--session", path)
+            .with("--kill-fails", gone);
+        let ended = search(&fake, Limits::default()).end_old_tunnels().await;
+        assert_eq!(ended.is_ok(), swept, "{gone} ended before the kill");
+        assert_eq!(fake.log(), ["listed", "kill 11,13", "listed"]);
+    }
+}
+
+#[tokio::test]
 async fn a_dead_stream_ends_with_an_error() {
     let fake = Fake::new("docker", "1.44");
     let engine = fake.connect(Limits::default()).await.expect("it connects");

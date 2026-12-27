@@ -22,27 +22,37 @@ impl Engines {
     }
 }
 
+/// Why a search runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Cause {
+    /// A page opened the view or asked for it.
+    Page,
+    /// The last one is old and a page still shows the engines.
+    Age,
+}
+
 /// One search, with a log line for each address it tried. A late engine is told
 /// to the pages through `known`.
 pub(super) async fn run(
     search: EngineSearch,
+    cause: Cause,
     known: watch::Sender<Known>,
 ) -> anyhow::Result<Arc<Engines>> {
     let found = search.run().await?;
-    log_tried(&found.tried);
+    log_tried(&found.tried, cause);
     let engines = Arc::new(Engines {
         in_time: found.engines,
         late: OnceLock::new(),
     });
     if let Some(late) = found.late {
-        tokio::spawn(add(late, Arc::clone(&engines), known));
+        tokio::spawn(add(late, cause, Arc::clone(&engines), known));
     }
     Ok(engines)
 }
 
-async fn add(late: LateEngine, engines: Arc<Engines>, known: watch::Sender<Known>) {
+async fn add(late: LateEngine, cause: Cause, engines: Arc<Engines>, known: watch::Sender<Known>) {
     let found = late.answer().await;
-    log_tried(&found.tried);
+    log_tried(&found.tried, cause);
     let late = engines.late.get_or_init(|| found.engines);
     known.send_modify(|known| {
         for engine in late {
@@ -52,9 +62,17 @@ async fn add(late: LateEngine, engines: Arc<Engines>, known: watch::Sender<Known
     });
 }
 
-fn log_tried(tried: &[TriedAddress]) {
+fn log_tried(tried: &[TriedAddress], cause: Cause) {
     for tried in tried {
         let (address, state, code) = (&tried.address, tried.state, &tried.code);
-        tracing::info!(address, ?state, ?code, "looked for a container engine");
+        match cause {
+            Cause::Page => {
+                tracing::info!(address, ?state, ?code, "looked for a container engine");
+            }
+            // Once a minute while a page is open.
+            Cause::Age => {
+                tracing::debug!(address, ?state, ?code, "looked for a container engine");
+            }
+        }
     }
 }

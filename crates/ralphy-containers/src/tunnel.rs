@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use std::pin::Pin;
 use std::process::Stdio;
 use std::task::{ready, Context, Poll};
+use std::time::Duration;
 
 use bollard::errors::Error as ClientError;
 use bollard::BollardRequest;
@@ -56,7 +57,8 @@ impl TunnelCommand {
         command
     }
 
-    fn open(&self) -> io::Result<Tunnel> {
+    /// `exit` is how long the program may outlive its pipes.
+    fn open(&self, exit: Duration) -> io::Result<Tunnel> {
         let mut command = Command::from(self.as_std());
         command
             .stdin(Stdio::piped())
@@ -67,7 +69,7 @@ impl TunnelCommand {
         match (child.stdout.take(), child.stdin.take(), child.stderr.take()) {
             (Some(output), Some(input), Some(errors)) => Ok(Tunnel {
                 pipes: tokio::io::join(output, input),
-                end: End::of(child, errors),
+                end: End::of(child, errors, exit),
             }),
             _ => Err(io::Error::other("the tunnel has no pipes")),
         }
@@ -86,7 +88,10 @@ pub(crate) fn pooled(
         .pool_timer(TokioTimer::new())
         .pool_idle_timeout(limits.idle)
         .pool_max_idle_per_host(limits.idle_tunnels)
-        .build(Connector { command });
+        .build(Connector {
+            command,
+            exit: limits.tunnel_exit,
+        });
     move |request| {
         let answer = client.request(request);
         Box::pin(async move { answer.await.map_err(ClientError::from) })
@@ -94,7 +99,8 @@ pub(crate) fn pooled(
 }
 
 /// The two pipes of a child. They close when it is dropped, and that ends the
-/// child: a killed one would leave its process in the session (spike W6, W9).
+/// child: a killed one would leave its process in the session (spike W6, W9), so
+/// only a child that stays is killed.
 struct Tunnel {
     pipes: Join<ChildStdout, ChildStdin>,
     end: End,
@@ -118,6 +124,7 @@ impl Tunnel {
 #[derive(Clone)]
 struct Connector {
     command: TunnelCommand,
+    exit: Duration,
 }
 
 impl tower_service::Service<Uri> for Connector {
@@ -130,7 +137,7 @@ impl tower_service::Service<Uri> for Connector {
     }
 
     fn call(&mut self, _: Uri) -> Self::Future {
-        std::future::ready(self.command.open().map(TokioIo::new))
+        std::future::ready(self.command.open(self.exit).map(TokioIo::new))
     }
 }
 

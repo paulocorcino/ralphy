@@ -85,13 +85,14 @@ function notSupported({ reason, endpoint }: EngineAnswer): string {
 }
 
 /** Why an engine that is at its address gives no answer. */
-function notReachable({ reason }: EngineAnswer): string {
+function notReachable({ reason, code }: EngineAnswer): string {
   const texts: Partial<Record<EngineReason, string>> = {
     "timed-out": "The engine did not answer in time.",
     refused: "The engine refused the request.",
     "bad-answer": "The engine sent an answer that cannot be read.",
   };
-  return (reason && texts[reason]) ?? "Could not connect to the engine.";
+  const text = (reason && texts[reason]) ?? "Could not connect to the engine.";
+  return code === undefined ? text : `${text.slice(0, -1)} (${code}).`;
 }
 
 function notInstalled({ endpoint }: EngineAnswer): string {
@@ -277,6 +278,20 @@ function engineOf(engine: EngineAnswer, from: Grouped, query: string): EngineVie
   };
 }
 
+/** What tells an engine from the others of its daemon while the list changes. */
+function nameOf({ id, kind, endpoint }: EngineAnswer): string {
+  return id ?? `${kind} ${endpoint ?? ""}`;
+}
+
+/** One key per engine. Two that have the same name are told apart by their order. */
+function engineKeys(host: string, engines: EngineAnswer[]): string[] {
+  const names = engines.map((engine) => nameOf(engine));
+  return names.map((name, at) => {
+    const before = names.slice(0, at).filter((other) => other === name).length;
+    return before === 0 ? `${host}/${name}` : `${host}/${name} ${before + 1}`;
+  });
+}
+
 /** The sidebar group of the daemon of `row`; this computer's when none has its id. */
 function groupFor(row: DaemonContainers, groups: Group[]): Group | null {
   return groups.find((g) => g.daemon === row.daemon) ?? groups.find((g) => g.local) ?? null;
@@ -295,13 +310,14 @@ export function hostsView(
   const shown = shownBy(filter, query);
   return rows.map((row) => {
     const key = row.daemon ?? "local";
+    const keys = engineKeys(key, row.engines);
     return {
       key,
       group: groupFor(row, groups),
       note: row.state === "off" ? "The containers view is off on this host." : "",
       running: `${runningOf(row.engines.flatMap((e) => e.containers))} running`,
       engines: row.engines.map((engine, at) => {
-        const from = { engine: `${key}/${at}`, shown, loads: loadsOf(engine, loads[key]) };
+        const from = { engine: keys[at] ?? key, shown, loads: loadsOf(engine, loads[key]) };
         return engineOf(engine, from, query);
       }),
     };

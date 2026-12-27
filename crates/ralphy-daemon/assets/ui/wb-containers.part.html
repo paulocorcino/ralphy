@@ -14,7 +14,7 @@
               <span class="containers-live-dot" aria-hidden="true"></span>
               <span class="containers-live-text" x-text="liveText()"></span>
             </span>
-            <button class="side-refresh" :class="{ spinning: loading }" :disabled="loading" @click="refresh()"
+            <button class="side-refresh" :class="{ spinning: refreshing }" :disabled="refreshing" @click="refresh()"
                     title="Refresh" aria-label="Refresh containers"><svg x-icon="'refresh-cw'"></svg></button>
           </header>
 

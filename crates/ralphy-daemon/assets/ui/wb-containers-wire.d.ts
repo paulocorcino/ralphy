@@ -69,6 +69,8 @@ export type EngineAnswer = {
   kind: EngineKind;
   state: EngineState;
   reason?: EngineReason;
+  /** The error code or the exit code of an engine tunnel that failed. */
+  code?: string;
   /** The address that failed, when the operator's settings name it. */
   endpoint?: string;
   version: string | null;

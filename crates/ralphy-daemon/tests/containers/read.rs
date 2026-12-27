@@ -1,7 +1,5 @@
 //! What the route answers, and when it asks an engine.
 
-use std::time::Duration;
-
 use ralphy_containers::Place;
 use ralphy_daemon::auth::AuthState;
 use serde_json::json;
@@ -20,10 +18,7 @@ async fn a_search_is_reused_for_60_seconds() {
     assert_eq!(asked(), (1, 2), "two reads at once share the search");
 
     for (later, searches, reads) in [(45, 1, 3), (20, 2, 4)] {
-        // Only the clock of the daemon moves; the engine is a real process.
-        tokio::time::pause();
-        tokio::time::advance(Duration::from_secs(later)).await;
-        tokio::time::resume();
+        crate::later(later).await;
         daemon.containers().await;
         assert_eq!(asked(), (searches, reads), "{later} s later");
     }

@@ -1,10 +1,10 @@
 //! The life of an engine tunnel.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use ralphy_containers::{EngineError, Limits};
 
-use crate::Fake;
+use crate::{Fake, PATIENCE};
 
 #[tokio::test]
 async fn a_dead_tunnel_is_replaced_at_the_next_call() {
@@ -34,4 +34,28 @@ async fn an_idle_tunnel_is_closed_by_the_pool_timer() {
     fake.wait_for("closed", 1).await;
     assert_eq!(fake.requests(), requests, "no later request closed it");
     drop(engine);
+}
+
+#[tokio::test]
+async fn a_tunnel_program_that_does_not_end_is_killed() {
+    let fake = Fake::new("docker", "1.44").with("--outlives", "60000");
+    let limits = Limits {
+        tunnel_exit: Duration::from_secs(1),
+        ..Limits::default()
+    };
+    let engine = fake.connect(limits).await.expect("it connects");
+    let closing = Instant::now();
+    drop(engine);
+    fake.wait_for("closed", 1).await;
+    fake.wait_for("still", 1).await;
+
+    // It writes a line every 50 ms while it runs.
+    let until = Instant::now() + PATIENCE;
+    let mut before = 0;
+    while fake.count("still") != before {
+        assert!(Instant::now() < until, "the program still runs");
+        before = fake.count("still");
+        tokio::time::sleep(Duration::from_millis(1000)).await;
+    }
+    assert!(closing.elapsed() >= limits.tunnel_exit, "it had its time");
 }

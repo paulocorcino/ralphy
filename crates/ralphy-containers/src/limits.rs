@@ -22,6 +22,8 @@ pub struct Limits {
     pub idle: Duration,
     /// The unused engine tunnels that stay open.
     pub idle_tunnels: usize,
+    /// How long the program of a tunnel may run after its pipes are closed.
+    pub tunnel_exit: Duration,
     pub watch: WatchTimes,
 }
 
@@ -63,6 +65,7 @@ impl Default for Limits {
             sampled: 50,
             idle: Duration::from_secs(15),
             idle_tunnels: 2,
+            tunnel_exit: Duration::from_secs(30),
             watch: WatchTimes::default(),
         }
     }

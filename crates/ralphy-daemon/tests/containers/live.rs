@@ -2,7 +2,7 @@
 
 use std::time::{Duration, Instant};
 
-use ralphy_containers::{Limits, WatchTimes};
+use ralphy_containers::{Limits, Place, WatchTimes};
 use ralphy_daemon::auth::AuthState;
 use ralphy_daemon::protocol::{self, Command, Frame};
 use serde_json::{json, Value};
@@ -14,7 +14,7 @@ use crate::{Daemon, Fake, DAEMON_ID};
 /// How long a test waits for something that must happen.
 pub(crate) const PATIENCE: Duration = Duration::from_secs(20);
 /// How long a test waits for something that must not happen.
-const QUIET: Duration = Duration::from_millis(800);
+pub(crate) const QUIET: Duration = Duration::from_millis(800);
 const NEVER: Duration = Duration::from_secs(3600);
 
 const START: &str = r#"{"Type":"container","Action":"start","Actor":{"ID":"c1"}}"#;
@@ -25,7 +25,7 @@ const PULL: &str = r#"{"Type":"image","Action":"pull","Actor":{"ID":"busybox:1.3
 pub(crate) const DOCKER: &str = "11111111-2222-4333-8444-555555555555";
 
 /// Times where only the event stream speaks.
-fn only_events() -> WatchTimes {
+pub(crate) fn only_events() -> WatchTimes {
     WatchTimes {
         group: Duration::from_millis(300),
         load: NEVER,
@@ -47,7 +47,13 @@ async fn serve<const N: usize>(engines: [&Fake; N], watch: WatchTimes) -> (Daemo
 }
 
 async fn serve_within<const N: usize>(engines: [&Fake; N], limits: Limits) -> (Daemon, u16) {
-    let places = engines.map(Fake::place);
+    serve_places(engines.map(Fake::place), limits).await
+}
+
+pub(crate) async fn serve_places<const N: usize>(
+    places: [Place; N],
+    limits: Limits,
+) -> (Daemon, u16) {
     let daemon = Daemon::with_limits(places, AuthState::localhost(), limits);
     let port = listen(&daemon).await;
     (daemon, port)
@@ -101,7 +107,7 @@ pub(crate) async fn wait_until(what: &str, mut done: impl FnMut() -> bool) {
 }
 
 /// A channel whose engine is watched, with the frame of the opening read.
-async fn watched(engine: &Fake, port: u16) -> Channel {
+pub(crate) async fn watched(engine: &Fake, port: u16) -> Channel {
     let mut channel = list_channel(port).await;
     let opened = next(&mut channel, "containers.dirty", PATIENCE).await;
     assert_eq!(
@@ -150,6 +156,8 @@ async fn with_no_page_the_engine_gets_no_call() {
     })
     .await;
     let log = engine.log();
+    // The kept search is old now, and no page wants a new one.
+    crate::later(61).await;
     tokio::time::sleep(QUIET).await;
     assert_eq!(engine.log(), log, "nothing is read after the last page");
 

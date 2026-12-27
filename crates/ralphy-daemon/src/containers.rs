@@ -7,18 +7,19 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use futures_util::future::join_all;
-use ralphy_containers::{EngineAnswer, EngineSearch, FoundEngine, TunnelMarker};
+use ralphy_containers::{EngineAnswer, EngineSearch, TunnelMarker};
 
 use crate::single_flight::SingleFlight;
 
 mod engines;
 mod feed;
+mod followed;
 mod reader;
 mod setting;
 #[cfg(test)]
 mod tests;
 
-use engines::Engines;
+use engines::{Cause, Engines};
 #[cfg(test)]
 pub(crate) use feed::EngineLoad;
 use feed::Feed;
@@ -26,7 +27,8 @@ pub(crate) use feed::{EngineId, Load, News, Subscription};
 pub(crate) use setting::set_enabled;
 use setting::Setting;
 
-/// How long the found engines are used before the next read searches again.
+/// How long the found engines are used before the next read, or the watch of an
+/// open page, searches again.
 const SEARCH_KEPT: Duration = Duration::from_secs(60);
 
 #[derive(Debug)]
@@ -44,7 +46,8 @@ pub(crate) struct Containers {
 /// Which search a read uses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Search {
-    /// The last one, while it is younger than [`SEARCH_KEPT`].
+    /// The last one, while it is younger than [`SEARCH_KEPT`] or while a page
+    /// shows the engines: the watch renews it then.
     Kept,
     /// One made now; a search that already runs is shared.
     New,
@@ -97,13 +100,29 @@ impl Containers {
     }
 
     /// The engines of the last search, or of one made now.
-    async fn engines(&self) -> anyhow::Result<Arc<Engines>> {
+    async fn engines(&self, cause: Cause) -> anyhow::Result<Arc<Engines>> {
         if !self.swept.swap(true, Ordering::Relaxed) {
             tokio::spawn(sweep(self.search.clone()));
         }
         let (search, known) = (self.search.clone(), self.feed.known());
-        let search = || engines::run(search, known);
-        Ok(self.found.get((), search).await?)
+        let search = || engines::run(search, cause, known);
+        let found = self.found.get((), search).await?;
+        if let Some(roll) = self.feed.roll() {
+            roll.keep(Arc::clone(&found));
+        }
+        Ok(found)
+    }
+
+    async fn found_by(&self, which: Search) -> anyhow::Result<Arc<Engines>> {
+        match which {
+            Search::New => self.found.forget_kept(&()),
+            Search::Kept => {
+                if let Some(found) = self.feed.roll().and_then(|roll| roll.found()) {
+                    return Ok(found);
+                }
+            }
+        }
+        self.engines(Cause::Page).await
     }
 
     /// Every engine of this machine with its containers now, or its reason.
@@ -111,11 +130,12 @@ impl Containers {
         if !self.enabled() {
             return Ok(View::Off([]));
         }
-        if which == Search::New {
-            self.found.forget_kept(&());
-        }
-        let found = self.engines().await?;
-        let answers = found.iter().map(FoundEngine::read);
+        let found = self.found_by(which).await?;
+        let roll = self.feed.roll();
+        let followed = roll.map_or_else(Vec::new, |roll| roll.followed());
+        let answers = followed::rows(&found, &followed)
+            .into_iter()
+            .map(followed::Row::read);
         Ok(View::On(join_all(answers).await))
     }
 }

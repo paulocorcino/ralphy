@@ -78,12 +78,25 @@ impl WslContainers {
     }
 
     fn sweep(&self) -> Result<usize, SweepFailed> {
-        let listed = run(&self.in_session(["sh", "-c", LIST_TUNNELS]))?;
+        let listed = self.list()?;
         let old = old_tunnels(&listed, &self.marker);
-        if !old.is_empty() {
-            run(&self.in_session(["kill"].into_iter().chain(old.iter().copied())))?;
+        if old.is_empty() {
+            return Ok(0);
+        }
+        let killed = run(&self.in_session(["kill"].into_iter().chain(old.iter().copied())));
+        if let Err(error) = killed {
+            // `kill` fails too when a process ended after the list was read.
+            let now = self.list()?;
+            let left = old_tunnels(&now, &self.marker);
+            if left.iter().any(|process| old.contains(process)) {
+                return Err(error);
+            }
         }
         Ok(old.len())
+    }
+
+    fn list(&self) -> Result<String, SweepFailed> {
+        run(&self.in_session(["sh", "-c", LIST_TUNNELS]))
     }
 }
 

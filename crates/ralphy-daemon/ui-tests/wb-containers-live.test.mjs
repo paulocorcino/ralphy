@@ -28,7 +28,7 @@ const withLocals = (scope, locals) =>
 const reply = (body, status = 200) => ({ ok: status === 200, status, json: () => Promise.resolve(body) });
 
 // The tab in front on a page with a fake socket. Each read waits in `reads` until `answer`.
-async function livePage(t, { environment = "Windows 11" } = {}) {
+async function livePage(t, { environment = "Windows 11", pageIs = "visible" } = {}) {
   const sockets = pageSockets();
   const reads = [];
   swapFetch(t, (url) => {
@@ -43,7 +43,7 @@ async function livePage(t, { environment = "Windows 11" } = {}) {
   const loaded = loadComponent("wbContainers", { window: fakeWindow() });
   const { scope: tab, shell, window, document } = loaded;
   window.WBDaemon = sockets.d;
-  document.visibilityState = "visible";
+  document.visibilityState = pageIs;
   shell.$store.projects.fleetThis = { environment, os: "windows", daemon_name: "pc" };
   // Run the `x-effect` of the tab with `active` in front.
   const front = (active) => {
@@ -60,8 +60,12 @@ async function livePage(t, { environment = "Windows 11" } = {}) {
   };
   front("containers");
   const ws = sockets.sockets[0];
-  sockets.open(ws);
-  await answer();
+  // The read of the tab, then the one of the channel that opens.
+  if (pageIs === "visible") {
+    await answer();
+    sockets.open(ws);
+    await answer();
+  }
   const send = (verb, name) => sockets.withFakes(() => sockets.push(ws, "containers", verb, fixture(name)));
   return { ...sockets, tab, shell, ws, reads, front, visibility, answer, send };
 }
@@ -95,6 +99,7 @@ test("the tab opens one containers channel and closes it when it hides", async (
   page.front("containers");
   const second = channelsOf(page.ws, "containers").at(-1);
   await page.answer();
+  await page.answer();
   // A page hidden for a moment keeps its channel.
   page.visibility("hidden");
   page.visibility("visible");
@@ -112,18 +117,19 @@ test("the tab opens one containers channel and closes it when it hides", async (
 
 test("a dirty frame reads the list again", async (t) => {
   const page = await livePage(t);
-  runIn(page.tab, "toggle('01ARZ3NDEKTSV4RRFFQ69G5FAV/1')");
-  assert.equal(page.reads.length, 1);
+  const { key } = host(page).engines[1];
+  runIn(page.tab, `toggle('${key}')`);
+  const before = page.reads.length;
   page.send("containers.dirty", "containers-dirty");
-  assert.equal(page.reads.length, 2);
+  assert.equal(page.reads.length, before + 1);
   page.send("containers.dirty", "containers-dirty");
   page.send("containers.dirty", "containers-dirty");
-  assert.equal(page.reads.length, 2, "one read at a time");
+  assert.equal(page.reads.length, before + 1, "one read at a time");
   await page.answer();
-  assert.equal(page.reads.length, 3, "the frames that came during the read make one more");
+  assert.equal(page.reads.length, before + 2, "the frames that came during the read make one more");
   await page.answer();
-  assert.equal(page.reads.length, 3);
-  assert.equal(valueIn(page.tab, "opened('01ARZ3NDEKTSV4RRFFQ69G5FAV/1')"), false, "the fold is kept");
+  assert.equal(page.reads.length, before + 2);
+  assert.equal(valueIn(page.tab, `opened('${key}')`), false, "the fold is kept");
 });
 
 test("a row shows the CPU and memory of the last frame", async (t) => {
@@ -159,13 +165,39 @@ test("a WSL host says its load is the virtual machine's", async (t) => {
   }
 });
 
-test("a channel that opens again reads the list", async (t) => {
+test("each open of the channel reads the list", async (t) => {
   const page = await livePage(t);
+  assert.equal(page.reads.length, 2, "the first open too");
   const [first] = channelsOf(page.ws, "containers");
   closeChannel(page, page.ws, first, "overflow");
   assert.equal(valueIn(page.tab, binding("containers-live", "x-show")), false);
-  assert.equal(page.reads.length, 1);
+  assert.equal(page.reads.length, 2);
   page.withFakes(() => lastRetry(page, 3000).fn());
   assert.equal(channelsOf(page.ws, "containers").length, 2);
-  assert.equal(page.reads.length, 2);
+  assert.equal(page.reads.length, 3);
+});
+
+test("a page that loads hidden reads the engines when it shows", async (t) => {
+  const page = await livePage(t, { pageIs: "hidden" });
+  assert.equal(page.reads.length, 0);
+  page.visibility("visible");
+  assert.equal(page.reads.length, 1);
+});
+
+test("Refresh spins only for a read that the user asked for", async (t) => {
+  const page = await livePage(t);
+  const spins = () => [
+    valueIn(page.tab, binding("side-refresh", ":class")).spinning,
+    valueIn(page.tab, binding("side-refresh", ":disabled")),
+  ];
+  const before = page.reads.length;
+  page.send("containers.dirty", "containers-dirty");
+  assert.equal(page.reads.length, before + 1, "an automatic read runs");
+  assert.deepEqual(spins(), [false, false]);
+  runIn(page.tab, binding("side-refresh", "@click"));
+  assert.deepEqual(spins(), [true, true]);
+  await page.answer();
+  assert.deepEqual(spins(), [true, true], "the read of the user is the next one");
+  await page.answer();
+  assert.deepEqual(spins(), [false, false]);
 });

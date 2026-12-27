@@ -19,6 +19,11 @@
 //!   does. A line `fail <text>` of the events does it while they are open.
 //! - `--session <file>` answers the commands that a session of WSL containers
 //!   runs: `sh` prints the file, and `kill <pid> …` is a line of the log.
+//! - `--kill-fails <pid>,…` makes `kill` fail, and those processes are gone.
+//! - `--outage <file>` is a state that a test changes: with `stopped` in the file
+//!   each answer is a 500 with no body, and with `silent` there is no answer.
+//! - `--outlives <ms>` runs that long after the end of the input, and writes
+//!   `still` to the log all that time.
 //! - `--die-once <path>` ends at the first request of that path, with no answer.
 
 use std::fs::OpenOptions;
@@ -53,6 +58,9 @@ struct Asked {
     die_once: Option<String>,
     ends_with: Option<String>,
     session: Option<PathBuf>,
+    kill_fails: Option<String>,
+    outage: Option<PathBuf>,
+    outlives: u64,
 }
 
 impl Asked {
@@ -70,6 +78,9 @@ impl Asked {
                 "--die-once" => asked.die_once = Some(value),
                 "--ends-with" => asked.ends_with = Some(value),
                 "--session" => asked.session = Some(value.into()),
+                "--kill-fails" => asked.kill_fails = Some(value),
+                "--outage" => asked.outage = Some(value.into()),
+                "--outlives" => asked.outlives = value.parse().unwrap_or(0),
                 _ => {}
             }
         }
@@ -79,7 +90,14 @@ impl Asked {
     fn is_silent_at(&self, target: &str) -> bool {
         let (_, path) = split_version(target);
         let silent = self.silent_at.as_ref();
-        silent.is_some_and(|(at, n)| at == path && requests_of(&self.log, path) == *n)
+        self.outage_is("silent")
+            || silent.is_some_and(|(at, n)| at == path && requests_of(&self.log, path) == *n)
+    }
+
+    fn outage_is(&self, state: &str) -> bool {
+        let file = self.outage.as_ref();
+        let now = file.and_then(|file| std::fs::read_to_string(file).ok());
+        now.is_some_and(|now| now == state)
     }
 
     fn dies_at(&self, target: &str) -> bool {
@@ -101,10 +119,34 @@ fn in_session(asked: &Asked, session: &Path, command: &[String]) -> io::Result<(
             io::stdout().write_all(&std::fs::read(session)?)
         }
         Some((program, processes)) if program == "kill" => {
-            note(&asked.log, &format!("kill {}", processes.join(",")))
+            note(&asked.log, &format!("kill {}", processes.join(",")))?;
+            match &asked.kill_fails {
+                Some(gone) => fail_to_kill(session, gone),
+                None => Ok(()),
+            }
         }
         _ => serve(asked),
     }
+}
+
+/// Fails as `kill` does when the processes `gone` ended before it.
+fn fail_to_kill(session: &Path, gone: &str) -> io::Result<()> {
+    let gone: Vec<&str> = gone.split(',').collect();
+    let listed = std::fs::read_to_string(session)?;
+    let stays = |line: &&str| !gone.iter().any(|one| line.split(' ').next() == Some(one));
+    let left: Vec<&str> = listed.lines().filter(stays).collect();
+    std::fs::write(session, left.join("\n"))?;
+    fail("No such process")
+}
+
+/// Runs on after the end of the input, as a program that hangs does.
+fn outlive(asked: &Asked) -> io::Result<()> {
+    let until = std::time::Instant::now() + Duration::from_millis(asked.outlives);
+    while std::time::Instant::now() < until {
+        note(&asked.log, "still")?;
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    Ok(())
 }
 
 /// Fails with `text` on standard error.
@@ -138,7 +180,8 @@ fn serve(asked: &Asked) -> io::Result<()> {
             break;
         }
     }
-    note(&asked.log, "closed")
+    note(&asked.log, "closed")?;
+    outlive(asked)
 }
 
 /// Writes one answer. `false` when the client closed the pipes during the delay.
@@ -200,6 +243,9 @@ fn stream(log: &Path, events: &Path, requests: &Receiver<String>) -> io::Result<
 }
 
 fn body_of(asked: &Asked, version: Option<&str>, path: &str) -> (u16, Vec<u8>) {
+    if asked.outage_is("stopped") {
+        return (500, Vec::new());
+    }
     if let Some((_, status)) = asked.status.as_ref().filter(|(bad, _)| bad == path) {
         return (*status, Vec::new());
     }

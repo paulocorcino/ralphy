@@ -141,7 +141,9 @@ is read from the exit code and the error code of `wslc` (`WSLC_E_*`,
 A tunnel ends when the backend closes its pipes; none was left in the
 session in the spike. A process that `session run` started and that the
 backend killed instead keeps running in the session (spike W6, W9), so the
-backend closes a tunnel and does not kill it. A daemon that was killed left
+backend closes a tunnel and does not kill it. A tunnel program that still runs
+30 s after its pipes are closed is killed through its own process handle. A
+daemon that was killed left
 no tunnel when this was measured (T6). As a second protection, the first
 time a page opens the view after a daemon start, the daemon ends each
 process in the session whose environment holds `RALPHY_ENGINE_TUNNEL` with
@@ -160,7 +162,9 @@ only for an **ephemeral console** (D15).
 opens the view, never on the daemon's start path, and again when the view
 opens and the last search is older than 60 s. The Refresh button asks for a
 new search whatever the age of the last one (`fresh=1`), and shares a search
-that already runs. It tries, in parallel, the
+that already runs. While a page shows the view, the daemon also searches again
+when the last search is older than 60 s, so an engine that starts is shown
+within about a minute. It tries, in parallel, the
 endpoint of `DOCKER_HOST` and of the current Docker context, the platform
 defaults, the Docker Desktop pipes of both engines, the Podman sockets and
 pipes, and an engine tunnel when `wslc` is on the `PATH`. `wslc` is read in
@@ -189,7 +193,10 @@ state are states of the engine, each with its reason. They are never an
 empty list (ADR-0070). A pipe that answers HTTP 500 with an empty body is
 "engine stopped" (the Docker Desktop pipe of the engine not in use). A pipe
 or socket that does not exist is "not installed"; when a search did reach an
-engine there and it is now gone, the engine is "engine stopped". A rootless Podman engine
+engine there and it is now gone, the engine is "engine stopped". While a page
+shows the view, a later search does not take away an engine that the daemon
+reached: the engine keeps its version and its state, and a read gives the last
+failure at once, without a call to it, until the engine answers again. A rootless Podman engine
 whose `/info` reports the `cgroupfs` cgroup driver is "limited": its load is
 not shown, because its stats do not describe the container, and its list is
 read again every 30 s while the view is open, because its events may not

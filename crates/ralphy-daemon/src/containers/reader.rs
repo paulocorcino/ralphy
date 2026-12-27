@@ -1,16 +1,21 @@
 //! The reader of one engine while a page shows it (ADR-0105 D13): its event
 //! stream, opened again when it ends or when the engine stops answering.
 
+use std::sync::Arc;
+
 use futures_util::StreamExt as _;
-use ralphy_containers::{Engine, EngineFacts, WatchTimes};
+use ralphy_containers::{Engine, EngineError, EngineFacts, EngineKind, WatchTimes};
 use tokio::sync::watch;
 use tokio::time::Instant;
 
 use super::feed::{EngineId, Known};
+use super::followed::Followed;
 
 pub(super) struct Reader {
+    followed: Arc<Followed>,
     engine: Engine,
     id: EngineId,
+    kind: EngineKind,
     limited: bool,
     times: WatchTimes,
     known: watch::Sender<Known>,
@@ -18,23 +23,25 @@ pub(super) struct Reader {
     changed: watch::Sender<()>,
 }
 
-/// Whether the engine answered last time.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Standing {
-    Up,
-    Down,
+impl Drop for Reader {
+    fn drop(&mut self) {
+        tracing::debug!(id = ?self.id, kind = ?self.kind, "stopped watching a container engine");
+    }
 }
 
 impl Reader {
     pub(super) fn new(
-        engine: Engine,
-        facts: &EngineFacts,
+        followed: Arc<Followed>,
+        (engine, facts): (&Engine, &EngineFacts),
         times: WatchTimes,
         known: watch::Sender<Known>,
     ) -> Self {
+        tracing::debug!(id = ?facts.id, kind = ?facts.kind, "started watching a container engine");
         Self {
-            engine,
+            followed,
+            engine: engine.clone(),
             id: facts.id.clone(),
+            kind: facts.kind,
             limited: facts.limited,
             times,
             known,
@@ -62,22 +69,25 @@ impl Reader {
         }
     }
 
-    /// Opens the event stream, and opens it again each time it is lost.
+    /// Opens the event stream, and opens it again each time it is lost. The page
+    /// reads once why an engine is lost.
     async fn keep_open(&self) {
-        let mut standing = Standing::Up;
         loop {
             let opened = Instant::now();
-            tokio::select! {
+            let answer = tokio::select! {
                 biased;
-                () = self.hear() => {}
-                () = self.check(&mut standing) => {}
-            }
-            // The engine may be gone: the page reads why, once.
-            if standing == Standing::Up {
+                () = self.hear() => self.engine.ping().await,
+                error = self.check() => Err(error),
+            };
+            let news = match answer {
+                Ok(()) => self.followed.regain(),
+                Err(error) => self.followed.lose(error),
+            };
+            if news {
                 self.mark();
             }
-            standing = Standing::Down;
             tokio::time::sleep_until(opened + self.times.reopen).await;
+            tracing::debug!(id = ?self.id, kind = ?self.kind, "reconnecting to a container engine");
         }
     }
 
@@ -91,11 +101,14 @@ impl Reader {
 
     /// Checks the engine until it does not answer. The first answer is a mark: the
     /// changes made before the stream was open sent no event to it.
-    async fn check(&self, standing: &mut Standing) {
+    async fn check(&self) -> EngineError {
         let mut first = true;
-        while self.engine.ping().await.is_ok() {
-            *standing = Standing::Up;
-            if std::mem::take(&mut first) {
+        loop {
+            if let Err(error) = self.engine.ping().await {
+                return error;
+            }
+            let back = self.followed.regain();
+            if std::mem::take(&mut first) || back {
                 self.mark();
             }
             tokio::time::sleep(self.times.ping).await;

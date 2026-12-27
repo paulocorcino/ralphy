@@ -203,15 +203,17 @@ fn engines(tried: Vec<Tried>) -> Vec<FoundEngine> {
     let mut found: Vec<FoundEngine> = Vec::new();
     for (place, answer) in tried {
         let engine = match answer {
-            Ok(reached) => Some(FoundEngine::reached(reached)),
+            Ok(reached) => Some(FoundEngine::reached(&place, reached)),
             Err(failure) => {
                 shown(&place, failure, &known).map(|failure| FoundEngine::failed(&place, failure))
             }
         };
         // Two addresses of one engine are one engine, and so are two that fail
         // in the same way.
-        if let Some(engine) = engine.filter(|new| !found.iter().any(|old| old.is_same(new))) {
-            found.push(engine);
+        let Some(engine) = engine else { continue };
+        match found.iter_mut().find(|old| old.is_same(&engine)) {
+            Some(old) => old.absorb(engine),
+            None => found.push(engine),
         }
     }
     found

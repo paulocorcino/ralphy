@@ -43,8 +43,8 @@ export type ContainersHandlers = {
   /** The lists of an engine changed. */
   onDirty: () => void;
   onLoad: (frame: ContainersLoad) => void;
-  /** Each open of the channel; `reopened` is false on the first one. */
-  onOpen: (reopened: boolean) => void;
+  /** Each open of the channel, the first one too. */
+  onOpen: () => void;
   onClosed: () => void;
 };
 
@@ -270,8 +270,8 @@ export function createSubscriptions({
     const sub = channelSubscription(
       "containers",
       {
-        onOpen: (_send, reopened) => {
-          onOpen(reopened);
+        onOpen: () => {
+          onOpen();
         },
         onPush: (f, inner) => {
           if (f.verb === "containers.dirty") onDirty();

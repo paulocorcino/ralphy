@@ -8,6 +8,7 @@ use std::time::Duration;
 use futures_util::future::{BoxFuture, FutureExt as _};
 use tokio::io::AsyncReadExt as _;
 use tokio::process::{Child, ChildStderr};
+use tokio::sync::oneshot;
 
 /// How long a tunnel whose pipes ended waits for its program to end too.
 const EXIT_WAIT: Duration = Duration::from_secs(1);
@@ -51,15 +52,19 @@ fn is_code(word: &str) -> bool {
     (named || word.contains("_E_")) && word.len() <= 80 && word.chars().all(upper)
 }
 
-/// The end of the program of one tunnel, to ask for once its pipes ended.
+/// The end of the program of one tunnel, to ask for once its pipes ended. The
+/// tunnel drops it after them, and that starts the time the program has to end.
 pub(super) struct End {
+    _open: oneshot::Sender<()>,
     waited: Option<BoxFuture<'static, io::Result<()>>>,
 }
 
 impl End {
-    /// Reads what `child` says about a failure, and waits for it.
-    pub(super) fn of(child: Child, errors: ChildStderr) -> Self {
-        let ended = tokio::spawn(end_of(child, errors));
+    /// Reads what `child` says about a failure, and waits for it. One that still
+    /// runs `exit` after its pipes are closed is killed.
+    pub(super) fn of(child: Child, errors: ChildStderr, exit: Duration) -> Self {
+        let (open, closed) = oneshot::channel();
+        let ended = tokio::spawn(end_within(child, errors, closed, exit));
         let waited = async move {
             match tokio::time::timeout(EXIT_WAIT, ended).await {
                 Ok(ended) => ended.map_err(io::Error::other)?,
@@ -67,6 +72,7 @@ impl End {
             }
         };
         Self {
+            _open: open,
             waited: Some(waited.boxed()),
         }
     }
@@ -82,7 +88,26 @@ impl End {
     }
 }
 
-async fn end_of(mut child: Child, mut errors: ChildStderr) -> io::Result<()> {
+async fn end_within(
+    mut child: Child,
+    errors: ChildStderr,
+    closed: oneshot::Receiver<()>,
+    exit: Duration,
+) -> io::Result<()> {
+    let too_late = async {
+        // Nothing is sent: the other half is dropped with the pipes.
+        let _dropped = closed.await;
+        tokio::time::sleep(exit).await;
+    };
+    tokio::select! {
+        ended = end_of(&mut child, errors) => return ended,
+        () = too_late => {}
+    }
+    log::warn!("the program of an engine tunnel did not end, so it was killed");
+    child.kill().await
+}
+
+async fn end_of(child: &mut Child, mut errors: ChildStderr) -> io::Result<()> {
     let mut text = Vec::new();
     (&mut errors).take(TEXT_READ).read_to_end(&mut text).await?;
     // A full pipe would stop the program.

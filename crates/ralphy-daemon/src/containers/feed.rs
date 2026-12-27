@@ -7,11 +7,14 @@ use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::time::Duration;
 
 use futures_util::future::join_all;
-use ralphy_containers::{ContainerLoad, Engine, EngineFacts, LoadSample};
+use ralphy_containers::{ContainerLoad, Engine, EngineFacts, FoundEngine, LoadSample};
 use tokio::sync::{watch, Notify};
-use tokio::task::{AbortHandle, JoinSet};
+use tokio::task::AbortHandle;
+use tokio::time::Instant;
 
-use super::{reader, Containers};
+use super::engines::{Cause, Engines};
+use super::followed::{is_replaced, Followed, Roll};
+use super::{reader, Containers, SEARCH_KEPT};
 use crate::sampler::Sampler;
 
 /// The ID that an engine says, or `None` for one that says none.
@@ -53,9 +56,16 @@ pub(crate) struct EngineLoad {
 
 /// The task that reads, while a subscription holds it.
 #[derive(Debug)]
-struct Watch(AbortHandle);
+struct Watch {
+    roll: Arc<Roll>,
+    _task: Task,
+}
 
-impl Drop for Watch {
+/// A task that ends when this is dropped.
+#[derive(Debug)]
+struct Task(AbortHandle);
+
+impl Drop for Task {
     fn drop(&mut self) {
         self.0.abort();
     }
@@ -84,6 +94,12 @@ impl Feed {
     pub(super) fn known(&self) -> watch::Sender<Known> {
         self.known.clone()
     }
+
+    /// What the watch knows; `None` while no page shows the engines.
+    pub(super) fn roll(&self) -> Option<Arc<Roll>> {
+        let watch = self.watch.lock().unwrap_or_else(PoisonError::into_inner);
+        Some(Arc::clone(&watch.upgrade()?.roll))
+    }
 }
 
 impl Containers {
@@ -97,7 +113,12 @@ impl Containers {
             .unwrap_or_else(PoisonError::into_inner);
         let watch = held.upgrade().unwrap_or_else(|| {
             self.feed.known.send_replace(Known::default());
-            Arc::new(Watch(tokio::spawn(run(Arc::clone(self))).abort_handle()))
+            let roll = Arc::<Roll>::default();
+            let task = tokio::spawn(run(Arc::clone(self), Arc::clone(&roll)));
+            Arc::new(Watch {
+                roll,
+                _task: Task(task.abort_handle()),
+            })
         });
         *held = Arc::downgrade(&watch);
         let known = self.feed.known.subscribe();
@@ -143,7 +164,7 @@ impl Subscription {
 }
 
 /// Reads for the pages until it is aborted.
-async fn run(containers: Arc<Containers>) {
+async fn run(containers: Arc<Containers>, roll: Arc<Roll>) {
     let due = Arc::new(Notify::new());
     let tell = Arc::clone(&due);
     let sampler = Sampler::new(Arc::new(move |_: &_| tell.notify_one()));
@@ -151,10 +172,11 @@ async fn run(containers: Arc<Containers>) {
     let mut watched = Watched::default();
     loop {
         if containers.enabled() {
-            watched.follow(&containers).await;
+            watched.follow(&containers, &roll).await;
             watched.sample(&containers).await;
         } else {
             watched = Watched::default();
+            roll.clear();
             containers.feed.known.send_modify(|known| known.load = None);
         }
         due.notified().await;
@@ -165,45 +187,56 @@ async fn run(containers: Arc<Containers>) {
 #[derive(Default)]
 struct Watched {
     searched: bool,
+    /// When the last search failed; the next one waits as long as after a good one.
+    failed: Option<Instant>,
     engines: Vec<Sampled>,
-    /// One reader per engine. They end when this is dropped.
-    readers: JoinSet<()>,
 }
 
 struct Sampled {
+    followed: Arc<Followed>,
     engine: Engine,
     facts: EngineFacts,
     last: Option<LoadSample>,
+    _reader: Task,
 }
 
 impl Watched {
-    /// Starts a reader for each engine that has none. Only the first call makes a
-    /// search; a later one takes what a read of the page found meanwhile.
-    async fn follow(&mut self, containers: &Containers) {
-        let found = if self.searched {
-            containers.found.get_if_read(&()).await
-        } else {
-            self.searched = true;
-            let found = containers.engines().await;
-            found
-                .inspect_err(|e| tracing::warn!(error = format!("{e:#}"), "no engine is watched"))
-                .ok()
+    /// Starts a reader for each engine that has none, and ends that of an engine
+    /// whose address now leads to another one.
+    async fn follow(&mut self, containers: &Containers, roll: &Roll) {
+        let Some(found) = self.search(containers).await else {
+            return;
         };
-        let found = found.iter().flat_map(|found| found.iter());
-        for (engine, facts) in found.filter_map(|engine| engine.answered()) {
-            if self.engines.iter().any(|old| old.facts.id == facts.id) {
-                continue;
+        self.engines
+            .retain(|old| !is_replaced(&old.followed, &found));
+        for engine in found.iter() {
+            let old = |old: &Sampled| engine.replaces(old.followed.engine());
+            if !self.engines.iter().any(old) {
+                self.engines.extend(Sampled::start(engine, containers));
             }
-            let known = containers.feed.known.clone();
-            let times = containers.search.limits().watch;
-            let reader = reader::Reader::new(engine.clone(), facts, times, known);
-            self.readers.spawn(reader.run());
-            self.engines.push(Sampled {
-                engine: engine.clone(),
-                facts: facts.clone(),
-                last: None,
-            });
         }
+        let followed = self.engines.iter().map(|one| Arc::clone(&one.followed));
+        roll.follow(followed.collect());
+    }
+
+    /// The last search, or a new one when that is old: an engine that starts
+    /// while a page is open is found with no action of a person.
+    async fn search(&mut self, containers: &Containers) -> Option<Arc<Engines>> {
+        if self.failed.is_some_and(|at| at.elapsed() < SEARCH_KEPT) {
+            return containers.found.get_if_read(&()).await;
+        }
+        let cause = if std::mem::replace(&mut self.searched, true) {
+            Cause::Age
+        } else {
+            Cause::Page
+        };
+        let found = containers.engines(cause).await;
+        self.failed = found.is_err().then(Instant::now);
+        found
+            .inspect_err(|e| {
+                tracing::warn!(error = format!("{e:#}"), "no search for container engines");
+            })
+            .ok()
     }
 
     /// Takes one load sample of every engine whose load is that of its containers.
@@ -225,6 +258,22 @@ impl Watched {
 }
 
 impl Sampled {
+    /// `None` for an engine that the search did not reach.
+    fn start(found: &FoundEngine, containers: &Containers) -> Option<Self> {
+        let (engine, facts) = found.answered()?;
+        let followed = Followed::new(found.clone());
+        let known = containers.feed.known.clone();
+        let times = containers.search.limits().watch;
+        let reader = reader::Reader::new(Arc::clone(&followed), (engine, facts), times, known);
+        Some(Self {
+            followed,
+            engine: engine.clone(),
+            facts: facts.clone(),
+            last: None,
+            _reader: Task(tokio::spawn(reader.run()).abort_handle()),
+        })
+    }
+
     /// `None` when the engine did not answer within `limit`: one that hangs must
     /// not hold back the load of the others.
     async fn sample(&mut self, limit: Duration) -> Option<EngineLoad> {

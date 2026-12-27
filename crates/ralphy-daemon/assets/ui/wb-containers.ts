@@ -38,6 +38,8 @@ export function wbContainers() {
     daemons: null as DaemonContainers[] | null,
     error: "",
     loading: false,
+    /** Whether a read that the user asked for is not done. */
+    refreshing: false,
     /** Whether the channel is open. */
     live: false,
     /** The last load frame of each daemon. */
@@ -59,11 +61,15 @@ export function wbContainers() {
         return;
       }
       this.$store.machine.watch();
+      this.show();
+    },
+    // A hidden page reads nothing: `pageChanged` calls this when it shows.
+    show() {
+      if (channel !== null || document.visibilityState === "hidden") return;
       this.hold();
       void this.load();
     },
     hold() {
-      if (channel !== null || document.visibilityState === "hidden") return;
       channel = window.WBDaemon.subscribeContainers({
         onDirty: () => {
           void this.load();
@@ -71,10 +77,10 @@ export function wbContainers() {
         onLoad: (frame) => {
           this.loads = { ...this.loads, [frame.daemon ?? "local"]: frame };
         },
-        // A channel that opens again may have lost frames.
-        onOpen: (reopened) => {
+        // No frame tells what changed before the channel was open.
+        onOpen: () => {
           this.live = true;
-          if (reopened) void this.load();
+          void this.load();
         },
         onClosed: () => {
           this.lost();
@@ -98,9 +104,8 @@ export function wbContainers() {
         hidden = setTimeout(() => {
           this.drop();
         }, HIDDEN_CLOSE_MS);
-      } else if (channel === null) {
-        this.hold();
-        void this.load();
+      } else {
+        this.show();
       }
     },
     // Reads never overlap: a call during a read makes one more after it.
@@ -132,9 +137,11 @@ export function wbContainers() {
         this.error = UNREAD;
       }
       this.loading = wanted !== null;
+      if (fresh) this.refreshing = false;
     },
     // The Refresh button: the only read that does not take the daemon's kept search.
     refresh() {
+      this.refreshing = true;
       return this.load(true);
     },
     // The switch changed while the tab is on screen: read again.

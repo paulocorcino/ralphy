@@ -7,6 +7,7 @@
 
 mod access;
 mod live;
+mod lost;
 mod read;
 mod wsl;
 
@@ -29,6 +30,13 @@ use ralphy_daemon::identity::Identity;
 use ralphy_daemon::{router_with_engines, StorePaths};
 use serde_json::{json, Value};
 use tower::ServiceExt as _;
+
+/// Moves only the clock of the daemon: an engine is a real process.
+async fn later(seconds: u64) {
+    tokio::time::pause();
+    tokio::time::advance(Duration::from_secs(seconds)).await;
+    tokio::time::resume();
+}
 
 const DAEMON_ID: &str = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
 
@@ -67,7 +75,11 @@ impl Fake {
     }
 
     fn command(&self) -> TunnelCommand {
-        let program = PathBuf::from(env!("CARGO_BIN_EXE_daemon_engine_test_child"));
+        self.run_by(Path::new(env!("CARGO_BIN_EXE_daemon_engine_test_child")))
+    }
+
+    /// The same engine behind another name of the fake.
+    fn run_by(&self, program: &Path) -> TunnelCommand {
         TunnelCommand::new(program, self.arguments.clone())
     }
 
