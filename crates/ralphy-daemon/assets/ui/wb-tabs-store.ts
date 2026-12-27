@@ -19,10 +19,11 @@
    store as `tabs`, after `release`. `tabsStore` builds it without Alpine, so
    `node --test` can test it (ADR-0073 D3, D6). Opening a Changes row into a
    diff tab is in wb-tabs-store-diff.ts, opening a file into a tab in
-   wb-tabs-store-open.ts, the tab menu in wb-tabs-store-menu.ts, the stored
-   view in wb-tabs-store-view.ts, and the viewer-pane decision in
-   wb-tabs-panes.ts.
+   wb-tabs-store-open.ts, the close in wb-tabs-store-close.ts, the tab menu in
+   wb-tabs-store-menu.ts, the stored view in wb-tabs-store-view.ts, and the
+   viewer-pane decision in wb-tabs-panes.ts.
    --------------------------------------------------------------------------- */
+import { closeTab } from "./wb-tabs-store-close.ts";
 import { openDiff } from "./wb-tabs-store-diff.ts";
 import { fetchContent, openLink, openTab } from "./wb-tabs-store-open.ts";
 import { closeItems, renderMenu, showSlotMenu } from "./wb-tabs-store-menu.ts";
@@ -403,28 +404,9 @@ export function tabsStore(deps: TabsStoreDeps) {
       this.splitRatio = ratio;
     },
 
+    // A tab closed by its button, its menu or its owner (wb-tabs-store-close.ts).
     closeTab(id: string) {
-      const idx = this.tabs.findIndex((t) => t.id === id);
-      const tab = this.tabs[idx];
-      if (!tab || !tab.closable) return; // Consoles never closes
-      // A closed tab takes its pin with it (a mirror follows the active tab).
-      this.slot = WBSplit.afterClose(this.slot, id);
-      if (this.lastLeft === id) this.lastLeft = null;
-      WBViewer.close(id);
-      this.tabs.splice(idx, 1);
-      // The consoles go back to the stage and keep running.
-      if (tab.kind === "console") this.placeConsoleTabs();
-      if (this.active === id) {
-        // fall back to the neighbour, else the Consoles tab
-        const next = this.tabs[idx] ?? this.tabs[idx - 1] ?? this.tabs[0];
-        if (next) this.activate(next.id);
-      } else {
-        // A background close can still be the slot's pane: repaint.
-        void window.Alpine.nextTick(() => {
-          this.syncViewer();
-        });
-      }
-      this.persistView();
+      closeTab(this, id);
     },
 
     // --- the per-client view: the open file tabs (issue #339) ----------------
