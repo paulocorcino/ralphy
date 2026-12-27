@@ -462,7 +462,8 @@ item in the Resources tab. Code: `sparkline` in `wb-chart.ts`, drawn by
 uPlot in a holder `.resources-spark` of 72 × 32 px on `--log-bg`, with a
 `--border` line and `--radius-sm` corners.
 
-- The y scale is 0 to 100 %. The x scale is the time of each reading.
+- The y scale is 0 to 100 %, with a little room at both ends so that a line
+  at 0 shows. The x scale is the time of each reading.
 - The line is 1 px. Each item names two tokens: CPU `--console-text` on a
   `--console-bg` fill, memory `--info` on a `--surface` fill.
   `wb-chart.ts` reads the values of the tokens with `getComputedStyle`
@@ -483,9 +484,32 @@ selected item (`03-performance.png`, `04-performance-24h.png`).
   axis text is `--text-muted` at `--fs-xs` in `--font-mono`; the grid and
   the ticks are `--border`.
 - Each series names its line and fill tokens, as the sparkline does.
-- No legend; the cursor shows a vertical line in `--border-focus`.
+- No legend; the cursor shows a vertical line in `--border-focus`. A chart
+  with two lines of different units has its legend in the head of its card:
+  a short line in the color of each series, then its name and unit.
+- A second scale, on the right, is for a series of another unit that is
+  compared at the same time: `side: "right"` on the series and `units` for
+  both sides. Both scales start at 0, only the left one draws the grid, and
+  each axis writes its unit. The second series has no color under it.
 - It shares the rules of the sparkline: colors read when it is made,
   nothing drawn while hidden, the failure text in its place.
+
+### Stats tile
+
+One number of a container over its last load sample, in the Stats tab of the
+[Detail pane](./design-system/detail-pane.md) (`containers/03-containers-stats.png`).
+Code: `.containers-tile` in `wb-containers-detail.part.html`, built by
+`wb-containers-load.ts`.
+
+- A box with a `--border` line, in a grid `.containers-tiles` that wraps: the
+  label in `--text-muted` at `--fs-xs`, the value in `--text-strong` at
+  `--fs-xl` with tabular figures, and a note in `--text-muted` at `--fs-xs`.
+- CPU: the value, and a [Sparkline](#sparkline) `.containers-tile-spark`
+  24px high, from 0 to the highest sample (at least 1 %). Memory: the amount,
+  `Limit 1.0 GB`, and a bar of its share of the limit. Network and disk: two
+  rates, in and out or read and write, and the totals `since start`.
+  Processes: the count of PIDs.
+- A value that is not known is `—`, never 0.
 
 ### Resources tab
 

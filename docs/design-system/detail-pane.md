@@ -94,9 +94,15 @@ From `wb-containers-detail.part.html`:
 - **Lost line:** a line of a rebuilt file that lost its source,
   `.containers-lost`: `--warn`, a dotted underline and a warning icon. One
   line above the block says what the mark means.
+- **Stats:** the [Stats tiles](../DESIGN-SYSTEM.md#stats-tile), then a
+  [card](./card.md) `Last 5 minutes` with a
+  [Time chart](../DESIGN-SYSTEM.md#time-chart) 220px high, CPU on the left
+  scale and memory on the right one, and one line that says how often the
+  load is read. An engine that gives no load, a container that does not run
+  and one with no sample yet show one note in their place.
 - **Network:** tables as the mounts table, `.containers-mounts`, and the
   containers it reaches as [badges](./chip-badge.md). A published port has
-  `Open` or `Copy address`.
+  `Open` or `Copy address`. Up to 480px of the tab a table scrolls sideways.
 - **Log:** `.containers-log`, on `--window-bg`, the lines as text nodes. A
   line of an error is in `--danger`. Above it: `All` and `Errors`, the
   checkboxes `Follow` and `Time`, and the number of lines. With `Errors` on,

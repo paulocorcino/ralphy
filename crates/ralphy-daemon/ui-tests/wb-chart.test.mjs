@@ -150,3 +150,27 @@ test("a chart whose library fails to load shows the failure text", async () => {
   await settle();
   assert.equal(at.textContent, VENDOR_FAILURE_TEXT);
 });
+
+test("a time chart takes a second scale on the right", async () => {
+  const uplot = fakeUplot();
+  const { deps } = chartDeps(() => Promise.resolve({ ok: true, module: uplot.module }));
+  const spec = {
+    series: [
+      { stroke: "--console-text", fill: "--console-bg" },
+      { stroke: "--border-focus", side: "right" },
+    ],
+    units: { left: "%", right: " MB" },
+  };
+  timeChart(holder(), spec, deps).update(DATA);
+  await settle();
+  const { series, axes, scales } = uplot.made[0].opts;
+  assert.equal(series[1].scale, undefined);
+  assert.equal(series[2].scale, "right");
+  assert.equal(series[2].fill, undefined, "a line with no fill token has no color under it");
+  assert.equal(axes.length, 3);
+  assert.deepEqual([axes[2].scale, axes[2].side], ["right", 1]);
+  assert.deepEqual(axes[1].values(null, [0, 10]), ["0%", "10%"]);
+  assert.deepEqual(axes[2].values(null, [200]), ["200 MB"]);
+  assert.equal(scales.right.range(null, null, 400)[0], 0, "both scales start at 0");
+  assert.equal(scales.y.range(null, null, 20)[0], 0);
+});

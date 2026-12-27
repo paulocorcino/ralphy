@@ -10,7 +10,7 @@ containers, with the label `ralphy.check=1426` and names that start with
 
 | Script | What it does |
 | --- | --- |
-| `wb_containers_1426.py` | The rail item opens the tab; the containers of the check show under their compose project; an exited one shows its code; the list and its load change by themselves, for Docker and for WSL containers; the filters narrow the list; the switch turns the view off and on. Then the detail pane (`detail_scenarios.py`): Overview, Logs, Stop and Start; Shell in a Docker and in a WSL container, whose processes are gone after its tab closes, and of two shells in one container only those of the closed tab; and the same on a phone. Also a start on a port in use (`More detail`), a container that ends with code 1 after Start (`View logs`), and a shell in an image with no `sh`. Exit 0 = all pass. |
+| `wb_containers_1426.py` | The rail item opens the tab; the containers of the check show under their compose project; an exited one shows its code; the list and its load change by themselves, for Docker and for WSL containers; the filters narrow the list; the switch turns the view off and on. Then the detail pane (`detail_scenarios.py`): Overview, Logs, Stop and Start; Shell in a Docker and in a WSL container, whose processes are gone after its tab closes, and of two shells in one container only those of the closed tab; and the same on a phone. Also a start on a port in use (`More detail`), a container that ends with code 1 after Start (`View logs`), and a shell in an image with no `sh`. Then the Stats, Origin and Network tabs and "Show values" (`tabs_scenarios.py`), with a scratch project, a network, a volume and two images of the check. Exit 0 = all pass. |
 
 Run from the repo root, with Docker running and the image `alpine:latest`. Where
 `wslc` is installed, WSL containers need that image too (`wslc pull alpine:latest`):
@@ -19,7 +19,7 @@ Run from the repo root, with Docker running and the image `alpine:latest`. Where
 python tests/browser/containers/wb_containers_1426.py
 ```
 
-With `list` or `detail` after it, the script runs only that half.
+With `list`, `detail`, `tabs` or `hosts` after it, the script runs only that part.
 
 The screenshots go to `.ralphy/screenshots/containers-1426/`. Compare
 them with the mockups of `docs/design-system/containers/`:
@@ -33,3 +33,7 @@ them with the mockups of `docs/design-system/containers/`:
 | `phone-logs.png` | `10-phone-logs.png` |
 | `containers-error-detail.png`, `containers-view-logs.png`, `phone-error-detail.png` | No mockup: [more detail](../../../docs/design-system/more-detail.md) |
 | `shell-tab.png` | `11-shell-tab.png` |
+| `stats.png`, `stats-chart.png`, `phone-stats.png` | `03-containers-stats.png` |
+| `origin.png`, `origin-run.png`, `phone-origin.png` | `04-containers-origin.png` |
+| `origin-rebuilt.png`, `origin-changes.png` | `12-origin-rebuilt.png` |
+| `network.png`, `phone-network.png` | `05-containers-network.png` |

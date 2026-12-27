@@ -392,6 +392,8 @@ interface WindowEventMap {
   /** The container whose log to follow, or none, and whether it runs. */
   "workbench:containers-tail": CustomEvent<import("./wb-containers-logs.ts").Tail>;
   /** The container that the detail pane shows, on which tab. */
+  /** The samples of load of each container changed (wb-containers.ts). */
+  "workbench:containers-load": CustomEvent<{ ring: import("./wb-containers-load.ts").Ring }>;
   "workbench:containers-view": CustomEvent<import("./wb-containers-origin.ts").PaneView>;
   /** The followed log ended because its container did. */
   "workbench:containers-log-ended": CustomEvent<null>;

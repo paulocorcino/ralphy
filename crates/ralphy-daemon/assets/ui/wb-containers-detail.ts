@@ -7,8 +7,8 @@
    or the list changes: the daemon tells a change of the list, and the detail has
    no frame of its own. It has the buttons that start, stop and restart the
    container (`wb-containers-actions.ts`), and the one that opens a shell in it.
-   It tells the Logs tab which log to follow, and the Origin and Network tabs
-   which container they show. A value that may not be shown is one mark, whatever
+   It tells the Logs tab which log to follow, and the Stats, Origin and Network
+   tabs which container they show. A value that may not be shown is one mark, whatever
    its length, until the operator asks for the values. Those are kept here only:
    they go when the container, the tab, the page's visibility or the pane changes.
 
@@ -47,7 +47,7 @@ import { drawMoreDetail } from "./wb-more-detail.ts";
 
 const SHORT_ID = 12;
 
-export type DetailView = "overview" | "logs" | "origin" | "network";
+export type DetailView = "overview" | "logs" | "stats" | "origin" | "network";
 
 const firstView = (): DetailView => "overview";
 
@@ -151,7 +151,8 @@ export function wbContainersDetail() {
       this.running = false;
       this.reread();
     },
-    // The Logs tab follows a log only while it shows; so do Origin and Network with their read.
+    // The Logs tab follows a log only while it shows; so do Origin and Network with their read,
+    // and Stats with its charts.
     tell() {
       const shown = this.holding ? this.target : null;
       const tail = this.view === "logs" ? shown : null;

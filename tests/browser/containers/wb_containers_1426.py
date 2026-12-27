@@ -24,11 +24,14 @@ Scenarios h to l are the detail pane, its operations and errors, its shell and
 Scenarios m to o are the hosts, with scratch peers on this machine:
             `hosts_scenarios.py`
 
+Scenarios p to t are the Stats, Origin and Network tabs and "Show values", on the desk and
+            on a phone: `tabs_scenarios.py`
+
 Screenshots: .ralphy/screenshots/containers-1426/
 
 It needs Docker running and the image alpine:latest, in WSL containers too.
 Run: python tests/browser/containers/wb_containers_1426.py   (exit 0 = all pass)
-With `list`, `detail` or `hosts` after it, only those scenarios run.
+With `list`, `detail`, `tabs` or `hosts` after it, only those scenarios run.
 """
 
 import os
@@ -43,6 +46,7 @@ from playwright.sync_api import sync_playwright
 
 import detail_scenarios as detail
 import hosts_scenarios as hosts
+import tabs_scenarios as tabs
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "resources"))
 from wb_resources_popup_1455 import (  # noqa: E402
@@ -284,6 +288,24 @@ def run_detail(browser, page, base, has_wslc, port):
     detail.scenario_phone(browser, base, check, SHOTS, ready, port)
 
 
+def run_tabs(browser, page, base, has_wslc, store):
+    def open_tab(shown_page):
+        shown_page.goto(base)
+        ready(shown_page)
+        shown_page.locator('.rail button[title^="Containers"]').click()
+        shown_page.locator(".container-row").first.wait_for(state="visible", timeout=30000)
+
+    open_tab(page)
+    tabs.run(page, check, SHOTS, store)
+    if has_wslc:
+        tabs.run_wslc(page, check, SHOTS)
+    context = browser.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
+    phone = context.new_page()
+    open_tab(phone)
+    tabs.run(phone, check, SHOTS, store, "phone-")
+    context.close()
+
+
 def run_hosts(browser, base, store):
     source = REPO_ROOT / "crates" / "ralphy-daemon" / "src" / "peer.rs"
     version = re.search(r"pub const PEER_PROTOCOL_VERSION: u32 = (\d+);", source.read_text(encoding="utf-8"))
@@ -306,6 +328,7 @@ def main(only):
     has_wslc = shutil.which("wslc") is not None
     daemon = None
     log = open(Path(store) / "daemon.log", "w+", encoding="utf-8", errors="replace")
+    objects = tabs.Objects(docker, labels, IMAGE)
     try:
         make_containers(made)
         detail.make_web(docker, labels, IMAGE, PROJECT, made)
@@ -313,6 +336,8 @@ def main(only):
         detail.make_failing(docker, labels, IMAGE, used, made)
         if has_wslc:
             start_one("wslc", "ralphy-check-wsl", in_wsl)
+        if only in ("", "tabs"):
+            objects.make(store)
         daemon = start_daemon(port, store, log)
         if not wait_listening(base):
             check("the daemon answers", False)
@@ -327,6 +352,8 @@ def main(only):
                 run_list(page, made, in_wsl, has_wslc)
             if only in ("", "detail"):
                 run_detail(browser, page, base, has_wslc, used)
+            if only in ("", "tabs"):
+                run_tabs(browser, page, base, has_wslc, store)
             # The page asks `/api/setup`, which a named daemon answers with 401.
             errors = [e for e in page_errors if "401" not in e]
             check("e the page logs no error", not errors, str(errors))
@@ -339,6 +366,7 @@ def main(only):
             stop(daemon)
         remove_containers("docker", made)
         remove_containers("wslc", in_wsl)
+        objects.remove()
         if not all(results):
             log.seek(0)
             print("".join(line for line in log if " WARN " in line or "ERROR" in line))

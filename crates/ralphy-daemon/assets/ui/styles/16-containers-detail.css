@@ -267,6 +267,23 @@ pre.containers-code,
   border-bottom: 1px solid var(--border);
   overflow-wrap: anywhere;
 }
+.containers-changed .badge {
+  justify-self: start;
+}
+.containers-port-open {
+  text-decoration: none;
+}
+/* On a phone a table of the Network tab scrolls sideways: a word is never cut. */
+@container containers (max-width: 480px) {
+  .containers-network .containers-mounts {
+    display: block;
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+  .containers-network .containers-mounts :is(th, td) {
+    padding-inline: var(--space-2);
+  }
+}
 .containers-layer-size {
   text-align: right;
   color: var(--text-muted);
@@ -281,4 +298,84 @@ pre.containers-code,
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* Stats: the tiles of the last load sample, then the last five minutes. */
+.containers-stats {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+.containers-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
+  gap: var(--space-6);
+}
+.containers-tile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-6);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.containers-tile-label,
+.containers-tile-note {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+.containers-tile-value {
+  font-size: var(--fs-xl);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+/* Two rates in one value. */
+.containers-tile.network .containers-tile-value,
+.containers-tile.disk .containers-tile-value {
+  font-size: var(--fs-lg);
+}
+.containers-tile-bar {
+  height: 4px;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--border);
+}
+.containers-tile-fill {
+  display: block;
+  height: 100%;
+  background: var(--text-muted);
+}
+.containers-tile-spark {
+  display: block;
+  height: 24px;
+  margin-top: auto;
+  overflow: hidden;
+}
+.containers-legend {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+.containers-legend::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 2px;
+  margin-right: var(--space-2);
+  vertical-align: middle;
+}
+.containers-legend-cpu {
+  margin-left: auto;
+}
+.containers-legend-cpu::before {
+  background: var(--console-text);
+}
+.containers-legend-memory::before {
+  background: var(--info);
+}
+.containers-load-chart {
+  height: 220px;
+  overflow: hidden;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
 }

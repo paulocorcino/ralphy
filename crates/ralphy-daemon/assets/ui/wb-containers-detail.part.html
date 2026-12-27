@@ -38,6 +38,8 @@
                     :aria-selected="view === 'overview'" @click="showTab('overview')">Overview</button>
             <button type="button" class="seg-btn containers-tab-logs" role="tab" :class="{ on: view === 'logs' }"
                     :aria-selected="view === 'logs'" @click="showTab('logs')">Logs</button>
+            <button type="button" class="seg-btn containers-tab-stats" role="tab" :class="{ on: view === 'stats' }"
+                    :aria-selected="view === 'stats'" @click="showTab('stats')">Stats</button>
             <button type="button" class="seg-btn containers-tab-origin" role="tab" :class="{ on: view === 'origin' }"
                     :aria-selected="view === 'origin'" @click="showTab('origin')">Origin</button>
             <button type="button" class="seg-btn containers-tab-network" role="tab" :class="{ on: view === 'network' }"
@@ -101,6 +103,33 @@
               </template>
             </dl>
             <p class="containers-detail-note" x-show="leftOut()">Some items are not shown.</p>
+          </div>
+
+          <div class="containers-stats" x-data="wbContainersStats" x-show="open()"
+               @workbench:containers-view.window="follow($event.detail)"
+               @workbench:containers-listed.window="listed($event.detail)"
+               @workbench:containers-load.window="sample($event.detail)">
+            <p class="containers-detail-note containers-stats-note" x-show="note()" x-text="note()"></p>
+            <div class="containers-tiles" x-show="loaded()">
+              <template x-for="t in tiles()" :key="t.key">
+                <section class="containers-tile" :class="t.key">
+                  <span class="containers-tile-label" x-text="t.label"></span>
+                  <strong class="containers-tile-value" x-text="t.value"></strong>
+                  <span class="containers-tile-note" x-show="t.note" x-text="t.note"></span>
+                  <span class="containers-tile-bar" x-show="t.bar" aria-hidden="true"><span class="containers-tile-fill" :style="t.bar"></span></span>
+                  <span class="containers-tile-spark" x-show="t.key === 'cpu'" x-effect="drawSpark($el, t)" aria-hidden="true"></span>
+                </section>
+              </template>
+            </div>
+            <section class="sec-card containers-load-card" x-show="loaded()">
+              <div class="sec-card-head">
+                <span class="sec-card-title"><i class="bi bi-graph-up" aria-hidden="true"></i> Last 5 minutes</span>
+                <span class="containers-legend containers-legend-cpu">CPU %</span>
+                <span class="containers-legend containers-legend-memory">Memory</span>
+              </div>
+              <div class="containers-load-chart" x-effect="drawChart($el)"></div>
+            </section>
+            <p class="containers-detail-note containers-stats-rhythm" x-show="loaded()">Every 5 s while this view is open.</p>
           </div>
 
           <div class="containers-read" x-data="wbContainersOrigin"
