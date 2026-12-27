@@ -161,6 +161,8 @@ export function wbResources(chartDeps: ChartDeps = liveChartDeps, own: OwnWindow
   return component([], {
     /** What the operator chose, by daemon key. */
     views: emptyRecord<MachineView>(),
+    /** Whether a narrow tab shows the chosen item, not the list, by daemon key. */
+    details: emptyRecord<boolean>(),
     /** The last `machine.detail` frame of each machine. */
     latest: emptyRecord<DetailFrame>(),
     /** The last `top` frame of each machine, for `wb-resources-top.ts`. */
@@ -290,6 +292,16 @@ export function wbResources(chartDeps: ChartDeps = liveChartDeps, own: OwnWindow
     },
     select(item: ItemKey) {
       this.choose({ item });
+      this.showDetail(true);
+    },
+    // A narrow tab shows the list or the chosen item; a wide one shows both (14-resources.css).
+    showDetail(open: boolean) {
+      const key = this.machineKey();
+      if (key !== null) this.details = { ...this.details, [key]: open };
+    },
+    bodyClass() {
+      const key = this.machineKey();
+      return key !== null && this.details[key] === true ? "has-detail" : "";
     },
     // The sparkline of a row, made once per holder and fed on each reading.
     drawSpark(holder: HTMLElement, item: Pick<ResourceItem, "spark" | "data">) {

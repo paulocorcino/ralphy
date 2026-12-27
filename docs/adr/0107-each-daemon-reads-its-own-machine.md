@@ -297,6 +297,11 @@ A machine with more shows the three fullest and a button, `+5 disks`, that
 shows all of them in the same place. A disk that is not shown is never fuller
 than one that is. A disk whose space is not known shows "—" and the reason.
 
+A narrow tab (560px or less, such as on a phone) shows one thing at a time:
+the list of items, then the chart of the item the operator taps, with a button
+back to the list. It has no "Detach". The width of the tab decides, not the
+device, so a narrow window does the same.
+
 **D15. Top consumers is one flat table** of the 10 heaviest by CPU,
 memory or I/O, with a "Belongs to" column (D4): a console, an engine
 container, an operating system service, or "—". On Windows the I/O column is all I/O of the process

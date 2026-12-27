@@ -78,6 +78,11 @@ export function shell() {
         void this.$store.runs.hydrateRuns();
         sendWindow(window, "workbench:board-refresh", { trigger: "runs" });
       });
+      // On a phone the sidebar floats over the canvas, so it leaves for the tab
+      // its own button asked for ("Expand" in the load summary).
+      window.addEventListener("workbench:tab-open", () => {
+        if (this.phone()) this.sideOpen = false;
+      });
       // The Alpine store `checkouts` hears `unknown checkout` and copies the
       // desk's checkouts once the boot desk lands (wb-checkouts-store.ts).
       // oxlint-disable-next-line typescript/no-unnecessary-condition -- kept as it was

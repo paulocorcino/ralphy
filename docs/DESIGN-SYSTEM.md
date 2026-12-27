@@ -515,6 +515,11 @@ The approved mockup is `resources/03-performance.png`.
   `--surface-hi`.
 - A value that is not known shows `—`, and the row's title says why, with
   the words of the [load summary](./design-system/machine-meter.md).
+- In a tab of 560px or less, such as on a phone, the list takes the full
+  width and the large chart does not show. A tap on a row shows the chart of
+  that item in place of the list, with a [Button](./design-system/button.md)
+  `.resources-back`, "All", above it that shows the list again. The rhythm and
+  "Detach" do not show.
 - "Expand" in the load summary is a button with no box, in
   `--console-text` at `--fs-xs`, at the right of the summary head.
 
@@ -606,6 +611,8 @@ The Top consumers sub-tab: the 10 heaviest processes of the machine
 - A value that is not known shows `—` and its title says why, with the
   words of the load summary: never `0`. On the first reading CPU and I/O
   are not known yet.
+- In a tab of 560px or less a process takes two lines: the name, CPU, Memory
+  and I/O, then what it belongs to. The path, GPU and User do not show.
 
 ### Ports table
 

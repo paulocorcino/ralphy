@@ -468,3 +468,17 @@ test("a machine attention request opens the Resources tab", async () => {
   ]);
   await restore();
 });
+
+test("a click on an item shows its chart in a narrow tab, and All shows the list again", async () => {
+  const page = performancePage();
+  try {
+    const shows = () => valueIn(page.tab, binding(page.markup, "resources-body", ":class"));
+    assert.equal(shows(), "", "the tab opens on the list");
+    clickItem(page, "Memory");
+    assert.equal(shows(), "has-detail");
+    runIn(page.tab, binding(page.markup, "resources-back", "@click"));
+    assert.equal(shows(), "");
+  } finally {
+    await page.restore();
+  }
+});

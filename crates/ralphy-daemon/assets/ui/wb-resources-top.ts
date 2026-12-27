@@ -65,7 +65,7 @@ export type TopColumn = {
   sortable: boolean;
   /** Whether the head is plain text, not a button. */
   plain: boolean;
-  /** `top-num` for a figure column, which is right aligned. */
+  /** `top-<key>`, and `top-num` for a figure column, which is right aligned. */
   cls: string;
   /** The `aria-sort` of the head. */
   aria: string;
@@ -167,7 +167,7 @@ export function columnsOf(sort: TopSort, withGpu = false): TopColumn[] {
     on: c.sort === sort,
     sortable: c.sort !== null,
     plain: c.sort === null,
-    cls: FIGURES.has(c.key) ? "top-num" : "",
+    cls: FIGURES.has(c.key) ? `top-num top-${c.key}` : `top-${c.key}`,
     aria: c.sort === sort ? "descending" : "none",
   }));
 }
