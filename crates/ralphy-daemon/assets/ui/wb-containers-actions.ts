@@ -102,7 +102,10 @@ export async function operate(target: Selection, operation: Operation): Promise<
     const payload = { daemon, engine, id };
     const reply = await window.WBDaemon.observe(`engine.container.${operation}`, payload);
     if (!WBFail.isError(reply)) return null;
-    return { cause: WBFail.failed(reply, failed), engineText: reply.engine_text ?? "" };
+    // A peer that gave no answer may still do it: that is no "could not".
+    const unknown = WBFail.codeOf(reply) === "containers-result-unknown";
+    const cause = unknown ? WBFail.cause(reply, failed) : WBFail.failed(reply, failed);
+    return { cause, engineText: reply.engine_text ?? "" };
   } catch {
     const cause = WBFail.failed({ status: "error", reason: WBFail.transport }, failed);
     return { cause, engineText: "" };

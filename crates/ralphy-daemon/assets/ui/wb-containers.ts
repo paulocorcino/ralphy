@@ -1,6 +1,6 @@
 /* ---------------------------------------------------------------------------
-   The Containers tab: the container engines of this machine with their
-   containers, or why an engine cannot be read (ADR-0105 D9, D13, D14;
+   The Containers tab: the container engines of this machine and of its peers
+   with their containers, or why a host or an engine cannot be read (ADR-0105 D9, D13, D14;
    ADR-0073 D2).
 
    `wbContainers` is on the `.containers-tab` element. It reads the route when
@@ -20,6 +20,8 @@
 import { component, emptyRecord } from "./wb-alpine.ts";
 import type { AlpineMagics } from "./wb-alpine.ts";
 import { apiFetch } from "./wb-api.ts";
+import { heardAt, noEngineAnywhere } from "./wb-containers-hosts.ts";
+import type { Heard } from "./wb-containers-hosts.ts";
 import { allOff, counts, hostLoadText, hostsView } from "./wb-containers-view.ts";
 import type { EngineView, Filter, HostView, RowView } from "./wb-containers-view.ts";
 import type { ContainersLoad, DaemonContainers } from "./wb-containers-wire.d.ts";
@@ -31,6 +33,8 @@ const UNREAD = "Could not read the containers.";
 const everyContainer = (): Filter => "all";
 /** How long a hidden page keeps its channel: a short look at another app ends nothing. */
 const HIDDEN_CLOSE_MS = 30000;
+/** How often the age of a list is written again. */
+const AGE_MS = 30000;
 
 /** The container that the detail pane shows, with the names of where it is. */
 export type Selection = {
@@ -46,6 +50,7 @@ export type Selection = {
 export function wbContainers() {
   let channel: { close: () => void } | null = null;
   let hidden: ReturnType<typeof setTimeout> | undefined;
+  let clock: number | undefined;
   // Whether a read is wanted, and whether it searches for engines again.
   let wanted: boolean | null = null;
   let reading: Promise<void> | null = null;
@@ -66,6 +71,10 @@ export function wbContainers() {
     selected: null as Selection | null,
     /** The last load frame of each daemon. */
     loads: emptyRecord<ContainersLoad>(),
+    /** When each host last gave its list. */
+    heard: emptyRecord<number>(),
+    /** The time of the last read or tick, from which the ages are counted. */
+    now: 0,
     /** Whether the tab was on screen at the last look. */
     here: false,
     filter: everyContainer(),
@@ -93,6 +102,9 @@ export function wbContainers() {
     },
     hold() {
       sendWindow(window, "workbench:containers-holding", { on: true });
+      clock = window.setInterval(() => {
+        this.now = Date.now();
+      }, AGE_MS);
       channel = window.WBDaemon.subscribeContainers({
         onDirty: () => {
           void this.load();
@@ -116,6 +128,7 @@ export function wbContainers() {
     },
     drop() {
       clearTimeout(hidden);
+      window.clearInterval(clock);
       channel?.close();
       channel = null;
       sendWindow(window, "workbench:containers-holding", { on: false });
@@ -151,12 +164,15 @@ export function wbContainers() {
       this.loading = true;
       this.error = "";
       try {
-        const query: Record<string, number> = fresh ? { local: 1, fresh: 1 } : { local: 1 };
-        const res = await apiFetch("GET /api/containers?local", { query });
+        const query: Record<string, number> = fresh ? { fresh: 1 } : {};
+        const res = await apiFetch("GET /api/containers", { query });
         if (!res.ok) throw new Error(`the daemon answered ${res.status}`);
         const { daemons } = await res.json();
         this.daemons = daemons;
-        sendWindow(window, "workbench:containers-state", { on: !allOff(daemons) });
+        this.now = Date.now();
+        this.heard = heardAt(this.heard, daemons, this.now);
+        // The rail and the setting speak of the switch of this daemon, the first row.
+        sendWindow(window, "workbench:containers-state", { on: daemons[0]?.state !== "off" });
         // The pane reads its container again with each new list.
         sendWindow(window, "workbench:containers-listed", { daemons });
       } catch {
@@ -172,7 +188,8 @@ export function wbContainers() {
     },
     // The switch changed while the tab is on screen: read again.
     take({ on }: { on: boolean }) {
-      if (this.here && this.daemons !== null && on === allOff(this.daemons)) void this.load();
+      const off = this.daemons?.[0]?.state === "off";
+      if (this.here && this.daemons !== null && on === off) void this.load();
     },
     off() {
       return this.daemons !== null && allOff(this.daemons);
@@ -183,16 +200,16 @@ export function wbContainers() {
     note() {
       if (this.error !== "") return this.error;
       if (this.daemons === null) return this.loading ? "Reading the containers…" : "";
-      const none = this.daemons.every((row) => row.engines.length === 0);
-      return none && !allOff(this.daemons) ? "No container engine was found." : "";
+      const none = noEngineAnywhere(this.daemons) && !allOff(this.daemons);
+      return none ? "No container engine was found." : "";
     },
     hosts(this: AlpineMagics & Listed) {
       const groups = this.$store.projects.fleetGroups();
-      const facts = { groups, loads: this.loads };
+      const facts = { groups, loads: this.loads, heard: this.heard, now: this.now };
       return hostsView(this.daemons ?? [], this.filter, this.query, facts);
     },
-    hostLoad(this: AlpineMagics, { group }: HostView) {
-      return hostLoadText(group === null ? null : this.$store.machine.entryOf(group));
+    hostLoad(this: AlpineMagics, { group, silent }: HostView) {
+      return hostLoadText(silent || group === null ? null : this.$store.machine.entryOf(group));
     },
     hostTitle(this: AlpineMagics, { group }: HostView) {
       return group === null ? "" : this.$store.machine.summaryTitle(group);
@@ -234,7 +251,12 @@ export function wbContainers() {
         engine: e.id,
         id: c.key,
         name: c.name,
-        host: group === null ? "" : projects.groupHostPrefix(group) + projects.groupLabel(group),
+        host:
+          group === null
+            ? ""
+            : [projects.groupHostPrefix(group) + projects.groupLabel(group), h.daemonName]
+                .filter(Boolean)
+                .join(" "),
         engineName: `${e.name} ${e.system}`,
       };
       tellSelected(this.selected);
@@ -243,8 +265,10 @@ export function wbContainers() {
       this.selected = null;
       tellSelected(null);
     },
-    rowClass(e: EngineView, c: RowView) {
-      return this.selected?.id === c.key && this.selected.engine === e.id ? "selected" : "";
+    rowClass(h: HostView, e: EngineView, c: RowView) {
+      const at = this.selected;
+      const same = at?.id === c.key && at.engine === e.id && (at.daemon ?? "local") === h.key;
+      return same ? "selected" : "";
     },
     more: drawMoreDetail,
     openSetting() {
@@ -262,4 +286,6 @@ type Listed = {
   filter: Filter;
   query: string;
   loads: Record<string, ContainersLoad>;
+  heard: Heard;
+  now: number;
 };

@@ -43,17 +43,17 @@ export function listen(window, markup, scope) {
   }
 }
 
-// The tab and its pane on one page. `detail` is what the detail route answers now, and `command`
-// answers a verb. A `detail` that is a promise is a read that is not answered yet.
+// The tab and its pane on one page. `list` and `detail` are what their routes answer now, and
+// `command` answers a verb. A `detail` that is a promise is a read that is not answered yet.
 export async function openPage(t) {
-  const page = { sent: [], detail: fixture("api-containers-detail"), tails: [], command: () => ({}) };
+  const page = { sent: [], list: fixture("api-containers"), detail: fixture("api-containers-detail"), tails: [], command: () => ({}) };
   swapFetch(t, async (url, init) => {
     if (String(url) === "/api/command") return reply(await page.command(JSON.parse(init.body)));
     if (String(url).startsWith("/api/containers/detail")) {
       page.sent.push(String(url));
       return reply(await page.detail);
     }
-    if (String(url).startsWith("/api/containers")) return reply(fixture("api-containers"));
+    if (String(url).startsWith("/api/containers")) return reply(page.list);
     return reply({}, 404);
   });
   const shell = loadShell({ window: fakeWindow() });

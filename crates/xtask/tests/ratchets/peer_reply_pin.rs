@@ -159,7 +159,9 @@ const NOT_PEER_REPLIES: &[(&str, &str, &str)] = &[
 /// field but `status`.
 /// An `EngineAnswer` gains the optional `shell`: without one the page shows no Shell button.
 /// `engine_text` is optional: a peer that sends none shows no "More detail".
-const PEER_REPLY_PIN: (u32, u64) = (7, 0x5f92_0728_5cb4_e359);
+/// `runs_here` of an engine and `also_here` of a row are optional. The row states `no-answer` and
+/// `needs-update` are written by the daemon of the page, never by a peer.
+const PEER_REPLY_PIN: (u32, u64) = (7, 0xe6a2_5900_41ea_f9b6);
 
 /// Where `PEER_PROTOCOL_VERSION` is, from the repo root.
 const PEER_RS: &str = "crates/ralphy-daemon/src/peer.rs";

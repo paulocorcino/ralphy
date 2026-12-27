@@ -12,6 +12,9 @@ import type {
   EngineKind,
   EngineReason,
 } from "./wb-containers-wire.d.ts";
+import { elsewhere, hasNoEngine, hostKey, lastListText, placed } from "./wb-containers-hosts.ts";
+import type { Elsewhere, Heard, Placed } from "./wb-containers-hosts.ts";
+import { WBFleet } from "./wb-fleet.ts";
 import type { Group } from "./wb-fleet.ts";
 import { cpuPercent, gigabytes, memorySize } from "./wb-machine-load.ts";
 import type { MeterEntry } from "./wb-machine-load.ts";
@@ -63,8 +66,17 @@ export type EngineView = {
 export type HostView = {
   key: string;
   group: Group | null;
+  /** The name of the daemon, when two hosts have one environment, or "". */
+  daemonName: string;
+  /** Why the host shows no engine, or "". */
   note: string;
+  /** Whether the host gave no answer, so that nothing of it is current. */
+  silent: boolean;
+  /** How old the list of a silent host is, or "". */
+  last: string;
   running: string;
+  /** The engines that this host reaches and another host lists. */
+  elsewhere: string[];
   engines: EngineView[];
 };
 
@@ -301,36 +313,74 @@ function engineKeys(host: string, engines: EngineAnswer[]): string[] {
   });
 }
 
-/** The sidebar group of the daemon of `row`; this computer's when none has its id. */
-function groupFor(row: DaemonContainers, groups: Group[]): Group | null {
-  return groups.find((g) => g.daemon === row.daemon) ?? groups.find((g) => g.local) ?? null;
+function noteOf({ state }: DaemonContainers): string {
+  switch (state) {
+    case "on":
+      return "";
+    case "off":
+      return "The containers view is off on this host.";
+    case "no-answer":
+      return "No answer: the list of this host is not shown.";
+    case "needs-update":
+      return "Update Ralphy on this computer.";
+    default: {
+      const unknown: never = state;
+      return String(unknown);
+    }
+  }
 }
 
-/** What the page knows beside the reply: the sidebar groups, the last load of each daemon. */
-export type PageFacts = { groups: Group[]; loads: Record<string, ContainersLoad> };
+const daemonNameOf = (group: Group | null) => (group?.showName === true ? group.name : "");
+
+function elsewhereText({ engine, group }: Elsewhere): string {
+  const { name, system } = KINDS[engine.kind];
+  const peer = [WBFleet.peerName(group), daemonNameOf(group)].filter(Boolean).join(" ");
+  return `${name} ${system} is shown under ${peer === "" ? "another host" : peer}.`;
+}
+
+/** What the page knows beside the reply: the sidebar groups, the last load of each daemon, the
+ * time of the last list of each host, and the time now. */
+export type PageFacts = {
+  groups: Group[];
+  loads: Record<string, ContainersLoad>;
+  heard: Heard;
+  now: number;
+};
+
+type Listing = { shown: Shown; query: string; all: Placed[]; facts: PageFacts };
+
+function hostOf(at: Placed, { shown, query, all, facts }: Listing): HostView {
+  const { row, group } = at;
+  const key = hostKey(row);
+  const keys = engineKeys(key, row.engines);
+  const rows = all.map((one) => one.row);
+  const running = runningOf(row.engines.flatMap((e) => e.containers));
+  return {
+    key,
+    group,
+    daemonName: daemonNameOf(group),
+    note: hasNoEngine(row, rows) ? "No container engine was found." : noteOf(row),
+    silent: row.state === "no-answer",
+    last: lastListText(row, facts.heard, facts.now),
+    running: row.state === "on" ? `${running} running` : "",
+    elsewhere: elsewhere(at, all).map((one) => elsewhereText(one)),
+    engines: row.engines.map((engine, n) => {
+      const from = { engine: keys[n] ?? key, shown, loads: loadsOf(engine, facts.loads[key]) };
+      return engineOf(engine, from, query);
+    }),
+  };
+}
 
 /** The hosts of the reply, with the rows that the filter and the text keep. */
 export function hostsView(
   rows: DaemonContainers[],
   filter: Filter,
   query: string,
-  { groups, loads }: PageFacts,
+  facts: PageFacts,
 ): HostView[] {
-  const shown = shownBy(filter, query);
-  return rows.map((row) => {
-    const key = row.daemon ?? "local";
-    const keys = engineKeys(key, row.engines);
-    return {
-      key,
-      group: groupFor(row, groups),
-      note: row.state === "off" ? "The containers view is off on this host." : "",
-      running: `${runningOf(row.engines.flatMap((e) => e.containers))} running`,
-      engines: row.engines.map((engine, at) => {
-        const from = { engine: keys[at] ?? key, shown, loads: loadsOf(engine, loads[key]) };
-        return engineOf(engine, from, query);
-      }),
-    };
-  });
+  const all = placed(rows, facts.groups);
+  const listing = { shown: shownBy(filter, query), query, all, facts };
+  return all.map((at) => hostOf(at, listing));
 }
 
 /** The load of a host's machine, or "" while the page has none. */

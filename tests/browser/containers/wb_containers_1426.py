@@ -1,4 +1,4 @@
-"""Browser check: the Containers tab of this machine.
+"""Browser check: the Containers tab of this machine and of its peers.
 
 One Playwright pass over a REAL daemon on a SCRATCH `RALPHY_DAEMON_DIR` and the
 REAL container engines of this machine. It makes nine Docker containers of its
@@ -21,15 +21,18 @@ Scenario e  the page logs no error
 Scenarios h to l are the detail pane, its operations and errors, its shell and
             the phone:
             `detail_scenarios.py`
+Scenarios m to o are the hosts, with scratch peers on this machine:
+            `hosts_scenarios.py`
 
 Screenshots: .ralphy/screenshots/containers-1426/
 
 It needs Docker running and the image alpine:latest, in WSL containers too.
 Run: python tests/browser/containers/wb_containers_1426.py   (exit 0 = all pass)
-With `list` or `detail` after it, only those scenarios run.
+With `list`, `detail` or `hosts` after it, only those scenarios run.
 """
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -39,6 +42,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 import detail_scenarios as detail
+import hosts_scenarios as hosts
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "resources"))
 from wb_resources_popup_1455 import (  # noqa: E402
@@ -228,12 +232,12 @@ def scenario_off(page):
     page.locator(".settings-modal .modal-x").click()
 
 
-def start_daemon(port, store, log):
-    """The daemon of the check. Its log says why the processes of a shell stay."""
+def start_daemon(port, store, log, extra=None):
+    """A daemon of the check. Its log says why the processes of a shell stay."""
     exe = REPO_ROOT / "target" / "debug" / ("ralphy.exe" if os.name == "nt" else "ralphy")
     return subprocess.Popen(
         [str(exe), "daemon", "--port", str(port)],
-        env=dict(scratch_env(store), RUST_LOG="info"),
+        env=dict(scratch_env(store), RUST_LOG="info", **(extra or {})),
         stdin=subprocess.DEVNULL, stdout=log, stderr=log,
     )
 
@@ -280,6 +284,16 @@ def run_detail(browser, page, base, has_wslc, port):
     detail.scenario_phone(browser, base, check, SHOTS, ready, port)
 
 
+def run_hosts(browser, base, store):
+    source = REPO_ROOT / "crates" / "ralphy-daemon" / "src" / "peer.rs"
+    version = re.search(r"pub const PEER_PROTOCOL_VERSION: u32 = (\d+);", source.read_text(encoding="utf-8"))
+    tools = {
+        "start_daemon": start_daemon, "stop": stop, "wait_listening": wait_listening,
+        "free_port": free_port, "ready": ready, "errors_of": errors_of, "protocol": int(version.group(1)),
+    }
+    hosts.run(browser, base, store, check, SHOTS, tools)
+
+
 def main(only):
     build()
     SHOTS.mkdir(parents=True, exist_ok=True)
@@ -309,13 +323,16 @@ def main(only):
             page_errors = errors_of(page)
             page.goto(base)
             ready(page)
-            if only != "detail":
+            if only in ("", "list"):
                 run_list(page, made, in_wsl, has_wslc)
-            if only != "list":
+            if only in ("", "detail"):
                 run_detail(browser, page, base, has_wslc, used)
             # The page asks `/api/setup`, which a named daemon answers with 401.
             errors = [e for e in page_errors if "401" not in e]
             check("e the page logs no error", not errors, str(errors))
+            page.close()
+            if only in ("", "hosts"):
+                run_hosts(browser, base, store)
             browser.close()
     finally:
         if daemon is not None:

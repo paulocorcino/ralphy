@@ -117,6 +117,16 @@ button.container-row {
   border-radius: 50%;
   background: var(--live);
 }
+.containers-host-last {
+  color: var(--text-muted);
+  text-transform: none;
+}
+.containers-elsewhere {
+  margin: 0;
+  padding: var(--space-2) var(--space-6) var(--space-2) var(--space-8);
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
 .containers-host-load {
   margin-left: var(--space-6);
   color: var(--text-muted);
