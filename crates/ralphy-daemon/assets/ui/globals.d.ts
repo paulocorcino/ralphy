@@ -387,6 +387,8 @@ interface WindowEventMap {
   "workbench:containers-holding": CustomEvent<{ on: boolean }>;
   /** The container whose log to follow, or none, and whether it runs. */
   "workbench:containers-tail": CustomEvent<import("./wb-containers-logs.ts").Tail>;
+  /** The followed log ended because its container did. */
+  "workbench:containers-log-ended": CustomEvent<null>;
   "workbench:help-open": CustomEvent<null>;
   "workbench:add-project-open": CustomEvent<null>;
   "workbench:hosts-open": CustomEvent<null>;

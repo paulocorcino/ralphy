@@ -5,7 +5,8 @@ Scenario h  the pane shows a container of the check, masks its values, and
 Scenario i  Stop and Start in the pane change the container, and say so
 Scenario j  Shell opens a tab with a shell in the container; a reload keeps the
             shell and the desk has no record of it; closing the tab leaves no
-            process of it in the container, also when it closes at once
+            process of it in the container, also when it closes at once, and
+            leaves the other shell of the same container alive
 Scenario k  on a phone the pane covers the list, and Shell opens there too
 """
 
@@ -194,6 +195,31 @@ def scenario_shell(page, check, shots, engine, wait_ready):
     gone = until(page, lambda: not of_shells(program, name), 20)
     took = f"{time.monotonic() - started:.1f} s, {processes(program, name)}"
     check(f"j {program}: closing the tab leaves no process of it", gone, took)
+
+
+def scenario_two_shells(page, check, engine):
+    """Two shells in one container: the end of one leaves the other alive."""
+    program, name = engine
+    jobs = ("sleep 5151", "sleep 5252")
+    tabs = page.locator(SHELL_TAB, has_text=f"{name} · shell")
+    for job in jobs:
+        page.locator('.rail button[title="Containers"]').click()
+        open_shell(page, name)
+        type_line(page, f"{job} & echo ready-$((1400+26))")
+        until(page, lambda: "ready-1426" in screen(page))
+    alive = lambda: [args for args in processes(program, name) if args == "sh" or args in jobs]  # noqa: E731
+    check(f"j {program}: two shells run", sorted(alive()) == ["sh", "sh", *jobs], str(alive()))
+    tabs.nth(1).locator(".tab-close").click()
+    until(page, lambda: jobs[1] not in alive(), 20)
+    # The script counts for one more second after its kill.
+    page.wait_for_timeout(2000)
+    check(f"j {program}: closing one tab leaves the other shell", sorted(alive()) == ["sh", jobs[0]], str(alive()))
+    tabs.first.click()
+    page.locator(".session-window.tab-shown .session-body").click()
+    type_line(page, "echo still-$((1400+26))")
+    check(f"j {program}: and it answers", until(page, lambda: "still-1426" in screen(page)), screen(page)[-300:])
+    tabs.first.locator(".tab-close").click()
+    check(f"j {program}: then it ends too", until(page, lambda: not alive(), 20), str(processes(program, name)))
 
 
 def scenario_closed_at_once(page, check, name):

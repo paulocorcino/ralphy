@@ -409,10 +409,15 @@ same numbers.
   operator typed `exit`.
 - The exec took 3.1 to 3.4 s: the wait of 2 s, and 1 s before the count.
 
-The script, with the token as `$1`:
+The script, with the token as `$1`. The check of its tools was added after
+the measurement (2026-12-27): in an image without `grep` the script found no
+process and printed `left 0`. It does not change how a process is matched.
 
 ```sh
 token=$1
+for tool in cat grep sleep; do
+  command -v "$tool" >/dev/null || { echo "no $tool"; exit 1; }
+done
 stat_of() { s=$(cat "$1/stat" 2>/dev/null); s=${s##*) }; set -- $s; state=$1; sid=$4; }
 holds() { grep -qF "RALPHY_SHELL=$token" "$1/environ" 2>/dev/null; }
 stat_of /proc/1; first=$sid; sids=" "

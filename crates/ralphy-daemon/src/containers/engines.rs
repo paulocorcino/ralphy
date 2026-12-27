@@ -1,18 +1,18 @@
 //! What one search found (ADR-0105 D5), and the engine that answers after it.
 
-use std::collections::BTreeSet;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 use ralphy_containers::{EngineSearch, FoundEngine, LateEngine, TriedAddress};
-use tokio::sync::watch;
+use tokio::sync::{watch, SetOnce};
 
 use super::feed::Known;
+use crate::session::Answers;
 
 #[derive(Debug)]
 pub(super) struct Engines {
     in_time: Vec<FoundEngine>,
     /// Empty until the engine that was still asked has answered or failed.
-    late: OnceLock<Vec<FoundEngine>>,
+    late: SetOnce<Vec<FoundEngine>>,
 }
 
 impl Engines {
@@ -21,10 +21,15 @@ impl Engines {
             .iter()
             .chain(self.late.get().into_iter().flatten())
     }
+
+    /// Waits until this search asks no engine any more.
+    pub(super) async fn settled(&self) {
+        self.late.wait().await;
+    }
 }
 
-/// The IDs of the engines that answered in the life of this daemon.
-pub(super) type Answered = watch::Sender<BTreeSet<String>>;
+/// The searches of this daemon that each engine answered.
+pub(super) type Answered = watch::Sender<Answers>;
 
 /// Who hears of an engine that a search finds.
 pub(super) struct Heard {
@@ -36,10 +41,10 @@ pub(super) struct Heard {
 impl Heard {
     fn found(&self, engines: &[FoundEngine]) {
         let ids = engines.iter().filter_map(id_of);
-        self.answered.send_if_modified(|answered| {
-            let before = answered.len();
-            answered.extend(ids);
-            answered.len() != before
+        self.answered.send_modify(|answered| {
+            for id in ids {
+                *answered.entry(id).or_default() += 1;
+            }
         });
     }
 
@@ -76,10 +81,12 @@ pub(super) async fn run(
     let found = search.run().await?;
     log_tried(&found.tried, cause);
     heard.found(&found.engines);
-    let engines = Arc::new(Engines {
-        in_time: found.engines,
-        late: OnceLock::new(),
-    });
+    let late = match found.late {
+        Some(_) => SetOnce::new(),
+        None => SetOnce::new_with(Some(Vec::new())),
+    };
+    let in_time = found.engines;
+    let engines = Arc::new(Engines { in_time, late });
     if let Some(late) = found.late {
         tokio::spawn(add(late, cause, Arc::clone(&engines), heard));
     }
@@ -89,7 +96,10 @@ pub(super) async fn run(
 async fn add(late: LateEngine, cause: Cause, engines: Arc<Engines>, heard: Heard) {
     let found = late.answer().await;
     log_tried(&found.tried, cause);
-    heard.found_late(engines.late.get_or_init(|| found.engines));
+    // The pages and the shells that hear of the engine then find it.
+    if engines.late.set(found.engines.clone()).is_ok() {
+        heard.found_late(&found.engines);
+    }
 }
 
 fn log_tried(tried: &[TriedAddress], cause: Cause) {

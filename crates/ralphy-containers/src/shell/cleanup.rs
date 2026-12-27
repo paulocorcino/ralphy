@@ -8,8 +8,12 @@ use crate::{Engine, EngineError};
 
 /// Ends the processes that hold the token `$1` and those of their sessions, and
 /// prints how many are left. It is the script that was measured (spike D8): never
-/// session 0, never the session of PID 1.
+/// session 0, never the session of PID 1. Without one of its tools it would find
+/// no process, so it stops before the count.
 const SCRIPT: &str = r#"token=$1
+for tool in cat grep sleep; do
+  command -v "$tool" >/dev/null || { echo "no $tool"; exit 1; }
+done
 stat_of() { s=$(cat "$1/stat" 2>/dev/null); s=${s##*) }; set -- $s; state=$1; sid=$4; }
 holds() { grep -qF "RALPHY_SHELL=$token" "$1/environ" 2>/dev/null; }
 stat_of /proc/1; first=$sid; sids=" "
@@ -43,7 +47,7 @@ echo "sessions$sids"; echo "left $left""#;
 pub enum ShellStays {
     #[error("{0} processes of the shell are left")]
     Left(u32),
-    /// The container has no `sh`, or the script did not come to its end.
+    /// The container has no `sh` or no tool of the script, or the script did not come to its end.
     #[error("the cleanup of the shell gave no result")]
     NoResult,
     #[error(transparent)]

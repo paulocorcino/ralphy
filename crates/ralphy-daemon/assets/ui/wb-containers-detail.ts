@@ -201,6 +201,11 @@ export function wbContainersDetail() {
       this.notice = noticeOf(reply);
       this.tell();
     },
+    // The container may run again already: only a read made from now on says so.
+    logEnded() {
+      this.running = false;
+      this.reread();
+    },
     // The Logs tab follows a log only while it shows.
     tell() {
       const target = this.holding && this.view === "logs" ? this.target : null;

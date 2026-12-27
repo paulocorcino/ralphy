@@ -13,6 +13,7 @@
 //! - `--shells <name>,…` are the shells that each container has, `sh` when it is not
 //!   given. An exec is the line `exec <n> <container> <body>` of the log.
 //! - `--leaves <n>` is how many processes the cleanup of a shell leaves.
+//! - `--runs <PATH>` really runs each exec of `sh` on this machine, with that `PATH`.
 //! - `--delay <path>=<ms>` waits between the headers and the body of an answer.
 //! - `--status <path>=<code>` answers that status with no body.
 //! - `--silent-at <path>=<n>` never answers the request `n` of that path.
@@ -77,6 +78,7 @@ struct Asked {
     outlives: u64,
     shells: Option<String>,
     leaves: u32,
+    runs: Option<String>,
 }
 
 /// One request: `<METHOD> <target>` and its body.
@@ -107,6 +109,7 @@ impl Asked {
                 "--outlives" => asked.outlives = value.parse().unwrap_or(0),
                 "--shells" => asked.shells = Some(value),
                 "--leaves" => asked.leaves = value.parse().unwrap_or(0),
+                "--runs" => asked.runs = Some(value),
                 _ => {}
             }
         }

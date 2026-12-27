@@ -3,9 +3,9 @@
 // wb-containers.part.html and wb-containers-detail.part.html.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fixture, runIn, valueIn } from "./harness.mjs";
-import { LIST, PANE, binding, openPage, withLocals } from "./wb-containers-page.mjs";
-import { flush, pageSockets } from "./wb-daemon-fixture.mjs";
+import { fixture, loadComponent, runIn, valueIn } from "./harness.mjs";
+import { LIST, PANE, binding, listen, openPage, withLocals } from "./wb-containers-page.mjs";
+import { commandBytes, flush, onChannel, pageSockets } from "./wb-daemon-fixture.mjs";
 
 const MASK = "••••••••";
 
@@ -93,4 +93,43 @@ test("the pane asks for a log only on Logs while the tab is in front", async (t)
   assert.equal(page.tails.at(-1).running, true);
   sockets.withFakes(() => runIn(page.tab, "drop()"));
   assert.equal(last(), null, "the Containers tab is not in front");
+});
+
+test("a log that ended opens again when a later read says that the container runs", async (t) => {
+  const page = await openPage(t);
+  const sockets = pageSockets();
+  page.window.WBDaemon = sockets.d;
+  const logs = loadComponent("wbContainersLogs", { from: page.shell }).scope;
+  listen(page.window, PANE.split("containers-logs-host")[1], logs);
+  sockets.withFakes(() => runIn(page.tab, "hold()"));
+  const [ws] = sockets.sockets;
+  sockets.open(ws);
+  await page.select("shop-db-1");
+  sockets.withFakes(() => runIn(page.pane, binding(PANE, "containers-tab-logs", "@click")));
+  const opens = () => ws.sent.filter((f) => f.verb === "channel.open" && f.payload.level === "logs");
+  assert.equal(opens().length, 1);
+
+  const running = page.detail;
+  const answers = [];
+  // The next read of the detail, which waits for its answer.
+  const nextRead = () => {
+    page.detail = new Promise((answer) => { answers.push(() => answer(running)); });
+  };
+  const answer = (n) =>
+    sockets.withFakesAsync(async () => {
+      answers[n]();
+      await flush();
+    });
+  nextRead();
+  await page.tab.load();
+  await flush();
+  nextRead();
+  const reads = page.sent.length;
+  const end = commandBytes({ id: 0, verb: "containers.log.end", payload: fixture("containers-log-end") });
+  sockets.withFakes(() => ws.onmessage({ data: onChannel(opens()[0].payload.channel, end).buffer }));
+  assert.equal(page.sent.length, reads + 1, "the end reads the detail again");
+  await answer(0);
+  assert.equal(opens().length, 1, "a read from before the end says nothing");
+  await answer(1);
+  assert.equal(opens().length, 2);
 });

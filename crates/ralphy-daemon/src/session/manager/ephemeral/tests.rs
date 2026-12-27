@@ -1,3 +1,4 @@
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::Instant;
 
@@ -10,6 +11,7 @@ type Ended = Arc<Mutex<Vec<ContainerShell>>>;
 fn manager(takes: Duration) -> (Arc<SessionManager>, Ended) {
     let ended = Ended::default();
     let list = Arc::clone(&ended);
+    let answers = watch::Sender::default().subscribe();
     let end: EndShell = Arc::new(move |shell| {
         let list = Arc::clone(&list);
         Box::pin(async move {
@@ -20,7 +22,40 @@ fn manager(takes: Duration) -> (Arc<SessionManager>, Ended) {
             Ok(())
         })
     });
-    (Arc::new(SessionManager::new().with_shell_end(end)), ended)
+    let cleanup = ShellCleanup { end, answers };
+    (
+        Arc::new(SessionManager::new().with_shell_cleanup(cleanup)),
+        ended,
+    )
+}
+
+/// How often a cleanup was tried, and whether the next one works.
+#[derive(Default)]
+struct Tries {
+    made: AtomicUsize,
+    works: AtomicBool,
+}
+
+impl Tries {
+    fn manager(self: &Arc<Self>, answers: &watch::Sender<Answers>) -> Arc<SessionManager> {
+        let tries = Arc::clone(self);
+        let end: EndShell = Arc::new(move |_shell| {
+            let tries = Arc::clone(&tries);
+            Box::pin(async move {
+                tries.made.fetch_add(1, Ordering::SeqCst);
+                let works = tries.works.load(Ordering::SeqCst);
+                anyhow::ensure!(works, "a process is left");
+                Ok(())
+            })
+        });
+        let answers = answers.subscribe();
+        let cleanup = ShellCleanup { end, answers };
+        Arc::new(SessionManager::new().with_shell_cleanup(cleanup))
+    }
+
+    fn made(&self) -> usize {
+        self.made.load(Ordering::SeqCst)
+    }
 }
 
 fn shell() -> ContainerShell {
@@ -89,4 +124,59 @@ async fn a_stop_waits_for_the_cleanup_of_each_shell() {
     manager.end_shells().await;
     assert!(manager.get(id).is_none());
     assert_eq!(*ended.lock().expect("the list"), [shell()]);
+}
+
+#[tokio::test]
+async fn no_task_of_a_shell_is_left_after_its_end() {
+    let alive = || {
+        tokio::runtime::Handle::current()
+            .metrics()
+            .num_alive_tasks()
+    };
+    assert_eq!(alive(), 0);
+    let (manager, ended) = manager(Duration::ZERO);
+    let (id, page) = open(&manager);
+    assert!(alive() > 0, "a shell has its tasks");
+    assert!(manager.close(id));
+    drop(page);
+    wait_for("the end of the tasks", || alive() == 0).await;
+    assert_eq!(*ended.lock().expect("the list"), [shell()]);
+}
+
+#[tokio::test]
+async fn a_failed_cleanup_is_tried_again() {
+    let tries = Arc::new(Tries::default());
+    let answers = watch::Sender::<Answers>::default();
+    let answer = |engine: &str| {
+        answers.send_modify(|answers| *answers.entry(engine.to_owned()).or_default() += 1);
+    };
+    // An answer before the end is no news.
+    answer("engine-1");
+    let manager = tries.manager(&answers);
+    let (id, page) = open(&manager);
+    assert!(manager.close(id));
+    wait_for("the first try", || tries.made() == 1).await;
+    drop(page);
+    let stop = tokio::time::timeout(Duration::from_secs(2), manager.end_shells());
+    assert!(stop.await.is_ok(), "a stop does not wait for the next try");
+
+    for (seconds, made) in [(3, 1), (2, 2), (29, 2), (2, 3), (118, 3), (3, 4), (3600, 4)] {
+        later(Duration::from_secs(seconds)).await;
+        assert_eq!(tries.made(), made, "{seconds} s later");
+    }
+    answer("another");
+    later(Duration::from_mins(1)).await;
+    assert_eq!(tries.made(), 4, "another engine answered");
+    answer("engine-1");
+    wait_for("the try after an answer", || tries.made() == 5).await;
+    later(Duration::from_hours(1)).await;
+    assert_eq!(tries.made(), 5, "no answer came");
+    assert_eq!(manager.custody.left_shells(), [shell()]);
+
+    tries.works.store(true, Ordering::SeqCst);
+    answer("engine-1");
+    wait_for("the end", || manager.custody.left_shells().is_empty()).await;
+    answer("engine-1");
+    later(Duration::from_hours(1)).await;
+    assert_eq!(tries.made(), 6, "nothing is left to end");
 }

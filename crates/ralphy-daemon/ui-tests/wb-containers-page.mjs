@@ -1,7 +1,9 @@
 // The Containers tab and its detail pane on one page, for the tests of the pane. The bindings run
 // from wb-containers.part.html and wb-containers-detail.part.html.
 import assert from "node:assert/strict";
-import { fakeWindow, fixture, loadComponent, loadShell, partMarkup, runIn, swapFetch, valueIn } from "./harness.mjs";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { UI, fakeWindow, fixture, loadComponent, loadShell, partMarkup, runIn, swapFetch, valueIn } from "./harness.mjs";
 import { flush } from "./wb-daemon-fixture.mjs";
 
 export const LIST = partMarkup("wb-containers.part.html");
@@ -16,6 +18,13 @@ export function binding(markup, cls, attr) {
   return value[1];
 }
 
+// The words of a union of wb-containers-wire.d.ts.
+export function union(name) {
+  const source = readFileSync(join(UI, "wb-containers-wire.d.ts"), "utf8");
+  const body = source.match(new RegExp(`export type ${name} =([^;]*);`, "u"))[1];
+  return [...body.matchAll(/"([^"]+)"/gu)].map((m) => m[1]);
+}
+
 // A scope that adds other names to another scope.
 export const withLocals = (scope, locals) =>
   new Proxy(locals, {
@@ -28,21 +37,21 @@ export const withLocals = (scope, locals) =>
 const reply = (body, status = 200) => ({ ok: status === 200, status, json: () => Promise.resolve(body) });
 
 // Run each `@workbench:…window` binding of `markup` on `scope`, as Alpine does.
-function listen(window, markup, scope) {
+export function listen(window, markup, scope) {
   for (const [, name, expr] of markup.matchAll(/@(workbench:[\w-]+)\.window="([^"]*)"/gu)) {
     window.addEventListener(name, (e) => runIn(withLocals(scope, { $event: e }), expr));
   }
 }
 
 // The tab and its pane on one page. `detail` is what the detail route answers now, and `command`
-// answers a verb.
+// answers a verb. A `detail` that is a promise is a read that is not answered yet.
 export async function openPage(t) {
   const page = { sent: [], detail: fixture("api-containers-detail"), tails: [], command: () => ({}) };
   swapFetch(t, async (url, init) => {
     if (String(url) === "/api/command") return reply(await page.command(JSON.parse(init.body)));
     if (String(url).startsWith("/api/containers/detail")) {
       page.sent.push(String(url));
-      return reply(page.detail);
+      return reply(await page.detail);
     }
     if (String(url).startsWith("/api/containers")) return reply(fixture("api-containers"));
     return reply({}, 404);
@@ -69,5 +78,5 @@ export async function openPage(t) {
     }
     await flush();
   };
-  return Object.assign(page, { tab, pane, window: shell.window });
+  return Object.assign(page, { tab, pane, shell, window: shell.window });
 }

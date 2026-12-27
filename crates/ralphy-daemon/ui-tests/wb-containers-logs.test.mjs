@@ -5,6 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fakeWindow, fixture, loadComponent, partMarkup, runIn, valueIn } from "./harness.mjs";
+import { union } from "./wb-containers-page.mjs";
 import { channelsOf, closeChannel, commandBytes, onChannel, pageSockets } from "./wb-daemon-fixture.mjs";
 
 const PANE = partMarkup("wb-containers-detail.part.html");
@@ -158,6 +159,39 @@ test("the log keeps its last 5000 lines", () => {
   assert.equal(valueIn(page.logs, binding("containers-logs-count", "x-text")), "5000 lines");
 });
 
+test("the log keeps at most 8 MiB of text", () => {
+  const page = logsPage();
+  // 64 KiB in UTF-8, and half as many characters.
+  const wide = "é".repeat(32 * 1024);
+  const add = (text) => page.send("containers.log", { lines: [line(text)] });
+  add(`${wide.slice(0, -1)}aa`);
+  for (let i = 1; i < 128; i += 1) add(wide);
+  assert.equal(page.draw().length, 128, "8 MiB is not too much");
+  add("x");
+  const drawn = page.draw();
+  assert.equal(drawn.length, 128);
+  assert.equal(drawn[0], wide, "the oldest line is gone");
+  assert.equal(drawn.at(-1), "x");
+});
+
+test("each reason for the end of a log has its text", () => {
+  const texts = {
+    ended: "The container does not run: this is all its log.",
+    "no-container": "This container was removed.",
+    "no-engine": "This engine is no longer here.",
+    "engine-lost": "The engine stopped answering.",
+    off: "The containers view is off.",
+  };
+  const { reasons } = fixture("containers-log-end--words");
+  assert.deepEqual(Object.keys(texts).toSorted(), reasons.toSorted());
+  assert.deepEqual(union("LogEndReason").toSorted(), reasons.toSorted());
+  for (const reason of reasons) {
+    const page = logsPage();
+    page.send("containers.log.end", { reason });
+    assert.equal(valueIn(page.logs, binding("containers-logs-end", "x-text")), texts[reason], reason);
+  }
+});
+
 test("a log channel closes with its tab", () => {
   const page = logsPage();
   const first = page.channel();
@@ -179,10 +213,6 @@ test("a log that ended is read again only when the container runs again", () => 
   closeChannel(page, page.ws, first, "done");
   page.runRetries();
   assert.equal(page.opens().length, 1, "the log is not read a second time");
-  assert.equal(
-    valueIn(page.logs, binding("containers-logs-end", "x-text")),
-    "The container does not run: this is all its log.",
-  );
   assert.deepEqual(page.draw(), ["bye"]);
   page.tail(SELECTED, false);
   assert.equal(page.opens().length, 1);

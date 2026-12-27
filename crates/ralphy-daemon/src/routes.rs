@@ -199,9 +199,9 @@ fn build_router(
     let containers = crate::containers::Containers::new(&store_dir(&peers_dir), engines);
     let sessions = sessions
         .with_audit(Arc::clone(&audit))
-        .with_shell_end(containers.shell_end());
+        .with_shell_cleanup(containers.shell_cleanup());
     let sessions = sessions_saved_at_stop(sessions);
-    sessions.end_left_shells(containers.answered());
+    sessions.end_left_shells();
     let push_bus = pushes.clone();
     let bound_port = auth.bound_port();
     let shared = RouterShared {

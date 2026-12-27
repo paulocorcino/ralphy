@@ -12,6 +12,7 @@ import { logRing } from "./wb-containers-log-lines.ts";
 import type { KeptLine } from "./wb-containers-log-lines.ts";
 import type { LogEndReason } from "./wb-containers-wire.d.ts";
 import type { Selection } from "./wb-containers.ts";
+import { sendWindow } from "./wb-events.ts";
 import { exactTime } from "./wb-time.ts";
 
 const ENDS: Record<LogEndReason, string> = {
@@ -82,7 +83,8 @@ function painter() {
   };
 }
 
-/** What the detail pane says to follow. */
+/** What the detail pane says to follow. After a log that ended, `running` is
+    from a read that was made later. */
 export type Tail = { target: Selection | null; running: boolean };
 
 const sameLog = (a: Selection | null, b: Selection | null) =>
@@ -134,8 +136,11 @@ export function wbContainersLogs() {
             this.changed();
           },
           onEnd: (end) => {
-            stopped = end === "ended";
             this.ended = ENDS[end];
+            if (end !== "ended") return;
+            stopped = true;
+            wasRunning = false;
+            sendWindow(window, "workbench:containers-log-ended");
           },
           onFailed: () => {
             this.ended = UNREAD;

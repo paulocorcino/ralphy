@@ -1,15 +1,13 @@
 //! A shell in a container (ADR-0105 D15): the command of its console, and the end
 //! of its processes for the session manager.
 
-use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use anyhow::{anyhow, Context as _};
 use ralphy_containers::{Engine, ShellRefused, ShellToken, TunnelCommand};
-use tokio::sync::watch;
 
-use super::{Containers, EngineKey, NotDone, ObjectId};
-use crate::session::{ContainerShell, EndShell};
+use super::{Containers, EngineKey, NotDone, ObjectId, Search};
+use crate::session::{ContainerShell, EndShell, ShellCleanup};
 
 /// Why a shell was not opened.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -52,18 +50,15 @@ impl Containers {
         Ok((shell, command))
     }
 
-    /// The engines that answered since the start, as the searches find them.
-    pub(crate) fn answered(&self) -> &watch::Sender<BTreeSet<String>> {
-        &self.answered
-    }
-
     /// How the session manager ends the processes of a shell.
-    pub(crate) fn shell_end(self: &Arc<Self>) -> EndShell {
+    pub(crate) fn shell_cleanup(self: &Arc<Self>) -> ShellCleanup {
         let containers = Arc::clone(self);
-        Arc::new(move |shell| {
+        let end: EndShell = Arc::new(move |shell| {
             let containers = Arc::clone(&containers);
             Box::pin(async move { containers.end_shell(&shell).await })
-        })
+        });
+        let answers = self.answered.subscribe();
+        ShellCleanup { end, answers }
     }
 
     /// Ends the processes of `shell`, also while the view is off: Ralphy started
@@ -79,17 +74,20 @@ impl Containers {
 
     /// The engine `id`, which can answer after the search that looks for it.
     async fn engine_of_shell(&self, id: &EngineKey) -> anyhow::Result<Engine> {
-        let mut answered = self.answered.subscribe();
         match self.reached(id).await {
-            Ok((_, client)) => return Ok(client),
             Err(NotDone::NoEngine) => {}
-            Err(error) => return Err(error.into()),
+            reached => return Ok(reached?.1),
         }
-        let late = answered.wait_for(|engines| engines.contains(id.as_str()));
+        let search = self.found_by(Search::Kept).await?;
         let limit = self.search.limits().tunnel_health;
-        let late = tokio::time::timeout(limit, late).await;
-        late.map_err(|_elapsed| anyhow!("the engine is not here"))??;
-        Ok(self.reached(id).await?.1)
+        let settled = tokio::time::timeout(limit, search.settled()).await;
+        settled.context("the engine did not answer in time")?;
+        let late = self.reached(id).await;
+        if late.is_err() {
+            // The next try looks again.
+            self.found.forget_kept(&());
+        }
+        Ok(late?.1)
     }
 }
 

@@ -1,11 +1,11 @@
 //! The ephemeral console (ADR-0105 D15): a shell in a container. It ends with its
 //! page, and then the processes it left in the container are ended too.
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
-use anyhow::Result;
+use anyhow::{Context as _, Result};
 use futures_util::future::BoxFuture;
 use serde::{Deserialize, Serialize};
 use tokio::sync::watch;
@@ -20,6 +20,12 @@ const ALONE_MOST: Duration = Duration::from_mins(15);
 /// How long a stop of the daemon waits for its shells: a cleanup takes 3.4 s
 /// (spike D8), and `ralphy daemon stop` waits 10 s in all.
 const STOP_WAIT: Duration = Duration::from_secs(5);
+/// The waits before the next tries of a cleanup that failed.
+const TRY_AGAIN: [Duration; 3] = [
+    Duration::from_secs(5),
+    Duration::from_secs(30),
+    Duration::from_mins(2),
+];
 const MAY_STILL_RUN: &str = "The shell may still run in the container.";
 
 /// A shell in a container, as the custody record keeps it. The token marks its
@@ -35,18 +41,27 @@ pub(crate) struct ContainerShell {
 pub(crate) type EndShell =
     Arc<dyn Fn(ContainerShell) -> BoxFuture<'static, Result<()>> + Send + Sync>;
 
+/// How many searches each engine answered, by the ID of the engine.
+pub(crate) type Answers = BTreeMap<String, u64>;
+
+/// What a manager needs to end the processes of its shells.
+pub(crate) struct ShellCleanup {
+    pub(crate) end: EndShell,
+    pub(crate) answers: watch::Receiver<Answers>,
+}
+
 /// How the shells of one manager end.
 #[derive(Default)]
 pub(super) struct Shells {
-    end: Option<EndShell>,
+    cleanup: Option<ShellCleanup>,
     /// How many are not at their end, their cleanup included.
     open: watch::Sender<usize>,
 }
 
 impl Shells {
     async fn end(&self, shell: &ContainerShell) -> Result<()> {
-        match &self.end {
-            Some(end) => end(shell.clone()).await,
+        match &self.cleanup {
+            Some(cleanup) => (cleanup.end)(shell.clone()).await,
             None => anyhow::bail!("this daemon has no way to end a shell in a container"),
         }
     }
@@ -92,10 +107,10 @@ impl ManagedSession {
 }
 
 impl SessionManager {
-    /// The same manager, which ends the processes of a shell with `end`.
+    /// The same manager, which ends the processes of a shell with `cleanup`.
     #[must_use]
-    pub(crate) fn with_shell_end(mut self, end: EndShell) -> Self {
-        self.shells.end = Some(end);
+    pub(crate) fn with_shell_cleanup(mut self, cleanup: ShellCleanup) -> Self {
+        self.shells.cleanup = Some(cleanup);
         self
     }
 
@@ -138,16 +153,18 @@ impl SessionManager {
         }
     }
 
-    /// End each shell that an earlier daemon left, once its engine is in
-    /// `answered`. No engine is asked for it: the first page that shows the
-    /// engines starts the search.
-    pub(crate) fn end_left_shells(self: &Arc<Self>, answered: &watch::Sender<BTreeSet<String>>) {
+    /// End each shell that an earlier daemon left, once its engine answered. No
+    /// engine is asked for it: the first page that shows the engines starts the
+    /// search.
+    pub(crate) fn end_left_shells(self: &Arc<Self>) {
+        let Some(cleanup) = &self.shells.cleanup else {
+            return;
+        };
         for shell in self.custody.left_shells() {
-            let (manager, mut answered) = (Arc::downgrade(self), answered.subscribe());
+            let (manager, mut answers) = (Arc::downgrade(self), cleanup.answers.clone());
             tokio::spawn(async move {
-                let engine = answered.wait_for(|engines| engines.contains(&shell.engine));
-                if engine.await.is_ok() {
-                    clean_up(&manager, &shell).await;
+                if answered(&mut answers, &shell, 0).await && !clean_up(&manager, &shell).await {
+                    try_again(manager, shell).await;
                 }
             });
         }
@@ -162,13 +179,17 @@ async fn close_when_alone(
     mut pages: watch::Receiver<usize>,
 ) {
     while pages.wait_for(|pages| *pages == 0).await.is_ok() {
-        let came = tokio::time::timeout(ALONE_MOST, pages.changed()).await;
-        if came.is_err() {
-            if let Some(manager) = manager.upgrade() {
-                tracing::info!(session = id, "ended a shell that had no page");
-                manager.close(id);
+        match tokio::time::timeout(ALONE_MOST, pages.changed()).await {
+            Ok(Ok(())) => {}
+            // `wait_for` gives the last value also when the session is gone.
+            Ok(Err(_gone)) => return,
+            Err(_alone) => {
+                if let Some(manager) = manager.upgrade() {
+                    tracing::info!(session = id, "ended a shell that had no page");
+                    manager.close(id);
+                }
+                return;
             }
-            return;
         }
     }
 }
@@ -182,27 +203,69 @@ pub(super) async fn finish(sess: &ManagedSession, manager: &Weak<SessionManager>
     if !clean_up(manager, &ephemeral.shell).await {
         let line = format!("\r\n{MAY_STILL_RUN}\r\n");
         publish(&sess.kept, &sess.tx, line.into_bytes());
+        tokio::spawn(try_again(Weak::clone(manager), ephemeral.shell.clone()));
     }
     evict_all(sess, EndReason::ChildExited);
 }
 
-/// Whether the processes of `shell` are gone. When they may not be, the custody
-/// record keeps it and the next start tries again.
-async fn clean_up(manager: &Weak<SessionManager>, shell: &ContainerShell) -> bool {
-    let Some(manager) = manager.upgrade() else {
-        return false;
-    };
-    match manager.shells.end(shell).await {
-        Ok(()) => {
-            manager.custody.forget_shell(shell);
-            true
-        }
-        Err(error) => {
-            let (error, container) = (format!("{error:#}"), &shell.container);
-            tracing::warn!(error, container, "{MAY_STILL_RUN}");
-            false
+/// Tries again to end the processes of `shell`: at fixed times, then each time
+/// its engine answers a search. The custody record keeps the shell until then.
+async fn try_again(manager: Weak<SessionManager>, shell: ContainerShell) {
+    for wait in TRY_AGAIN {
+        tokio::time::sleep(wait).await;
+        if clean_up(&manager, &shell).await {
+            return;
         }
     }
+    let answers =
+        |manager: Arc<SessionManager>| Some(manager.shells.cleanup.as_ref()?.answers.clone());
+    let Some(mut answers) = manager.upgrade().and_then(answers) else {
+        return;
+    };
+    loop {
+        let before = times(&answers.borrow(), &shell);
+        if !answered(&mut answers, &shell, before).await {
+            return;
+        }
+        match end_processes(&manager, &shell).await {
+            Ok(()) => return,
+            // Once a minute while a page shows the engines.
+            Err(error) => tracing::debug!(error = format!("{error:#}"), "{MAY_STILL_RUN}"),
+        }
+    }
+}
+
+/// Waits until the engine of `shell` answered more than `before` searches.
+/// `false` when no search can come any more.
+async fn answered(
+    answers: &mut watch::Receiver<Answers>,
+    shell: &ContainerShell,
+    before: u64,
+) -> bool {
+    let more = answers.wait_for(|answers| times(answers, shell) > before);
+    more.await.is_ok()
+}
+
+fn times(answers: &Answers, shell: &ContainerShell) -> u64 {
+    answers.get(&shell.engine).copied().unwrap_or_default()
+}
+
+/// Whether the processes of `shell` are gone. When they may not be, the custody
+/// record keeps it.
+async fn clean_up(manager: &Weak<SessionManager>, shell: &ContainerShell) -> bool {
+    let ended = end_processes(manager, shell).await;
+    if let Err(error) = &ended {
+        let (error, container) = (format!("{error:#}"), &shell.container);
+        tracing::warn!(error, container, "{MAY_STILL_RUN}");
+    }
+    ended.is_ok()
+}
+
+async fn end_processes(manager: &Weak<SessionManager>, shell: &ContainerShell) -> Result<()> {
+    let manager = manager.upgrade().context("the daemon stops")?;
+    manager.shells.end(shell).await?;
+    manager.custody.forget_shell(shell);
+    Ok(())
 }
 
 #[cfg(test)]

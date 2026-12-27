@@ -2,8 +2,10 @@
 //! processes in the container.
 
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 use ralphy_containers::{EngineKind, EngineSearch, Limits, Programs, TunnelCommand};
+use ralphy_containers::{TunnelMarker, WslContainers};
 use ralphy_daemon::auth::{AuthPolicy, AuthState};
 use ralphy_daemon::epoch::SessionEpoch;
 use ralphy_daemon::protocol::{self, Frame};
@@ -14,7 +16,7 @@ use tokio_tungstenite::tungstenite::Message;
 use crate::detail::database;
 use crate::live::{listen, next, wait_until, DOCKER, PATIENCE};
 use crate::page::{self, Channel};
-use crate::{Daemon, Fake};
+use crate::{later, Daemon, Fake};
 
 /// What `ConPTY` asks its terminal before a child runs.
 const CURSOR_QUERY: &str = "\u{1b}[6n";
@@ -22,13 +24,16 @@ const CURSOR_QUERY: &str = "\u{1b}[6n";
 /// A search that finds `engine` and has a program that writes to its log.
 /// An engine behind a tunnel is one of WSL containers.
 fn search(engine: &Fake) -> EngineSearch {
+    search_without_program(engine).with_programs(program(engine))
+}
+
+fn program(engine: &Fake) -> Programs {
     let log = engine.log.path().join("calls.log");
     let client = TunnelCommand::new(
         env!("CARGO_BIN_EXE_session_test_child"),
         ["container-client".into(), log.into_os_string()],
     );
-    search_without_program(engine)
-        .with_programs(Programs::default().with(EngineKind::WslContainers, client))
+    Programs::default().with(EngineKind::WslContainers, client)
 }
 
 fn search_without_program(engine: &Fake) -> EngineSearch {
@@ -153,6 +158,61 @@ async fn a_failed_cleanup_is_told_to_the_page() {
     assert_eq!(end.expect("the page hears it")["cause"], "exited");
     let kept = &custody(&daemon)["consoles"][0]["shell"]["container"];
     assert_eq!(kept, &json!(database()), "the next start tries again");
+}
+
+/// What the page shows from now to the end of its session.
+async fn shown_to_the_end(page: &mut Channel) -> String {
+    let mut shown = String::new();
+    let read = async {
+        while let Some(message) = page.next().await {
+            let Message::Binary(bytes) = message.expect("the page socket reads") else {
+                continue;
+            };
+            let frame = protocol::decode(&bytes).expect("a well-formed frame");
+            if let Frame::Terminal { data, .. } = frame {
+                shown.push_str(&String::from_utf8_lossy(&data));
+            } else if matches!(frame, Frame::Command(command) if command.verb == "session-end") {
+                break;
+            }
+        }
+    };
+    let read = tokio::time::timeout(PATIENCE, read).await;
+    assert!(read.is_ok(), "the session has no end: {shown}");
+    shown
+}
+
+#[tokio::test]
+async fn a_cleanup_waits_for_an_engine_that_answers_after_the_search() {
+    let engine = Fake::new("docker", "1.44").with("--delay", "/version=2500");
+    let wsl = WslContainers::new(engine.command(), TunnelMarker::new("now"));
+    let limits = Limits {
+        search: Duration::from_secs(1),
+        tunnel_health: Duration::from_secs(30),
+        ..Limits::default()
+    };
+    let search = EngineSearch::of([], limits)
+        .with_wsl_containers(wsl)
+        .with_programs(program(&engine));
+    let daemon = Daemon::searching(search, AuthState::localhost());
+    let port = listen(&daemon).await;
+    let found = async || daemon.containers().await["daemons"][0]["engines"] != json!([]);
+    let until = Instant::now() + PATIENCE;
+    while !found().await {
+        assert!(Instant::now() < until, "the engine never answers");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let shells = [opened(port).await, opened(port).await].map(|(_page, id)| id);
+    let opens = || engine.asked("/version");
+    let searches = opens();
+    for (id, age, searched) in [(shells[0], 0, false), (shells[1], 61, true)] {
+        later(age).await;
+        let mut page = page::console(port, json!({ "id": id, "takeover": 1 })).await;
+        type_in(&mut page, b"quit\r").await;
+        let shown = shown_to_the_end(&mut page).await;
+        assert!(!shown.contains("may still run"), "{age} s: {shown}");
+        assert_eq!(opens() > searches, searched, "{age} s: a new search");
+    }
+    assert_eq!(custody(&daemon)["consoles"], json!([]));
 }
 
 #[tokio::test]

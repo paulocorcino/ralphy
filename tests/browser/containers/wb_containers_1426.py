@@ -263,11 +263,15 @@ def run_detail(browser, page, base, has_wslc):
     detail.scenario_detail(page, check, SHOTS)
     detail.scenario_operations(page, check, SHOTS)
     detail.scenario_shell(page, check, SHOTS, ("docker", "ralphy-check-api"), back)
+    detail.scenario_two_shells(page, check, ("docker", "ralphy-check-api"))
+    page.locator('.rail button[title="Containers"]').click()
     detail.scenario_closed_at_once(page, check, "ralphy-check-api")
     detail.scenario_exit(page, check, SHOTS, "ralphy-check-api")
     if has_wslc:
         page.locator('.rail button[title="Containers"]').click()
         detail.scenario_shell(page, check, SHOTS, ("wslc", "ralphy-check-wsl"), back)
+        detail.scenario_two_shells(page, check, ("wslc", "ralphy-check-wsl"))
+        page.locator('.rail button[title="Containers"]').click()
     detail.scenario_phone(browser, base, check, SHOTS, ready)
 
 

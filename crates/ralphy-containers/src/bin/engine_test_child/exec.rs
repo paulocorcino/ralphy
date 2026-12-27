@@ -51,7 +51,11 @@ pub(super) fn run(asked: &Asked, path: &str) -> io::Result<()> {
     };
     write!(out, "Content-Type: application/vnd.docker.{content}\r\n")?;
     write!(out, "Upgrade: tcp\r\n\r\n")?;
-    let printed = if !has_shell(asked, &command) {
+    let printed = if let Some(path) = &asked.runs {
+        let mut shell = std::process::Command::new("/bin/sh");
+        let ran = shell.args(command.iter().skip(1)).env("PATH", path);
+        format!("out {}", String::from_utf8_lossy(&ran.output()?.stdout))
+    } else if !has_shell(asked, &command) {
         "err not found in $PATH".to_owned()
     } else if command.len() > 3 {
         out.write_all(&log_frame(b"out sessions 7 ", b""))?;

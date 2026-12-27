@@ -3,6 +3,8 @@
 import type { LogLine } from "./wb-containers-wire.d.ts";
 
 export const KEPT_LINES = 5000;
+/** The UTF-8 bytes of the text of all kept lines. */
+const KEPT_BYTES = 8 * 1024 * 1024;
 
 /** A line that the page holds: `n` counts the lines, from the first one on. */
 export type KeptLine = LogLine & { n: number; failed: boolean };
@@ -14,20 +16,31 @@ export function reportsError({ stream, text }: LogLine): boolean {
   return stream === "stderr" || ERROR_WORDS.test(text);
 }
 
-/** The last `most` lines. */
-export function logRing(most = KEPT_LINES) {
+/** The last lines, within the two limits. */
+export function logRing() {
+  const encoder = new TextEncoder();
+  const bytesOf = ({ text }: LogLine) => encoder.encode(text).length;
   let lines: KeptLine[] = [];
+  let bytes = 0;
   let next = 0;
   return {
     add(batch: LogLine[]) {
       for (const line of batch) {
         lines.push({ ...line, n: next, failed: reportsError(line) });
+        bytes += bytesOf(line);
         next += 1;
       }
-      if (lines.length > most) lines.splice(0, lines.length - most);
+      let old = 0;
+      for (const line of lines) {
+        if (lines.length - old <= KEPT_LINES && bytes <= KEPT_BYTES) break;
+        bytes -= bytesOf(line);
+        old += 1;
+      }
+      lines.splice(0, old);
     },
     clear() {
       lines = [];
+      bytes = 0;
     },
     lines: (): readonly KeptLine[] => lines,
   };

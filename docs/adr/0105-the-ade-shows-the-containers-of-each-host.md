@@ -21,6 +21,8 @@ no `wslc` CLI reader, local pipes only, streams to the page, D17 as a list
 of fields that may be shown, the test fake (D23) and the slice order.
 Revised again 2026-12-26 with the measurements T6, T7 and D8: D1, D4, D15
 and "Not measured"; and with the ID of a Podman engine: D5.
+Revised again 2026-12-27: D15 (a cleanup that fails is tried again) and D21
+(the log lines that the page keeps).
 
 ## Context
 
@@ -345,10 +347,15 @@ shell of a container that runs as user 1000, and ended with exit code 0. A
 `Privileged` exec left nothing, and is rejected too: it runs the `sh` of an
 image that nobody checked with full rights over the host.
 
-When the number is above 0, or the exec fails (an image with no `sh`, a
-Windows container), the console says that the shell may still run in the
-container. After a daemon restart, the tokens of consoles that no longer run
-are swept the same way.
+When the number is above 0, or the exec fails (an image with no `sh`, or
+without `cat`, `grep` or `sleep`, which the script needs; a Windows
+container), the console says that the shell may still run in the container.
+The daemon tries again after 5 s, 30 s and 2 min. These tries may search for
+the engine, also when no page shows the engines. When they fail too, the
+daemon starts no search for the shell: it tries again each time the engine
+answers a search. A stop of the daemon waits at most 5 s for the cleanups,
+and never for a later try. After a daemon restart, the tokens of consoles
+that no longer run are swept the same way, once their engine answers.
 
 **Limit.** The cleanup finds a process by the token or by the session of a
 process that holds the token. A process that left the session and changed
@@ -415,7 +422,7 @@ ADR-0090 D12 names.
 
 - 2,000 containers per engine;
 - a log follow starts at the last 500 lines, and a frame holds at most
-  64 KiB;
+  64 KiB; the page keeps the last 5,000 lines, and at most 8 MiB of text;
 - a history or a detail answer is cut at 1 MiB;
 - an API call has a timeout of 10 s (the `bollard` default of 120 s is not
   used); a stream has none, and D13 checks it;

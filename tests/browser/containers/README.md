@@ -10,7 +10,7 @@ containers, with the label `ralphy.check=1426` and names that start with
 
 | Script | What it does |
 | --- | --- |
-| `wb_containers_1426.py` | The rail item opens the tab; the containers of the check show under their compose project; an exited one shows its code; the list and its load change by themselves, for Docker and for WSL containers; the filters narrow the list; the switch turns the view off and on. Then the detail pane (`detail_scenarios.py`): Overview, Logs, Stop and Start; Shell in a Docker and in a WSL container, whose processes are gone after its tab closes; and the same on a phone. Exit 0 = all pass. |
+| `wb_containers_1426.py` | The rail item opens the tab; the containers of the check show under their compose project; an exited one shows its code; the list and its load change by themselves, for Docker and for WSL containers; the filters narrow the list; the switch turns the view off and on. Then the detail pane (`detail_scenarios.py`): Overview, Logs, Stop and Start; Shell in a Docker and in a WSL container, whose processes are gone after its tab closes, and of two shells in one container only those of the closed tab; and the same on a phone. Exit 0 = all pass. |
 
 Run from the repo root, with Docker running and the image `alpine:latest`. Where
 `wslc` is installed, WSL containers need that image too (`wslc pull alpine:latest`):
