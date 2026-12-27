@@ -3,6 +3,7 @@
 //! calls the engine itself, and no repo is involved.
 
 use ralphy_containers::ContainerOperation;
+use ralphy_wording::Failure;
 
 use super::CommandCtx;
 use crate::audit::Actor;
@@ -38,7 +39,7 @@ pub(super) async fn answer(
     who.record_engine(cmd, Some((engine.as_str(), container)));
     match ctx.containers.operate(&engine, &id, operation).await {
         Ok(()) => serde_json::json!({ "status": "ok" }),
-        Err(not_done) => not_done_reply(not_done),
+        Err(not_done) => failure_reply(&not_done_failure(not_done)),
     }
 }
 
@@ -46,17 +47,18 @@ fn refusal(failure: DaemonFailure) -> serde_json::Value {
     failure_reply(&failure.failure(&[]))
 }
 
-fn not_done_reply(not_done: NotDone) -> serde_json::Value {
+/// Why an operation was not done, in the words of the catalog.
+pub(crate) fn not_done_failure(not_done: NotDone) -> Failure {
+    let plain = |failure: DaemonFailure| failure.failure(&[]);
     match not_done {
-        NotDone::Off => refusal(DaemonFailure::ContainersOff),
-        NotDone::NoEngine => refusal(DaemonFailure::ContainersNoEngine),
-        NotDone::NoContainer => refusal(DaemonFailure::ContainersNoContainer),
-        NotDone::TimedOut => refusal(DaemonFailure::ContainersEngineLate),
-        NotDone::NotReachable => refusal(DaemonFailure::ContainersEngineNotReachable),
+        NotDone::Off => plain(DaemonFailure::ContainersOff),
+        NotDone::NoEngine => plain(DaemonFailure::ContainersNoEngine),
+        NotDone::NoContainer => plain(DaemonFailure::ContainersNoContainer),
+        NotDone::TimedOut => plain(DaemonFailure::ContainersEngineLate),
+        NotDone::NotReachable => plain(DaemonFailure::ContainersEngineNotReachable),
         NotDone::Refused(status) => {
             let status = status.to_string();
-            let refused = DaemonFailure::ContainersEngineRefused;
-            failure_reply(&refused.failure(&[("status", &status)]))
+            DaemonFailure::ContainersEngineRefused.failure(&[("status", &status)])
         }
     }
 }

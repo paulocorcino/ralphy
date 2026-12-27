@@ -122,6 +122,8 @@ pub enum DaemonFailure {
     ContainersEngineNotReachable,
     /// The engine answered an operation with an error status.
     ContainersEngineRefused,
+    /// A shell was asked for, and this computer has not the program that opens it.
+    ContainersNoProgram,
     /// `consoles.survey` came with no `on` that is true or false.
     SurveyBadOptions,
     /// The console survey setting could not be written to `daemon.toml`.
@@ -193,6 +195,7 @@ impl FailureSet for DaemonFailure {
             Self::ContainersEngineLate,
             Self::ContainersEngineNotReachable,
             Self::ContainersEngineRefused,
+            Self::ContainersNoProgram,
             Self::SurveyBadOptions,
             Self::SurveySettingNotSaved,
             Self::AutomaticSleepBadOptions,
@@ -257,6 +260,7 @@ impl FailureSet for DaemonFailure {
             Self::ContainersEngineLate => "containers-engine-late",
             Self::ContainersEngineNotReachable => "containers-engine-not-reachable",
             Self::ContainersEngineRefused => "containers-engine-refused",
+            Self::ContainersNoProgram => "containers-no-program",
             Self::SurveyBadOptions => "survey-bad-options",
             Self::SurveySettingNotSaved => "survey-setting-not-saved",
             Self::AutomaticSleepBadOptions => "automatic-sleep-bad-options",
@@ -269,6 +273,7 @@ impl FailureSet for DaemonFailure {
             Self::RalphyFailed | Self::VaultCheckoutNotFound | Self::VaultUnreadable => &["cause"],
             Self::VaultStepFailed => &["step"],
             Self::ContainersEngineRefused => &["status"],
+            Self::ContainersNoProgram => &["program"],
             Self::VaultBadVariable | Self::VaultKindNeedsValue => &["field"],
             Self::VaultSameVariable => &["first", "second"],
             Self::VaultPeerOlder => &["env"],
@@ -347,11 +352,16 @@ impl DaemonFailure {
 
 /// The error reply that carries `failure`, with its words joined into one `message`.
 pub(crate) fn failure_reply(failure: &Failure) -> Value {
-    let message = match &failure.text.remedy {
+    let message = failure_message(failure);
+    json!({ "status": "error", "message": message, "failure": failure })
+}
+
+/// The words of `failure`, joined.
+pub(crate) fn failure_message(failure: &Failure) -> String {
+    match &failure.text.remedy {
         Some(remedy) => format!("{}. {remedy}", failure.text.cause),
         None => failure.text.cause.clone(),
-    };
-    json!({ "status": "error", "message": message, "failure": failure })
+    }
 }
 
 #[cfg(test)]

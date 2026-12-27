@@ -22,6 +22,7 @@ mod attachment;
 mod console_use;
 mod custody;
 mod deactivate;
+mod ephemeral;
 mod id_seq;
 mod kept;
 mod main_action;
@@ -40,6 +41,8 @@ pub(crate) use console_use::ConsoleUse;
 use custody::Custody;
 pub(crate) use deactivate::IdleEnd;
 pub use deactivate::{AskFirst, Blocked, DeactivateError, Deactivation};
+pub(crate) use ephemeral::{ContainerShell, EndShell};
+use ephemeral::{Ephemeral, Shells};
 use id_seq::IdSeq;
 #[cfg(test)]
 use kept::publish;
@@ -77,6 +80,8 @@ struct ManagedSession {
     started: tokio::sync::watch::Sender<bool>,
     /// The registry that keeps this console's processes; `None` with no container.
     registry: Option<Arc<Registry>>,
+    /// `Some` for a shell in a container.
+    ephemeral: Option<Ephemeral>,
 }
 
 /// Who holds the writer slot: the bridge's eviction token, and the holder the
@@ -178,6 +183,7 @@ pub struct SessionManager {
     survey: Survey,
     /// The idle-time trigger, while the operator turns it on.
     auto_sleep: AutoSleep,
+    shells: Shells,
 }
 
 impl std::fmt::Debug for SessionManager {
@@ -231,6 +237,7 @@ impl SessionManager {
             registry: Arc::default(),
             survey: Survey::default(),
             auto_sleep: AutoSleep::default(),
+            shells: Shells::default(),
         }
     }
 
@@ -300,14 +307,17 @@ impl SessionManager {
             // Evicted UNDER the `sessions` lock — see `attach`'s REGISTRATION
             // INVARIANT: an attachment registered after this point would never be
             // told the session ended.
-            evict_all(&sess, EndReason::ChildExited);
+            tell_ended(&sess);
             sess
         };
         sess.session
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .close();
-        self.custody.forget(id);
+        // The record keeps a shell in a container until its cleanup.
+        if sess.ephemeral.is_none() {
+            self.custody.forget(id);
+        }
         notify(&self.changes);
         true
     }
@@ -318,6 +328,14 @@ impl SessionManager {
 fn notify(changes: &broadcast::Sender<()>) {
     if changes.send(()).is_err() {
         // No subscriber: nothing to tell.
+    }
+}
+
+/// Tell the clients of `sess` that it ended. Those of a shell in a container are
+/// told after its cleanup ([`ephemeral::finish`]).
+fn tell_ended(sess: &ManagedSession) {
+    if sess.ephemeral.is_none() {
+        evict_all(sess, EndReason::ChildExited);
     }
 }
 

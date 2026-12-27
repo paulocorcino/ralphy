@@ -66,6 +66,10 @@ impl Engine {
         &self.docker
     }
 
+    pub(crate) fn transport(&self) -> &Transport {
+        &self.transport
+    }
+
     pub(crate) fn limits(&self) -> &Limits {
         &self.limits
     }

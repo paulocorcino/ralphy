@@ -10,6 +10,9 @@
 //! `--log <file>` gets one line per event, shared by every child of a test:
 //! `open`, `<METHOD> <target>`, and `closed` when the client closes the pipes.
 //!
+//! - `--shells <name>,…` are the shells that each container has, `sh` when it is not
+//!   given. An exec is the line `exec <n> <container> <body>` of the log.
+//! - `--leaves <n>` is how many processes the cleanup of a shell leaves.
 //! - `--delay <path>=<ms>` waits between the headers and the body of an answer.
 //! - `--status <path>=<code>` answers that status with no body.
 //! - `--silent-at <path>=<n>` never answers the request `n` of that path.
@@ -38,6 +41,10 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::time::Duration;
+
+// The binary of the daemon includes this file, so the folder is named.
+#[path = "engine_test_child/exec.rs"]
+mod exec;
 
 pub(crate) fn main() -> ExitCode {
     let asked = Asked::read(std::env::args().skip(1));
@@ -68,6 +75,15 @@ struct Asked {
     kill_fails: Option<String>,
     outage: Option<PathBuf>,
     outlives: u64,
+    shells: Option<String>,
+    leaves: u32,
+}
+
+/// One request: `<METHOD> <target>` and its body.
+#[derive(PartialEq, Eq)]
+struct Request {
+    line: String,
+    body: Vec<u8>,
 }
 
 impl Asked {
@@ -89,6 +105,8 @@ impl Asked {
                 "--kill-fails" => asked.kill_fails = Some(value),
                 "--outage" => asked.outage = Some(value.into()),
                 "--outlives" => asked.outlives = value.parse().unwrap_or(0),
+                "--shells" => asked.shells = Some(value),
+                "--leaves" => asked.leaves = value.parse().unwrap_or(0),
                 _ => {}
             }
         }
@@ -170,8 +188,8 @@ fn serve(asked: &Asked) -> io::Result<()> {
     }
     let requests = requests_of_stdin();
     while let Ok(request) = requests.recv() {
-        note(&asked.log, &request)?;
-        let target = request.split(' ').nth(1).unwrap_or("/");
+        note(&asked.log, &request.line)?;
+        let target = request.line.split(' ').nth(1).unwrap_or("/");
         if asked.dies_at(target) {
             return Ok(());
         }
@@ -188,6 +206,11 @@ fn serve(asked: &Asked) -> io::Result<()> {
             follow(asked, logs, target, &requests)?;
             break;
         }
+        if exec::is_start(target) {
+            exec::run(asked, split_version(target).1)?;
+            break;
+        }
+        exec::keep(asked, split_version(target).1, &request.body)?;
         if !answer(asked, target, &requests)? {
             break;
         }
@@ -197,7 +220,7 @@ fn serve(asked: &Asked) -> io::Result<()> {
 }
 
 /// Writes one answer. `false` when the client closed the pipes during the delay.
-fn answer(asked: &Asked, target: &str, requests: &Receiver<String>) -> io::Result<bool> {
+fn answer(asked: &Asked, target: &str, requests: &Receiver<Request>) -> io::Result<bool> {
     let (version, path) = split_version(target);
     let (status, body) = body_of(asked, version, path);
     let mut out = io::stdout().lock();
@@ -224,7 +247,7 @@ fn is_events(target: &str) -> bool {
 
 /// Sends the lines that `events` gets from now on, until the line `end` or until
 /// the client closes the pipes.
-fn stream(log: &Path, events: &Path, requests: &Receiver<String>) -> io::Result<()> {
+fn stream(log: &Path, events: &Path, requests: &Receiver<Request>) -> io::Result<()> {
     let written = || std::fs::read_to_string(events).unwrap_or_default();
     let mut sent = written().len();
     let mut out = io::stdout().lock();
@@ -285,7 +308,12 @@ fn has_container(asked: &Asked, container: &str) -> bool {
 
 /// Sends the last lines of `logs` and those it gets later, until the line `end` or
 /// until the client closes the pipes.
-fn follow(asked: &Asked, logs: &Path, target: &str, requests: &Receiver<String>) -> io::Result<()> {
+fn follow(
+    asked: &Asked,
+    logs: &Path,
+    target: &str,
+    requests: &Receiver<Request>,
+) -> io::Result<()> {
     let query = target.split('?').nth(1).unwrap_or_default();
     let field = |name: &str| {
         let mut fields = query.split('&').filter_map(|field| field.split_once('='));
@@ -357,6 +385,9 @@ fn body_of(asked: &Asked, version: Option<&str>, path: &str) -> (u16, Vec<u8>) {
     if operated(path).is_some_and(|container| has_container(asked, container)) {
         return (204, Vec::new());
     }
+    if let Some(answer) = exec::answer(asked, path) {
+        return answer;
+    }
     let name = path.trim_start_matches('/').replace('/', "_");
     let number = requests_of(&asked.log, path);
     let files = [format!("{name}.{number}.json"), format!("{name}.json")];
@@ -392,14 +423,14 @@ fn minor(version: &str) -> u32 {
 }
 
 /// The requests, read on a thread, so the end of the input is seen in a delay.
-fn requests_of_stdin() -> Receiver<String> {
+fn requests_of_stdin() -> Receiver<Request> {
     let (said, heard) = mpsc::channel();
     std::thread::spawn(move || read_requests(&said));
     heard
 }
 
-/// Sends `<METHOD> <target>` of each request, until the input ends.
-fn read_requests(said: &Sender<String>) {
+/// Sends each request, until the input ends.
+fn read_requests(said: &Sender<Request>) {
     let mut input = io::stdin().lock();
     let mut head: Vec<String> = Vec::new();
     loop {
@@ -415,7 +446,8 @@ fn read_requests(said: &Sender<String>) {
         let mut body = vec![0; body_length(&head)];
         let first = head.first().map(|line| line.rsplit_once(' '));
         let request = first.flatten().map_or("", |(request, _)| request);
-        if input.read_exact(&mut body).is_err() || said.send(request.to_owned()).is_err() {
+        let line = request.to_owned();
+        if input.read_exact(&mut body).is_err() || said.send(Request { line, body }).is_err() {
             return;
         }
         head.clear();

@@ -5,7 +5,8 @@ use serde::Serialize;
 use crate::place::Reached;
 use crate::state::Failure;
 use crate::{ContainerList, Engine, EngineContainer, EngineFacts, EngineKind};
-use crate::{EngineError, EngineReason, EngineState, Place, Transport};
+use crate::{EngineError, EngineReason, EngineState, Place, Programs};
+use crate::{ShellOffer, Transport, TunnelCommand};
 
 /// An engine of this machine, or why there is none at its address.
 #[derive(Debug, Clone)]
@@ -14,6 +15,8 @@ pub struct FoundEngine {
     /// The addresses that lead here, the one of the client first. An address
     /// that is never called has none.
     ways: Vec<Transport>,
+    /// Its command-line program, when this machine has it.
+    program: Option<TunnelCommand>,
 }
 
 #[derive(Debug, Clone)]
@@ -48,11 +51,15 @@ pub struct EngineAnswer {
     pub containers: Vec<EngineContainer>,
     /// The containers over the limit of one answer.
     pub more: usize,
+    /// `None` for an engine that did not answer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shell: Option<ShellOffer>,
 }
 
 impl FoundEngine {
-    pub(crate) fn reached(place: &Place, reached: Reached) -> Self {
+    pub(crate) fn reached(place: &Place, reached: Reached, programs: &Programs) -> Self {
         Self {
+            program: programs.of(reached.facts.kind).cloned(),
             standing: Standing::Reached(Box::new(reached)),
             ways: place.transport().into_iter().collect(),
         }
@@ -67,6 +74,7 @@ impl FoundEngine {
         Self {
             standing: Standing::Failed(answer),
             ways: place.transport().into_iter().collect(),
+            program: None,
         }
     }
 
@@ -115,6 +123,10 @@ impl FoundEngine {
         self.answered()?.1.id.as_deref()
     }
 
+    pub(crate) fn program(&self) -> Option<&TunnelCommand> {
+        self.program.as_ref()
+    }
+
     /// The client and the facts of an engine that answered the search.
     pub fn answered(&self) -> Option<(&Engine, &EngineFacts)> {
         match &self.standing {
@@ -128,7 +140,10 @@ impl FoundEngine {
         match &self.standing {
             Standing::Failed(answer) => answer.clone(),
             Standing::Reached(reached) => match reached.engine.containers().await {
-                Ok(list) => EngineAnswer::ready(&reached.facts, list),
+                Ok(list) => EngineAnswer {
+                    shell: self.shell_offer(),
+                    ..EngineAnswer::ready(&reached.facts, list)
+                },
                 Err(error) => self.unread(error),
             },
         }
@@ -161,6 +176,7 @@ impl EngineAnswer {
             limited: false,
             containers: Vec::new(),
             more: 0,
+            shell: None,
         }
     }
 

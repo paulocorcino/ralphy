@@ -117,6 +117,7 @@ pub(super) struct Open {
     pub(super) sessions: Arc<session::SessionManager>,
     pub(super) registry_path: PathBuf,
     peers_dir: PathBuf,
+    pub(super) containers: Arc<crate::containers::Containers>,
     pub(super) daemon_id: String,
     pub(super) environment: String,
     pub(super) bound_port: u16,
@@ -147,6 +148,7 @@ impl Open {
             bound_port,
             sessions,
             registry_path,
+            containers,
             shutdown: _,
         } = host;
         let tab = query.tab(who.device);
@@ -159,6 +161,7 @@ impl Open {
             sessions,
             registry_path,
             peers_dir,
+            containers,
             daemon_id,
             environment,
             bound_port,
@@ -193,11 +196,14 @@ impl Open {
                 Err(refused) => Opened::from_refusal(refused),
             };
         }
-        let open = match self.relay_unowned().await {
+        let mut open = match self.relay_unowned().await {
             ControlFlow::Break(opened) => return opened,
             ControlFlow::Continue(open) => open,
         };
         if open.query.console == Some(1) {
+            if let Some(asked) = open.query.engine_shell.take() {
+                return open.container_shell(asked).await;
+            }
             return open.console().await;
         }
         open.agent().await
@@ -415,6 +421,10 @@ mod tests {
             bound_port: 0,
             sessions: Arc::new(session::SessionManager::new()),
             registry_path: dir.path().join("repos.json"),
+            containers: crate::containers::Containers::new(
+                dir.path(),
+                ralphy_containers::EngineSearch::default(),
+            ),
             shutdown,
         };
         let who = SocketAudit::of(Arc::new(crate::audit::Audit::in_dir(None)), None);
@@ -426,6 +436,7 @@ mod tests {
                 assert_eq!(status, StatusCode::NOT_FOUND);
                 assert_eq!(message, "unknown session");
             }
+            Opened::Refused(Refusal::Fail(_)) => panic!("decided a failed launch"),
             Opened::Refused(Refusal::Supersede { .. }) => panic!("decided superseded"),
             Opened::Session { .. } => panic!("decided an attached session"),
             Opened::Relay(_) => panic!("decided a peer relay"),

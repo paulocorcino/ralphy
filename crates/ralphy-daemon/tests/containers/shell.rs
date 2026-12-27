@@ -1,0 +1,268 @@
+//! A shell in a container: a console that ends with its page, and the end of its
+//! processes in the container.
+
+use std::path::Path;
+
+use ralphy_containers::{EngineKind, EngineSearch, Limits, Programs, TunnelCommand};
+use ralphy_daemon::auth::{AuthPolicy, AuthState};
+use ralphy_daemon::epoch::SessionEpoch;
+use ralphy_daemon::protocol::{self, Frame};
+use serde_json::{json, Value};
+use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
+use tokio_tungstenite::tungstenite::Message;
+
+use crate::detail::database;
+use crate::live::{listen, next, wait_until, DOCKER, PATIENCE};
+use crate::page::{self, Channel};
+use crate::{Daemon, Fake};
+
+/// What `ConPTY` asks its terminal before a child runs.
+const CURSOR_QUERY: &str = "\u{1b}[6n";
+
+/// A search that finds `engine` and has a program that writes to its log.
+/// An engine behind a tunnel is one of WSL containers.
+fn search(engine: &Fake) -> EngineSearch {
+    let log = engine.log.path().join("calls.log");
+    let client = TunnelCommand::new(
+        env!("CARGO_BIN_EXE_session_test_child"),
+        ["container-client".into(), log.into_os_string()],
+    );
+    search_without_program(engine)
+        .with_programs(Programs::default().with(EngineKind::WslContainers, client))
+}
+
+fn search_without_program(engine: &Fake) -> EngineSearch {
+    EngineSearch::of([engine.place()], Daemon::patient(Limits::default()))
+}
+
+fn open(engine: &str, container: &str) -> Value {
+    json!({ "console": 1, "engine_shell": { "engine": engine, "container": container } })
+}
+
+/// What the page shows until `needle`, as the terminal of a page: it answers the
+/// query of `ConPTY`.
+async fn shown_until(page: &mut Channel, needle: &str) -> String {
+    let mut shown = String::new();
+    let read = async {
+        while !shown.contains(needle) {
+            let message = page.next().await.expect("the channel is open");
+            let Message::Binary(bytes) = message.expect("the page socket reads") else {
+                continue;
+            };
+            let frame = protocol::decode(&bytes).expect("a well-formed frame");
+            let Frame::Terminal { data, .. } = frame else {
+                continue;
+            };
+            let text = String::from_utf8_lossy(&data);
+            if text.contains(CURSOR_QUERY) {
+                type_in(page, b"\x1b[1;1R").await;
+            }
+            shown.push_str(&text);
+        }
+    };
+    let read = tokio::time::timeout(PATIENCE, read).await;
+    assert!(read.is_ok(), "not in time: {needle}");
+    shown
+}
+
+async fn type_in(page: &mut Channel, data: &[u8]) {
+    let frame = Frame::Terminal {
+        session: 0,
+        data: data.to_vec(),
+    };
+    let message = Message::Binary(protocol::encode(&frame).into());
+    page.send(message).await.expect("the page types");
+}
+
+/// A shell in the container `database` whose client runs, and its session.
+async fn opened(port: u16) -> (Channel, u64) {
+    let mut page = page::console(port, open(DOCKER, &database())).await;
+    let session = next(&mut page, "session-open", PATIENCE).await;
+    let session = session.expect("the shell opens");
+    let id = session.get("session").and_then(Value::as_u64);
+    shown_until(&mut page, "READY").await;
+    (page, id.expect("a session has an ID"))
+}
+
+fn custody(daemon: &Daemon) -> Value {
+    let file = daemon.store.path().join("consoles").join("custody.json");
+    let text = std::fs::read_to_string(file).expect("the record is there");
+    serde_json::from_str(&text).expect("the record is JSON")
+}
+
+/// The commands that the engine ran, as the log numbers them.
+fn execs(engine: &Fake) -> Vec<Value> {
+    let log = engine.log();
+    let lines = log.lines().filter(|line| line.starts_with("exec "));
+    let bodies = lines.filter_map(|line| line.splitn(4, ' ').nth(3));
+    bodies
+        .map(|body| serde_json::from_str(body).expect("a body is JSON"))
+        .collect()
+}
+
+#[tokio::test]
+async fn the_client_ends_before_the_cleanup() {
+    let engine = Fake::new("docker", "1.44");
+    let daemon = Daemon::searching(search(&engine), AuthState::localhost());
+    let port = listen(&daemon).await;
+    let (mut page, id) = opened(port).await;
+    type_in(&mut page, b"a").await;
+    wait_until("the client reads", || engine.count("client typed 97") == 1).await;
+
+    let token = custody(&daemon)["consoles"][0]["shell"]["token"].clone();
+    let token = token.as_str().expect("the record has the token").to_owned();
+    let marker = format!("-e RALPHY_SHELL={token} {} sh", database());
+    assert!(engine.log().contains(&marker), "{}", engine.log());
+    let (_, list) = daemon.get("/api/sessions", None).await;
+    assert_eq!(list[0]["ephemeral"], true, "{list}");
+    assert_eq!(list[0].get("record"), None, "{list}");
+
+    let close = axum::http::Request::post(format!("/api/sessions/close?id={id}"))
+        .header("host", "127.0.0.1")
+        .body(axum::body::Body::empty());
+    let (_, closed) = daemon.send(close).await;
+    assert_eq!(closed["closed"], true, "{closed}");
+    let end = next(&mut page, "session-end", PATIENCE).await;
+    assert_eq!(end.expect("the page hears it")["reason"], "child-exited");
+
+    let made = execs(&engine);
+    assert_eq!(
+        made.len(),
+        2,
+        "the choice of shell and one cleanup: {made:?}"
+    );
+    assert_eq!(made[1]["Cmd"][4], token);
+    let log = engine.log();
+    let cleanup = log.find("exec 2 ").expect("the cleanup is in the log");
+    let after = log.get(cleanup..).expect("the log is ASCII");
+    assert!(!after.contains("client "), "the client still ran: {after}");
+    let typed = log.lines().filter(|line| line.starts_with("client typed "));
+    assert_eq!(typed.count(), 1, "only the page types");
+    assert_eq!(custody(&daemon)["consoles"], json!([]));
+}
+
+#[tokio::test]
+async fn a_failed_cleanup_is_told_to_the_page() {
+    let engine = Fake::new("docker", "1.44").with("--leaves", "1");
+    let daemon = Daemon::searching(search(&engine), AuthState::localhost());
+    let port = listen(&daemon).await;
+    let (mut page, _) = opened(port).await;
+    type_in(&mut page, b"quit\r").await;
+    shown_until(&mut page, "The shell may still run in the container.").await;
+    let end = next(&mut page, "session-end", PATIENCE).await;
+    assert_eq!(end.expect("the page hears it")["cause"], "exited");
+    let kept = &custody(&daemon)["consoles"][0]["shell"]["container"];
+    assert_eq!(kept, &json!(database()), "the next start tries again");
+}
+
+#[tokio::test]
+async fn a_shell_left_by_a_dead_daemon_is_cleaned_up() {
+    let store = tempfile::tempdir().expect("this test needs a temp dir");
+    let entry = |session: u64, engine: &str, token: &str| {
+        json!({
+            "record": null, "session": session, "repo": "~", "agent": "shell",
+            "kind": "console", "checkout": null, "environment": null, "root": null,
+            "screen": false,
+            "shell": { "engine": engine, "container": database(), "token": token },
+        })
+    };
+    let (own, other) = ("0a".repeat(16), "0b".repeat(16));
+    let left = [entry(1, DOCKER, &own), entry(2, "another", &other)];
+    write(
+        &store.path().join("consoles").join("custody.json"),
+        &json!({ "version": 1, "consoles": left }),
+    );
+    let engine = Fake::new("docker", "1.44");
+    let daemon = Daemon::over(store, search(&engine), AuthState::localhost());
+    let (_, list) = daemon.get("/api/sessions", None).await;
+    assert_eq!(list, json!([]), "it is no console again");
+    assert_eq!(engine.log(), "", "no page asked for an engine");
+
+    daemon.containers().await;
+    let tokens = || {
+        let all = custody(&daemon)["consoles"].as_array().cloned();
+        let all = all.unwrap_or_default().into_iter();
+        all.map(|e| e["shell"]["token"].clone()).collect::<Vec<_>>()
+    };
+    wait_until("the shell is forgotten", || tokens().len() == 1).await;
+    assert_eq!(tokens(), [json!(other)], "its engine did not answer");
+    let made = execs(&engine);
+    assert_eq!(made.len(), 1, "one cleanup: {made:?}");
+    assert_eq!(made[0]["Cmd"][4], own);
+}
+
+fn write(file: &Path, content: &Value) {
+    std::fs::create_dir_all(file.parent().expect("a file is in a folder"))
+        .and_then(|()| std::fs::write(file, content.to_string()))
+        .expect("the file is written");
+}
+
+#[tokio::test]
+async fn an_engine_without_its_program_offers_no_shell() {
+    let engine = Fake::new("docker", "1.44");
+    let rows = [
+        (
+            search_without_program(&engine),
+            json!({ "state": "no-program", "program": "wslc" }),
+        ),
+        (search(&engine), json!({ "state": "ready" })),
+    ];
+    for (search, wanted) in rows {
+        let daemon = Daemon::searching(search, AuthState::localhost());
+        let reply = daemon.containers().await;
+        assert_eq!(reply["daemons"][0]["engines"][0]["shell"], wanted);
+    }
+
+    let daemon = Daemon::searching(search_without_program(&engine), AuthState::localhost());
+    let port = listen(&daemon).await;
+    let message = refused(page::console(port, open(DOCKER, &database())).await).await;
+    assert_eq!(
+        message,
+        [
+            "containers-no-program",
+            "wslc is not installed on this computer"
+        ]
+    );
+    assert_eq!(execs(&engine).len(), 0, "the container is not asked");
+}
+
+/// The code and the message of the refused open of `page`.
+async fn refused(mut page: Channel) -> [String; 2] {
+    let end = next(&mut page, "session-end", PATIENCE).await;
+    let end = end.expect("a refused launch is told why");
+    let field = |name: &str| end.get(name).and_then(Value::as_str);
+    assert_eq!(field("reason"), Some("refused"), "{end}");
+    let code = end.pointer("/failure/code").and_then(Value::as_str);
+    [code, field("message")].map(|text| text.unwrap_or_default().to_owned())
+}
+
+#[tokio::test]
+async fn only_a_page_opens_a_shell_in_a_container_of_this_daemon() {
+    let engine = Fake::new("docker", "1.44");
+    let daemon = Daemon::searching(search(&engine), AuthState::localhost());
+    let port = listen(&daemon).await;
+    let mut of_another = open(DOCKER, &database());
+    of_another["daemon"] = json!("another");
+    for bad in [
+        open("../x", &database()),
+        open(DOCKER, "shop-db-1"),
+        of_another,
+    ] {
+        let [code, _] = refused(page::console(port, bad.clone()).await).await;
+        assert!(code == "containers-bad-target", "{bad}: {code}");
+    }
+
+    let policy = AuthPolicy::Bearer("peer-token".to_owned());
+    let auth = AuthState::fixed(policy, SessionEpoch::in_memory_detached());
+    let peer = Daemon::searching(search(&engine), auth);
+    let port = listen(&peer).await;
+    let request = page::url(port).into_client_request();
+    let mut request = request.expect("the URL is well formed");
+    let token = "Bearer peer-token".parse().expect("a header value");
+    request.headers_mut().insert("authorization", token);
+    let socket = page::connect_request(request).await;
+    let fields = open(DOCKER, &database());
+    let [code, _] = refused(Channel::open(socket, "console", fields).await).await;
+    assert_eq!(code, "containers-operator-only");
+    assert_eq!(engine.log(), "", "no engine is asked");
+}

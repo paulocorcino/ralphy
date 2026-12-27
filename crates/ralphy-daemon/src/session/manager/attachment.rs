@@ -78,6 +78,7 @@ impl Attachment {
         writer: bool,
         sess: Arc<ManagedSession>,
     ) -> Attachment {
+        sess.page_attached();
         Attachment {
             snapshot: subscribed.replay,
             resume: subscribed.resume,
@@ -181,6 +182,7 @@ struct AttachGuard {
 
 impl Drop for AttachGuard {
     fn drop(&mut self) {
+        self.sess.page_detached();
         if self.writer {
             let mut slot = self
                 .sess

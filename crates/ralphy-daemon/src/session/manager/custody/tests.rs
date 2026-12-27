@@ -159,6 +159,7 @@ fn orphan(pid: u32, created: u64) -> Entry {
         ended: false,
         conversation: None,
         idle_minutes: None,
+        shell: None,
     }
 }
 

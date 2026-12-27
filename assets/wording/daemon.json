@@ -243,6 +243,10 @@
       "remedy": "The log of the engine has the cause.",
       "note": "The engine answered a start, a stop or a restart with an HTTP error status. Its own text is not shown: it can hold a path or an argument that the ADE hides."
     },
+    "containers-no-program": {
+      "cause": "{program} is not installed on this computer",
+      "note": "A shell in a container was asked for. The command-line program of its engine (docker, podman or wslc) opens it, and it is not on the PATH of the daemon. No engine was asked."
+    },
     "containers-setting-not-saved": {
       "cause": "Ralphy could not save the containers setting",
       "remedy": "The daemon log has the cause.",

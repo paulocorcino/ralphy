@@ -104,6 +104,10 @@ impl Row {
         lock(&self.followed.as_ref()?.lost).clone()
     }
 
+    pub(super) fn found(&self) -> &FoundEngine {
+        &self.engine
+    }
+
     /// The engine now. One that is lost is not asked: its last failure is known.
     pub(super) async fn read(self) -> EngineAnswer {
         match self.lost() {

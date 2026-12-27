@@ -68,6 +68,9 @@ pub(crate) struct HostedSessionInfo {
     /// `serde(default)` for the same reason as `name`'s.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) record: Option<String>,
+    /// The console ends with its page. An older peer sends none.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) ephemeral: bool,
     /// The agent's hook-reported state (ADR-0059 §5), already rendered with
     /// the staleness rule by the daemon that owns the PTY. `serde(default)`
     /// for the same reason as the two above.
@@ -126,6 +129,7 @@ pub(crate) fn hosted_session(
         name: info.name,
         checkout: info.checkout,
         record: info.record,
+        ephemeral: info.ephemeral,
         agent_state: info.agent_state,
         processes: info.processes,
         deactivation: info.deactivation,
@@ -285,6 +289,7 @@ mod tests {
             name: None,
             checkout: None,
             record: None,
+            ephemeral: false,
             agent_state: Some(agent_state::AgentState::silent(
                 "the hook did not start".to_owned(),
                 std::time::SystemTime::UNIX_EPOCH,

@@ -255,6 +255,7 @@ mod tests {
             name: None,
             checkout: None,
             record: record.map(str::to_owned),
+            ephemeral: false,
             agent_state: None,
             processes: None,
             deactivation: None,

@@ -264,6 +264,7 @@ mod tests {
             name: None,
             checkout: None,
             record: None,
+            ephemeral: false,
             agent_state: None,
             processes: Some(ProcessSummary::unsampled(ContainerMode::Job, 2, 1)),
             deactivation: None,

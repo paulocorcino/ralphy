@@ -13,6 +13,7 @@ mod log_lines;
 mod logs;
 mod operations;
 mod search;
+mod shell;
 mod tunnels;
 mod wsl;
 

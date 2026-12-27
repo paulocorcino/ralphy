@@ -44,17 +44,12 @@ pub(super) fn shell_command_args(shell: &Path, command: &str) -> Vec<OsString> {
     }
 }
 
-/// Build the launch spec for the free console (issue #167): the platform shell
-/// in `cwd` — bare when `command` is `None`, else running `command` through
-/// `shell_command_args` (the startup-command console) — unless
-/// `RALPHY_DAEMON_AGENT_OVERRIDE` names a stand-in program instead (the same
-/// test seam [`spec_for`](super::spec_for) uses; the override still receives the command argv).
-pub fn console_spec(cwd: PathBuf, rows: u16, cols: u16, command: Option<&str>) -> SessionSpec {
-    let program = match std::env::var_os(AGENT_OVERRIDE_ENV) {
-        Some(over) => over,
-        None => ralphy_proc_util::default_shell(),
-    };
-    let args = command.map_or_default(|command| shell_command_args(Path::new(&program), command));
+/// The launch spec of a console that runs `program` with `args`, and nothing else.
+pub(crate) fn fixed_spec(
+    (program, args): (OsString, Vec<OsString>),
+    cwd: PathBuf,
+    (rows, cols): (u16, u16),
+) -> SessionSpec {
     SessionSpec {
         program,
         args,
@@ -68,6 +63,20 @@ pub fn console_spec(cwd: PathBuf, rows: u16, cols: u16, command: Option<&str>) -
         start_notice: None,
         conversation: None,
     }
+}
+
+/// Build the launch spec for the free console (issue #167): the platform shell
+/// in `cwd` — bare when `command` is `None`, else running `command` through
+/// `shell_command_args` (the startup-command console) — unless
+/// `RALPHY_DAEMON_AGENT_OVERRIDE` names a stand-in program instead (the same
+/// test seam [`spec_for`](super::spec_for) uses; the override still receives the command argv).
+pub fn console_spec(cwd: PathBuf, rows: u16, cols: u16, command: Option<&str>) -> SessionSpec {
+    let program = match std::env::var_os(AGENT_OVERRIDE_ENV) {
+        Some(over) => over,
+        None => ralphy_proc_util::default_shell(),
+    };
+    let args = command.map_or_default(|command| shell_command_args(Path::new(&program), command));
+    fixed_spec((program, args), cwd, (rows, cols))
 }
 
 /// Build a free-console launch through a peer environment's WSL distro.
@@ -92,19 +101,7 @@ pub fn peer_console_spec(
     if let Some(command) = command {
         args.extend(["--".into(), "sh".into(), "-lc".into(), command.into()]);
     }
-    SessionSpec {
-        program: launcher,
-        args,
-        cwd: console_cwd(None),
-        rows,
-        cols,
-        env: Vec::new(),
-        name: None,
-        status: None,
-        unreported_reason: None,
-        start_notice: None,
-        conversation: None,
-    }
+    fixed_spec((launcher, args), console_cwd(None), (rows, cols))
 }
 
 /// Locate the host-side WSL launcher. The agent override remains the integration

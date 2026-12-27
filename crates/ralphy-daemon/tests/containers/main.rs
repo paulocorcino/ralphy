@@ -12,6 +12,7 @@ mod logs;
 mod lost;
 mod operations;
 mod read;
+mod shell;
 mod wsl;
 
 #[path = "../support/golden.rs"]
@@ -149,17 +150,25 @@ impl Daemon {
         auth: Arc<AuthState>,
         limits: Limits,
     ) -> Self {
-        // Longer than the fake takes to start on a busy machine.
-        let limits = Limits {
+        Self::searching(EngineSearch::of(places, Self::patient(limits)), auth)
+    }
+
+    /// Longer than the fake takes to start on a busy machine.
+    fn patient(limits: Limits) -> Limits {
+        Limits {
             search: Duration::from_secs(30),
             tunnel_health: Duration::from_secs(30),
             ..limits
-        };
-        Self::searching(EngineSearch::of(places, limits), auth)
+        }
     }
 
     fn searching(search: EngineSearch, auth: Arc<AuthState>) -> Self {
         let store = tempfile::tempdir().expect("this test needs a temp dir");
+        Self::over(store, search, auth)
+    }
+
+    /// A daemon that starts on a store with files of an earlier one.
+    fn over(store: tempfile::TempDir, search: EngineSearch, auth: Arc<AuthState>) -> Self {
         let (stop, stopped) = tokio::sync::watch::channel(false);
         let identity = Identity {
             id: DAEMON_ID.parse().expect("the test id parses"),

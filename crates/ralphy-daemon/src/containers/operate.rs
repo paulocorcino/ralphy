@@ -4,24 +4,31 @@
 use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
 
-use ralphy_containers::{ContainerOperation, EngineAnswer, EngineError};
+use ralphy_containers::{ContainerOperation, Engine, EngineAnswer, EngineError};
 
+use super::followed::Row;
 use super::{Containers, EngineKey, ObjectId};
 
 /// Why an operation was not done.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub(crate) enum NotDone {
     /// The operator turned the view off: no engine was called.
+    #[error("the containers view is off")]
     Off,
     /// This daemon has no engine with this ID.
+    #[error("the engine is not here")]
     NoEngine,
     /// The engine has no container with this ID.
+    #[error("the container was removed")]
     NoContainer,
     /// The engine answered with this error status. Its text is not given out: it
     /// can quote an argument or a path that may not be shown (ADR-0105 D17).
+    #[error("the engine refused it with error {0}")]
     Refused(u16),
     /// The engine may still do it.
+    #[error("the engine did not answer in time")]
     TimedOut,
+    #[error("the engine does not answer")]
     NotReachable,
 }
 
@@ -75,19 +82,24 @@ impl Containers {
         if !self.enabled() {
             return Err(NotDone::Off);
         }
-        let client = match self.client(engine).await {
-            Ok(Some((_, Ok(client)))) => client,
-            Ok(Some((_, Err(_failure)))) => return Err(NotDone::NotReachable),
-            Ok(None) => return Err(NotDone::NoEngine),
-            Err(error) => {
-                tracing::warn!(error = format!("{error:#}"), "no engine for an operation");
-                return Err(NotDone::NotReachable);
-            }
-        };
+        let (_, client) = self.reached(engine).await?;
         client.operate(id.as_str(), operation).await?;
         // A limited engine may send no event, and a page shows its list too.
         let changed = Some(engine.as_str().to_owned());
         self.feed.known().send_modify(|known| known.change(changed));
         Ok(())
+    }
+
+    /// The engine `id` of the view, when it answers.
+    pub(super) async fn reached(&self, id: &EngineKey) -> Result<(Row, Engine), NotDone> {
+        match self.client(id).await {
+            Ok(Some((row, Ok(client)))) => Ok((row, client)),
+            Ok(Some((_, Err(_failure)))) => Err(NotDone::NotReachable),
+            Ok(None) => Err(NotDone::NoEngine),
+            Err(error) => {
+                tracing::warn!(error = format!("{error:#}"), "no engine for an operation");
+                Err(NotDone::NotReachable)
+            }
+        }
     }
 }

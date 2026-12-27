@@ -32,6 +32,15 @@ impl EngineKind {
         }
     }
 
+    /// The name of its command-line program.
+    pub fn program(self) -> &'static str {
+        match self {
+            Self::DockerLinux | Self::DockerWindows => "docker",
+            Self::Podman => "podman",
+            Self::WslContainers => "wslc",
+        }
+    }
+
     /// Whether no spike measured this kind (ADR-0105 D5): Windows containers,
     /// and Docker Desktop on macOS.
     pub(crate) fn is_experimental(self) -> bool {

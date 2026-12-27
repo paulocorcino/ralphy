@@ -77,6 +77,10 @@
           "limited": false,
           "memory": 16729772032,
           "more": 0,
+          "shell": {
+            "program": "wslc",
+            "state": "no-program"
+          },
           "state": "ready",
           "version": "25.0.3"
         },
@@ -105,6 +109,9 @@
           "limited": false,
           "memory": 16700000000,
           "more": 0,
+          "shell": {
+            "state": "ready"
+          },
           "state": "ready",
           "version": "3.4.4"
         },

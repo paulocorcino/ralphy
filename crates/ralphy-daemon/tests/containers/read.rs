@@ -1,6 +1,6 @@
 //! What the route answers, and when it asks an engine.
 
-use ralphy_containers::Place;
+use ralphy_containers::{EngineKind, EngineSearch, Limits, Place, Programs, TunnelCommand};
 use ralphy_daemon::auth::AuthState;
 use serde_json::json;
 
@@ -35,7 +35,10 @@ async fn the_local_route_answers_engines_and_containers() {
         stopped.place(),
         Place::named("tcp://10.0.0.7:2375"),
     ];
-    let daemon = Daemon::new(places, AuthState::localhost());
+    let search = EngineSearch::of(places, Daemon::patient(Limits::default()));
+    let podman = TunnelCommand::new("podman", [""; 0]);
+    let programs = Programs::default().with(EngineKind::Podman, podman);
+    let daemon = Daemon::searching(search.with_programs(programs), AuthState::localhost());
     let (_, reply) = daemon.get("/api/containers?local=1", None).await;
     assert!(!reply.to_string().contains("forbidden"), "{reply}");
     crate::golden::check("api-containers", reply, &[]);

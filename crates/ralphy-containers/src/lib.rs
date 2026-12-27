@@ -8,6 +8,7 @@ mod client;
 mod detail;
 mod endpoint;
 mod error;
+mod exec;
 mod kind;
 mod limits;
 mod list;
@@ -15,8 +16,10 @@ mod live;
 mod logs;
 mod operation;
 mod place;
+mod program;
 mod search;
 mod settings;
+mod shell;
 mod shown;
 mod state;
 mod transport;
@@ -32,7 +35,9 @@ pub use limits::{Limits, WatchTimes};
 pub use logs::{LogLine, LogStream};
 pub use operation::ContainerOperation;
 pub use place::Place;
+pub use program::Programs;
 pub use search::{EngineSearch, Found, LateEngine, SearchFailed, TriedAddress};
+pub use shell::{ShellOffer, ShellRefused, ShellStays, ShellToken};
 pub use shown::{
     Command, ComposeProject, ContainerDetail, ContainerHealth, ContainerList, ContainerLoad,
     ContainerState, EngineContainer, EngineFacts, HealthResult, HealthStatus, Label, LoadSample,

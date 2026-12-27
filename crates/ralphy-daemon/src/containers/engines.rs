@@ -1,5 +1,6 @@
 //! What one search found (ADR-0105 D5), and the engine that answers after it.
 
+use std::collections::BTreeSet;
 use std::sync::{Arc, OnceLock};
 
 use ralphy_containers::{EngineSearch, FoundEngine, LateEngine, TriedAddress};
@@ -22,6 +23,40 @@ impl Engines {
     }
 }
 
+/// The IDs of the engines that answered in the life of this daemon.
+pub(super) type Answered = watch::Sender<BTreeSet<String>>;
+
+/// Who hears of an engine that a search finds.
+pub(super) struct Heard {
+    /// The pages. They hear of a late engine only.
+    pub(super) known: watch::Sender<Known>,
+    pub(super) answered: Answered,
+}
+
+impl Heard {
+    fn found(&self, engines: &[FoundEngine]) {
+        let ids = engines.iter().filter_map(id_of);
+        self.answered.send_if_modified(|answered| {
+            let before = answered.len();
+            answered.extend(ids);
+            answered.len() != before
+        });
+    }
+
+    fn found_late(&self, engines: &[FoundEngine]) {
+        self.found(engines);
+        self.known.send_modify(|known| {
+            for engine in engines {
+                known.change(id_of(engine));
+            }
+        });
+    }
+}
+
+fn id_of(engine: &FoundEngine) -> Option<String> {
+    engine.answered()?.1.id.clone()
+}
+
 /// Why a search runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Cause {
@@ -32,34 +67,29 @@ pub(super) enum Cause {
 }
 
 /// One search, with a log line for each address it tried. A late engine is told
-/// to the pages through `known`.
+/// to `heard` when it answers.
 pub(super) async fn run(
     search: EngineSearch,
     cause: Cause,
-    known: watch::Sender<Known>,
+    heard: Heard,
 ) -> anyhow::Result<Arc<Engines>> {
     let found = search.run().await?;
     log_tried(&found.tried, cause);
+    heard.found(&found.engines);
     let engines = Arc::new(Engines {
         in_time: found.engines,
         late: OnceLock::new(),
     });
     if let Some(late) = found.late {
-        tokio::spawn(add(late, cause, Arc::clone(&engines), known));
+        tokio::spawn(add(late, cause, Arc::clone(&engines), heard));
     }
     Ok(engines)
 }
 
-async fn add(late: LateEngine, cause: Cause, engines: Arc<Engines>, known: watch::Sender<Known>) {
+async fn add(late: LateEngine, cause: Cause, engines: Arc<Engines>, heard: Heard) {
     let found = late.answer().await;
     log_tried(&found.tried, cause);
-    let late = engines.late.get_or_init(|| found.engines);
-    known.send_modify(|known| {
-        for engine in late {
-            let id = engine.answered().and_then(|(_, facts)| facts.id.clone());
-            known.change(id);
-        }
-    });
+    heard.found_late(engines.late.get_or_init(|| found.engines));
 }
 
 fn log_tried(tried: &[TriedAddress], cause: Cause) {

@@ -366,6 +366,7 @@ fn session_query_name_is_cut_to_40_and_empty_is_absent() {
         command: None,
         holder: None,
         name,
+        engine_shell: None,
         record: None,
         new: None,
         gzip: None,

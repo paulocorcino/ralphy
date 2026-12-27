@@ -35,6 +35,10 @@ fn page(
                 bound_port: 0,
                 sessions: Arc::new(crate::session::SessionManager::new()),
                 registry_path: store.join("repos.toml"),
+                containers: crate::containers::Containers::new(
+                    &store,
+                    ralphy_containers::EngineSearch::default(),
+                ),
                 shutdown,
             },
             repo_facts: crate::repo_facts::new_flight(),

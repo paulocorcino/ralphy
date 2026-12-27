@@ -19,6 +19,7 @@ use claude::add_claude_launch;
 #[cfg(test)]
 use claude::claude_console_classic_screen;
 pub use claude::{claude_console_named, continue_conversation};
+pub(crate) use console::fixed_spec;
 #[cfg(test)]
 use console::shell_command_args;
 pub use console::{console_cwd, console_spec, peer_console_launcher, peer_console_spec};

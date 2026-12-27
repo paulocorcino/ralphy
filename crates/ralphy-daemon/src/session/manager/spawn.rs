@@ -6,12 +6,24 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use anyhow::Result;
 use tokio::sync::broadcast;
 
+use super::ephemeral::Ephemeral;
 use super::kept::KeptOutput;
 use super::pump::start_pump;
 use super::{notify, start_queue, worktree_origin, AgentStatus, Attachment, ManagedSession};
 use super::{SessionManager, StartPermit, StartPriority, StatusTail, BROADCAST_CAP};
 use crate::agent_state::conversation::Conversation;
 use crate::session::{screen, Session, SessionId, SessionInfo, SessionSpec};
+
+/// What a new session is listed as.
+#[derive(Default)]
+pub(super) struct Labels {
+    pub(super) repo: String,
+    pub(super) agent: String,
+    pub(super) kind: String,
+    pub(super) environment: Option<String>,
+    pub(super) checkout: Option<String>,
+    pub(super) record: Option<String>,
+}
 
 impl SessionManager {
     /// Spawn a fresh session, start its output pump, and attach to it. The caller
@@ -58,7 +70,26 @@ impl SessionManager {
         environment: Option<String>,
         checkout: Option<String>,
         record: Option<String>,
+        spec: SessionSpec,
+    ) -> Result<(SessionId, Attachment)> {
+        let labels = Labels {
+            repo,
+            agent,
+            kind,
+            environment,
+            checkout,
+            record,
+        };
+        self.start(id, labels, spec, None)
+    }
+
+    /// Start the session `id`; with `ephemeral`, as a shell in a container.
+    pub(super) fn start(
+        self: &Arc<Self>,
+        id: SessionId,
+        labels: Labels,
         mut spec: SessionSpec,
+        ephemeral: Option<Ephemeral>,
     ) -> Result<(SessionId, Attachment)> {
         // The PTY and the screen start at the same clamped size (ADR-0079 D3).
         (spec.rows, spec.cols) = screen::clamp_size(spec.rows, spec.cols);
@@ -73,7 +104,7 @@ impl SessionManager {
             .take()
             .map(|reason| (reason, SystemTime::now()));
         let launched = spec.conversation.take().map(Conversation::of_launch);
-        let conversation = launched.map(|c| self.custody.known(record.as_deref(), c));
+        let conversation = launched.map(|c| self.custody.known(labels.record.as_deref(), c));
         let agent_status = AgentStatus::new(id, spec.status.as_ref().map(|f| f.vendor), unreported)
             .with_conversation(conversation.clone());
         let status = spec.status.clone().map(|files| StatusTail {
@@ -97,13 +128,14 @@ impl SessionManager {
         let (tx, _rx) = broadcast::channel(BROADCAST_CAP);
         let info = SessionInfo {
             id,
-            repo,
-            agent,
-            kind,
-            environment,
+            repo: labels.repo,
+            agent: labels.agent,
+            kind: labels.kind,
+            environment: labels.environment,
             name,
-            checkout,
-            record,
+            checkout: labels.checkout,
+            record: labels.record,
+            ephemeral: ephemeral.is_some(),
             agent_state: None,
             started_at: SystemTime::now()
                 .duration_since(UNIX_EPOCH)
@@ -124,6 +156,7 @@ impl SessionManager {
             unanswered: Mutex::default(),
             started: tokio::sync::watch::channel(false).0,
             registry: self.containers.as_ref().map(|_| Arc::clone(&self.registry)),
+            ephemeral,
         });
         self.sessions
             .lock()

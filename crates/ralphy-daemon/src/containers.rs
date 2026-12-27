@@ -19,10 +19,11 @@ mod one;
 mod operate;
 mod reader;
 mod setting;
+mod shell;
 #[cfg(test)]
 mod tests;
 
-use engines::{Cause, Engines};
+use engines::{Answered, Cause, Engines, Heard};
 #[cfg(test)]
 pub(crate) use feed::EngineLoad;
 use feed::Feed;
@@ -32,6 +33,7 @@ pub(crate) use one::{Detail, LogEnd};
 pub(crate) use operate::NotDone;
 pub(crate) use setting::set_enabled;
 use setting::Setting;
+pub(crate) use shell::NoShell;
 
 /// How long the found engines are used before the next read, or the watch of an
 /// open page, searches again.
@@ -48,6 +50,7 @@ pub(crate) struct Containers {
     /// What the pages that show the engines hear.
     feed: Feed,
     names: operate::Names,
+    answered: Answered,
 }
 
 /// Which search a read uses.
@@ -86,6 +89,7 @@ impl Containers {
             swept: AtomicBool::new(false),
             feed: Feed::default(),
             names: operate::Names::default(),
+            answered: Answered::default(),
         })
     }
 
@@ -112,8 +116,12 @@ impl Containers {
         if !self.swept.swap(true, Ordering::Relaxed) {
             tokio::spawn(sweep(self.search.clone()));
         }
-        let (search, known) = (self.search.clone(), self.feed.known());
-        let search = || engines::run(search, cause, known);
+        let search = self.search.clone();
+        let heard = Heard {
+            known: self.feed.known(),
+            answered: self.answered.clone(),
+        };
+        let search = || engines::run(search, cause, heard);
         let found = self.found.get((), search).await?;
         if let Some(roll) = self.feed.roll() {
             roll.keep(Arc::clone(&found));

@@ -261,7 +261,8 @@ fn seal_store(store: &Path, in_settings: &[sealed::TokenInSettings]) {
     }
 }
 
-/// Serve until the stop, then save the screen of each console of `sessions`:
+/// Serve until the stop, then end each shell in a container and save the screen of
+/// each console of `sessions`:
 /// after the drain, before the trees end with this process (ADR-0083 D6).
 async fn serve_then_save(
     tcp: Option<tokio::net::TcpListener>,
@@ -280,6 +281,7 @@ async fn serve_then_save(
     )
     .await?;
     if let Some(sessions) = sessions {
+        sessions.end_shells().await;
         sessions.save_screens();
         tracing::info!("saved the screen of every console");
     }

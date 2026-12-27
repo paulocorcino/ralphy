@@ -31,7 +31,8 @@ impl Root {
 impl Custody {
     /// The start-up pass: end each orphaned root that `live` proves is still
     /// the same process, then mark every entry ended. An entry with no desk
-    /// record is removed: no window can bring its console back. While the daemon that
+    /// record is removed: no window can bring its console back. A shell in a
+    /// container stays until it is cleaned up, unless the system restarted. While the daemon that
     /// wrote the record lives, its consoles are not orphans: the pass ends
     /// nothing and leaves the record as it is.
     pub(in crate::session::manager) fn end_orphans_at_start(
@@ -59,7 +60,7 @@ impl Custody {
             return;
         }
         end_orphans(&mut entries, live);
-        entries.retain(|e| e.record.is_some());
+        entries.retain(|e| e.record.is_some() || e.shell.is_some());
         drop(entries);
         self.write();
     }

@@ -11,12 +11,13 @@ use serde::{Deserialize, Serialize};
 
 mod orphans;
 mod screens;
+mod shells;
 
 #[cfg(test)]
 use orphans::end_orphans;
 pub(super) use orphans::{live_root, Root};
 
-use super::SessionManager;
+use super::{ContainerShell, SessionManager};
 use crate::agent_state::conversation::Conversation;
 use crate::session::{SessionId, SessionInfo};
 
@@ -42,6 +43,10 @@ pub(super) struct Entry {
     /// itself; `None` when something else ended it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     idle_minutes: Option<u32>,
+    /// The shell in a container that the console is, until its processes there
+    /// are gone (ADR-0105 D15).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    shell: Option<ContainerShell>,
 }
 
 /// What the record keeps of one console: where it ran, its agent, and
@@ -122,6 +127,7 @@ impl Custody {
         conversation: Option<Conversation>,
     ) {
         let mut entries = self.entries();
+        let shell = shells::take_noted(&mut entries, info.id);
         entries.retain(|e| e.record.is_none() || e.record != info.record);
         entries.push(Entry {
             record: info.record.clone(),
@@ -136,6 +142,7 @@ impl Custody {
             ended: false,
             conversation,
             idle_minutes: None,
+            shell,
         });
         drop(entries);
         self.write();
@@ -254,7 +261,10 @@ impl Custody {
         }
         let mut entries = self.entries();
         let before = entries.len();
-        entries.retain(|e| !e.ended || e.record.as_deref().is_some_and(|r| desk.contains(r)));
+        entries.retain(|e| {
+            let on_desk = e.record.as_deref().is_some_and(|r| desk.contains(r));
+            !e.ended || on_desk || e.shell.is_some()
+        });
         let changed = entries.len() != before;
         drop(entries);
         if changed {

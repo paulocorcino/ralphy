@@ -40,6 +40,10 @@ impl Endpoint {
         }
     }
 
+    pub(crate) fn address(&self) -> &str {
+        &self.address
+    }
+
     fn on_this_system(usable: bool, address: String) -> Result<Self, EndpointRefused> {
         if usable {
             Ok(Self { address })
