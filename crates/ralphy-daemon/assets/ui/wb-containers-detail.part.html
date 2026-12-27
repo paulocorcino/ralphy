@@ -1,6 +1,6 @@
         <aside class="containers-detail" x-data="wbContainersDetail" x-show="target" x-cloak aria-label="Container detail"
                @workbench:containers-select.window="select($event.detail)"
-               @workbench:containers-listed.window="listed()"
+               @workbench:containers-listed.window="listed($event.detail)"
                @workbench:containers-holding.window="hold($event.detail)">
           <header class="containers-detail-head">
             <button type="button" class="containers-detail-close" @click="back()" title="Close" aria-label="Close">
@@ -17,6 +17,8 @@
                 <button type="button" class="btn containers-action" :disabled="working()" :aria-busy="a.doing"
                         @click="operate(a.operation)"><svg x-icon="a.icon" aria-hidden="true"></svg> <span x-text="a.label"></span></button>
               </template>
+              <button type="button" class="btn accent containers-shell" x-show="shell().shown" :disabled="shellOff()"
+                      :title="shell().reason" @click="openShell()"><svg x-icon="'square-terminal'" aria-hidden="true"></svg> Shell</button>
             </div>
           </header>
           <p class="containers-detail-error" role="alert" x-show="failure" x-text="failure"></p>

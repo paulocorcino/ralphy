@@ -2,6 +2,7 @@
 // golden replies of the three verbs. The bindings run from wb-containers-detail.part.html.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { shellOf } from "../assets/ui/wb-containers-actions.ts";
 import { fixture, runIn, valueIn } from "./harness.mjs";
 import { PANE, binding, openPage, withLocals } from "./wb-containers-page.mjs";
 import { flush } from "./wb-daemon-fixture.mjs";
@@ -114,4 +115,46 @@ test("an operation belongs to its container", async (t) => {
   assert.equal(failure(page), "", "its error is not of this container");
   await page.select("shop-db-1");
   assert.deepEqual(buttons(page), ["Restart", "Stop"]);
+});
+
+test("Shell says which program is missing", async (t) => {
+  const page = await openPage(t);
+  const opened = [];
+  page.window.WBConsole.openShell = (target) => opened.push(target);
+  globalThis.WBConsole = page.window.WBConsole;
+  t.after(() => delete globalThis.WBConsole);
+  const shell = () =>
+    ["x-show", ":disabled", ":title"].map((attr) => valueIn(page.pane, binding(PANE, "containers-shell", attr)));
+  const press = () => runIn(page.pane, binding(PANE, "containers-shell", "@click"));
+
+  await page.select("shop-db-1");
+  assert.deepEqual(shell(), [true, true, "wslc is not installed on this computer."]);
+  press();
+  assert.deepEqual(opened, []);
+
+  await page.select("cache");
+  assert.deepEqual(shell(), [true, false, ""]);
+  press();
+  const { daemon, engines } = fixture("api-containers").daemons[0];
+  const engine = engines.find((one) => one.containers.some((c) => c.name === "cache"));
+  const { id } = engine.containers.find((c) => c.name === "cache");
+  // The detail route of this page answers the same container for each row.
+  const { name } = fixture("api-containers-detail").container;
+  assert.deepEqual(opened, [{ daemon, engine: engine.id, container: id, name }]);
+
+  const held = holdCommands(page);
+  click(page, "Stop");
+  await flush();
+  assert.deepEqual(shell(), [true, true, ""], "an operation runs");
+  nowIs(page, "exited");
+  held.answer(REPLIES["engine.container.stop"]);
+  await flush();
+  assert.equal(shell()[0], false, "a stopped container has no shell");
+});
+
+test("an engine of an older daemon has no Shell button", () => {
+  const target = { daemon: "d", engine: "e", id: "c" };
+  const shownFor = (engine) => shellOf(target, "running", [{ daemon: "d", engines: [engine] }]).shown;
+  assert.equal(shownFor({ id: "e", shell: { state: "ready" } }), true);
+  assert.equal(shownFor({ id: "e" }), false);
 });

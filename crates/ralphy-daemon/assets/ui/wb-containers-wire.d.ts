@@ -64,6 +64,9 @@ export type ContainerEntry = {
   compose: ComposeProject | null;
 };
 
+/** Whether a shell can be opened: `program` is the one that is missing. */
+export type ShellOffer = { state: "ready" } | { state: "no-program"; program: string };
+
 export type EngineAnswer = {
   id: string | null;
   kind: EngineKind;
@@ -82,6 +85,8 @@ export type EngineAnswer = {
   containers: ContainerEntry[];
   /** The containers over the limit of one answer. */
   more: number;
+  /** Only of an engine that is ready. */
+  shell?: ShellOffer;
 };
 
 export type DaemonContainers = {

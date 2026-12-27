@@ -30,6 +30,7 @@ export function closeTab(store: CloseTabs, id: string) {
   if (store.lastLeft === id) store.lastLeft = null;
   WBViewer.close(id);
   store.tabs.splice(idx, 1);
+  tab.end?.();
   // The consoles go back to the stage and keep running.
   if (tab.kind === "console") store.placeConsoleTabs();
   if (store.active === id) {

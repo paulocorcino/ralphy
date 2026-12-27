@@ -6,14 +6,15 @@
    selection and tells it as an event. It reads the container when the selection
    or the list changes: the daemon tells a change of the list, and the detail has
    no frame of its own. It has the buttons that start, stop and restart the
-   container (`wb-containers-actions.ts`). It tells the Logs tab which log to follow. A value that
-   may not be shown is one mark, whatever its length.
+   container (`wb-containers-actions.ts`), and the one that opens a shell in it.
+   It tells the Logs tab which log to follow. A value that may not be shown is one
+   mark, whatever its length.
 
    `main.ts` registers it as `wbContainersDetail` (ADR-0075 D5).
    --------------------------------------------------------------------------- */
 import { component, emptyRecord } from "./wb-alpine.ts";
 import { apiFetch } from "./wb-api.ts";
-import { actionsOf, operate } from "./wb-containers-actions.ts";
+import { actionsOf, operate, shellOf } from "./wb-containers-actions.ts";
 import type { Operation } from "./wb-containers-actions.ts";
 import { stateText } from "./wb-containers-view.ts";
 import type {
@@ -22,6 +23,7 @@ import type {
   ContainerMount,
   ContainerRestart,
   ContainerState,
+  DaemonContainers,
   DetailReply,
 } from "./wb-containers-wire.d.ts";
 import type { Selection } from "./wb-containers.ts";
@@ -153,6 +155,8 @@ export function wbContainersDetail() {
     doing: emptyRecord<Operation | null>(),
     /** Why the last operation was not done. */
     failure: "",
+    /** The last list, which says whether an engine can open a shell. */
+    daemons: [] as DaemonContainers[],
 
     select({ selected, holding }: { selected: Selection | null; holding: boolean }) {
       this.holding = holding;
@@ -165,10 +169,14 @@ export function wbContainersDetail() {
         this.notice = selected === null ? "" : "Reading the container…";
       }
       this.tell();
-      this.listed();
+      this.reread();
     },
     // The list was read: the daemon tells a change of the list only.
-    listed() {
+    listed({ daemons }: { daemons: DaemonContainers[] }) {
+      this.daemons = daemons;
+      this.reread();
+    },
+    reread() {
       if (this.target !== null) void this.read(this.target);
     },
     hold({ on }: { on: boolean }) {
@@ -221,6 +229,17 @@ export function wbContainersDetail() {
         await this.read(target);
       }
       this.doing[key] = null;
+    },
+    shell() {
+      return shellOf(this.target, this.detail?.state ?? null, this.daemons);
+    },
+    shellOff() {
+      return this.working() || this.shell().reason !== "";
+    },
+    openShell() {
+      if (this.target === null || this.shellOff()) return;
+      const { daemon, engine, id } = this.target;
+      WBConsole.openShell({ daemon, engine, container: id, name: this.name() });
     },
     back() {
       sendWindow(window, "workbench:containers-deselect");

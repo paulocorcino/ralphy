@@ -75,6 +75,8 @@ export type DeskDeps = {
     repo: string | null | undefined,
     desk?: SpawnCarry,
   ) => ConsoleWin;
+  // A shell in a container that ran before this page, in a tab.
+  showShell: (session: HostedSession) => void;
   spawnPlaceholder: (
     record: SpawnCarry,
     missing?: string | null,
@@ -134,6 +136,7 @@ export function createDesk(deps: DeskDeps) {
     readSessions,
     spawnWindow,
     spawnPlaceholder,
+    showShell,
     renderFences,
     renderNotes,
     showDetachGlyph,
@@ -210,6 +213,7 @@ export function createDesk(deps: DeskDeps) {
       readSessions,
       spawnWindow,
       spawnPlaceholder,
+      showShell,
       renderFences,
       renderNotes,
       showDetachGlyph,

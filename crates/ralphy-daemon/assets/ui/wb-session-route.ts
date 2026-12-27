@@ -6,7 +6,23 @@
 // `since`: on a reattach, the count of the session's output bytes the
 // terminal shows.
 // `link`: the network the browser reports, for the daemon's traffic log.
-type SessionOpenOpts = { link?: LinkFacts | undefined } & (ReattachOpts | ConsoleOpts | LaunchOpts);
+type SessionOpenOpts = { link?: LinkFacts | undefined } & (
+  | ReattachOpts
+  | ShellOpts
+  | ConsoleOpts
+  | LaunchOpts
+);
+/** The container a shell opens in; the daemon makes the command (ADR-0105 D15). */
+export type EngineShell = { engine: string; container: string };
+type ShellOpts = {
+  id?: null | undefined;
+  console: true;
+  engineShell: EngineShell;
+  daemon?: string | undefined;
+  holder?: string | undefined;
+  gzip?: boolean | undefined;
+  attempt?: number | undefined;
+};
 type ReattachOpts = {
   daemon?: string | undefined;
   id: number;
@@ -21,6 +37,7 @@ type ReattachOpts = {
 type ConsoleOpts = {
   id?: null | undefined;
   console: true;
+  engineShell?: undefined;
   repo?: string | undefined;
   command?: string | undefined;
   record?: string | undefined;
@@ -49,7 +66,7 @@ export type LinkFacts = { effectiveType?: string; rtt?: number; downlink?: numbe
 
 // The open payload of a console channel: the fields of the daemon's session
 // query (`SessionQuery`), each with the type it reads. `1` is a flag that is on.
-export type SessionPayload = { [field: string]: string | number };
+export type SessionPayload = { [field: string]: string | number | EngineShell };
 
 // What one connect of a terminal asks for, before it is one of the shapes
 // above: `id` set is a reattach, `console` a free console, else an agent launch.
@@ -60,6 +77,8 @@ export type SessionRequest = {
   agent?: string | null | undefined;
   console?: boolean | undefined;
   command?: string | undefined;
+  /** On a free console: a shell in this container. */
+  engineShell?: EngineShell | undefined;
   checkout?: string | null | undefined;
   name?: string | null | undefined;
   record?: string | undefined;
@@ -183,7 +202,9 @@ export const WBSessionRoute = (function () {
   // The fields that each kind of connect reads.
   function kindFields(opts: SessionOpenOpts) {
     if (opts.id != null) return reattachFields(opts);
-    if (opts.console === true) return consoleFields(opts);
+    if (opts.console === true) {
+      return opts.engineShell ? shellFields(opts) : consoleFields(opts);
+    }
     return launchFields(opts);
   }
 
@@ -206,6 +227,13 @@ export const WBSessionRoute = (function () {
     // The startup command (the shell runs it and the session ends with it).
     if (opts.command !== undefined && opts.command !== "") out["command"] = opts.command;
     return { ...out, ...recordFields(opts.record), ...holderFields(opts.holder, opts.attempt) };
+  }
+
+  // No desk record is named: the console ends with its page.
+  function shellFields(opts: ShellOpts): SessionPayload {
+    const out: SessionPayload = { console: 1, engine_shell: opts.engineShell };
+    if (opts.daemon !== undefined) out["daemon"] = opts.daemon;
+    return { ...out, ...holderFields(opts.holder, opts.attempt) };
   }
 
   function launchFields(opts: LaunchOpts): SessionPayload {
@@ -285,17 +313,7 @@ export const WBSessionRoute = (function () {
         attempt,
       };
     }
-    if (req.console === true) {
-      return {
-        console: true,
-        repo,
-        command: req.command,
-        record: req.record,
-        holder: holderId,
-        gzip,
-        attempt,
-      };
-    }
+    if (req.console === true) return consoleOpts(req, { holder: holderId, gzip, attempt });
     const { agent, checkout, name, record, startNew } = req;
     return {
       repo: req.repo ?? "",
@@ -309,6 +327,19 @@ export const WBSessionRoute = (function () {
       attempt,
     };
   }
+
+  // A free console, or a shell in a container.
+  function consoleOpts(
+    req: SessionRequest,
+    tab: Pick<ConsoleOpts, "holder" | "gzip" | "attempt">,
+  ): ShellOpts | ConsoleOpts {
+    const { engineShell, command, record } = req;
+    if (engineShell) {
+      return { console: true, engineShell, daemon: req.daemon ?? undefined, ...tab };
+    }
+    return { console: true, repo: req.repo ?? undefined, command, record, ...tab };
+  }
+
   // The window record of a NEW launch: the daemon keeps one live session per
   // record, so a second page relaunching it joins the first one's session.
   // Validated like the holder, as the daemon validates both.

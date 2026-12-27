@@ -380,7 +380,9 @@ interface WindowEventMap {
   /** The detail pane closes itself: the list drops its selection. */
   "workbench:containers-deselect": CustomEvent<null>;
   /** The list of the Containers tab was read. */
-  "workbench:containers-listed": CustomEvent<null>;
+  "workbench:containers-listed": CustomEvent<{
+    daemons: import("./wb-containers-wire.d.ts").DaemonContainers[];
+  }>;
   /** Whether the Containers tab keeps its channel. */
   "workbench:containers-holding": CustomEvent<{ on: boolean }>;
   /** The container whose log to follow, or none, and whether it runs. */

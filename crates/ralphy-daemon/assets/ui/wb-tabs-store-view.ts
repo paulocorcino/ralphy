@@ -54,7 +54,8 @@ export function persistView(store: ViewTabs) {
       // The pin (#406) survives a reload.
       checkout: t.checkout ?? null,
     }));
-  const consoleTabs = store.consoleTabs().map((t) => ({
+  const kept = store.consoleTabs().filter((t) => t.end === undefined);
+  const consoleTabs = kept.map((t) => ({
     id: t.id,
     deskId: t.deskId ?? "",
     title: t.title,

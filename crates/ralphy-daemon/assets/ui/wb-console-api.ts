@@ -96,6 +96,8 @@ export function buildConsoleApi(parts: ConsoleParts) {
       desk.boot();
     },
     open: spawn.open,
+    // A shell in a container, in a tab of its own (ADR-0105 D15).
+    openShell: spawn.openShell,
     relaunchRequest: WBConsoleSession.relaunchRequest,
     // The store `checkouts` says its worktree listing of a ref changed: the
     // titles of that repo are drawn again.

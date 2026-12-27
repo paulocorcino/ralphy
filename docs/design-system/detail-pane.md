@@ -30,6 +30,7 @@ From `wb-containers-detail.part.html`:
     <p class="containers-detail-place"></p>
     <div class="containers-detail-actions">
       <button type="button" class="btn containers-action" :disabled="working()"><svg x-icon="a.icon"></svg> <span>Stop</span></button>
+      <button type="button" class="btn accent containers-shell" :disabled="shellOff()" :title="shell().reason">…</button>
     </div>
   </header>
   <p class="containers-detail-error" role="alert" x-show="failure" x-text="failure"></p>
@@ -44,7 +45,9 @@ From `wb-containers-detail.part.html`:
   its own line the host, the engine, the compose project and the short ID.
 - **Actions:** `.containers-detail-actions`, default buttons on the last line
   of the header, and only those that the state offers: Start, or Restart and
-  Stop.
+  Stop. A running container has Shell too, an accent button. When the program
+  that opens the shell is missing, the button is disabled and its title names
+  the program.
 - **Tabs:** a segmented control with `role="tablist"`. Show only the tabs
   that exist.
 - **Key and value list:** `.containers-kv`, the key in `--text-muted`, the

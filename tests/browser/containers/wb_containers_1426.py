@@ -1,7 +1,7 @@
 """Browser check: the Containers tab of this machine.
 
 One Playwright pass over a REAL daemon on a SCRATCH `RALPHY_DAEMON_DIR` and the
-REAL container engines of this machine. It makes four Docker containers of its
+REAL container engines of this machine. It makes five Docker containers of its
 own, and two of WSL containers where `wslc` is installed, with the label
 `ralphy.check=1426`, and removes them by ID. It selects, stops and removes no
 other container.
@@ -18,11 +18,14 @@ Scenario c  "Running" and the text filter narrow the list
 Scenario d  the switch in Settings turns the view off; the tab says so, its
             button opens the setting, and the rail title says why
 Scenario e  the page logs no error
+Scenarios h to k are the detail pane, its operations, its shell and the phone:
+            `detail_scenarios.py`
 
 Screenshots: .ralphy/screenshots/containers-1426/
 
 It needs Docker running and the image alpine:latest, in WSL containers too.
 Run: python tests/browser/containers/wb_containers_1426.py   (exit 0 = all pass)
+With `list` or `detail` after it, only those scenarios run.
 """
 
 import os
@@ -34,8 +37,11 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
+import detail_scenarios as detail
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "resources"))
 from wb_resources_popup_1455 import (  # noqa: E402
+    REPO_ROOT,
     SHOT_DIR,
     baptize,
     build,
@@ -43,7 +49,7 @@ from wb_resources_popup_1455 import (  # noqa: E402
     errors_of,
     free_port,
     results,
-    start_daemon,
+    scratch_env,
     stop,
     wait_listening,
 )
@@ -221,7 +227,51 @@ def scenario_off(page):
     page.locator(".settings-modal .modal-x").click()
 
 
-def main():
+def start_daemon(port, store, log):
+    """The daemon of the check. Its log says why the processes of a shell stay."""
+    exe = REPO_ROOT / "target" / "debug" / ("ralphy.exe" if os.name == "nt" else "ralphy")
+    return subprocess.Popen(
+        [str(exe), "daemon", "--port", str(port)],
+        env=dict(scratch_env(store), RUST_LOG="info"),
+        stdin=subprocess.DEVNULL, stdout=log, stderr=log,
+    )
+
+
+def ready(page):
+    page.wait_for_selector("[x-data]", timeout=15000)
+    # The scratch daemon sees the operator's own daemon as another account.
+    page.add_style_tag(content=".neighbor-bar { display: none !important; }")
+
+
+def run_list(page, made, in_wsl, has_wslc):
+    scenario_open(page)
+    scenario_groups(page)
+    scenario_live(page, made)
+    if has_wslc:
+        scenario_wslc(page, in_wsl)
+    scenario_filters(page)
+    scenario_off(page)
+
+
+def run_detail(browser, page, base, has_wslc):
+    def back(shown_page):
+        ready(shown_page)
+        shown_page.locator('.rail button[title="Containers"]').click()
+        shown_page.locator(".container-row").first.wait_for(state="visible", timeout=30000)
+
+    back(page)
+    detail.scenario_detail(page, check, SHOTS)
+    detail.scenario_operations(page, check, SHOTS)
+    detail.scenario_shell(page, check, SHOTS, ("docker", "ralphy-check-api"), back)
+    detail.scenario_closed_at_once(page, check, "ralphy-check-api")
+    detail.scenario_exit(page, check, SHOTS, "ralphy-check-api")
+    if has_wslc:
+        page.locator('.rail button[title="Containers"]').click()
+        detail.scenario_shell(page, check, SHOTS, ("wslc", "ralphy-check-wsl"), back)
+    detail.scenario_phone(browser, base, check, SHOTS, ready)
+
+
+def main(only):
     build()
     SHOTS.mkdir(parents=True, exist_ok=True)
     store = tempfile.mkdtemp(prefix="wb1426_store_")
@@ -232,11 +282,13 @@ def main():
     in_wsl = []
     has_wslc = shutil.which("wslc") is not None
     daemon = None
+    log = open(Path(store) / "daemon.log", "w+", encoding="utf-8", errors="replace")
     try:
         make_containers(made)
+        detail.make_web(docker, labels, IMAGE, PROJECT, made)
         if has_wslc:
             start_one("wslc", "ralphy-check-wsl", in_wsl)
-        daemon = start_daemon(port, store)
+        daemon = start_daemon(port, store, log)
         if not wait_listening(base):
             check("the daemon answers", False)
             return 1
@@ -245,16 +297,11 @@ def main():
             page = browser.new_context(viewport={"width": 1440, "height": 900}).new_page()
             page_errors = errors_of(page)
             page.goto(base)
-            page.wait_for_selector("[x-data]", timeout=15000)
-            # The scratch daemon sees the operator's own daemon as another account.
-            page.add_style_tag(content=".neighbor-bar { display: none !important; }")
-            scenario_open(page)
-            scenario_groups(page)
-            scenario_live(page, made)
-            if has_wslc:
-                scenario_wslc(page, in_wsl)
-            scenario_filters(page)
-            scenario_off(page)
+            ready(page)
+            if only != "detail":
+                run_list(page, made, in_wsl, has_wslc)
+            if only != "list":
+                run_detail(browser, page, base, has_wslc)
             # The page asks `/api/setup`, which a named daemon answers with 401.
             errors = [e for e in page_errors if "401" not in e]
             check("e the page logs no error", not errors, str(errors))
@@ -264,10 +311,14 @@ def main():
             stop(daemon)
         remove_containers("docker", made)
         remove_containers("wslc", in_wsl)
+        if not all(results):
+            log.seek(0)
+            print("".join(line for line in log if " WARN " in line or "ERROR" in line))
+        log.close()
     print(f"{sum(results)}/{len(results)} checks passed")
     return 0 if all(results) else 1
 
 
 if __name__ == "__main__":
     os.environ.pop("CARGO_TARGET_DIR", None)
-    sys.exit(main())
+    sys.exit(main(sys.argv[1] if len(sys.argv) > 1 else ""))

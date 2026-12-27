@@ -188,6 +188,7 @@ export function tabsStore(deps: TabsStoreDeps) {
       const rows = new Map(window.WBConsole.list().map((r) => [r.id, r]));
       const here = (id: string) => rows.has(id) || window.WBConsole.isRelaunching(id);
       for (const tab of this.consoleTabs()) {
+        if (tab.end) continue; // a shell in a container is on no list of the desk
         const grid = tab.grid ?? [];
         const kept = WBColumns.keep(grid, new Set(WBColumns.flat(grid).filter((id) => here(id))));
         if (JSON.stringify(kept) === JSON.stringify(grid)) this.nameConsoleTab(tab);

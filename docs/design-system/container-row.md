@@ -78,6 +78,7 @@ From `wb-containers.part.html`:
 | Folded    | The chevron points right. A text filter opens every group, so a match is not hidden |
 | Off       | The tab says the view is off, with the button "Open settings"                       |
 | Narrow    | A list up to 560px leaves out the ports and the status; the dot keeps the state     |
+| Phone     | A list up to 400px has narrower columns; the row still starts after its group       |
 
 ## Files
 

@@ -56,6 +56,9 @@ export const WBWindowState = (function () {
     // place is never written over a record another page writes (ADR-0050
     // amendment 2026-10-04, changes, not the desk).
     _deskUnrecorded: false,
+    // A shell in a container (`wb-console-ephemeral.ts`): it lives in a tab, and
+    // nothing about it is written to the desk.
+    _ephemeral: false,
 
     // What the DAEMON announced, on `session-open`. Distinct from the `_desk*`
     // mirrors above on purpose: `_deskCheckout` is also written at spawn, by

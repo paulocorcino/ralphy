@@ -1,11 +1,12 @@
 /* ---------------------------------------------------------------------------
    The operations of the detail pane of the Containers tab: which ones the
-   state of a container offers, and the call of one (ADR-0105 D10).
+   state of a container offers, and the call of one (ADR-0105 D10); and whether a
+   shell can be opened in it (D15).
 
    `wbContainersDetail` (`wb-containers-detail.ts`) has the buttons and keeps
    which operation runs.
    --------------------------------------------------------------------------- */
-import type { ContainerState } from "./wb-containers-wire.d.ts";
+import type { ContainerState, DaemonContainers } from "./wb-containers-wire.d.ts";
 import type { Selection } from "./wb-containers.ts";
 import { WBFail } from "./wb-fail.ts";
 
@@ -70,6 +71,24 @@ export function actionsOf(state: ContainerState | null, doing: Operation | null)
     const runs = operation === doing;
     return { operation, label: runs ? progress : label, icon, doing: runs };
   });
+}
+
+/** What the Shell button of a container says: `reason` is why it is disabled, or "". */
+export type ShellButton = { shown: boolean; reason: string };
+
+/** The Shell button for `target`, by the last list. An engine that did not say whether it
+ * can open one has no button. */
+export function shellOf(
+  target: Selection | null,
+  state: ContainerState | null,
+  daemons: readonly DaemonContainers[],
+): ShellButton {
+  const row = daemons.find(({ daemon }) => daemon === target?.daemon);
+  const offer = row?.engines.find(({ id }) => id !== null && id === target?.engine)?.shell;
+  if (state !== "running" || offer === undefined) return { shown: false, reason: "" };
+  const reason =
+    offer.state === "ready" ? "" : `${offer.program} is not installed on this computer.`;
+  return { shown: true, reason };
 }
 
 /** Do `operation` on the container `target`: "", or why it was not done. */

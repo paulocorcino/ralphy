@@ -24,6 +24,8 @@ type HostedSession = {
   deactivation?: Deactivation;
   /** What the automatic sleep does with the console; absent while it is off. */
   automatic_sleep?: AutomaticSleep;
+  /** A shell in a container: it ends with its page, and the desk never keeps it. */
+  ephemeral?: boolean;
 };
 
 /** When the daemon puts the console to sleep, in Unix seconds, or what holds it. */

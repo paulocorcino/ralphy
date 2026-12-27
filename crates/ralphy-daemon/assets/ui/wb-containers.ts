@@ -157,7 +157,7 @@ export function wbContainers() {
         this.daemons = daemons;
         sendWindow(window, "workbench:containers-state", { on: !allOff(daemons) });
         // The pane reads its container again with each new list.
-        sendWindow(window, "workbench:containers-listed");
+        sendWindow(window, "workbench:containers-listed", { daemons });
       } catch {
         this.error = UNREAD;
       }

@@ -399,12 +399,34 @@ button.container-row {
   }
   .container-row {
     grid-template-columns: auto minmax(6rem, 1fr) 7rem 5rem;
-    padding-left: var(--space-8);
   }
   .containers-head-ports,
   .containers-head-status,
   .container-ports,
   .container-status {
     display: none;
+  }
+}
+
+/* A phone: the filter has its own line, and the columns are narrow. */
+@container containers (max-width: 480px) {
+  .containers-search {
+    order: 1;
+    flex-basis: 100%;
+    max-width: none;
+  }
+}
+@container containers-list (max-width: 400px) {
+  .containers-head,
+  .container-row {
+    gap: var(--space-4);
+  }
+  .containers-head {
+    grid-template-columns: minmax(0, 1fr) 5.5rem 4rem;
+    padding-left: 3.75rem;
+  }
+  .container-row {
+    grid-template-columns: auto minmax(0, 1fr) 5.5rem 4rem;
+    padding-left: 2.75rem;
   }
 }
