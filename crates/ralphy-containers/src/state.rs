@@ -2,7 +2,7 @@
 
 use serde::Serialize;
 
-use crate::{EndpointRefused, EngineError, TunnelEnd};
+use crate::{EndpointRefused, EngineCause, EngineError, EngineText, TunnelEnd};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -40,6 +40,7 @@ pub(crate) struct Failure {
     pub(crate) reason: Option<EngineReason>,
     /// How the program of the tunnel failed.
     pub(crate) end: Option<TunnelEnd>,
+    pub(crate) text: Option<EngineText>,
 }
 
 impl Failure {
@@ -48,6 +49,7 @@ impl Failure {
             state,
             reason: None,
             end: None,
+            text: None,
         }
     }
 
@@ -56,6 +58,7 @@ impl Failure {
             state: EngineState::NotReachable,
             reason: Some(reason),
             end: None,
+            text: None,
         }
     }
 
@@ -66,16 +69,26 @@ impl Failure {
 
 impl From<EngineError> for Failure {
     fn from(error: EngineError) -> Self {
-        match error {
-            EngineError::NotInstalled => Self::plain(EngineState::NotInstalled),
-            EngineError::NoAccess => Self::plain(EngineState::NoAccess),
-            EngineError::Stopped => Self::plain(EngineState::Stopped),
-            EngineError::TimedOut => Self::not_reachable(EngineReason::TimedOut),
-            EngineError::Refused { .. } => Self::not_reachable(EngineReason::Refused),
-            EngineError::BadAnswer => Self::not_reachable(EngineReason::BadAnswer),
-            EngineError::NotReachable => Self::not_reachable(EngineReason::NoConnection),
-            EngineError::TunnelFailed(end) => Self {
-                end: Some(end),
+        let text = error.text().cloned();
+        let failure = Self::from(error.cause());
+        Self { text, ..failure }
+    }
+}
+
+impl From<&EngineCause> for Failure {
+    fn from(cause: &EngineCause) -> Self {
+        match cause {
+            EngineCause::NotInstalled => Self::plain(EngineState::NotInstalled),
+            EngineCause::NoAccess => Self::plain(EngineState::NoAccess),
+            EngineCause::Stopped => Self::plain(EngineState::Stopped),
+            EngineCause::TimedOut => Self::not_reachable(EngineReason::TimedOut),
+            EngineCause::Refused { .. } | EngineCause::PortInUse => {
+                Self::not_reachable(EngineReason::Refused)
+            }
+            EngineCause::BadAnswer => Self::not_reachable(EngineReason::BadAnswer),
+            EngineCause::NotReachable => Self::not_reachable(EngineReason::NoConnection),
+            EngineCause::TunnelFailed(end) => Self {
+                end: Some(end.clone()),
                 ..Self::not_reachable(EngineReason::NoConnection)
             },
         }
@@ -90,8 +103,7 @@ impl From<EndpointRefused> for Failure {
         };
         Self {
             state: EngineState::NotSupported,
-            reason: Some(reason),
-            end: None,
+            ..Self::not_reachable(reason)
         }
     }
 }

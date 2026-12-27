@@ -6,6 +6,7 @@
    `import type`.
    --------------------------------------------------------------------------- */
 import type { SessionRequest } from "./wb-session-route.ts";
+import type { EndedFacts } from "./wb-console-ended.ts";
 import type { FramePayload } from "./wb-console-frames.ts";
 import type { ScrollProbe } from "./wb-console-probe.ts";
 import type { Group } from "./wb-fleet.ts";
@@ -75,7 +76,7 @@ export type TerminalOpts = SessionRequest & {
   onSession?: (id: number | null, announced?: FramePayload) => void;
   // This window parked as a watcher: `announced` is the daemon's reason.
   onPark?: (announced: string | null) => void;
-  onEnded?: (announced: string | null, refusal: string | null) => void;
+  onEnded?: (announced: string | null, refusal: string | null, facts?: EndedFacts | null) => void;
   // The baton came back to this window.
   onResume?: () => void;
   // Whether a full-bleed console covers this window, and whether it has the

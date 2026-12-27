@@ -21,8 +21,10 @@ no `wslc` CLI reader, local pipes only, streams to the page, D17 as a list
 of fields that may be shown, the test fake (D23) and the slice order.
 Revised again 2026-12-26 with the measurements T6, T7 and D8: D1, D4, D15
 and "Not measured"; and with the ID of a Podman engine: D5.
-Revised again 2026-12-27: D15 (a cleanup that fails is tried again) and D21
-(the log lines that the page keeps).
+Revised again 2026-12-27: D15 (a cleanup that fails is tried again, and its
+tries end), D21 (the log lines that the page keeps, and the time of a stop),
+D5 (a search with a failure that can pass), D10 (the stop time of a restart),
+and, as a decision of the operator, D17 (the text of an error).
 
 ## Context
 
@@ -162,7 +164,11 @@ only for an **ephemeral console** (D15).
 
 **D5. Each daemon finds the engines of its own machine** when a page first
 opens the view, never on the daemon's start path, and again when the view
-opens and the last search is older than 60 s. The Refresh button asks for a
+opens and the last search is older than 60 s. When an engine did not answer in time, refused the request or gave no
+connection, that search is old after 5 s, because a busy engine answers again
+soon; an engine that is stopped or not installed stays at 60 s, and an engine
+that the daemon follows for an open page is asked by its own reader, not by a
+new search. The Refresh button asks for a
 new search whatever the age of the last one (`fresh=1`), and shares a search
 that already runs. While a page shows the view, the daemon also searches again
 when the last search is older than 60 s, so an engine that starts is shown
@@ -237,6 +243,11 @@ Ralphy projects and workspace images: `engine.container.start`,
 `engine.image.remove`, `engine.volume.size` and `engine.container.reveal`
 (D17). The page sends a daemon, an engine, a kind of object and an ID. The
 daemon checks the shape of each before it reaches the engine.
+
+A stop and a restart give the program of the container its own stop time
+(`StopTimeout`, else 10 s). Podman 3.4.4 restarts with a time of 0 when the
+call names none, and so kills at once (measured), so a restart on Podman
+always names the time. Docker reads it from the container.
 
 **D11. An Engine verb for a peer is relayed** on the peer link, through
 `/api/peer/command`, as the registry verbs are (ADR-0036 amendment of
@@ -352,8 +363,11 @@ without `cat`, `grep` or `sleep`, which the script needs; a Windows
 container), the console says that the shell may still run in the container.
 The daemon tries again after 5 s, 30 s and 2 min. These tries may search for
 the engine, also when no page shows the engines. When they fail too, the
-daemon starts no search for the shell: it tries again each time the engine
-answers a search. A stop of the daemon waits at most 5 s for the cleanups,
+daemon starts no search for the shell: it tries again when the engine
+answers a search, at most 10 times. Then it forgets the token, so a shell that
+cannot be ended does not cost an exec for ever. A missing `sh` or tool is
+final and is not tried again: the image of a container does not change. A
+container that is gone or stopped has no shell, so that is a success. A stop of the daemon waits at most 5 s for the cleanups,
 and never for a later try. After a daemon restart, the tokens of consoles
 that no longer run are swept the same way, once their engine answers.
 
@@ -393,6 +407,24 @@ holds no value. A shown value is not kept in the page's storage and never
 goes to a log line. Logs are shown as the engine gives them: a secret that
 a program prints in its log is not removed.
 
+*Amendment of 2026-12-27, a decision of the operator: the text of an error is
+shown.* When an engine cannot be read, or an operation or a shell fails, the
+reply has the short cause, and beside it `engine_text`: what the engine or its
+program (`docker`, `podman`, `wslc`) said, with paths and all it says. The page
+shows it behind the button "More detail". The reason: the short cause alone
+sent the operator to the log of the engine, for a port or a path that the
+engine had already named. This changes D17 for the text of an error only. Its
+limits:
+
+- it is the message of an error reply, the error of the connection, or the
+  error output of the program, and never the body of an answer that could not
+  be read, which can hold any value of a container;
+- it is at most 4 KiB, with a mark where it is cut, and the page writes it as
+  a text node;
+- it is in no log line, no audit line and no stored file;
+- a caller with a bearer gets none. How a relay (D11) gives it to the page is
+  decided with the relay.
+
 **D18. The origin of a container is read in this order:**
 
 1. When the labels of the compose project or of the image build name a path
@@ -426,6 +458,10 @@ ADR-0090 D12 names.
 - a history or a detail answer is cut at 1 MiB;
 - an API call has a timeout of 10 s (the `bollard` default of 120 s is not
   used); a stream has none, and D13 checks it;
+- a start and an exec have 20 s; a stop and a restart have the stop time of the
+  container and 10 s more, and at most 50 s in all, below the 60 s in which the
+  page gets a reply;
+- the text of an error is at most 4 KiB (D17);
 - an engine tunnel must be healthy within 5 s (D2); an endpoint answers within 2 s
   and the search ends within 3 s (D5);
 - the volume size is read only by `engine.volume.size`, because
@@ -614,7 +650,11 @@ Measured on 2026-12-27 (spike results, B2):
   field that is not on the list (environment, `Cmd` and `Entrypoint`
   arguments, health check, label values, mount sources, `ENV` and `ARG`)
   give answers that hold none of them; and by a daemon test: the audit line
-  of `engine.container.reveal` holds no value.
+  of `engine.container.reveal` holds no value. The text of an error:
+  `the_words_of_an_engine_are_kept_and_the_body_it_hides_is_not`
+  (`crates/ralphy-containers/tests/engine/calls.rs`) and
+  `the_words_of_an_engine_are_in_the_reply_and_in_no_log`
+  (`crates/ralphy-daemon/tests/containers/said.rs`).
 - D14, the budget: not checked by code; measured again with the `bench`
   probe of the spike (docs/research/containers-spike-0105.md, B1) when the
   transport of a read changes.

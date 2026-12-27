@@ -55,6 +55,8 @@ export type EngineView = {
   tags: string[];
   facts: string;
   reason: string;
+  /** What the engine said about its failure, or "". */
+  engineText: string;
   groups: GroupView[];
 };
 
@@ -280,6 +282,7 @@ function engineOf(engine: EngineAnswer, from: Grouped, query: string): EngineVie
     ),
     facts: factsOf(engine),
     reason: reasonOf(engine, groups, query),
+    engineText: engine.engine_text ?? "",
     groups,
   };
 }

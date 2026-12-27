@@ -8,6 +8,10 @@ Scenario j  Shell opens a tab with a shell in the container; a reload keeps the
             process of it in the container, also when it closes at once, and
             leaves the other shell of the same container alive
 Scenario k  on a phone the pane covers the list, and Shell opens there too
+Scenario l  a start on a port in use says so, and "More detail" has the text of
+            the engine; a container that ends with code 1 after Start offers its
+            log; a shell in an image with no `sh` shows the text of the engine.
+            The first two on a phone too
 """
 
 import json
@@ -15,6 +19,9 @@ import subprocess
 import time
 
 WEB = "ralphy-check-web"
+PORT = "ralphy-check-port"
+FAILS = "ralphy-check-fails"
+NO_SHELL = "ralphy-check-no-shell"
 LOGS = """
 echo "[web] listening on :80"
 i=0
@@ -41,6 +48,19 @@ def make_web(docker, labels, image, project, made):
             "--health-cmd", "true", "--health-interval", "2s", image, "sh", "-c", LOGS,
         )
     )
+
+
+def make_failing(docker, labels, image, port, made):
+    """One container whose port is in use, one that ends with code 1, one with no `sh`."""
+    # Docker Desktop shares a port that it chose itself, so this one is chosen here.
+    address = f"127.0.0.1:{port}"
+    made.append(docker("run", "-d", "--name", f"{PORT}-owner", *labels(), "-p", f"{address}:80", image, "sleep", "600"))
+    made.append(docker("create", "--name", PORT, *labels(), "-p", f"{address}:80", image, "sleep", "600"))
+    ends = "echo 'cannot read /etc/app.conf' >&2; sleep 1; exit 1"
+    made.append(docker("run", "-d", "--name", FAILS, *labels(), image, "sh", "-c", ends))
+    docker("wait", made[-1])
+    made.append(docker("run", "-d", "--name", NO_SHELL, *labels(), image, "sleep", "600"))
+    docker("exec", made[-1], "rm", "/bin/sh")
 
 
 def processes(program, container):
@@ -244,7 +264,60 @@ def scenario_exit(page, check, shots, name):
     page.locator(".tab.active .tab-close").click()
 
 
-def scenario_phone(browser, base, check, shots, wait_ready):
+def start(page):
+    page.locator(".containers-action", has_text="Start").click()
+
+
+def scenario_errors(page, check, port, shot_of):
+    """`shot_of(name)` takes the screenshot of "error-detail" and of "view-logs"."""
+    select(page, PORT)
+    start(page)
+    error = page.locator(".containers-detail-error").first
+    error.wait_for(state="visible", timeout=20000)
+    said = error.inner_text()
+    wanted = "Could not start the container: a port of this container is already in use."
+    check("l a port in use is a clear cause", said == wanted, said)
+    more = page.locator(".containers-detail .more-detail .btn:visible")
+    check("l More detail is closed at first", more.inner_text() == "More detail")
+    more.click()
+    text = page.locator(".containers-detail .more-detail-text:visible").inner_text()
+    check("l it has the text of the engine", port in text and "already" in text, text)
+    check("l the button closes it again", more.inner_text() == "Less detail")
+    shot_of("error-detail")
+    more.click()
+    check("l and it closes", page.locator(".containers-detail .more-detail-text:visible").count() == 0)
+
+    if page.locator(".containers-detail-close").is_visible():
+        page.locator(".containers-detail-close").click()
+    select(page, FAILS)
+    page.locator(".containers-detail-tabs .seg-btn", has_text="Overview").click()
+    ended = page.locator(".containers-detail-ended")
+    code = page.locator(".containers-code-logs:visible")
+    code.wait_for(state="visible", timeout=10000)
+    check("l an end before this page raises no line", not ended.is_visible())
+    start(page)
+    shown = until(page, ended.is_visible, 15)
+    check("l the end after Start is told", shown and ended.inner_text() == "The container stopped with code 1.")
+    shot_of("view-logs")
+    page.locator(".containers-view-logs").click()
+    log = page.locator(".containers-log")
+    lines = until(page, lambda: "cannot read /etc/app.conf" in log.inner_text())
+    check("l View logs opens the log at its end", lines, log.inner_text()[-200:])
+
+
+def scenario_no_shell(page, check, shots):
+    select(page, NO_SHELL)
+    page.locator(".containers-shell").click()
+    strip = page.locator(".session-window.tab-shown .session-engine-text")
+    strip.wait_for(state="visible", timeout=20000)
+    strip.locator(".btn").click()
+    text = strip.locator(".more-detail-text").inner_text()
+    check("l a shell with no `sh` has the text", "sh" in text and "not found" in text, strip.inner_text())
+    page.screenshot(path=str(shots / "shell-error-detail.png"))
+    page.locator(".tab.active .tab-close").click()
+
+
+def scenario_phone(browser, base, check, shots, wait_ready, port):
     context = browser.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
     page = context.new_page()
     page.goto(base)
@@ -269,4 +342,7 @@ def scenario_phone(browser, base, check, shots, wait_ready):
     page.locator(".tab.active .tab-close").click()
     page.locator(".containers-detail-close").click()
     check("k Back returns to the list", until(page, page.locator(".containers-detail").is_hidden))
+    scenario_errors(page, check, port, lambda name: page.screenshot(path=str(shots / f"phone-{name}.png")))
+    wide = page.evaluate("() => document.documentElement.scrollWidth")
+    check("l nothing is wider than the phone", wide <= 390, str(wide))
     context.close()

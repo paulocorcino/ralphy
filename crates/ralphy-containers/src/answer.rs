@@ -5,7 +5,7 @@ use serde::Serialize;
 use crate::place::Reached;
 use crate::state::Failure;
 use crate::{ContainerList, Engine, EngineContainer, EngineFacts, EngineKind};
-use crate::{EngineError, EngineReason, EngineState, Place, Programs};
+use crate::{EngineError, EngineReason, EngineState, EngineText, Place, Programs};
 use crate::{ShellOffer, Transport, TunnelCommand};
 
 /// An engine of this machine, or why there is none at its address.
@@ -37,6 +37,9 @@ pub struct EngineAnswer {
     /// The error code or the exit code of an engine tunnel that failed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
+    /// What the engine said about the failure.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub engine_text: Option<EngineText>,
     /// The address that failed, when the operator's settings name it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub endpoint: Option<String>,
@@ -114,6 +117,18 @@ impl FoundEngine {
         failed && !self.ways.is_empty() && self.ways.iter().all(|way| before.ways.contains(way))
     }
 
+    /// Whether this is a failure that can end with no action of a person, as that
+    /// of a busy engine.
+    pub fn failure_can_pass(&self) -> bool {
+        let Standing::Failed(answer) = &self.standing else {
+            return false;
+        };
+        matches!(
+            answer.reason,
+            Some(EngineReason::TimedOut | EngineReason::Refused | EngineReason::NoConnection)
+        )
+    }
+
     fn is_at_client_of(&self, before: &Self) -> bool {
         let client = before.ways.first();
         self.answered().is_some() && client.is_some_and(|way| self.ways.contains(way))
@@ -168,6 +183,7 @@ impl EngineAnswer {
             state: failure.state,
             reason: failure.reason,
             code: failure.end.map(|end| end.to_string()),
+            engine_text: failure.text,
             endpoint: None,
             version: None,
             cpus: None,
@@ -181,8 +197,9 @@ impl EngineAnswer {
     }
 
     /// Whether both rows would say the same: only an address that is not
-    /// supported has nothing else to tell it from another one.
-    fn fails_as(&self, other: &Self) -> bool {
+    /// supported has nothing else to tell it from another one. The text of the
+    /// engine can differ each time.
+    pub fn fails_as(&self, other: &Self) -> bool {
         (self.kind, self.state, self.reason) == (other.kind, other.state, other.reason)
             && self.code == other.code
             && (self.state != EngineState::NotSupported || self.endpoint == other.endpoint)

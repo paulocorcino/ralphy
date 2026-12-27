@@ -113,10 +113,10 @@ impl EngineSearch {
         let until = Instant::now() + self.limits.search;
         let wsl = self.wsl_containers(until).await?;
         let programs = self.programs(until).await?;
-        let ask = |wsl: WslContainers| LateEngine::ask(&wsl, programs.clone(), self.limits);
+        let ask = |wsl: WslContainers| LateEngine::ask(&wsl, programs.clone(), &self.limits);
         let mut tunnel = wsl.map(ask);
         let places = without_repeats(self.places(until).await?);
-        let answers = places.iter().map(|place| place.reach(self.limits, until));
+        let answers = places.iter().map(|place| place.reach(&self.limits, until));
         let answers = join_all(answers).await;
         let mut tried: Vec<_> = places.into_iter().zip(answers).collect();
         if let Some(tunnel) = &mut tunnel {

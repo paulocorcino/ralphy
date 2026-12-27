@@ -1,0 +1,13 @@
+{
+  "engine_text": "rootlessport listen tcp 127.0.0.1:59208: bind: address already in use",
+  "failure": {
+    "code": "containers-port-in-use",
+    "details": {},
+    "domain": "daemon",
+    "text": {
+      "cause": "a port of this container is already in use"
+    }
+  },
+  "message": "a port of this container is already in use",
+  "status": "error"
+}

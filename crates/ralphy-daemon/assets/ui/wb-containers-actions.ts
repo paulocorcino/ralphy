@@ -91,15 +91,20 @@ export function shellOf(
   return { shown: true, reason };
 }
 
-/** Do `operation` on the container `target`: "", or why it was not done. */
-export async function operate(target: Selection, operation: Operation): Promise<string> {
+/** Why an operation was not done, and the words of the engine about it. */
+export type NotDone = { cause: string; engineText: string };
+
+/** Do `operation` on the container `target`: `null`, or why it was not done. */
+export async function operate(target: Selection, operation: Operation): Promise<NotDone | null> {
   const { daemon, engine, id } = target;
   const { failed } = WORDS[operation];
   try {
     const payload = { daemon, engine, id };
     const reply = await window.WBDaemon.observe(`engine.container.${operation}`, payload);
-    return WBFail.isError(reply) ? WBFail.failed(reply, failed) : "";
+    if (!WBFail.isError(reply)) return null;
+    return { cause: WBFail.failed(reply, failed), engineText: reply.engine_text ?? "" };
   } catch {
-    return WBFail.failed({ status: "error", reason: WBFail.transport }, failed);
+    const cause = WBFail.failed({ status: "error", reason: WBFail.transport }, failed);
+    return { cause, engineText: "" };
   }
 }

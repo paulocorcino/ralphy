@@ -1,10 +1,10 @@
 //! A shell in a container: which one, and the end of its processes.
 
 use ralphy_containers::{
-    EngineError, EngineKind, EngineSearch, FoundEngine, Limits, Programs, ShellRefused, ShellStays,
-    ShellToken, TunnelCommand,
+    EngineCause, EngineError, EngineKind, EngineSearch, FoundEngine, Limits, Programs,
+    ShellRefused, ShellStays, ShellToken, TunnelCommand,
 };
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use crate::{Fake, PATIENCE};
 
@@ -51,8 +51,10 @@ async fn bash_is_taken_before_sh() {
     let fake = Fake::new("docker", "1.44");
     let engine = found(&fake, programs).await;
     let gone = engine.shell(&"f".repeat(64), &token).await;
-    let wanted = ShellRefused::Engine(EngineError::Refused { status: 404 });
-    assert_eq!(gone, Err(wanted));
+    let Err(ShellRefused::Engine(gone)) = gone else {
+        panic!("the engine refuses it: {gone:?}");
+    };
+    assert_eq!(gone.cause(), &EngineCause::Refused { status: 404 });
 }
 
 #[tokio::test]
@@ -60,7 +62,7 @@ async fn the_cleanup_names_its_token_as_an_argument() {
     let tokens = [ShellToken::of([1; 16]), ShellToken::of([2; 16])];
     for (name, api, letter) in [("docker", "1.44", "a"), ("podman", "1.40", "c")] {
         let fake = Fake::new(name, api);
-        let engine = fake.connect(Limits::default()).await.expect("it connects");
+        let engine = fake.connect(&Limits::default()).await.expect("it connects");
         for token in &tokens {
             assert_eq!(engine.end_shell(&letter.repeat(64), token).await, Ok(()));
         }
@@ -83,22 +85,43 @@ async fn the_cleanup_names_its_token_as_an_argument() {
 async fn a_shell_that_stays_is_no_success() {
     let id = "a".repeat(64);
     let token = ShellToken::of([1; 16]);
-    let refused = format!("/containers/{id}/exec=409");
+    let exec = format!("/containers/{id}/exec=409");
+    let start = "/exec/1/start=400";
+    let refused = |status| ShellStays::from(EngineError::from(EngineCause::Refused { status }));
     let rows = [
         (&id, "--leaves", "2", Err(ShellStays::Left(2))),
-        (&id, "--shells", "bash", Err(ShellStays::NoResult)),
-        (
-            &id,
-            "--status",
-            &refused,
-            Err(EngineError::Refused { status: 409 }.into()),
-        ),
+        (&id, "--status", &exec, Err(refused(409))),
+        (&id, "--status", start, Err(refused(400))),
         (&"f".repeat(64), "--leaves", "2", Ok(())),
     ];
     for (id, flag, value, wanted) in rows {
         let fake = Fake::new("docker", "1.44").with(flag, value);
-        let engine = fake.connect(Limits::default()).await.expect("it connects");
+        let engine = fake.connect(&Limits::default()).await.expect("it connects");
         let ended = engine.end_shell(id, &token).await;
         assert_eq!(ended, wanted, "{flag} {value} {id}");
+    }
+}
+
+#[tokio::test]
+async fn a_missing_tool_is_the_final_end_of_a_cleanup() {
+    let token = ShellToken::of([1; 16]);
+    let words = r#"exec: "sh": executable file not found in $PATH"#;
+    let message = json!({ "message": words }).to_string();
+    let not_started = [("--status", "/exec/1/start=400"), ("--says", &message)];
+    let rows = [
+        (&[("--shells", "bash")][..], "not found in $PATH"),
+        (&not_started, words),
+    ];
+    for (flags, said) in rows {
+        let fake = Fake::new("docker", "1.44");
+        let fake = flags.iter().fold(fake, |fake, (f, v)| fake.with(f, v));
+        let engine = fake.connect(&Limits::default()).await.expect("it connects");
+        let stays = engine.end_shell(&"a".repeat(64), &token).await;
+        let stays = stays.expect_err("the image has no `sh`");
+        assert!(stays.is_final(), "{stays:?}");
+        assert_eq!(json!(stays.text()), said);
+        // The same answer for a container that is gone is a success.
+        let gone = engine.end_shell(&"f".repeat(64), &token).await;
+        assert_eq!(gone, Ok(()));
     }
 }

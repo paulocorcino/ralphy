@@ -12,7 +12,7 @@ const LISTED: &str = include_str!("../fixtures/docker/containers_json.json");
 #[tokio::test]
 async fn a_list_answer_holds_no_value_outside_the_field_list() {
     let fake = Fake::new("docker", "1.44");
-    let engine = fake.connect(Limits::default()).await.expect("it connects");
+    let engine = fake.connect(&Limits::default()).await.expect("it connects");
     let list = engine.containers().await.expect("the fake has a list");
     let answer = serde_json::to_value(&list).expect("an answer is JSON");
     // Every value of the fixture that may not be shown has this word.
@@ -70,7 +70,7 @@ async fn the_list_stops_at_2000_and_counts_the_rest() {
         let fixtures = tempfile::tempdir().expect("this test needs a temp dir");
         write_engine_with(made, fixtures.path());
         let fake = Fake::serving(fixtures.path(), "1.44");
-        let engine = fake.connect(Limits::default()).await.expect("it connects");
+        let engine = fake.connect(&Limits::default()).await.expect("it connects");
         let list = engine.containers().await.expect("the fake has a list");
         assert_eq!((list.containers.len(), list.more), (kept, more));
         let oldest = list.containers.last().map(|kept| kept.id.as_str());

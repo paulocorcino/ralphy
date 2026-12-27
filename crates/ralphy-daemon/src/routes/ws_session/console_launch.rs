@@ -12,7 +12,7 @@ use super::refuse::Refusal;
 use super::upgrade::{Launched, Open, Opened, Placement};
 use super::{EngineShell, SessionLabels};
 use crate::audit::Actor;
-use crate::containers::{EngineKey, NoShell, NotDone, ObjectId};
+use crate::containers::{EngineKey, NoShell, NotDone, ObjectId, Why};
 use crate::routes::not_done_failure;
 use crate::{session, DaemonFailure};
 
@@ -105,7 +105,11 @@ impl Open {
         };
         let (shell, command) = match self.containers.shell(&engine, &id).await {
             Ok(opened) => opened,
-            Err(no_shell) => return failed(failure_of(no_shell)),
+            Err(NoShell::NoProgram(program)) => {
+                let program = [("program", program)];
+                return failed(DaemonFailure::ContainersNoProgram.failure(&program));
+            }
+            Err(NoShell::NotDone(not_done)) => return not_opened(not_done),
         };
         let (program, args) = command.into_parts();
         let cwd = session::console_cwd(None);
@@ -127,16 +131,15 @@ impl Open {
 }
 
 fn failed(failure: Failure) -> Opened {
-    Opened::Refused(Refusal::Fail(failure))
+    Opened::Refused(Refusal::Fail(failure, None))
 }
 
-fn failure_of(no_shell: NoShell) -> Failure {
-    match no_shell {
-        NoShell::NoProgram(program) => {
-            DaemonFailure::ContainersNoProgram.failure(&[("program", program)])
-        }
-        // Nothing was started, so "it may still do it" is not true here.
-        NoShell::NotDone(NotDone::TimedOut) => not_done_failure(NotDone::NotReachable),
-        NoShell::NotDone(not_done) => not_done_failure(not_done),
-    }
+fn not_opened(NotDone { why, text }: NotDone) -> Opened {
+    // Nothing was started, so "it may still do it" is not true here.
+    let why = if why == Why::TimedOut {
+        Why::NotReachable
+    } else {
+        why
+    };
+    Opened::Refused(Refusal::Fail(not_done_failure(why), text))
 }

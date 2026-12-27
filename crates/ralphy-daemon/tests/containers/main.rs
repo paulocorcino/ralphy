@@ -12,6 +12,7 @@ mod logs;
 mod lost;
 mod operations;
 mod read;
+mod said;
 mod shell;
 mod wsl;
 
@@ -142,23 +143,23 @@ struct Daemon {
 
 impl Daemon {
     fn new(places: impl IntoIterator<Item = Place>, auth: Arc<AuthState>) -> Self {
-        Self::with_limits(places, auth, Limits::default())
+        Self::with_limits(places, auth, &Limits::default())
     }
 
     fn with_limits(
         places: impl IntoIterator<Item = Place>,
         auth: Arc<AuthState>,
-        limits: Limits,
+        limits: &Limits,
     ) -> Self {
         Self::searching(EngineSearch::of(places, Self::patient(limits)), auth)
     }
 
     /// Longer than the fake takes to start on a busy machine.
-    fn patient(limits: Limits) -> Limits {
+    fn patient(limits: &Limits) -> Limits {
         Limits {
             search: Duration::from_secs(30),
             tunnel_health: Duration::from_secs(30),
-            ..limits
+            ..*limits
         }
     }
 

@@ -14,6 +14,7 @@ use super::refuse::{Refusal, Refuser};
 use super::traffic::Tab;
 use super::{dial_peer, peer_session_open, Opening, PeerDial, PeerRelay};
 use super::{SessionHost, SessionLabels, SessionQuery};
+use crate::audit::Actor;
 use crate::peer::read_peer_store;
 use crate::routes::audit_layer::{ConsoleKind, ConsoleRecord, SocketAudit};
 use crate::{fleet, peer, registry, session};
@@ -59,12 +60,13 @@ pub(super) struct Decided {
     pub(super) daemon_id: String,
     pub(super) tab: Tab,
     pub(super) shutdown: tokio::sync::watch::Receiver<bool>,
+    pub(super) actor: Actor,
 }
 
 impl Decided {
     /// Decide the open that `query` asks for.
     pub(super) async fn of(query: SessionQuery, host: SessionHost, who: SocketAudit) -> Decided {
-        let shutdown = host.shutdown.clone();
+        let (shutdown, actor) = (host.shutdown.clone(), who.actor);
         let open = Open::new(query, host, who);
         let refuser = Refuser::new(
             open.query.id,
@@ -79,6 +81,7 @@ impl Decided {
             daemon_id,
             tab,
             shutdown,
+            actor,
         }
     }
 }
@@ -436,7 +439,7 @@ mod tests {
                 assert_eq!(status, StatusCode::NOT_FOUND);
                 assert_eq!(message, "unknown session");
             }
-            Opened::Refused(Refusal::Fail(_)) => panic!("decided a failed launch"),
+            Opened::Refused(Refusal::Fail(..)) => panic!("decided a failed launch"),
             Opened::Refused(Refusal::Supersede { .. }) => panic!("decided superseded"),
             Opened::Session { .. } => panic!("decided an attached session"),
             Opened::Relay(_) => panic!("decided a peer relay"),

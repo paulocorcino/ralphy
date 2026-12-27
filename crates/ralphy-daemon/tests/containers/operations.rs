@@ -163,3 +163,9 @@ async fn an_operation_that_is_not_done_says_why() {
     assert_eq!(reply["failure"]["code"], "containers-off", "{reply}");
     assert_eq!(docker.log(), before, "a view that is off asks no engine");
 }
+
+#[test]
+fn an_operation_ends_before_the_page_stops_waiting() {
+    let longest = ralphy_containers::Limits::default().longest_operation;
+    assert!(longest < ralphy_daemon::dispatch::REPLY_DEADLINE);
+}

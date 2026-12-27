@@ -17,12 +17,13 @@ pub struct LateEngine {
 }
 
 impl LateEngine {
-    pub(super) fn ask(wsl: &WslContainers, programs: Programs, limits: Limits) -> Self {
+    pub(super) fn ask(wsl: &WslContainers, programs: Programs, limits: &Limits) -> Self {
         let place = Place::tunnel(wsl.tunnel());
         let until = Instant::now() + limits.tunnel_health;
+        let limits = *limits;
         let mut asked = JoinSet::new();
         asked.spawn(async move {
-            let answer = place.reach(limits, until).await;
+            let answer = place.reach(&limits, until).await;
             (place, answer)
         });
         Self { asked, programs }

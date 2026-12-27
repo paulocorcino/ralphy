@@ -205,8 +205,8 @@ export function createSpawn(deps: SpawnDeps) {
       // agent said) and the restart control is tinted as the next action.
       // A launch a PEER refused becomes that peer's placeholder, which says why
       // in words and comes back when the peer does.
-      onEnded: (announced, refusal) => {
-        termOpts.onEnded?.(announced, refusal);
+      onEnded: (announced, refusal, facts) => {
+        termOpts.onEnded?.(announced, refusal, facts);
         clearNudge();
         win.querySelector(".session-parked")?.remove();
         if (announced === "refused" && peerRefusal()) {

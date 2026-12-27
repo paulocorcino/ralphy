@@ -4,7 +4,11 @@
 use bollard::query_parameters::InspectContainerOptions;
 
 use super::ShellToken;
-use crate::{Engine, EngineError};
+use crate::{Engine, EngineCause, EngineError, EngineText};
+
+const NO_CONTAINER: EngineCause = EngineCause::Refused { status: 404 };
+/// How the script starts its line for a tool that the image has not.
+const NO_TOOL: &str = "no ";
 
 /// Ends the processes that hold the token `$1` and those of their sessions, and
 /// prints how many are left. It is the script that was measured (spike D8): never
@@ -47,39 +51,81 @@ echo "sessions$sids"; echo "left $left""#;
 pub enum ShellStays {
     #[error("{0} processes of the shell are left")]
     Left(u32),
-    /// The container has no `sh` or no tool of the script, or the script did not come to its end.
+    /// The container has no `sh` or no tool of the script, with what the engine
+    /// said about it.
+    #[error("the image has not the tools to end a shell")]
+    NoTool(Option<EngineText>),
+    /// The script did not come to its end.
     #[error("the cleanup of the shell gave no result")]
     NoResult,
     #[error(transparent)]
     Engine(#[from] EngineError),
 }
 
+impl ShellStays {
+    /// Whether another try has the same end: an image does not get a new tool.
+    pub fn is_final(&self) -> bool {
+        matches!(self, Self::NoTool(_))
+    }
+
+    /// The words of the engine.
+    pub fn text(&self) -> Option<&EngineText> {
+        match self {
+            Self::NoTool(text) => text.as_ref(),
+            Self::Engine(error) => error.text(),
+            Self::Left(_) | Self::NoResult => None,
+        }
+    }
+}
+
 impl Engine {
     /// Ends the shell of `token` in the container `id`. A container that does not
     /// run has no shell.
     pub async fn end_shell(&self, id: &str, token: &ShellToken) -> Result<(), ShellStays> {
-        let command = vec!["sh", "-c", SCRIPT, "ralphy", token.as_str()];
-        let exec = match self.exec(id, command).await {
-            Err(EngineError::Refused { .. }) if !self.is_running(id).await? => return Ok(()),
-            made => made?,
+        let Err(stays) = self.clean_up(id, token).await else {
+            return Ok(());
         };
-        match left(&exec.output().await?) {
-            Some(0) => Ok(()),
-            Some(left) => Err(ShellStays::Left(left)),
-            None => Err(ShellStays::NoResult),
+        match self.is_running(id).await {
+            Ok(false) => Ok(()),
+            Ok(true) | Err(_) => Err(stays),
+        }
+    }
+
+    async fn clean_up(&self, id: &str, token: &ShellToken) -> Result<(), ShellStays> {
+        let command = vec!["sh", "-c", SCRIPT, "ralphy", token.as_str()];
+        let exec = self.exec(id, command).await?;
+        let printed = exec.output().await.map_err(without_program)?;
+        match left(&printed) {
+            Some(0) => return Ok(()),
+            Some(left) => return Err(ShellStays::Left(left)),
+            None => {}
+        }
+        if printed.starts_with(NO_TOOL) {
+            return Err(ShellStays::NoTool(None));
+        }
+        // An engine gives these codes for a program that it cannot start.
+        match exec.code().await? {
+            Some(126 | 127) => Err(ShellStays::NoTool(EngineText::of(&printed))),
+            _ => Err(ShellStays::NoResult),
         }
     }
 
     async fn is_running(&self, id: &str) -> Result<bool, EngineError> {
         let options = None::<InspectContainerOptions>;
-        match self
-            .call(self.docker().inspect_container(id, options))
-            .await
-        {
+        let inspected = self.docker().inspect_container(id, options);
+        match self.call(inspected).await {
             Ok(container) => Ok(container.state.and_then(|state| state.running) == Some(true)),
-            Err(EngineError::Refused { status: 404 }) => Ok(false),
+            Err(error) if *error.cause() == NO_CONTAINER => Ok(false),
             Err(error) => Err(error),
         }
+    }
+}
+
+/// An engine can refuse to start a program that is not there.
+fn without_program(error: EngineError) -> ShellStays {
+    match error.text() {
+        Some(text) if text.contains("not found in $PATH") => ShellStays::NoTool(Some(text.clone())),
+        _ => error.into(),
     }
 }
 

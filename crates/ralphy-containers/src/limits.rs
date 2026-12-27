@@ -6,9 +6,12 @@ use std::time::Duration;
 pub struct Limits {
     /// One API call, from the request to the end of its answer.
     pub call: Duration,
-    /// The start, the stop or the restart of a container: the 10 s that an engine
-    /// gives a program to stop, and 10 s more.
+    /// The start of a container, or a command in one.
     pub operation: Duration,
+    /// What a stop or a restart may take after the stop time of the container.
+    pub after_stop: Duration,
+    /// Any operation on a container. A page waits 60 s for its reply.
+    pub longest_operation: Duration,
     /// The negotiation and the `ping` of a new client on an engine tunnel.
     pub tunnel_health: Duration,
     /// The same on a socket or a pipe.
@@ -66,6 +69,8 @@ impl Default for Limits {
         Self {
             call: Duration::from_secs(10),
             operation: Duration::from_secs(20),
+            after_stop: Duration::from_secs(10),
+            longest_operation: Duration::from_secs(50),
             tunnel_health: Duration::from_secs(5),
             socket_health: Duration::from_secs(2),
             search: Duration::from_secs(3),

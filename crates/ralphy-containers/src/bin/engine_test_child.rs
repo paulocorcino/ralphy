@@ -15,7 +15,7 @@
 //! - `--leaves <n>` is how many processes the cleanup of a shell leaves.
 //! - `--runs <PATH>` really runs each exec of `sh` on this machine, with that `PATH`.
 //! - `--delay <path>=<ms>` waits between the headers and the body of an answer.
-//! - `--status <path>=<code>` answers that status with no body.
+//! - `--status <path>=<code>` answers that status, with the body `--says <text>`.
 //! - `--silent-at <path>=<n>` never answers the request `n` of that path.
 //! - `--events <file>` makes `/events` a stream of the lines that file gets while
 //!   it is open. `streaming` in the log says that it is open, and the line `end`
@@ -31,7 +31,8 @@
 //!   runs: `sh` prints the file, and `kill <pid> …` is a line of the log.
 //! - `--kill-fails <pid>,…` makes `kill` fail, and those processes are gone.
 //! - `--outage <file>` is a state that a test changes: with `stopped` in the file
-//!   each answer is a 500 with no body, and with `silent` there is no answer.
+//!   each answer is a 500 with no body, with `busy` a 503, and with `silent` there
+//!   is no answer.
 //! - `--outlives <ms>` runs that long after the end of the input, and writes
 //!   `still` to the log all that time.
 //! - `--die-once <path>` ends at the first request of that path, with no answer.
@@ -67,6 +68,7 @@ struct Asked {
     api: String,
     delay: Option<(String, u64)>,
     status: Option<(String, u16)>,
+    says: String,
     silent_at: Option<(String, usize)>,
     events: Option<PathBuf>,
     logs: Option<PathBuf>,
@@ -98,6 +100,7 @@ impl Asked {
                 "--api" => asked.api = value,
                 "--delay" => asked.delay = path_and_number(&value),
                 "--status" => asked.status = path_and_number(&value),
+                "--says" => asked.says = value,
                 "--silent-at" => asked.silent_at = path_and_number(&value),
                 "--events" => asked.events = Some(value.into()),
                 "--logs" => asked.logs = Some(value.into()),
@@ -121,6 +124,11 @@ impl Asked {
         let silent = self.silent_at.as_ref();
         self.outage_is("silent")
             || silent.is_some_and(|(at, n)| at == path && requests_of(&self.log, path) == *n)
+    }
+
+    fn refuses(&self, target: &str) -> bool {
+        let (_, path) = split_version(target);
+        self.status.as_ref().is_some_and(|(bad, _)| bad == path)
     }
 
     fn outage_is(&self, state: &str) -> bool {
@@ -209,7 +217,7 @@ fn serve(asked: &Asked) -> io::Result<()> {
             follow(asked, logs, target, &requests)?;
             break;
         }
-        if exec::is_start(target) {
+        if exec::is_start(target) && !asked.refuses(target) {
             exec::run(asked, split_version(target).1)?;
             break;
         }
@@ -376,8 +384,11 @@ fn body_of(asked: &Asked, version: Option<&str>, path: &str) -> (u16, Vec<u8>) {
     if asked.outage_is("stopped") {
         return (500, Vec::new());
     }
+    if asked.outage_is("busy") {
+        return (503, Vec::new());
+    }
     if let Some((_, status)) = asked.status.as_ref().filter(|(bad, _)| bad == path) {
-        return (*status, Vec::new());
+        return (*status, asked.says.clone().into_bytes());
     }
     if version.is_some_and(|version| minor(version) > minor(&asked.api)) {
         return (400, br#"{"message":"client version is too new"}"#.to_vec());

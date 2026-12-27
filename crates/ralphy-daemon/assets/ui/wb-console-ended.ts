@@ -5,11 +5,20 @@
 import type { ConsoleWin } from "./wb-types.d.ts";
 
 // The end facts of a `session-end` frame, as the page keeps them.
-export type EndedFacts = { exitCode: number | null; cause: string | null };
+export type EndedFacts = {
+  exitCode: number | null;
+  cause: string | null;
+  /** What a container engine said about a shell that did not open or did not end. */
+  engineText?: string;
+};
 
-export function endedFacts(payload: { exit_code?: unknown; cause?: unknown } | undefined) {
+type EndFields = { exit_code?: unknown; cause?: unknown; engine_text?: unknown };
+
+export function endedFacts(payload: EndFields | undefined): EndedFacts {
   const code = payload?.exit_code;
+  const said = payload?.engine_text;
   return {
+    ...(typeof said === "string" ? { engineText: said } : {}),
     exitCode: typeof code === "number" && Number.isInteger(code) ? code : null,
     cause: typeof payload?.cause === "string" ? payload.cause : null,
   };

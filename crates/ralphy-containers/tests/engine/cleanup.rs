@@ -47,7 +47,7 @@ impl Shell {
     /// The end of this shell by the engine, with only the programs of `path`.
     async fn end(&self, path: &str) -> Result<(), ShellStays> {
         let fake = Fake::new("docker", "1.44").with("--runs", path);
-        let engine = fake.connect(Limits::default()).await.expect("it connects");
+        let engine = fake.connect(&Limits::default()).await.expect("it connects");
         engine.end_shell(&"a".repeat(64), &self.token).await
     }
 }
@@ -83,7 +83,7 @@ async fn a_cleanup_without_one_of_its_tools_is_no_success() {
         let path = tools.path().to_str().expect("a temp path is text");
         assert_eq!(
             shell.end(path).await,
-            Err(ShellStays::NoResult),
+            Err(ShellStays::NoTool(None)),
             "{missing}"
         );
         assert_eq!(shell.runs(), [true; 2], "{missing}");

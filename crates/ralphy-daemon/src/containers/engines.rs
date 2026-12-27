@@ -4,22 +4,48 @@ use std::sync::Arc;
 
 use ralphy_containers::{EngineSearch, FoundEngine, LateEngine, TriedAddress};
 use tokio::sync::{watch, SetOnce};
+use tokio::time::Instant;
 
 use super::feed::Known;
+use super::followed::Followed;
+use super::FAILURE_KEPT;
 use crate::session::Answers;
 
 #[derive(Debug)]
 pub(super) struct Engines {
     in_time: Vec<FoundEngine>,
     /// Empty until the engine that was still asked has answered or failed.
-    late: SetOnce<Vec<FoundEngine>>,
+    late: SetOnce<Late>,
+}
+
+#[derive(Debug)]
+struct Late {
+    engines: Vec<FoundEngine>,
+    /// When the search asked no engine any more.
+    ended: Instant,
+}
+
+impl Late {
+    fn now(engines: Vec<FoundEngine>) -> Self {
+        let ended = Instant::now();
+        Self { engines, ended }
+    }
 }
 
 impl Engines {
     pub(super) fn iter(&self) -> impl Iterator<Item = &FoundEngine> {
         self.in_time
             .iter()
-            .chain(self.late.get().into_iter().flatten())
+            .chain(self.late.get().into_iter().flat_map(|late| &late.engines))
+    }
+
+    /// Whether an engine failed in a way that can pass, and that was some time
+    /// ago. The watch itself asks an engine that it follows.
+    pub(super) fn failure_is_old(&self, followed: &[Arc<Followed>]) -> bool {
+        let ended = self.late.get().map(|late| late.ended);
+        let is_followed = |one: &FoundEngine| followed.iter().any(|old| one.fails_at(old.engine()));
+        let can_pass = |one: &FoundEngine| one.failure_can_pass() && !is_followed(one);
+        ended.is_some_and(|ended| ended.elapsed() >= FAILURE_KEPT) && self.iter().any(can_pass)
     }
 
     /// Waits until this search asks no engine any more.
@@ -83,7 +109,7 @@ pub(super) async fn run(
     heard.found(&found.engines);
     let late = match found.late {
         Some(_) => SetOnce::new(),
-        None => SetOnce::new_with(Some(Vec::new())),
+        None => SetOnce::new_with(Some(Late::now(Vec::new()))),
     };
     let in_time = found.engines;
     let engines = Arc::new(Engines { in_time, late });
@@ -97,7 +123,8 @@ async fn add(late: LateEngine, cause: Cause, engines: Arc<Engines>, heard: Heard
     let found = late.answer().await;
     log_tried(&found.tried, cause);
     // The pages and the shells that hear of the engine then find it.
-    if engines.late.set(found.engines.clone()).is_ok() {
+    let settled = Late::now(found.engines.clone());
+    if engines.late.set(settled).is_ok() {
         heard.found_late(&found.engines);
     }
 }

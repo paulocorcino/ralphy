@@ -30,19 +30,19 @@ fn often() -> Limits {
 }
 
 /// A file whose text is the outage of a fake engine.
-struct Outage(tempfile::TempDir);
+pub(crate) struct Outage(tempfile::TempDir);
 
 impl Outage {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self(tempfile::tempdir().expect("this test needs a temp dir"))
     }
 
-    fn of(&self, engine: Fake) -> Fake {
+    pub(crate) fn of(&self, engine: Fake) -> Fake {
         let file = self.0.path().join("outage");
         engine.with("--outage", file.to_str().expect("a temp path is text"))
     }
 
-    fn is(&self, state: &str) {
+    pub(crate) fn is(&self, state: &str) {
         std::fs::write(self.0.path().join("outage"), state).expect("the file is written");
     }
 }
@@ -82,7 +82,7 @@ fn engines(reply: &Value) -> Vec<Value> {
 }
 
 /// The ID, the state and the version of each engine of a reply.
-fn rows(reply: &Value) -> Vec<Value> {
+pub(crate) fn rows(reply: &Value) -> Vec<Value> {
     let row = |one: &Value| json!([one["id"], one["state"], one["version"]]);
     engines(reply).iter().map(row).collect()
 }
@@ -138,7 +138,7 @@ async fn lose_and_return(
 async fn an_engine_that_comes_back_is_ready_after_an_old_search() {
     let outage = Outage::new();
     let engine = outage.of(Fake::new("docker", "1.44"));
-    let (daemon, port) = serve_places([engine.place()], often()).await;
+    let (daemon, port) = serve_places([engine.place()], &often()).await;
     let mut channel = watched(&engine, port).await;
     let lose = || {
         outage.is("stopped");
@@ -152,7 +152,7 @@ async fn a_sole_engine_whose_address_goes_keeps_its_row() {
     let program = Program::new();
     let engine = Fake::new("docker", "1.44");
     let place = Place::tunnel(engine.run_by(&program.path()));
-    let (daemon, port) = serve_places([place], often()).await;
+    let (daemon, port) = serve_places([place], &often()).await;
     let mut channel = watched(&engine, port).await;
     let lose = || {
         program.go();
@@ -174,7 +174,7 @@ async fn a_lost_engine_is_not_asked_by_a_read() {
         },
         ..Limits::default()
     };
-    let (daemon, port) = serve_places([silent.place(), podman.place()], limits).await;
+    let (daemon, port) = serve_places([silent.place(), podman.place()], &limits).await;
     let mut channel = list_channel(port).await;
     wait_until("both are watched", || {
         silent.count("streaming") + podman.count("streaming") == 2
@@ -208,12 +208,31 @@ async fn a_lost_engine_is_not_asked_by_a_read() {
 }
 
 #[tokio::test]
+async fn a_watched_engine_that_fails_makes_no_early_search() {
+    let outage = Outage::new();
+    let engine = outage.of(Fake::new("docker", "1.44"));
+    let (daemon, port) = serve_places([engine.place()], &often()).await;
+    let mut channel = watched(&engine, port).await;
+    heard(&mut channel).await;
+    outage.is("busy");
+    engine.say(&["end"]);
+    let told = next(&mut channel, "containers.dirty", PATIENCE).await;
+    assert!(told.is_some(), "the page is told of the loss");
+    daemon.get("/api/containers?local=1&fresh=1", None).await;
+    let searches = engine.asked("/version");
+    later(6).await;
+    // The watch looks at the age of the search every 200 ms.
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert_eq!(engine.asked("/version"), searches);
+}
+
+#[tokio::test]
 async fn an_engine_that_starts_is_shown_with_no_refresh() {
     let program = Program::new();
     let engine = Fake::new("docker", "1.44");
     let place = Place::tunnel(engine.run_by(&program.path()));
     program.go();
-    let (daemon, port) = serve_places([place], often()).await;
+    let (daemon, port) = serve_places([place], &often()).await;
     let mut channel = list_channel(port).await;
     assert_eq!(rows(&daemon.containers().await), Vec::<Value>::new());
 
@@ -235,7 +254,7 @@ async fn an_engine_at_another_address_is_one_engine() {
     let second = Fake::new("docker", "1.44");
     let other = Place::tunnel(second.run_by(&program.path()));
     program.go();
-    let (daemon, port) = serve_places([first.place(), other], often()).await;
+    let (daemon, port) = serve_places([first.place(), other], &often()).await;
     let mut channel = watched(&first, port).await;
 
     outage.is("stopped");
@@ -268,7 +287,7 @@ async fn another_engine_at_the_same_address_takes_the_row() {
     // The last flag wins.
     let copies = folder.path().to_str().expect("a temp path is text");
     let engine = engine.with("--fixtures", copies);
-    let (daemon, port) = serve_places([engine.place()], often()).await;
+    let (daemon, port) = serve_places([engine.place()], &often()).await;
     let mut channel = watched(&engine, port).await;
 
     let info = folder.path().join("info.json");
@@ -283,8 +302,9 @@ async fn another_engine_at_the_same_address_takes_the_row() {
     assert_eq!(rows(&daemon.containers().await), ready);
 }
 
+/// What the daemon logs.
 #[derive(Clone, Default)]
-struct Lines(Arc<Mutex<Vec<u8>>>);
+pub(crate) struct Lines(Arc<Mutex<Vec<u8>>>);
 
 impl std::io::Write for Lines {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
@@ -299,7 +319,20 @@ impl std::io::Write for Lines {
 }
 
 impl Lines {
-    fn text(&self) -> String {
+    /// Everything that this thread logs from now on, down to `level`.
+    pub(crate) fn of(level: tracing::Level) -> (Self, tracing::subscriber::DefaultGuard) {
+        let lines = Self::default();
+        let writer = lines.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_max_level(level)
+            .without_time()
+            .with_ansi(false)
+            .with_writer(move || writer.clone())
+            .finish();
+        (lines, tracing::subscriber::set_default(subscriber))
+    }
+
+    pub(crate) fn text(&self) -> String {
         let bytes = self.0.lock().expect("no test panics with the lock");
         String::from_utf8_lossy(&bytes).into_owned()
     }
@@ -315,17 +348,9 @@ impl Lines {
 
 #[tokio::test]
 async fn the_log_tells_the_life_of_a_watch_at_debug_level() {
-    let lines = Lines::default();
-    let writer = lines.clone();
-    let subscriber = tracing_subscriber::fmt()
-        .with_max_level(tracing::Level::DEBUG)
-        .without_time()
-        .with_ansi(false)
-        .with_writer(move || writer.clone())
-        .finish();
-    let _log = tracing::subscriber::set_default(subscriber);
+    let (lines, _log) = Lines::of(tracing::Level::DEBUG);
     let engine = Fake::new("docker", "1.44");
-    let (daemon, port) = serve_places([engine.place()], often()).await;
+    let (daemon, port) = serve_places([engine.place()], &often()).await;
     let mut channel = watched(&engine, port).await;
     daemon.containers().await;
     engine.say(&["end"]);

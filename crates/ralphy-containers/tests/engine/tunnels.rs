@@ -2,15 +2,16 @@
 
 use std::time::{Duration, Instant};
 
-use ralphy_containers::{EngineError, Limits};
+use ralphy_containers::{EngineCause, Limits};
 
-use crate::{Fake, PATIENCE};
+use crate::{cause_of, Fake, PATIENCE};
 
 #[tokio::test]
 async fn a_dead_tunnel_is_replaced_at_the_next_call() {
     let fake = Fake::new("docker", "1.44").with("--die-once", "/containers/json");
-    let engine = fake.connect(Limits::default()).await.expect("it connects");
-    assert_eq!(engine.containers().await, Err(EngineError::NotReachable));
+    let engine = fake.connect(&Limits::default()).await.expect("it connects");
+    let died = cause_of(engine.containers().await);
+    assert_eq!(died, Err(EngineCause::NotReachable));
     assert_eq!(fake.count("open"), 1);
 
     let list = engine.containers().await.expect("a new tunnel answers");
@@ -25,7 +26,7 @@ async fn an_idle_tunnel_is_closed_by_the_pool_timer() {
         idle: Duration::from_secs(1),
         ..Limits::default()
     };
-    let engine = fake.connect(limits).await.expect("it connects");
+    let engine = fake.connect(&limits).await.expect("it connects");
     engine.containers().await.expect("the fake has a list");
     // One tunnel served every call, so the pool kept it open between them.
     assert_eq!((fake.count("open"), fake.count("closed")), (1, 0));
@@ -43,7 +44,7 @@ async fn a_tunnel_program_that_does_not_end_is_killed() {
         tunnel_exit: Duration::from_secs(1),
         ..Limits::default()
     };
-    let engine = fake.connect(limits).await.expect("it connects");
+    let engine = fake.connect(&limits).await.expect("it connects");
     let closing = Instant::now();
     drop(engine);
     fake.wait_for("closed", 1).await;

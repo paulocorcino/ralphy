@@ -43,16 +43,16 @@ pub(crate) async fn serve<const N: usize>(engines: [&Fake; N], watch: WatchTimes
         watch,
         ..Limits::default()
     };
-    serve_within(engines, limits).await
+    serve_within(engines, &limits).await
 }
 
-async fn serve_within<const N: usize>(engines: [&Fake; N], limits: Limits) -> (Daemon, u16) {
+async fn serve_within<const N: usize>(engines: [&Fake; N], limits: &Limits) -> (Daemon, u16) {
     serve_places(engines.map(Fake::place), limits).await
 }
 
 pub(crate) async fn serve_places<const N: usize>(
     places: [Place; N],
-    limits: Limits,
+    limits: &Limits,
 ) -> (Daemon, u16) {
     let daemon = Daemon::with_limits(places, AuthState::localhost(), limits);
     let port = listen(&daemon).await;
@@ -243,7 +243,7 @@ async fn a_silent_engine_is_reconnected() {
         },
         ..Limits::default()
     };
-    let (_daemon, port) = serve_within([&engine], limits).await;
+    let (_daemon, port) = serve_within([&engine], &limits).await;
     let mut channel = watched(&engine, port).await;
     let dirty = next(&mut channel, "containers.dirty", PATIENCE).await;
     assert!(dirty.is_some(), "the page reads why");

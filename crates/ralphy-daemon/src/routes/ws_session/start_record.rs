@@ -77,7 +77,7 @@ impl Starter {
         match Open::new(query, self.host, self.who).decide().await {
             Opened::Session { .. } => Ok(()),
             Opened::Refused(Refusal::Refuse { message, .. }) => Err(NotStarted::Refused(message)),
-            Opened::Refused(Refusal::Fail(failure)) => {
+            Opened::Refused(Refusal::Fail(failure, _)) => {
                 Err(NotStarted::Refused(failure_message(&failure)))
             }
             Opened::Refused(Refusal::Supersede { .. }) | Opened::Relay(_) => {

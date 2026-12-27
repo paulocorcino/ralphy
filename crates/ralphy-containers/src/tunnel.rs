@@ -25,6 +25,7 @@ use crate::Limits;
 mod end;
 
 use end::End;
+pub(crate) use end::ProgramFailed;
 pub use end::TunnelEnd;
 
 /// The program of a tunnel or of a shell, and its arguments, never a shell line.

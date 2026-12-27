@@ -113,7 +113,7 @@ async fn a_follow_says_why_it_ends() {
         (&quiet, DOCKER, &id, "engine-lost"),
     ];
     for (fake, engine, id, reason) in rows {
-        let (_daemon, port) = serve_places([fake.place()], limits).await;
+        let (_daemon, port) = serve_places([fake.place()], &limits).await;
         let mut channel = log_channel(port, engine, id).await;
         let end = next(&mut channel, "containers.log.end", PATIENCE).await;
         assert_eq!(end, Some(json!({ "reason": reason })));

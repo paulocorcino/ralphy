@@ -24,6 +24,7 @@ import { allOff, counts, hostLoadText, hostsView } from "./wb-containers-view.ts
 import type { EngineView, Filter, HostView, RowView } from "./wb-containers-view.ts";
 import type { ContainersLoad, DaemonContainers } from "./wb-containers-wire.d.ts";
 import { sendWindow } from "./wb-events.ts";
+import { drawMoreDetail } from "./wb-more-detail.ts";
 
 const TAB = "containers";
 const UNREAD = "Could not read the containers.";
@@ -245,6 +246,7 @@ export function wbContainers() {
     rowClass(e: EngineView, c: RowView) {
       return this.selected?.id === c.key && this.selected.engine === e.id ? "selected" : "";
     },
+    more: drawMoreDetail,
     openSetting() {
       sendWindow(window, "workbench:menus-close");
       sendWindow(window, "workbench:settings-section", { section: TAB });

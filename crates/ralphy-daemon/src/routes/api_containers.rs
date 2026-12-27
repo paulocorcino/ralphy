@@ -71,7 +71,11 @@ struct DetailReply {
 /// daemon, reads only the list of this daemon (ADR-0105 D9, D12).
 // The daemon has no console token yet: ADR-0076 brings it, and its refusal here.
 fn may_read(query: &ContainersQuery, headers: &HeaderMap) -> bool {
-    query.local == Some(1) || !headers.contains_key(header::AUTHORIZATION)
+    query.local == Some(1) || is_operator(headers)
+}
+
+fn is_operator(headers: &HeaderMap) -> bool {
+    !headers.contains_key(header::AUTHORIZATION)
 }
 
 async fn view(containers: &Containers, query: &ContainersQuery) -> anyhow::Result<View> {
@@ -89,10 +93,15 @@ async fn view(containers: &Containers, query: &ContainersQuery) -> anyhow::Resul
 async fn answer(
     containers: &Containers,
     query: &ContainersQuery,
-    daemon: Option<String>,
+    (daemon, is_operator): (Option<String>, bool),
 ) -> Response {
     match view(containers, query).await {
         Ok(view) => {
+            let view = if is_operator {
+                view
+            } else {
+                view.without_engine_text()
+            };
             let daemons = [DaemonContainers { daemon, view }];
             Json(ContainersReply { daemons }).into_response()
         }
@@ -113,7 +122,11 @@ fn bad_target(status: StatusCode) -> Response {
 }
 
 /// The shapes are checked before anything reads an engine (ADR-0105 D10).
-async fn detail(containers: &Containers, query: DetailQuery, own: Option<String>) -> Response {
+async fn detail(
+    containers: &Containers,
+    query: DetailQuery,
+    (own, is_operator): (Option<String>, bool),
+) -> Response {
     if query.daemon.is_some() && query.daemon != own {
         return bad_target(StatusCode::NOT_FOUND);
     }
@@ -126,7 +139,11 @@ async fn detail(containers: &Containers, query: DetailQuery, own: Option<String>
             daemon: own,
             engine: query.engine,
             id: query.id,
-            detail,
+            detail: if is_operator {
+                detail
+            } else {
+                detail.without_engine_text()
+            },
         })
         .into_response(),
         Err(e) => not_read(&e),
@@ -152,13 +169,14 @@ async fn get_list(
         let message = "a machine client reads only the containers of this daemon";
         return (StatusCode::FORBIDDEN, message).into_response();
     }
-    answer(&containers, &query, daemon).await
+    answer(&containers, &query, (daemon, is_operator(&headers))).await
 }
 
 /// A machine client may read it: it is of this daemon only.
 async fn get_detail(
     State((containers, daemon)): Shared,
     Query(query): Query<DetailQuery>,
+    headers: HeaderMap,
 ) -> Response {
-    detail(&containers, query, daemon).await
+    detail(&containers, query, (daemon, is_operator(&headers))).await
 }

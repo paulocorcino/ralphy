@@ -1,7 +1,7 @@
 """Browser check: the Containers tab of this machine.
 
 One Playwright pass over a REAL daemon on a SCRATCH `RALPHY_DAEMON_DIR` and the
-REAL container engines of this machine. It makes five Docker containers of its
+REAL container engines of this machine. It makes nine Docker containers of its
 own, and two of WSL containers where `wslc` is installed, with the label
 `ralphy.check=1426`, and removes them by ID. It selects, stops and removes no
 other container.
@@ -18,7 +18,8 @@ Scenario c  "Running" and the text filter narrow the list
 Scenario d  the switch in Settings turns the view off; the tab says so, its
             button opens the setting, and the rail title says why
 Scenario e  the page logs no error
-Scenarios h to k are the detail pane, its operations, its shell and the phone:
+Scenarios h to l are the detail pane, its operations and errors, its shell and
+            the phone:
             `detail_scenarios.py`
 
 Screenshots: .ralphy/screenshots/containers-1426/
@@ -253,7 +254,7 @@ def run_list(page, made, in_wsl, has_wslc):
     scenario_off(page)
 
 
-def run_detail(browser, page, base, has_wslc):
+def run_detail(browser, page, base, has_wslc, port):
     def back(shown_page):
         ready(shown_page)
         shown_page.locator('.rail button[title="Containers"]').click()
@@ -262,6 +263,10 @@ def run_detail(browser, page, base, has_wslc):
     back(page)
     detail.scenario_detail(page, check, SHOTS)
     detail.scenario_operations(page, check, SHOTS)
+    shot = lambda name: page.screenshot(path=str(SHOTS / f"containers-{name}.png"))  # noqa: E731
+    detail.scenario_errors(page, check, port, shot)
+    detail.scenario_no_shell(page, check, SHOTS)
+    page.locator('.rail button[title="Containers"]').click()
     detail.scenario_shell(page, check, SHOTS, ("docker", "ralphy-check-api"), back)
     detail.scenario_two_shells(page, check, ("docker", "ralphy-check-api"))
     page.locator('.rail button[title="Containers"]').click()
@@ -272,7 +277,7 @@ def run_detail(browser, page, base, has_wslc):
         detail.scenario_shell(page, check, SHOTS, ("wslc", "ralphy-check-wsl"), back)
         detail.scenario_two_shells(page, check, ("wslc", "ralphy-check-wsl"))
         page.locator('.rail button[title="Containers"]').click()
-    detail.scenario_phone(browser, base, check, SHOTS, ready)
+    detail.scenario_phone(browser, base, check, SHOTS, ready, port)
 
 
 def main(only):
@@ -290,6 +295,8 @@ def main(only):
     try:
         make_containers(made)
         detail.make_web(docker, labels, IMAGE, PROJECT, made)
+        used = str(free_port())
+        detail.make_failing(docker, labels, IMAGE, used, made)
         if has_wslc:
             start_one("wslc", "ralphy-check-wsl", in_wsl)
         daemon = start_daemon(port, store, log)
@@ -305,7 +312,7 @@ def main(only):
             if only != "detail":
                 run_list(page, made, in_wsl, has_wslc)
             if only != "list":
-                run_detail(browser, page, base, has_wslc)
+                run_detail(browser, page, base, has_wslc, used)
             # The page asks `/api/setup`, which a named daemon answers with 401.
             errors = [e for e in page_errors if "401" not in e]
             check("e the page logs no error", not errors, str(errors))

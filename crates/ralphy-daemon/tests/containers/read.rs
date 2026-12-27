@@ -4,6 +4,7 @@ use ralphy_containers::{EngineKind, EngineSearch, Limits, Place, Programs, Tunne
 use ralphy_daemon::auth::AuthState;
 use serde_json::json;
 
+use crate::lost::Outage;
 use crate::{Daemon, Fake, DAEMON_ID};
 
 #[tokio::test]
@@ -25,6 +26,32 @@ async fn a_search_is_reused_for_60_seconds() {
 }
 
 #[tokio::test]
+async fn a_failure_that_can_pass_is_kept_for_5_seconds() {
+    let not_reachable = json!(["not-reachable", "refused"]);
+    let rows = [
+        ("busy", 5, not_reachable),
+        ("stopped", 60, json!(["stopped", null])),
+    ];
+    for (state, kept, failed) in rows {
+        let outage = Outage::new();
+        let engine = outage.of(Fake::new("docker", "1.44"));
+        let daemon = Daemon::new([engine.place()], AuthState::localhost());
+        let read = async || {
+            let reply = daemon.containers().await;
+            let engine = reply["daemons"][0]["engines"][0].clone();
+            json!([engine["state"], engine["reason"]])
+        };
+        outage.is(state);
+        assert_eq!(read().await, failed);
+        outage.is("");
+        crate::later(kept - 2).await;
+        assert_eq!(read().await, failed, "{state}: the search is not old yet");
+        crate::later(3).await;
+        assert_eq!(read().await, json!(["ready", null]), "{state}");
+    }
+}
+
+#[tokio::test]
 async fn the_local_route_answers_engines_and_containers() {
     let docker = Fake::new("docker", "1.44");
     let podman = Fake::new("podman", "1.40");
@@ -35,7 +62,7 @@ async fn the_local_route_answers_engines_and_containers() {
         stopped.place(),
         Place::named("tcp://10.0.0.7:2375"),
     ];
-    let search = EngineSearch::of(places, Daemon::patient(Limits::default()));
+    let search = EngineSearch::of(places, Daemon::patient(&Limits::default()));
     let podman = TunnelCommand::new("podman", [""; 0]);
     let programs = Programs::default().with(EngineKind::Podman, podman);
     let daemon = Daemon::searching(search.with_programs(programs), AuthState::localhost());

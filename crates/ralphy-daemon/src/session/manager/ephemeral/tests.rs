@@ -34,6 +34,7 @@ fn manager(takes: Duration) -> (Arc<SessionManager>, Ended) {
 struct Tries {
     made: AtomicUsize,
     works: AtomicBool,
+    is_final: AtomicBool,
 }
 
 impl Tries {
@@ -44,8 +45,15 @@ impl Tries {
             Box::pin(async move {
                 tries.made.fetch_add(1, Ordering::SeqCst);
                 let works = tries.works.load(Ordering::SeqCst);
-                anyhow::ensure!(works, "a process is left");
-                Ok(())
+                if works {
+                    return Ok(());
+                }
+                let is_final = tries.is_final.load(Ordering::SeqCst);
+                let error = anyhow::anyhow!("a process is left");
+                Err(ShellLeft {
+                    is_final,
+                    ..error.into()
+                })
             })
         });
         let answers = answers.subscribe();
@@ -145,6 +153,12 @@ async fn no_task_of_a_shell_is_left_after_its_end() {
 
 #[tokio::test]
 async fn a_failed_cleanup_is_tried_again() {
+    tried_again(true).await;
+    tried_again(false).await;
+}
+
+/// Tries that fail, with the last one that `works` or not.
+async fn tried_again(works: bool) {
     let tries = Arc::new(Tries::default());
     let answers = watch::Sender::<Answers>::default();
     let answer = |engine: &str| {
@@ -167,16 +181,33 @@ async fn a_failed_cleanup_is_tried_again() {
     answer("another");
     later(Duration::from_mins(1)).await;
     assert_eq!(tries.made(), 4, "another engine answered");
-    answer("engine-1");
-    wait_for("the try after an answer", || tries.made() == 5).await;
-    later(Duration::from_hours(1)).await;
-    assert_eq!(tries.made(), 5, "no answer came");
-    assert_eq!(manager.custody.left_shells(), [shell()]);
+    for made in 5..=13 {
+        answer("engine-1");
+        wait_for("the try after an answer", || tries.made() == made).await;
+        later(Duration::from_hours(1)).await;
+        assert_eq!(tries.made(), made, "no answer came");
+        assert_eq!(manager.custody.left_shells(), [shell()]);
+    }
 
-    tries.works.store(true, Ordering::SeqCst);
+    tries.works.store(works, Ordering::SeqCst);
     answer("engine-1");
     wait_for("the end", || manager.custody.left_shells().is_empty()).await;
     answer("engine-1");
     later(Duration::from_hours(1)).await;
-    assert_eq!(tries.made(), 6, "nothing is left to end");
+    assert_eq!(tries.made(), 14, "ten answers are tried");
+}
+
+#[tokio::test]
+async fn a_cleanup_that_cannot_work_is_not_tried_again() {
+    let tries = Arc::new(Tries::default());
+    tries.is_final.store(true, Ordering::SeqCst);
+    let answers = watch::Sender::<Answers>::default();
+    let manager = tries.manager(&answers);
+    let (id, page) = open(&manager);
+    assert!(manager.close(id));
+    drop(page);
+    wait_for("the first try", || tries.made() == 1).await;
+    wait_for("the end", || manager.custody.left_shells().is_empty()).await;
+    later(Duration::from_mins(3)).await;
+    assert_eq!(tries.made(), 1);
 }

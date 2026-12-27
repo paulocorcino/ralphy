@@ -46,6 +46,7 @@ const PEER_REPLY_TYPES: &[(&str, &str)] = &[
     ("wb-containers-wire.d.ts", "EngineReason"),
     ("wb-containers-wire.d.ts", "EngineState"),
     ("wb-containers-wire.d.ts", "Masked"),
+    ("wb-containers-wire.d.ts", "OperationReply"),
     ("wb-containers-wire.d.ts", "ReadFailure"),
     ("wb-containers-wire.d.ts", "ShellOffer"),
     ("wb-console-frames.ts", "FramePayload"),
@@ -157,7 +158,8 @@ const NOT_PEER_REPLIES: &[(&str, &str, &str)] = &[
 /// `DaemonReplies` gains the Engine verbs: they are not relayed to a peer, and their reply has no
 /// field but `status`.
 /// An `EngineAnswer` gains the optional `shell`: without one the page shows no Shell button.
-const PEER_REPLY_PIN: (u32, u64) = (7, 0x0bd2_a5ef_00ab_36d1);
+/// `engine_text` is optional: a peer that sends none shows no "More detail".
+const PEER_REPLY_PIN: (u32, u64) = (7, 0x5f92_0728_5cb4_e359);
 
 /// Where `PEER_PROTOCOL_VERSION` is, from the repo root.
 const PEER_RS: &str = "crates/ralphy-daemon/src/peer.rs";

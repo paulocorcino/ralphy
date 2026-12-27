@@ -124,6 +124,7 @@ import "./wb-kanban.test.mjs";
 import "./wb-hosts-dialog.test.mjs";
 import "./wb-messages.test.mjs";
 import "./wb-modals.test.mjs";
+import "./wb-more-detail.test.mjs";
 import "./wb-modals-store.test.mjs";
 import "./wb-monaco.test.mjs";
 import "./wb-move-dialog.test.mjs";

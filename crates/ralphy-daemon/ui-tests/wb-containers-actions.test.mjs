@@ -62,10 +62,10 @@ test("an operation shows its progress and its error", async (t) => {
   runIn(page.pane, "operate('restart')");
   assert.equal(held.sent.length, 1, "one operation at a time");
 
-  const text = { cause: "the engine refused it with error 409", remedy: "The log of the engine has the cause." };
+  const text = { cause: "the engine refused it with error 409" };
   held.answer({ status: "error", failure: { domain: "daemon", code: "containers-engine-refused", text } });
   await flush();
-  const shown = "Could not stop the container: the engine refused it with error 409. The log of the engine has the cause.";
+  const shown = "Could not stop the container: the engine refused it with error 409.";
   assert.equal(failure(page), shown);
   assert.deepEqual(buttons(page), ["Restart", "Stop"]);
 
@@ -100,6 +100,53 @@ test("the buttons follow the state of the container", async (t) => {
     assert.deepEqual(buttons(page), after, label);
     assert.equal(failure(page), "");
   }
+});
+
+// The line under the header about a container that ended.
+const ended = ({ pane }) => valueIn(pane, binding(PANE, "containers-detail-ended", "x-text"));
+// The rows of Overview with a button that opens the log.
+const logRows = ({ pane }) =>
+  valueIn(pane, "facts()").filter((f) => valueIn(withLocals(pane, { f }), binding(PANE, "containers-code-logs", "x-show")));
+
+test("a container that ends soon after its start offers its log", async (t) => {
+  const page = await openPage(t);
+  const { container: running } = page.detail;
+  // The container ends `seconds` after its start with `code`, after the reply to the click.
+  const after = async (label, code, seconds) => {
+    page.detail = { ...page.detail, container: { ...running, state: label === "Start" ? "exited" : "running" } };
+    await page.select("cache");
+    await page.select("shop-db-1");
+    click(page, label);
+    page.detail = { ...page.detail, container: running };
+    await flush();
+    assert.equal(ended(page), "", "it runs");
+    const end = { state: "exited", exit_code: code, started: 1000, finished: 1000 + seconds };
+    page.detail = { ...page.detail, container: { ...running, ...end } };
+    await page.tab.load();
+    await flush();
+    return [ended(page), logRows(page).map((f) => f.label)];
+  };
+  page.command = ({ verb }) => REPLIES[verb];
+  const line = "The container stopped with code 1.";
+  assert.deepEqual(await after("Start", 1, 2), [line, ["Ended"]]);
+
+  // Both buttons open the log, also when it shows already.
+  for (const [view, button] of [["overview", "containers-view-logs"], ["logs", "containers-code-logs"]]) {
+    runIn(page.pane, `showTab('${view}')`);
+    page.tails.length = 0;
+    runIn(page.pane, binding(PANE, button, "@click"));
+    assert.equal(valueIn(page.pane, "view"), "logs");
+  }
+  runIn(page.pane, "showTab('overview')");
+
+  assert.deepEqual(await after("Restart", 137, 2), ["The container stopped with code 137.", ["Ended"]]);
+  assert.deepEqual(await after("Start", 0, 2), ["", []], "code 0 is a good end");
+  assert.deepEqual(await after("Start", 1, 11), ["", ["Ended"]], "it worked for some time");
+  assert.deepEqual(await after("Stop", 137, 2), ["", ["Ended"]], "the user asked for it");
+
+  await after("Start", 1, 2);
+  await page.select("cache");
+  assert.equal(ended(page), "", "the line is of the other container");
 });
 
 test("an operation belongs to its container", async (t) => {

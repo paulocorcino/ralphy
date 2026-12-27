@@ -7,7 +7,7 @@ use bollard::models::{ContainerStatsResponse, EventMessage, EventMessageTypeEnum
 use bollard::query_parameters::{EventsOptions, ListContainersOptions, StatsOptions};
 use futures_util::stream::{BoxStream, StreamExt as _};
 
-use crate::{shown, ContainerState, Engine, EngineError, LoadSample};
+use crate::{shown, ContainerState, Engine, EngineCause, EngineError, LoadSample};
 
 impl Engine {
     /// One item for each change of a container, an image, a volume or a network,
@@ -30,12 +30,21 @@ impl Engine {
     pub async fn load(&self, previous: Option<&LoadSample>) -> Result<LoadSample, EngineError> {
         let mut sample = LoadSample::default();
         for id in self.running().await? {
-            match self.stats(&id).await {
-                Ok(stats) => shown::container_load(&mut sample, id, &stats, previous),
-                // The container ended after the list was read, or only its
-                // answer is not readable: the others still have their load.
-                Err(EngineError::Refused { .. } | EngineError::BadAnswer) => {}
-                Err(error) => return Err(error),
+            let error = match self.stats(&id).await {
+                Ok(stats) => {
+                    shown::container_load(&mut sample, id, &stats, previous);
+                    continue;
+                }
+                Err(error) => error,
+            };
+            // The container ended after the list was read, or only its answer is
+            // not readable: the others still have their load.
+            let is_of_one = matches!(
+                error.cause(),
+                EngineCause::Refused { .. } | EngineCause::BadAnswer
+            );
+            if !is_of_one {
+                return Err(error);
             }
         }
         Ok(sample)
@@ -62,7 +71,7 @@ impl Engine {
         };
         let mut answers = self.docker().stats(id, Some(once));
         let answer = self.call(async { answers.next().await.transpose() });
-        answer.await?.ok_or(EngineError::BadAnswer)
+        answer.await?.ok_or_else(|| EngineCause::BadAnswer.into())
     }
 }
 

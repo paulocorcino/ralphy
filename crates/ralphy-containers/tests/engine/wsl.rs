@@ -5,11 +5,12 @@ use std::time::Duration;
 
 use futures_util::StreamExt as _;
 use ralphy_containers::{
-    EngineAnswer, EngineError, EngineKind, EngineReason, EngineSearch, EngineState, Limits,
+    EngineAnswer, EngineCause, EngineKind, EngineReason, EngineSearch, EngineState, Limits,
     TunnelMarker, WslContainers,
 };
+use serde_json::json;
 
-use crate::{Fake, PATIENCE};
+use crate::{cause_of, Fake, PATIENCE};
 
 const GERMAN: &str = "Sitzung nicht gefunden: 'x'\r\n\
     Fehlercode: WSLC_E_SESSION_NOT_FOUND\r\n\
@@ -17,9 +18,9 @@ const GERMAN: &str = "Sitzung nicht gefunden: 'x'\r\n\
 const ENGLISH: &str = "The file is in use.\r\nError code: ERROR_SHARING_VIOLATION\r\n";
 const NO_CODE: &str = "Cannot connect to the Docker daemon. ERROR in the engine";
 
-fn search(fake: &Fake, limits: Limits) -> EngineSearch {
+fn search(fake: &Fake, limits: &Limits) -> EngineSearch {
     let wsl = WslContainers::new(fake.command(), TunnelMarker::new("now"));
-    EngineSearch::of([], limits).with_wsl_containers(wsl)
+    EngineSearch::of([], *limits).with_wsl_containers(wsl)
 }
 
 /// The one engine of a search that waits for it.
@@ -29,7 +30,7 @@ async fn answer(fake: &Fake, health: Duration) -> EngineAnswer {
         tunnel_health: health,
         ..Limits::default()
     };
-    let found = search(fake, limits).run().await.expect("no settings here");
+    let found = search(fake, &limits).run().await.expect("no settings here");
     assert_eq!(found.engines.len(), 1, "{found:?}");
     let engine = found.engines.first().expect("one engine");
     engine.read().await
@@ -58,7 +59,9 @@ async fn a_wslc_failure_is_read_by_its_code() {
         let said = (engine.state, engine.reason, engine.code.as_deref());
         let wanted = Some(EngineReason::NoConnection);
         assert_eq!(said, (EngineState::NotReachable, wanted, Some(code)));
-        assert!(!format!("{engine:?}").contains("Docker daemon"), "no text");
+        assert!(!format!("{engine:?}").contains(text), "no text in a log");
+        let shown = text.replace('\r', "");
+        assert_eq!(json!(engine.engine_text), shown.trim(), "{code}");
     }
 }
 
@@ -78,7 +81,7 @@ async fn the_sweep_ends_the_tunnels_of_another_daemon_only() {
     for (tunnels, ended, log) in rows {
         std::fs::write(&session, tunnels).expect("the file is written");
         let fake = Fake::new("docker", "1.44").with("--session", path);
-        let swept = search(&fake, Limits::default()).end_old_tunnels().await;
+        let swept = search(&fake, &Limits::default()).end_old_tunnels().await;
         assert_eq!(swept.expect("the fake has a session"), ended);
         assert_eq!(fake.log(), log);
     }
@@ -94,7 +97,7 @@ async fn a_sweep_fails_only_when_a_process_stays() {
         let fake = Fake::new("docker", "1.44")
             .with("--session", path)
             .with("--kill-fails", gone);
-        let ended = search(&fake, Limits::default()).end_old_tunnels().await;
+        let ended = search(&fake, &Limits::default()).end_old_tunnels().await;
         assert_eq!(ended.is_ok(), swept, "{gone} ended before the kill");
         assert_eq!(fake.log(), ["listed", "kill 11,13", "listed"]);
     }
@@ -103,7 +106,7 @@ async fn a_sweep_fails_only_when_a_process_stays() {
 #[tokio::test]
 async fn a_dead_stream_ends_with_an_error() {
     let fake = Fake::new("docker", "1.44");
-    let engine = fake.connect(Limits::default()).await.expect("it connects");
+    let engine = fake.connect(&Limits::default()).await.expect("it connects");
     let read = async {
         let (mut one, mut two) = (engine.changes(), engine.changes());
         let said = async {
@@ -118,11 +121,14 @@ async fn a_dead_stream_ends_with_an_error() {
                 "fail Error code: ERROR_SHARING_VIOLATION",
             ]);
         };
-        let first = async { [one.next().await, one.next().await, one.next().await] };
+        let first = async {
+            let mut next = async || one.next().await.map(cause_of);
+            [next().await, next().await, next().await]
+        };
         tokio::join!(first, two.next(), said).0
     };
     let heard = tokio::time::timeout(PATIENCE, read).await;
-    let died = Some(Err(EngineError::NotReachable));
+    let died = Some(Err(EngineCause::NotReachable));
     assert_eq!(heard, Ok([Some(Ok(())), died, None]));
 
     engine

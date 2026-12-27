@@ -15,7 +15,7 @@
 import { component, emptyRecord } from "./wb-alpine.ts";
 import { apiFetch } from "./wb-api.ts";
 import { actionsOf, operate, shellOf } from "./wb-containers-actions.ts";
-import type { Operation } from "./wb-containers-actions.ts";
+import type { NotDone, Operation } from "./wb-containers-actions.ts";
 import { stateText } from "./wb-containers-view.ts";
 import type {
   ContainerDetail,
@@ -30,15 +30,19 @@ import type { Selection } from "./wb-containers.ts";
 import { sendWindow } from "./wb-events.ts";
 import { memorySize } from "./wb-machine-load.ts";
 import { DASH } from "./wb-machine-reason.ts";
+import { drawMoreDetail } from "./wb-more-detail.ts";
 import { fullTime } from "./wb-time.ts";
 
 export const MASK = "••••••••";
 const UNREAD = "Could not read this container.";
 const SHORT_ID = 12;
+/** A container that ends this soon after its start did not work. */
+const SOON_S = 10;
 
 export type DetailView = "overview" | "logs";
 
-export type Fact = { label: string; text: string };
+/** `logs`: the row has a button that opens the log. */
+export type Fact = { label: string; text: string; logs: boolean };
 
 const word = (text: string) => text.slice(0, 1).toUpperCase() + text.slice(1);
 
@@ -53,6 +57,18 @@ function commandText({ command }: ContainerDetail): string {
 
 function endedText({ exit_code: code, finished }: ContainerDetail): string {
   return code === null ? "" : joined(`Exit code ${code}`, when(finished));
+}
+
+/** Whether the container ended, and not with code 0. */
+const badEnd = ({ state, exit_code: code }: ContainerDetail) =>
+  state !== "running" && code !== null && code !== 0;
+
+/** What a container that ended soon after its start says, or "". Both times are of the clock of
+ * the engine. */
+function endedSoon(detail: ContainerDetail): string {
+  const { started, finished, exit_code: code } = detail;
+  if (!badEnd(detail) || started === null || finished === null) return "";
+  return finished - started <= SOON_S ? `The container stopped with code ${code}.` : "";
 }
 
 function restartText(restart: ContainerRestart | null): string {
@@ -95,7 +111,10 @@ export function factsOf(detail: ContainerDetail): Fact[] {
     { label: "Health", text: healthText(detail.health) },
     { label: "Limits", text: limitsText(detail) },
   ];
-  return facts.filter((fact) => fact.text !== "");
+  const logs = badEnd(detail);
+  return facts
+    .filter((fact) => fact.text !== "")
+    .map((fact) => ({ ...fact, logs: logs && fact.label === "Ended" }));
 }
 
 function mountOf({ kind, name, source, destination, read_only }: ContainerMount) {
@@ -155,6 +174,13 @@ export function wbContainersDetail() {
     doing: emptyRecord<Operation | null>(),
     /** Why the last operation was not done. */
     failure: "",
+    /** What the engine said about it, or "". */
+    failureText: "",
+    noticeText: "",
+    /** The container that a start or a restart of this page ran last, by `keyOf`. */
+    started: "",
+    /** That it ended soon after, or "". */
+    ended: "",
     /** The last list, which says whether an engine can open a shell. */
     daemons: [] as DaemonContainers[],
 
@@ -165,7 +191,8 @@ export function wbContainersDetail() {
       if (!same) {
         this.detail = null;
         this.running = false;
-        this.failure = "";
+        this.told(null);
+        this.noticeText = "";
         this.notice = selected === null ? "" : "Reading the container…";
       }
       this.tell();
@@ -192,15 +219,30 @@ export function wbContainersDetail() {
         const reply = await res.json();
         if (turn === asked) this.take(reply);
       } catch {
-        if (turn === asked) this.notice = UNREAD;
+        if (turn !== asked) return;
+        this.notice = UNREAD;
+        this.noticeText = "";
       }
     },
     take(reply: DetailReply) {
       this.detail = reply.state === "ready" ? reply.container : null;
       this.running = this.detail?.state === "running";
       this.notice = noticeOf(reply);
+      this.noticeText = "failure" in reply ? (reply.failure.engine_text ?? "") : "";
+      this.ended = this.startedHere() && this.detail !== null ? endedSoon(this.detail) : "";
       this.tell();
     },
+    startedHere() {
+      return this.target !== null && this.started === keyOf(this.target);
+    },
+    /** Show why the last operation was not done; `null` for no failure. */
+    told(failure: NotDone | null) {
+      this.failure = failure?.cause ?? "";
+      this.failureText = failure?.engineText ?? "";
+      this.started = "";
+      this.ended = "";
+    },
+    more: drawMoreDetail,
     // The container may run again already: only a read made from now on says so.
     logEnded() {
       this.running = false;
@@ -226,11 +268,13 @@ export function wbContainersDetail() {
       const { target } = this;
       if (target === null || this.working()) return;
       const key = keyOf(target);
-      this.failure = "";
+      this.told(null);
       this.doing[key] = operation;
       const failure = await operate(target, operation);
       if (sameContainer(this.target, target)) {
-        this.failure = failure;
+        this.told(failure);
+        // The end after a stop is the one that the user asked for.
+        if (failure === null && operation !== "stop") this.started = key;
         await this.read(target);
       }
       this.doing[key] = null;
@@ -252,6 +296,11 @@ export function wbContainersDetail() {
     showTab(view: DetailView) {
       this.view = view;
       this.tell();
+    },
+    // Also from the Logs tab: the log is then read again, and shows its end.
+    viewLogs() {
+      this.showTab("overview");
+      this.showTab("logs");
     },
     name() {
       return this.detail?.name ?? this.target?.name ?? "";

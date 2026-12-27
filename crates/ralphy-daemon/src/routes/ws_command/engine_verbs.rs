@@ -7,7 +7,7 @@ use ralphy_wording::Failure;
 
 use super::CommandCtx;
 use crate::audit::Actor;
-use crate::containers::NotDone;
+use crate::containers::{with_engine_text, NotDone, Why};
 use crate::dispatch::EngineTarget;
 use crate::protocol::Command;
 use crate::routes::audit_layer::SocketAudit;
@@ -39,7 +39,10 @@ pub(super) async fn answer(
     who.record_engine(cmd, Some((engine.as_str(), container)));
     match ctx.containers.operate(&engine, &id, operation).await {
         Ok(()) => serde_json::json!({ "status": "ok" }),
-        Err(not_done) => failure_reply(&not_done_failure(not_done)),
+        Err(NotDone { why, text }) => {
+            let reply = failure_reply(&not_done_failure(why));
+            with_engine_text(reply, text.as_ref())
+        }
     }
 }
 
@@ -48,15 +51,16 @@ fn refusal(failure: DaemonFailure) -> serde_json::Value {
 }
 
 /// Why an operation was not done, in the words of the catalog.
-pub(crate) fn not_done_failure(not_done: NotDone) -> Failure {
+pub(crate) fn not_done_failure(why: Why) -> Failure {
     let plain = |failure: DaemonFailure| failure.failure(&[]);
-    match not_done {
-        NotDone::Off => plain(DaemonFailure::ContainersOff),
-        NotDone::NoEngine => plain(DaemonFailure::ContainersNoEngine),
-        NotDone::NoContainer => plain(DaemonFailure::ContainersNoContainer),
-        NotDone::TimedOut => plain(DaemonFailure::ContainersEngineLate),
-        NotDone::NotReachable => plain(DaemonFailure::ContainersEngineNotReachable),
-        NotDone::Refused(status) => {
+    match why {
+        Why::Off => plain(DaemonFailure::ContainersOff),
+        Why::NoEngine => plain(DaemonFailure::ContainersNoEngine),
+        Why::NoContainer => plain(DaemonFailure::ContainersNoContainer),
+        Why::PortInUse => plain(DaemonFailure::ContainersPortInUse),
+        Why::TimedOut => plain(DaemonFailure::ContainersEngineLate),
+        Why::NotReachable => plain(DaemonFailure::ContainersEngineNotReachable),
+        Why::Refused(status) => {
             let status = status.to_string();
             DaemonFailure::ContainersEngineRefused.failure(&[("status", &status)])
         }

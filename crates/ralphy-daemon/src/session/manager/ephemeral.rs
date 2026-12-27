@@ -2,11 +2,12 @@
 //! page, and then the processes it left in the container are ended too.
 
 use std::collections::BTreeMap;
-use std::sync::{Arc, Weak};
+use std::sync::{Arc, OnceLock, Weak};
 use std::time::Duration;
 
 use anyhow::{Context as _, Result};
 use futures_util::future::BoxFuture;
+use ralphy_containers::EngineText;
 use serde::{Deserialize, Serialize};
 use tokio::sync::watch;
 
@@ -26,6 +27,8 @@ const TRY_AGAIN: [Duration; 3] = [
     Duration::from_secs(30),
     Duration::from_mins(2),
 ];
+/// The later tries, one for each answer of the engine.
+const MORE_TRIES: u32 = 10;
 const MAY_STILL_RUN: &str = "The shell may still run in the container.";
 
 /// A shell in a container, as the custody record keeps it. The token marks its
@@ -39,7 +42,28 @@ pub(crate) struct ContainerShell {
 
 /// Ends the processes of a shell in its container.
 pub(crate) type EndShell =
-    Arc<dyn Fn(ContainerShell) -> BoxFuture<'static, Result<()>> + Send + Sync>;
+    Arc<dyn Fn(ContainerShell) -> BoxFuture<'static, Result<(), ShellLeft>> + Send + Sync>;
+
+/// A cleanup that did not end its shell.
+#[derive(Debug)]
+pub(crate) struct ShellLeft {
+    /// For the log, so it holds no words of the engine.
+    pub(crate) error: anyhow::Error,
+    /// The words of the engine, for the page.
+    pub(crate) text: Option<EngineText>,
+    /// Another try would have the same end.
+    pub(crate) is_final: bool,
+}
+
+impl From<anyhow::Error> for ShellLeft {
+    fn from(error: anyhow::Error) -> Self {
+        Self {
+            error,
+            text: None,
+            is_final: false,
+        }
+    }
+}
 
 /// How many searches each engine answered, by the ID of the engine.
 pub(crate) type Answers = BTreeMap<String, u64>;
@@ -59,11 +83,10 @@ pub(super) struct Shells {
 }
 
 impl Shells {
-    async fn end(&self, shell: &ContainerShell) -> Result<()> {
-        match &self.cleanup {
-            Some(cleanup) => (cleanup.end)(shell.clone()).await,
-            None => anyhow::bail!("this daemon has no way to end a shell in a container"),
-        }
+    async fn end(&self, shell: &ContainerShell) -> Result<(), ShellLeft> {
+        let cleanup = self.cleanup.as_ref();
+        let cleanup = cleanup.context("this daemon has no way to end a shell in a container")?;
+        (cleanup.end)(shell.clone()).await
     }
 }
 
@@ -73,6 +96,8 @@ pub(super) struct Ephemeral {
     /// How many pages are attached.
     pages: watch::Sender<usize>,
     open: watch::Sender<usize>,
+    /// What the engine said when the cleanup failed.
+    engine_text: OnceLock<EngineText>,
 }
 
 impl Ephemeral {
@@ -82,6 +107,7 @@ impl Ephemeral {
             shell,
             pages: watch::Sender::default(),
             open: open.clone(),
+            engine_text: OnceLock::new(),
         }
     }
 }
@@ -97,6 +123,11 @@ impl ManagedSession {
         if let Some(ephemeral) = &self.ephemeral {
             ephemeral.pages.send_modify(|pages| *pages += 1);
         }
+    }
+
+    /// What the engine said when the shell could not be ended.
+    pub(super) fn engine_text(&self) -> Option<&EngineText> {
+        self.ephemeral.as_ref()?.engine_text.get()
     }
 
     pub(super) fn page_detached(&self) {
@@ -163,8 +194,10 @@ impl SessionManager {
         for shell in self.custody.left_shells() {
             let (manager, mut answers) = (Arc::downgrade(self), cleanup.answers.clone());
             tokio::spawn(async move {
-                if answered(&mut answers, &shell, 0).await && !clean_up(&manager, &shell).await {
-                    try_again(manager, shell).await;
+                if answered(&mut answers, &shell, 0).await {
+                    if let Err(left) = clean_up(&manager, &shell).await {
+                        try_again(manager, shell, left).await;
+                    }
                 }
             });
         }
@@ -200,39 +233,59 @@ pub(super) async fn finish(sess: &ManagedSession, manager: &Weak<SessionManager>
     let Some(ephemeral) = &sess.ephemeral else {
         return;
     };
-    if !clean_up(manager, &ephemeral.shell).await {
+    if let Err(left) = clean_up(manager, &ephemeral.shell).await {
         let line = format!("\r\n{MAY_STILL_RUN}\r\n");
         publish(&sess.kept, &sess.tx, line.into_bytes());
-        tokio::spawn(try_again(Weak::clone(manager), ephemeral.shell.clone()));
+        if let Some(text) = &left.text {
+            ephemeral.engine_text.get_or_init(|| text.clone());
+        }
+        let shell = ephemeral.shell.clone();
+        tokio::spawn(try_again(Weak::clone(manager), shell, left));
     }
     evict_all(sess, EndReason::ChildExited);
 }
 
-/// Tries again to end the processes of `shell`: at fixed times, then each time
-/// its engine answers a search. The custody record keeps the shell until then.
-async fn try_again(manager: Weak<SessionManager>, shell: ContainerShell) {
+/// Tries again to end the processes of `shell` after `left`: at fixed times, then
+/// some more when its engine answers a search. The custody record keeps the shell
+/// until its last try.
+async fn try_again(manager: Weak<SessionManager>, shell: ContainerShell, left: ShellLeft) {
+    if !left.is_final && !is_ended_later(&manager, &shell).await {
+        return;
+    }
+    if let Some(manager) = manager.upgrade() {
+        manager.custody.forget_shell(&shell);
+    }
+}
+
+/// Whether nothing is left to try: the shell ended, or its tries did. `false` when
+/// the daemon stops first.
+async fn is_ended_later(manager: &Weak<SessionManager>, shell: &ContainerShell) -> bool {
     for wait in TRY_AGAIN {
         tokio::time::sleep(wait).await;
-        if clean_up(&manager, &shell).await {
-            return;
+        if is_done(&clean_up(manager, shell).await) {
+            return true;
         }
     }
     let answers =
         |manager: Arc<SessionManager>| Some(manager.shells.cleanup.as_ref()?.answers.clone());
     let Some(mut answers) = manager.upgrade().and_then(answers) else {
-        return;
+        return false;
     };
-    loop {
-        let before = times(&answers.borrow(), &shell);
-        if !answered(&mut answers, &shell, before).await {
-            return;
+    for _ in 0..MORE_TRIES {
+        let before = times(&answers.borrow(), shell);
+        if !answered(&mut answers, shell, before).await {
+            return false;
         }
-        match end_processes(&manager, &shell).await {
-            Ok(()) => return,
-            // Once a minute while a page shows the engines.
-            Err(error) => tracing::debug!(error = format!("{error:#}"), "{MAY_STILL_RUN}"),
+        if is_done(&clean_up(manager, shell).await) {
+            return true;
         }
     }
+    tracing::warn!(container = shell.container, "no more tries to end a shell");
+    true
+}
+
+fn is_done(ended: &Result<(), ShellLeft>) -> bool {
+    ended.as_ref().err().is_none_or(|left| left.is_final)
 }
 
 /// Waits until the engine of `shell` answered more than `before` searches.
@@ -250,18 +303,21 @@ fn times(answers: &Answers, shell: &ContainerShell) -> u64 {
     answers.get(&shell.engine).copied().unwrap_or_default()
 }
 
-/// Whether the processes of `shell` are gone. When they may not be, the custody
-/// record keeps it.
-async fn clean_up(manager: &Weak<SessionManager>, shell: &ContainerShell) -> bool {
+/// Ends the processes of `shell`. When they may still run, the custody record
+/// keeps it.
+async fn clean_up(manager: &Weak<SessionManager>, shell: &ContainerShell) -> Result<(), ShellLeft> {
     let ended = end_processes(manager, shell).await;
-    if let Err(error) = &ended {
-        let (error, container) = (format!("{error:#}"), &shell.container);
+    if let Err(left) = &ended {
+        let (error, container) = (format!("{:#}", left.error), &shell.container);
         tracing::warn!(error, container, "{MAY_STILL_RUN}");
     }
-    ended.is_ok()
+    ended
 }
 
-async fn end_processes(manager: &Weak<SessionManager>, shell: &ContainerShell) -> Result<()> {
+async fn end_processes(
+    manager: &Weak<SessionManager>,
+    shell: &ContainerShell,
+) -> Result<(), ShellLeft> {
     let manager = manager.upgrade().context("the daemon stops")?;
     manager.shells.end(shell).await?;
     manager.custody.forget_shell(shell);

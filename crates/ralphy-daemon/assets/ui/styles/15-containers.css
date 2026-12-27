@@ -430,3 +430,50 @@ button.container-row {
     padding-left: 2.75rem;
   }
 }
+/* A short cause, and beside it the button that shows the words of the engine. */
+.more-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-6);
+  min-width: 0;
+}
+.more-detail {
+  display: contents;
+}
+.more-detail-text {
+  flex: 1 0 100%;
+  max-height: 12rem;
+  margin: 0;
+  padding: var(--space-4) var(--space-6);
+  overflow: auto;
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  color: var(--text);
+  background: var(--window-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.more-detail-text[hidden] {
+  display: none;
+}
+.engine-said {
+  padding-right: var(--space-6);
+}
+.engine-said .containers-reason {
+  padding-right: 0;
+}
+.engine-said .more-detail-text {
+  margin-left: 2.5rem;
+}
+.session-engine-text {
+  flex: 0 0 auto;
+  padding: 0.25rem 0.55rem;
+  font-size: var(--fs-sm);
+  color: var(--danger);
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}

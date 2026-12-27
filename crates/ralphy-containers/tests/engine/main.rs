@@ -23,10 +23,17 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use ralphy_containers::{Engine, EngineError, Limits, Place, Transport, TunnelCommand};
+use ralphy_containers::{
+    Engine, EngineCause, EngineError, Limits, Place, Transport, TunnelCommand,
+};
 
 /// How long a test waits for something that must happen.
 const PATIENCE: Duration = Duration::from_secs(20);
+
+/// `answer` with only the cause of its error.
+fn cause_of<T>(answer: Result<T, EngineError>) -> Result<T, EngineCause> {
+    answer.map_err(|error| error.cause().clone())
+}
 
 /// One fake engine and the log that all its tunnels share.
 #[derive(Debug)]
@@ -67,8 +74,8 @@ impl Fake {
         self
     }
 
-    async fn connect(&self, limits: Limits) -> Result<Engine, EngineError> {
-        Engine::connect(Transport::EngineTunnel(self.command()), limits).await
+    async fn connect(&self, limits: &Limits) -> Result<Engine, EngineError> {
+        Engine::connect(Transport::EngineTunnel(self.command()), *limits).await
     }
 
     fn command(&self) -> TunnelCommand {

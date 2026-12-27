@@ -60,6 +60,7 @@ pub(crate) async fn serve_console(
         daemon_id,
         tab,
         shutdown,
+        actor,
     } = Decided::of(query, host, who).await;
     match opened {
         Opened::Session {
@@ -68,7 +69,8 @@ pub(crate) async fn serve_console(
             environment,
             labels,
         } => {
-            let opening = Opening::new(id, daemon_id, environment, &labels, tab.gzip);
+            let opening =
+                Opening::new(id, daemon_id, environment, &labels, tab.gzip).told_to(actor);
             let attached = Attached {
                 attach: att,
                 id,

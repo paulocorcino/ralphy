@@ -5,7 +5,7 @@ container row, under the host header of the Projects sidebar. Classes
 `.container-engine`, `.container-group` and `.container-row`.
 
 Layer: component (molecule). Made of: [chip and badge](./chip-badge.md),
-[icon](./icon.md).
+[icon](./icon.md), [more detail](./more-detail.md).
 
 ## When to use it
 
@@ -43,6 +43,7 @@ From `wb-containers.part.html`:
   memory. A click folds the engine.
 - **Reason line:** `.containers-reason` in `--warn`, under an engine that
   cannot be read or has no row to show. One short line, never an empty list.
+  [More detail](./more-detail.md) beside it has the text of the engine.
 - **Group row:** a chevron, the compose project with the chip `compose` and
   `4 / 4 running`, or `Single containers` with its count. A click folds it.
 - **Container row:** a dot, the name, CPU, memory, the published ports, and

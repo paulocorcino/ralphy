@@ -22,21 +22,32 @@
                       :title="shell().reason" @click="openShell()"><svg x-icon="'square-terminal'" aria-hidden="true"></svg> Shell</button>
             </div>
           </header>
-          <p class="containers-detail-error" role="alert" x-show="failure" x-text="failure"></p>
+          <div class="more-line" x-show="failure">
+            <p class="containers-detail-error" role="alert" x-text="failure"></p>
+            <span class="more-detail" x-effect="more($el, failureText)"></span>
+          </div>
+          <div class="more-line" x-show="ended">
+            <p class="containers-detail-error containers-detail-ended" role="alert" x-text="ended"></p>
+            <button type="button" class="btn containers-view-logs" @click="viewLogs()">View logs</button>
+          </div>
           <div class="seg seg-sm containers-detail-tabs" role="tablist" aria-label="Container detail">
             <button type="button" class="seg-btn" role="tab" :class="{ on: view === 'overview' }"
                     :aria-selected="view === 'overview'" @click="showTab('overview')">Overview</button>
             <button type="button" class="seg-btn containers-tab-logs" role="tab" :class="{ on: view === 'logs' }"
                     :aria-selected="view === 'logs'" @click="showTab('logs')">Logs</button>
           </div>
-          <p class="containers-detail-note" x-show="notice" x-text="notice"></p>
+          <div class="more-line" x-show="notice">
+            <p class="containers-detail-note" x-text="notice"></p>
+            <span class="more-detail" x-effect="more($el, noticeText)"></span>
+          </div>
 
           <div class="containers-overview" x-show="view === 'overview'">
             <dl class="containers-kv">
               <template x-for="f in facts()" :key="f.label">
                 <div>
                   <dt x-text="f.label"></dt>
-                  <dd x-text="f.text"></dd>
+                  <dd><span x-text="f.text"></span>
+                    <button type="button" class="btn containers-code-logs" x-show="f.logs" @click="viewLogs()">View logs</button></dd>
                 </div>
               </template>
             </dl>

@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::sync::PoisonError;
 
 use anyhow::Result;
+use ralphy_containers::EngineText;
 use tokio::sync::{broadcast, watch};
 
 use super::super::{ConsoleEnd, EvictToken};
@@ -145,6 +146,11 @@ impl Attachment {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .end()
+    }
+
+    /// What the engine said when the cleanup of a shell in a container failed.
+    pub(crate) fn engine_text(&self) -> Option<&EngineText> {
+        self.sess.engine_text()
     }
 
     /// Record `holder` and its `attempt` on the writer slot this attachment

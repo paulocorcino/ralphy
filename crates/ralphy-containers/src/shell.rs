@@ -3,7 +3,7 @@
 
 use serde::Serialize;
 
-use crate::{Engine, EngineError, EngineKind, FoundEngine, Transport, TunnelCommand};
+use crate::{Engine, EngineCause, EngineError, EngineKind, FoundEngine, Transport, TunnelCommand};
 
 mod cleanup;
 
@@ -69,7 +69,7 @@ impl FoundEngine {
     /// asks the engine which shell the container has.
     pub async fn shell(&self, id: &str, token: &ShellToken) -> Result<TunnelCommand, ShellRefused> {
         let Some((engine, facts)) = self.answered() else {
-            return Err(EngineError::NotReachable.into());
+            return Err(EngineError::from(EngineCause::NotReachable).into());
         };
         let program = self.program().cloned();
         let program = program.ok_or(ShellRefused::NoProgram(facts.kind.program()))?;
@@ -117,7 +117,7 @@ impl Engine {
         let exec = self.exec(id, command).await?;
         match exec.output().await {
             Ok(_) => Ok(exec.code().await? == Some(0)),
-            Err(EngineError::Refused { .. }) => Ok(false),
+            Err(error) if matches!(error.cause(), EngineCause::Refused { .. }) => Ok(false),
             Err(error) => Err(error),
         }
     }

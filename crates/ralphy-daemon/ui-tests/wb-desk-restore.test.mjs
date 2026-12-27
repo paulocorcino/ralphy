@@ -433,7 +433,7 @@ test("a launch the page socket refused is asked once more, then its window hears
     page.channels[1].end("refused");
     mock.timers.tick(15000);
     assert.equal(page.channels.length, 2, "a second refusal ends it");
-    assert.deepEqual(ends, [[null, null]]);
+    assert.deepEqual(ends, [[null, null, null]]);
     win._term.dispose();
   } finally {
     page.restore();

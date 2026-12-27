@@ -18,7 +18,7 @@ async fn connect(fake: &Fake) -> Engine {
         tunnel_health: PATIENCE,
         ..Limits::default()
     };
-    fake.connect(limits).await.expect("it connects")
+    fake.connect(&limits).await.expect("it connects")
 }
 
 /// The next `count` lines.

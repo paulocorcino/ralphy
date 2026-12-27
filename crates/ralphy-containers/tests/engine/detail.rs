@@ -15,7 +15,7 @@ const INSPECTED: &str = include_str!(concat!(
 const MIB: usize = 1024 * 1024;
 
 async fn detail_of(fake: &Fake, letter: &str) -> ContainerDetail {
-    let engine = fake.connect(Limits::default()).await.expect("it connects");
+    let engine = fake.connect(&Limits::default()).await.expect("it connects");
     let detail = engine.detail(&letter.repeat(64)).await;
     detail.expect("the fake has the container")
 }

@@ -3,9 +3,11 @@
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use ralphy_containers::{Engine, EngineAnswer, EngineError, FoundEngine};
+use ralphy_containers::{ContainerOperation, Engine, EngineAnswer};
+use ralphy_containers::{EngineCause, EngineError, FoundEngine};
 
 use super::engines::Engines;
+use super::ObjectId;
 
 /// An engine that was reached, and whether its reader still reaches it.
 #[derive(Debug)]
@@ -25,12 +27,13 @@ impl Followed {
         &self.engine
     }
 
-    /// The engine did not answer. Whether that is news.
+    /// The engine did not answer. Whether that is news: its words can differ each
+    /// time, and only its state is read again for them.
     pub(super) fn lose(&self, error: EngineError) -> bool {
-        let now = Some(self.engine.unread(error));
+        let now = self.engine.unread(error);
         let mut lost = lock(&self.lost);
-        let news = *lost != now;
-        *lost = now;
+        let news = !lost.as_ref().is_some_and(|before| before.fails_as(&now));
+        *lost = Some(now);
         news
     }
 
@@ -125,6 +128,17 @@ impl Row {
             Some(failure) => Err(Box::new(failure)),
             None => Ok(engine.clone()),
         })
+    }
+
+    pub(super) async fn operate(
+        &self,
+        id: &ObjectId,
+        operation: ContainerOperation,
+    ) -> Result<(), EngineError> {
+        let Some((engine, facts)) = self.engine.answered() else {
+            return Err(EngineCause::NotReachable.into());
+        };
+        engine.operate(facts.kind, id.as_str(), operation).await
     }
 
     /// The engine did not answer the call.

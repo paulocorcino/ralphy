@@ -41,7 +41,7 @@ pub(crate) use console_use::ConsoleUse;
 use custody::Custody;
 pub(crate) use deactivate::IdleEnd;
 pub use deactivate::{AskFirst, Blocked, DeactivateError, Deactivation};
-pub(crate) use ephemeral::{Answers, ContainerShell, EndShell, ShellCleanup};
+pub(crate) use ephemeral::{Answers, ContainerShell, EndShell, ShellCleanup, ShellLeft};
 use ephemeral::{Ephemeral, Shells};
 use id_seq::IdSeq;
 #[cfg(test)]

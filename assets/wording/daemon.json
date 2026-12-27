@@ -229,10 +229,14 @@
       "cause": "this container was removed",
       "note": "The engine answered 404: it has no container with the ID that the page sent."
     },
+    "containers-port-in-use": {
+      "cause": "a port of this container is already in use",
+      "note": "The engine refused a start or a restart: another container or program of this host has one of the ports that the container publishes. The text of the engine, which names the port, is beside it."
+    },
     "containers-engine-late": {
       "cause": "the engine did not answer in time",
       "remedy": "It may still do it.",
-      "note": "An engine gave no answer to a start, a stop or a restart within 20 seconds. The operation may still end well: it is what the engine was asked to do."
+      "note": "An engine gave no answer to a start within 20 seconds, or to a stop or a restart within the stop time of the container and 10 seconds more, at most 50 in all. The operation may still end well: it is what the engine was asked to do."
     },
     "containers-engine-not-reachable": {
       "cause": "the engine does not answer",
@@ -240,8 +244,7 @@
     },
     "containers-engine-refused": {
       "cause": "the engine refused it with error {status}",
-      "remedy": "The log of the engine has the cause.",
-      "note": "The engine answered a start, a stop or a restart with an HTTP error status. Its own text is not shown: it can hold a path or an argument that the ADE hides."
+      "note": "The engine answered a start, a stop or a restart with an HTTP error status. Its own text is beside it, for the operator only."
     },
     "containers-no-program": {
       "cause": "{program} is not installed on this computer",

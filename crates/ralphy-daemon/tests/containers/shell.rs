@@ -15,6 +15,7 @@ use tokio_tungstenite::tungstenite::Message;
 
 use crate::detail::database;
 use crate::live::{listen, next, wait_until, DOCKER, PATIENCE};
+use crate::lost::Lines;
 use crate::page::{self, Channel};
 use crate::{later, Daemon, Fake};
 
@@ -37,7 +38,7 @@ fn program(engine: &Fake) -> Programs {
 }
 
 fn search_without_program(engine: &Fake) -> EngineSearch {
-    EngineSearch::of([engine.place()], Daemon::patient(Limits::default()))
+    EngineSearch::of([engine.place()], Daemon::patient(&Limits::default()))
 }
 
 fn open(engine: &str, container: &str) -> Value {
@@ -160,6 +161,34 @@ async fn a_failed_cleanup_is_told_to_the_page() {
     assert_eq!(kept, &json!(database()), "the next start tries again");
 }
 
+#[tokio::test]
+async fn the_words_of_a_failed_cleanup_are_for_the_page_and_not_for_the_console() {
+    let (lines, _log) = Lines::of(tracing::Level::TRACE);
+    let words = "OCI runtime exec failed: /proc/self/fd: no such file";
+    let engine = Fake::new("docker", "1.44").with("--status", "/exec/2/start=500");
+    let engine = engine.with("--says", &json!({ "message": words }).to_string());
+    let daemon = Daemon::searching(search(&engine), AuthState::localhost());
+    let port = listen(&daemon).await;
+    let (mut page, id) = opened(port).await;
+    let machine = with_bearer(port, "peer-token").await;
+    let watch = json!({ "id": id, "watch": 1 });
+    let mut machine = Channel::open(machine, "console", watch).await;
+    let joined = next(&mut machine, "session-open", PATIENCE).await;
+    assert!(joined.is_some(), "a machine client watches the shell");
+
+    type_in(&mut page, b"quit\r").await;
+    let shown = shown_until(&mut page, "may still run in the container.").await;
+    assert!(!shown.contains("OCI"), "{shown}");
+    let end = next(&mut page, "session-end", PATIENCE).await;
+    assert_eq!(end.expect("the page hears it")["engine_text"], words);
+    let end = next(&mut machine, "session-end", PATIENCE).await;
+    let end = end.expect("the machine client hears it");
+    assert_eq!(end.get("engine_text"), None, "{end}");
+    let log = lines.text();
+    assert!(log.contains("may still run"), "the log has the failure");
+    assert!(!log.contains("OCI"), "{log}");
+}
+
 /// What the page shows from now to the end of its session.
 async fn shown_to_the_end(page: &mut Channel) -> String {
     let mut shown = String::new();
@@ -215,10 +244,11 @@ async fn a_cleanup_waits_for_an_engine_that_answers_after_the_search() {
     assert_eq!(custody(&daemon)["consoles"], json!([]));
 }
 
-#[tokio::test]
-async fn a_shell_left_by_a_dead_daemon_is_cleaned_up() {
+/// The store of a daemon that died with a shell in the container `database`, one
+/// for each engine and token.
+fn store_with(shells: &[(&str, &str)]) -> tempfile::TempDir {
     let store = tempfile::tempdir().expect("this test needs a temp dir");
-    let entry = |session: u64, engine: &str, token: &str| {
+    let entry = |(session, (engine, token)): (usize, &(&str, &str))| {
         json!({
             "record": null, "session": session, "repo": "~", "agent": "shell",
             "kind": "console", "checkout": null, "environment": null, "root": null,
@@ -226,12 +256,35 @@ async fn a_shell_left_by_a_dead_daemon_is_cleaned_up() {
             "shell": { "engine": engine, "container": database(), "token": token },
         })
     };
-    let (own, other) = ("0a".repeat(16), "0b".repeat(16));
-    let left = [entry(1, DOCKER, &own), entry(2, "another", &other)];
+    let left: Vec<Value> = shells.iter().enumerate().map(entry).collect();
     write(
         &store.path().join("consoles").join("custody.json"),
         &json!({ "version": 1, "consoles": left }),
     );
+    store
+}
+
+#[tokio::test]
+async fn a_left_shell_whose_first_try_fails_is_tried_again() {
+    let engine = Fake::new("docker", "1.44").with("--status", "/exec/1/start=500");
+    let store = store_with(&[(DOCKER, &"0a".repeat(16))]);
+    let daemon = Daemon::over(store, search(&engine), AuthState::localhost());
+    daemon.containers().await;
+    let checked = format!("GET /v1.44/containers/{}/json", database());
+    wait_until("the first try failed", || engine.count(&checked) == 1).await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_ne!(custody(&daemon)["consoles"], json!([]), "it is kept");
+
+    later(5).await;
+    let is_empty = || custody(&daemon)["consoles"] == json!([]);
+    wait_until("the next try ends it", is_empty).await;
+    assert_eq!(execs(&engine).len(), 2, "one more try");
+}
+
+#[tokio::test]
+async fn a_shell_left_by_a_dead_daemon_is_cleaned_up() {
+    let (own, other) = ("0a".repeat(16), "0b".repeat(16));
+    let store = store_with(&[(DOCKER, &own), ("another", &other)]);
     let engine = Fake::new("docker", "1.44");
     let daemon = Daemon::over(store, search(&engine), AuthState::localhost());
     let (_, list) = daemon.get("/api/sessions", None).await;
@@ -286,6 +339,15 @@ async fn an_engine_without_its_program_offers_no_shell() {
     assert_eq!(execs(&engine).len(), 0, "the container is not asked");
 }
 
+/// The page socket of a client that sends a bearer token.
+async fn with_bearer(port: u16, token: &str) -> page::Ws {
+    let request = page::url(port).into_client_request();
+    let mut request = request.expect("the URL is well formed");
+    let token = format!("Bearer {token}").parse().expect("a header value");
+    request.headers_mut().insert("authorization", token);
+    page::connect_request(request).await
+}
+
 /// The code and the message of the refused open of `page`.
 async fn refused(mut page: Channel) -> [String; 2] {
     let end = next(&mut page, "session-end", PATIENCE).await;
@@ -316,11 +378,7 @@ async fn only_a_page_opens_a_shell_in_a_container_of_this_daemon() {
     let auth = AuthState::fixed(policy, SessionEpoch::in_memory_detached());
     let peer = Daemon::searching(search(&engine), auth);
     let port = listen(&peer).await;
-    let request = page::url(port).into_client_request();
-    let mut request = request.expect("the URL is well formed");
-    let token = "Bearer peer-token".parse().expect("a header value");
-    request.headers_mut().insert("authorization", token);
-    let socket = page::connect_request(request).await;
+    let socket = with_bearer(port, "peer-token").await;
     let fields = open(DOCKER, &database());
     let [code, _] = refused(Channel::open(socket, "console", fields).await).await;
     assert_eq!(code, "containers-operator-only");

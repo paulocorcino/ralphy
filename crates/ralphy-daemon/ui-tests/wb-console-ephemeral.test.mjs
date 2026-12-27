@@ -56,12 +56,14 @@ function node(className = "") {
     querySelectorAll(selector) {
       const names = selector.split(", ").map((name) => name.slice(1));
       const under = (kid) => [kid, ...kid.children.flatMap(under)];
-      return el.children.flatMap(under).filter((kid) => names.includes(kid.className));
+      return el.children.flatMap(under).filter((kid) => names.some((name) => kid.className.split(" ").includes(name)));
     },
     replaceWith(kid) {
       el.parentElement.append(kid);
       el.remove();
     },
+    setAttribute: noop,
+    replaceChildren: (...kids) => (el.children = kids),
     querySelector: (selector) => el.querySelectorAll(selector)[0] ?? null,
   };
   function put(kid, at) {
@@ -325,6 +327,26 @@ test("an ended shell offers no start again", (t) => {
   assert.equal(shell.querySelector(".badge").textContent, "Not saved · closes with the tab");
   page.tabs.closeTab(page.tabs.active);
   assert.deepEqual([page.asked, page.wins.size], [[], 1], "nothing is left to end");
+});
+
+test("a failed shell shows the words of its engine", (t) => {
+  const page = openPage(t);
+  const words = "exec failed: /var/lib/x";
+  const rows = [
+    [{ reason: "refused", message: "the engine refused it with error 500", engine_text: words }, "The engine refused it with error 500."],
+    [{ reason: "child-exited", cause: "exited", engine_text: words }, "The shell may still run in the container."],
+    [{ reason: "child-exited", cause: "exited" }, null],
+  ];
+  for (const [end, cause] of rows) {
+    page.spawn.openShell(TARGET);
+    const channel = page.sockets.channels.at(-1);
+    if (end.reason !== "refused") opened(channel);
+    say(channel, "session-end", end);
+    channel.end("closed");
+    const strip = [...page.wins].at(-1).querySelector(".more-line");
+    assert.equal(strip?.children[0].textContent ?? null, cause);
+    if (cause) assert.equal(strip.querySelector(".more-detail-text").textContent, words);
+  }
 });
 
 test("a shell in a hidden tab keeps its page", (t) => {

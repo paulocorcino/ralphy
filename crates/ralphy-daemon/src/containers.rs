@@ -18,6 +18,7 @@ mod ids;
 mod one;
 mod operate;
 mod reader;
+mod said;
 mod setting;
 mod shell;
 #[cfg(test)]
@@ -30,7 +31,8 @@ use feed::Feed;
 pub(crate) use feed::{EngineId, Load, News, Subscription};
 pub(crate) use ids::{EngineKey, ObjectId};
 pub(crate) use one::{Detail, LogEnd};
-pub(crate) use operate::NotDone;
+pub(crate) use operate::{NotDone, Why};
+pub(crate) use said::with_engine_text;
 pub(crate) use setting::set_enabled;
 use setting::Setting;
 pub(crate) use shell::NoShell;
@@ -38,6 +40,8 @@ pub(crate) use shell::NoShell;
 /// How long the found engines are used before the next read, or the watch of an
 /// open page, searches again.
 const SEARCH_KEPT: Duration = Duration::from_secs(60);
+/// The same for a search with a failure that can pass, as that of a busy engine.
+const FAILURE_KEPT: Duration = Duration::from_secs(5);
 
 #[derive(Debug)]
 pub(crate) struct Containers {
@@ -122,6 +126,9 @@ impl Containers {
             answered: self.answered.clone(),
         };
         let search = || engines::run(search, cause, heard);
+        let followed = self.followed();
+        let is_old = |found: &Arc<Engines>| found.failure_is_old(&followed);
+        self.found.forget_kept_if(&(), is_old);
         let found = self.found.get((), search).await?;
         if let Some(roll) = self.feed.roll() {
             roll.keep(Arc::clone(&found));

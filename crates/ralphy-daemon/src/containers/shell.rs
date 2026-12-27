@@ -4,13 +4,13 @@
 use std::sync::Arc;
 
 use anyhow::{anyhow, Context as _};
-use ralphy_containers::{Engine, ShellRefused, ShellToken, TunnelCommand};
+use ralphy_containers::{Engine, ShellRefused, ShellStays, ShellToken, TunnelCommand};
 
-use super::{Containers, EngineKey, NotDone, ObjectId, Search};
-use crate::session::{ContainerShell, EndShell, ShellCleanup};
+use super::{Containers, EngineKey, NotDone, ObjectId, Search, Why};
+use crate::session::{ContainerShell, EndShell, ShellCleanup, ShellLeft};
 
 /// Why a shell was not opened.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum NoShell {
     /// The command-line program of the engine is not on this machine.
     NoProgram(&'static str),
@@ -26,6 +26,25 @@ impl From<ShellRefused> for NoShell {
     }
 }
 
+impl From<ShellStays> for ShellLeft {
+    fn from(stays: ShellStays) -> Self {
+        Self {
+            text: stays.text().cloned(),
+            is_final: stays.is_final(),
+            error: stays.into(),
+        }
+    }
+}
+
+impl From<NotDone> for ShellLeft {
+    fn from(not_done: NotDone) -> Self {
+        Self {
+            text: not_done.text.clone(),
+            ..anyhow::Error::from(not_done).into()
+        }
+    }
+}
+
 impl Containers {
     /// A new shell for the container `id` of `engine`, and the command that opens it.
     pub(crate) async fn shell(
@@ -34,12 +53,12 @@ impl Containers {
         id: &ObjectId,
     ) -> Result<(ContainerShell, TunnelCommand), NoShell> {
         if !self.enabled() {
-            return Err(NoShell::NotDone(NotDone::Off));
+            return Err(NoShell::NotDone(Why::Off.into()));
         }
         let (row, _) = self.reached(engine).await.map_err(NoShell::NotDone)?;
         let token = new_token().map_err(|error| {
             tracing::error!(error = format!("{error:#}"), "no shell was opened");
-            NoShell::NotDone(NotDone::NotReachable)
+            NoShell::NotDone(Why::NotReachable.into())
         })?;
         let command = row.found().shell(id.as_str(), &token).await?;
         let shell = ContainerShell {
@@ -63,7 +82,7 @@ impl Containers {
 
     /// Ends the processes of `shell`, also while the view is off: Ralphy started
     /// them.
-    async fn end_shell(&self, shell: &ContainerShell) -> anyhow::Result<()> {
+    async fn end_shell(&self, shell: &ContainerShell) -> Result<(), ShellLeft> {
         let engine = EngineKey::parse(&shell.engine).context("this is no engine ID")?;
         let id = ObjectId::parse(&shell.container).context("this is no container ID")?;
         let token = ShellToken::parse(&shell.token).context("this is no token of a shell")?;
@@ -73,9 +92,9 @@ impl Containers {
     }
 
     /// The engine `id`, which can answer after the search that looks for it.
-    async fn engine_of_shell(&self, id: &EngineKey) -> anyhow::Result<Engine> {
+    async fn engine_of_shell(&self, id: &EngineKey) -> Result<Engine, ShellLeft> {
         match self.reached(id).await {
-            Err(NotDone::NoEngine) => {}
+            Err(not_done) if not_done.why == Why::NoEngine => {}
             reached => return Ok(reached?.1),
         }
         let search = self.found_by(Search::Kept).await?;

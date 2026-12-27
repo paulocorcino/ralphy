@@ -1,8 +1,8 @@
 //! The reads of one container (ADR-0105 D9, D13): its detail, and the end of its
 //! log follow.
 
-use ralphy_containers::{ContainerDetail, Engine, EngineAnswer, EngineError};
-use ralphy_containers::{EngineReason, EngineState};
+use ralphy_containers::{ContainerDetail, Engine, EngineAnswer, EngineCause};
+use ralphy_containers::{EngineError, EngineReason, EngineState, EngineText};
 use tokio::time::Instant;
 
 use super::{followed, Containers, EngineKey, ObjectId, Search};
@@ -33,6 +33,8 @@ pub(crate) struct Failure {
     reason: Option<EngineReason>,
     #[serde(skip_serializing_if = "Option::is_none")]
     code: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) engine_text: Option<EngineText>,
 }
 
 impl From<EngineAnswer> for Detail {
@@ -41,6 +43,7 @@ impl From<EngineAnswer> for Detail {
             state: answer.state,
             reason: answer.reason,
             code: answer.code,
+            engine_text: answer.engine_text,
         };
         Self::NotRead { failure }
     }
@@ -71,7 +74,7 @@ impl From<EngineError> for LogEnd {
 }
 
 fn is_gone(error: &EngineError) -> bool {
-    *error == EngineError::Refused { status: 404 }
+    *error.cause() == EngineCause::Refused { status: 404 }
 }
 
 /// An engine of the view, with its client or its last failure.

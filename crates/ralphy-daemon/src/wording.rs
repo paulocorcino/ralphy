@@ -116,6 +116,8 @@ pub enum DaemonFailure {
     ContainersNoEngine,
     /// The engine has no container with the ID.
     ContainersNoContainer,
+    /// Something of the host has a port of the container.
+    ContainersPortInUse,
     /// The engine did not answer an operation in time.
     ContainersEngineLate,
     /// The engine gave no answer that can be read.
@@ -192,6 +194,7 @@ impl FailureSet for DaemonFailure {
             Self::ContainersOff,
             Self::ContainersNoEngine,
             Self::ContainersNoContainer,
+            Self::ContainersPortInUse,
             Self::ContainersEngineLate,
             Self::ContainersEngineNotReachable,
             Self::ContainersEngineRefused,
@@ -257,6 +260,7 @@ impl FailureSet for DaemonFailure {
             Self::ContainersOff => "containers-off",
             Self::ContainersNoEngine => "containers-no-engine",
             Self::ContainersNoContainer => "containers-no-container",
+            Self::ContainersPortInUse => "containers-port-in-use",
             Self::ContainersEngineLate => "containers-engine-late",
             Self::ContainersEngineNotReachable => "containers-engine-not-reachable",
             Self::ContainersEngineRefused => "containers-engine-refused",
@@ -321,6 +325,7 @@ impl FailureSet for DaemonFailure {
             | Self::ContainersOff
             | Self::ContainersNoEngine
             | Self::ContainersNoContainer
+            | Self::ContainersPortInUse
             | Self::ContainersEngineLate
             | Self::ContainersEngineNotReachable
             | Self::SurveyBadOptions

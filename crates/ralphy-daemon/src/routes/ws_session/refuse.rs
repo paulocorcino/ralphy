@@ -13,9 +13,11 @@
 //! and evict the socket that replaced it.
 
 use axum::http::StatusCode;
+use ralphy_containers::EngineText;
 use ralphy_wording::Failure;
 
 use super::traffic::Tab;
+use crate::containers::with_engine_text;
 use crate::wording::failure_message;
 
 /// The wire value of `session-end`'s `reason` for a launch the daemon refused.
@@ -32,8 +34,9 @@ pub(crate) enum Refusal {
     /// Refuse with `message`. `status` is logged; a new launch announces
     /// `message` too.
     Refuse { status: StatusCode, message: String },
-    /// Refuse a new launch with a failure of the catalog.
-    Fail(Failure),
+    /// Refuse a new launch with a failure of the catalog, and the words of the
+    /// engine about it.
+    Fail(Failure, Option<EngineText>),
     /// A claim whose holder already holds the slot with a higher attempt.
     Supersede { attempt: Option<u64> },
 }
@@ -80,20 +83,21 @@ impl Refuser {
     pub(crate) fn tell(&self, refusal: Refusal) -> Told {
         match refusal {
             Refusal::Refuse { status, message } => self.refuse(status, &message),
-            Refusal::Fail(failure) => self.fail(&failure),
+            Refusal::Fail(failure, text) => self.fail(&failure, text.as_ref()),
             Refusal::Supersede { attempt } => self.supersede(attempt),
         }
     }
 
-    /// Refuse with `failure`, whose code and facts go beside the message.
-    fn fail(&self, failure: &Failure) -> Told {
+    /// Refuse with `failure`, whose code and facts go beside the message. The log
+    /// gets no `text`.
+    fn fail(&self, failure: &Failure, text: Option<&EngineText>) -> Told {
         match self.refuse(StatusCode::BAD_GATEWAY, &failure_message(failure)) {
             Told::Close => Told::Close,
             Told::End(mut end) => {
                 if let Some(fields) = end.as_object_mut() {
                     fields.insert("failure".to_owned(), serde_json::json!(failure));
                 }
-                Told::End(end)
+                Told::End(with_engine_text(end, text))
             }
         }
     }

@@ -94,8 +94,13 @@ where
 
     /// Ends the kept value of `key`, and leaves a read in flight for the next caller to share.
     pub(crate) fn forget_kept(&self, key: &K) {
+        self.forget_kept_if(key, |_| true);
+    }
+
+    /// The same, for a kept value that `is_old`. It runs under the slot lock.
+    pub(crate) fn forget_kept_if(&self, key: &K, is_old: impl FnOnce(&V) -> bool) {
         let mut slots = lock(&self.slots);
-        if matches!(slots.get(key), Some(Slot::Kept { .. })) {
+        if matches!(slots.get(key), Some(Slot::Kept { value, .. }) if is_old(value)) {
             slots.remove(key);
         }
     }

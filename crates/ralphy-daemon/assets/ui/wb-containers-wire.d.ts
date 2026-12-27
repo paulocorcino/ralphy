@@ -74,6 +74,8 @@ export type EngineAnswer = {
   reason?: EngineReason;
   /** The error code or the exit code of an engine tunnel that failed. */
   code?: string;
+  /** What the engine said about the failure; only this page may show it. */
+  engine_text?: string;
   /** The address that failed, when the operator's settings name it. */
   endpoint?: string;
   version: string | null;
@@ -188,7 +190,13 @@ export type ContainerDetail = {
   truncated: boolean;
 };
 
-export type ReadFailure = { state: EngineState; reason?: EngineReason; code?: string };
+export type ReadFailure = {
+  state: EngineState;
+  reason?: EngineReason;
+  code?: string;
+  /** As that of an engine. */
+  engine_text?: string;
+};
 
 /** The reply names what was asked, so a late one is told from the current one. */
 export type DetailReply = { daemon: string | null; engine: string; id: string } & (
@@ -196,6 +204,9 @@ export type DetailReply = { daemon: string | null; engine: string; id: string } 
   | { state: "no-container" | "no-engine" | "off" }
   | { state: "not-read"; failure: ReadFailure }
 );
+
+/** The reply of an Engine verb: `engine_text` is what the engine said about a failure. */
+export type OperationReply = DaemonReply & { engine_text?: string };
 
 /* The frames of the `logs` level of the `containers` channel (ADR-0105 D13). */
 

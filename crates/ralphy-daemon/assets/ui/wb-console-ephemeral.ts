@@ -12,6 +12,8 @@ import { closeOnDaemon } from "./wb-console-close.ts";
 import { consoleTab, consoleTabId } from "./wb-console-tabs.ts";
 import { takeOffStage } from "./wb-console-take-down.ts";
 import type { TakeDownDeps } from "./wb-console-take-down.ts";
+import { WBFail } from "./wb-fail.ts";
+import { drawMoreDetail } from "./wb-more-detail.ts";
 import { WBWindowState } from "./wb-window-state.ts";
 import type { TerminalOpts } from "./wb-console-terminal-types.d.ts";
 import type { ConsoleWin, SpawnCarry } from "./wb-types.d.ts";
@@ -19,6 +21,7 @@ import type { ConsoleWin, SpawnCarry } from "./wb-types.d.ts";
 const { sessionIdOf, watchingOf } = WBWindowState;
 
 const NOTE = "Not saved · closes with the tab";
+const MAY_STILL_RUN = "The shell may still run in the container.";
 const NOT_ENDED = "Could not close the shell. It ends by itself in 15 minutes.";
 // A tab gives the window its box, so the window has none of its own.
 const NO_BOX = { left: 0, top: 0, width: 0, height: 0 };
@@ -62,6 +65,20 @@ function dress(win: ConsoleWin) {
   win.querySelector(".session-actions")?.prepend(note);
 }
 
+/** The strip with the words of the engine, over a shell that did not open or did not end. */
+function showEngineText(win: ConsoleWin, refusal: string | null, engineText: string) {
+  if (engineText === "") return;
+  const strip = document.createElement("div");
+  strip.className = "session-engine-text more-line";
+  const cause = document.createElement("span");
+  cause.textContent = refusal === null ? MAY_STILL_RUN : WBFail.sentence(refusal);
+  const more = document.createElement("span");
+  more.className = "more-detail";
+  drawMoreDetail(more, engineText);
+  strip.append(cause, more);
+  win.insertBefore(strip, win.querySelector(".session-body"));
+}
+
 export function createEphemeral(deps: EphemeralDeps) {
   const { wins, changed, toast, spawnWindow } = deps;
 
@@ -92,7 +109,11 @@ export function createEphemeral(deps: EphemeralDeps) {
     const late = () => {
       if (win._ending) end(win);
     };
-    const wired = { ...asked, onSession: late, onEnded: late };
+    const onEnded: TerminalOpts["onEnded"] = (_announced, refusal, facts) => {
+      showEngineText(win, refusal, facts?.engineText ?? "");
+      late();
+    };
+    const wired = { ...asked, onSession: late, onEnded };
     const shell = { ...carry, ephemeral: true, kind: "console", rect: NO_BOX };
     const win: ConsoleWin = spawnWindow(wired, "shell", asked.repo ?? undefined, shell);
     dress(win);

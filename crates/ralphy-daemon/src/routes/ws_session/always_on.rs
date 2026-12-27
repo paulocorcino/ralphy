@@ -99,7 +99,7 @@ impl StartPass {
         let why = match open.decide().await {
             Opened::Session { .. } => return,
             Opened::Refused(Refusal::Refuse { message, .. }) => message,
-            Opened::Refused(Refusal::Fail(failure)) => failure_message(&failure),
+            Opened::Refused(Refusal::Fail(failure, _)) => failure_message(&failure),
             Opened::Refused(Refusal::Supersede { .. }) => "superseded".to_owned(),
             Opened::Relay(_) => "the console lives on another daemon".to_owned(),
         };

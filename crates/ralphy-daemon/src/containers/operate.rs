@@ -4,14 +4,23 @@
 use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
 
-use ralphy_containers::{ContainerOperation, Engine, EngineAnswer, EngineError};
+use ralphy_containers::{ContainerOperation, Engine, EngineAnswer};
+use ralphy_containers::{EngineCause, EngineError, EngineText};
 
 use super::followed::Row;
 use super::{Containers, EngineKey, ObjectId};
 
-/// Why an operation was not done.
+/// An operation that was not done. Its `Display` is the cause only.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{why}")]
+pub(crate) struct NotDone {
+    pub(crate) why: Why,
+    /// The words of the engine.
+    pub(crate) text: Option<EngineText>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub(crate) enum NotDone {
+pub(crate) enum Why {
     /// The operator turned the view off: no engine was called.
     #[error("the containers view is off")]
     Off,
@@ -21,8 +30,9 @@ pub(crate) enum NotDone {
     /// The engine has no container with this ID.
     #[error("the container was removed")]
     NoContainer,
-    /// The engine answered with this error status. Its text is not given out: it
-    /// can quote an argument or a path that may not be shown (ADR-0105 D17).
+    #[error("a port of the container is already in use")]
+    PortInUse,
+    /// The engine answered with this error status.
     #[error("the engine refused it with error {0}")]
     Refused(u16),
     /// The engine may still do it.
@@ -32,18 +42,34 @@ pub(crate) enum NotDone {
     NotReachable,
 }
 
+impl From<Why> for NotDone {
+    fn from(why: Why) -> Self {
+        Self { why, text: None }
+    }
+}
+
 impl From<EngineError> for NotDone {
     fn from(error: EngineError) -> Self {
-        match error {
-            EngineError::Refused { status: 404 } => Self::NoContainer,
-            EngineError::Refused { status } => Self::Refused(status),
-            EngineError::TimedOut => Self::TimedOut,
-            EngineError::NotInstalled
-            | EngineError::NoAccess
-            | EngineError::Stopped
-            | EngineError::BadAnswer
-            | EngineError::NotReachable
-            | EngineError::TunnelFailed(_) => Self::NotReachable,
+        Self {
+            why: error.cause().into(),
+            text: error.text().cloned(),
+        }
+    }
+}
+
+impl From<&EngineCause> for Why {
+    fn from(cause: &EngineCause) -> Self {
+        match cause {
+            EngineCause::Refused { status: 404 } => Self::NoContainer,
+            EngineCause::Refused { status } => Self::Refused(*status),
+            EngineCause::PortInUse => Self::PortInUse,
+            EngineCause::TimedOut => Self::TimedOut,
+            EngineCause::NotInstalled
+            | EngineCause::NoAccess
+            | EngineCause::Stopped
+            | EngineCause::BadAnswer
+            | EngineCause::NotReachable
+            | EngineCause::TunnelFailed(_) => Self::NotReachable,
         }
     }
 }
@@ -80,10 +106,10 @@ impl Containers {
         operation: ContainerOperation,
     ) -> Result<(), NotDone> {
         if !self.enabled() {
-            return Err(NotDone::Off);
+            return Err(Why::Off.into());
         }
-        let (_, client) = self.reached(engine).await?;
-        client.operate(id.as_str(), operation).await?;
+        let (row, _) = self.reached(engine).await?;
+        row.operate(id, operation).await?;
         // A limited engine may send no event, and a page shows its list too.
         let changed = Some(engine.as_str().to_owned());
         self.feed.known().send_modify(|known| known.change(changed));
@@ -94,11 +120,14 @@ impl Containers {
     pub(super) async fn reached(&self, id: &EngineKey) -> Result<(Row, Engine), NotDone> {
         match self.client(id).await {
             Ok(Some((row, Ok(client)))) => Ok((row, client)),
-            Ok(Some((_, Err(_failure)))) => Err(NotDone::NotReachable),
-            Ok(None) => Err(NotDone::NoEngine),
+            Ok(Some((_, Err(failure)))) => Err(NotDone {
+                why: Why::NotReachable,
+                text: failure.engine_text,
+            }),
+            Ok(None) => Err(Why::NoEngine.into()),
             Err(error) => {
                 tracing::warn!(error = format!("{error:#}"), "no engine for an operation");
-                Err(NotDone::NotReachable)
+                Err(Why::NotReachable.into())
             }
         }
     }

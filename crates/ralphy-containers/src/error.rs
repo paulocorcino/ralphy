@@ -1,15 +1,23 @@
-//! Why an engine gave no answer (ADR-0105 D7). No variant holds the text of the
-//! engine or of the client: it can quote a value that may not be shown.
+//! Why an engine gave no answer (ADR-0105 D7), and its own words about it (D17).
 
 use std::error::Error as StdError;
 use std::io;
 
 use bollard::errors::Error as ClientError;
 
-use crate::TunnelEnd;
+use crate::tunnel::ProgramFailed;
+use crate::{EngineText, TunnelEnd};
+
+/// Its `Display` is the cause only: the text of the engine never goes in a log.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{cause}")]
+pub struct EngineError {
+    cause: EngineCause,
+    text: Option<EngineText>,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum EngineError {
+pub enum EngineCause {
     /// The socket, the pipe or the tunnel program does not exist.
     #[error("the engine is not installed")]
     NotInstalled,
@@ -22,6 +30,9 @@ pub enum EngineError {
     TimedOut,
     #[error("the engine refused the call with status {status}")]
     Refused { status: u16 },
+    /// Another program or container of the host has a port of this container.
+    #[error("a port of the container is already in use")]
+    PortInUse,
     #[error("the answer of the engine could not be read")]
     BadAnswer,
     /// The connection could not be made, or it ended before the answer.
@@ -32,8 +43,105 @@ pub enum EngineError {
     TunnelFailed(TunnelEnd),
 }
 
+impl From<EngineCause> for EngineError {
+    fn from(cause: EngineCause) -> Self {
+        Self { cause, text: None }
+    }
+}
+
 impl EngineError {
     pub(crate) fn of(error: &ClientError) -> Self {
+        Self {
+            cause: EngineCause::of(error),
+            text: text_of(error),
+        }
+    }
+
+    pub fn cause(&self) -> &EngineCause {
+        &self.cause
+    }
+
+    /// The words of the engine, of its program or of the connection.
+    pub fn text(&self) -> Option<&EngineText> {
+        self.text.as_ref()
+    }
+
+    /// The error of an engine that a search reached: its socket or pipe that is
+    /// gone now means that it stopped, not that it is not installed.
+    pub(crate) fn after_the_search(self) -> Self {
+        if self.cause == EngineCause::NotInstalled {
+            return Self {
+                cause: EngineCause::Stopped,
+                ..self
+            };
+        }
+        self
+    }
+
+    /// The error of an operation, with the cause that its text names.
+    pub(crate) fn of_operation(self) -> Self {
+        let is_refused = matches!(self.cause, EngineCause::Refused { .. });
+        if is_refused && self.text.as_ref().is_some_and(names_a_used_port) {
+            return Self {
+                cause: EngineCause::PortInUse,
+                ..self
+            };
+        }
+        self
+    }
+}
+
+/// Docker (28.1.1 has two forms), Podman 3.4.4 and Docker Desktop on Windows say
+/// it in these words. A taken address of a network is only "Address already in use".
+fn names_a_used_port(text: &EngineText) -> bool {
+    let known = [
+        "port is already allocated",
+        "bind: address already in use",
+        "Only one usage of each socket address",
+    ];
+    let of_docker = ["failed to bind host port", "address already in use"];
+    known.iter().any(|words| text.contains(words))
+        || of_docker.iter().all(|words| text.contains(words))
+}
+
+/// The words about `error`. The body of an answer that could not be read is none:
+/// it can hold a value that may not be shown.
+fn text_of(error: &ClientError) -> Option<EngineText> {
+    if let ClientError::DockerResponseServerError { message, .. } = error {
+        // Without a message that it can read, the client gives the whole body.
+        let is_body = message.trim_start().starts_with(['{', '[', '<', '"']);
+        return (!is_body).then(|| EngineText::of(message)).flatten();
+    }
+    let is_of_the_connection = matches!(
+        error,
+        ClientError::SocketNotFoundError(_)
+            | ClientError::IOError { .. }
+            | ClientError::HyperResponseError { .. }
+            | ClientError::HyperLegacyError { .. }
+    );
+    if !is_of_the_connection {
+        return None;
+    }
+    match program_failed(error) {
+        Some(failed) => failed.text.clone(),
+        None => EngineText::of(&said_by(causes(error))),
+    }
+}
+
+/// The texts of `causes`, without one that the text before it already holds.
+fn said_by<'a>(causes: impl Iterator<Item = &'a (dyn StdError + 'static)>) -> String {
+    let mut said: Vec<String> = Vec::new();
+    for cause in causes {
+        let text = cause.to_string();
+        if !said.last().is_some_and(|before| before.contains(&text)) {
+            said.push(text);
+        }
+    }
+    said.join(": ")
+}
+
+impl EngineCause {
+    fn of(error: &ClientError) -> Self {
         if let ClientError::DockerResponseServerError {
             status_code,
             message,
@@ -50,25 +158,10 @@ impl EngineError {
         if is_bad_answer(error) {
             return Self::BadAnswer;
         }
-        if let Some(end) = tunnel_end(error) {
-            return Self::TunnelFailed(end.clone());
+        if let Some(failed) = program_failed(error) {
+            return Self::TunnelFailed(failed.end.clone());
         }
         io_causes(error).next().map_or(Self::NotReachable, of_io)
-    }
-
-    /// The error of an engine that a search reached: its socket or pipe that is
-    /// gone now means that it stopped, not that it is not installed.
-    pub(crate) fn after_the_search(self) -> Self {
-        match self {
-            Self::NotInstalled => Self::Stopped,
-            other @ (Self::NoAccess
-            | Self::Stopped
-            | Self::TimedOut
-            | Self::Refused { .. }
-            | Self::BadAnswer
-            | Self::NotReachable
-            | Self::TunnelFailed(_)) => other,
-        }
     }
 }
 
@@ -82,11 +175,11 @@ fn is_bad_answer(error: &ClientError) -> bool {
 }
 
 /// Docker Desktop answers 500 with no text on the pipe of the engine not in use.
-fn refusal(status: u16, message: &str) -> EngineError {
+fn refusal(status: u16, message: &str) -> EngineCause {
     if status == 500 && message.is_empty() {
-        EngineError::Stopped
+        EngineCause::Stopped
     } else {
-        EngineError::Refused { status }
+        EngineCause::Refused { status }
     }
 }
 
@@ -107,16 +200,16 @@ fn io_causes(error: &ClientError) -> impl Iterator<Item = &io::Error> {
 
 /// How a tunnel failed during a call. A stream does not say it: `bollard` keeps
 /// only the text of an error there.
-fn tunnel_end(error: &ClientError) -> Option<&TunnelEnd> {
+fn program_failed(error: &ClientError) -> Option<&ProgramFailed> {
     io_causes(error).find_map(|io| io.get_ref()?.downcast_ref())
 }
 
-fn of_io(error: &io::Error) -> EngineError {
+fn of_io(error: &io::Error) -> EngineCause {
     let known = [
-        (io::ErrorKind::NotFound, EngineError::NotInstalled),
-        (io::ErrorKind::PermissionDenied, EngineError::NoAccess),
-        (io::ErrorKind::ConnectionRefused, EngineError::Stopped),
+        (io::ErrorKind::NotFound, EngineCause::NotInstalled),
+        (io::ErrorKind::PermissionDenied, EngineCause::NoAccess),
+        (io::ErrorKind::ConnectionRefused, EngineCause::Stopped),
     ];
     let state = known.into_iter().find(|(known, _)| *known == error.kind());
-    state.map_or(EngineError::NotReachable, |(_, state)| state)
+    state.map_or(EngineCause::NotReachable, |(_, state)| state)
 }

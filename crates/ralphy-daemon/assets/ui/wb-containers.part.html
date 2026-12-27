@@ -55,7 +55,10 @@
                       <span class="containers-count" x-text="e.facts"></span>
                     </button>
                     <div x-show="opened(e.key)">
-                      <p class="containers-reason engine-reason" x-show="e.reason" x-text="e.reason"></p>
+                      <div class="more-line engine-said" x-show="e.reason">
+                        <p class="containers-reason engine-reason" x-text="e.reason"></p>
+                        <span class="more-detail" x-effect="more($el, e.engineText)"></span>
+                      </div>
                       <template x-for="g in e.groups" :key="g.key">
                         <div>
                           <button class="container-group" :aria-expanded="opened(g.key)" @click="toggle(g.key)">
