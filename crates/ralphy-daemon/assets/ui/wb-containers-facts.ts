@@ -9,12 +9,17 @@ import type {
   ContainerRestart,
   ContainerState,
   DetailReply,
+  OriginReply,
+  RevealedValues,
 } from "./wb-containers-wire.d.ts";
+import type { Selection } from "./wb-containers.ts";
 import { memorySize } from "./wb-machine-load.ts";
 import { DASH } from "./wb-machine-reason.ts";
 import { fullTime } from "./wb-time.ts";
 
 export const MASK = "••••••••";
+export const UNREAD = "Could not read this container.";
+export const READING = "Reading the container…";
 /** A container that ends this soon after its start did not work. */
 const SOON_S = 10;
 
@@ -27,9 +32,19 @@ const when = (seconds: number | null) => (seconds === null ? "" : fullTime(secon
 
 export const joined = (...parts: string[]) => parts.filter((part) => part !== "").join(" · ");
 
-function commandText({ command }: ContainerDetail): string {
+export const sameContainer = (a: Selection | null, b: Selection | null) =>
+  a?.daemon === b?.daemon && a?.engine === b?.engine && a?.id === b?.id;
+
+export const keyOf = ({ daemon, engine, id }: Selection) => `${daemon ?? ""}/${engine}/${id}`;
+
+export function queryOf({ daemon, engine, id }: Selection): Record<string, string> {
+  return daemon === null ? { engine, id } : { daemon, engine, id };
+}
+
+function commandText({ command }: ContainerDetail, values: RevealedValues | null): string {
   if (command === null) return DASH;
-  return command.arguments === null ? command.program : `${command.program} ${MASK}`;
+  if (command.arguments === null) return command.program;
+  return [command.program, ...(values?.arguments ?? [MASK])].join(" ");
 }
 
 function endedText({ exit_code: code, finished }: ContainerDetail): string {
@@ -77,15 +92,17 @@ function limitsText({ limits: { cpus, memory, pids } }: ContainerDetail): string
 }
 
 /** The properties of the container, in the order of Overview; an empty one is left out. */
-export function factsOf(detail: ContainerDetail): Fact[] {
+export function factsOf(detail: ContainerDetail, values: RevealedValues | null = null): Fact[] {
   const facts = [
     { label: "Image", text: detail.image ?? DASH },
-    { label: "Command", text: commandText(detail) },
+    { label: "Command", text: commandText(detail, values) },
     { label: "Created", text: when(detail.created) },
     { label: "Started", text: detail.state === "running" ? when(detail.started) : "" },
     { label: "Ended", text: endedText(detail) },
     { label: "Restart", text: restartText(detail.restart) },
     { label: "Health", text: healthText(detail.health) },
+    { label: "Check", text: values?.check.join(" ") ?? "" },
+    { label: "Check output", text: values?.check_output ?? "" },
     { label: "Limits", text: limitsText(detail) },
   ];
   const logs = badEnd(detail);
@@ -94,16 +111,26 @@ export function factsOf(detail: ContainerDetail): Fact[] {
     .map((fact) => ({ ...fact, logs: logs && fact.label === "Ended" }));
 }
 
-export function mountOf({ kind, name, source, destination, read_only }: ContainerMount) {
+export function mountOf(mount: ContainerMount, values: RevealedValues | null) {
+  const { kind, name, source, destination, read_only } = mount;
+  const shown = values?.mounts.find((one) => one.destination === destination)?.source;
   return {
-    source: name ?? (source === null ? DASH : MASK),
+    source: name ?? (source === null ? DASH : (shown ?? MASK)),
     destination: destination ?? DASH,
     mode: `${kind ?? "mount"} · ${read_only ? "ro" : "rw"}`,
   };
 }
 
+/** The variables of Overview, with their values when the operator asked for them. */
+export function variablesOf({ environment }: ContainerDetail, values: RevealedValues | null) {
+  return environment.map(({ name, value }) => {
+    if (values === null) return { name, value: value === null ? DASH : MASK };
+    return { name, value: values.environment.find((one) => one.name === name)?.value ?? DASH };
+  });
+}
+
 /** What the pane says instead of a container, or "". */
-export function noticeOf(reply: DetailReply): string {
+export function noticeOf(reply: DetailReply | OriginReply): string {
   switch (reply.state) {
     case "ready":
       return "";

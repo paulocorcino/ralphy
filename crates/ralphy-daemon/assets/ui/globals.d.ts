@@ -145,6 +145,8 @@ interface DaemonReplies {
   "engine.container.start": import("./wb-containers-wire.d.ts").OperationReply;
   "engine.container.stop": import("./wb-containers-wire.d.ts").OperationReply;
   "engine.container.restart": import("./wb-containers-wire.d.ts").OperationReply;
+  /** The values that the detail of a container marks; refused on a plain connection. */
+  "engine.container.reveal": import("./wb-containers-wire.d.ts").RevealReply;
   /** The setting the daemon now keeps. */
   "consoles.automatic-sleep": DaemonReply & { on?: boolean; minutes?: number };
   "consoles.automatic-sleep.status": DaemonReply & { on?: boolean; minutes?: number };
@@ -387,6 +389,8 @@ interface WindowEventMap {
   "workbench:containers-holding": CustomEvent<{ on: boolean }>;
   /** The container whose log to follow, or none, and whether it runs. */
   "workbench:containers-tail": CustomEvent<import("./wb-containers-logs.ts").Tail>;
+  /** The container that the detail pane shows, on which tab. */
+  "workbench:containers-view": CustomEvent<import("./wb-containers-origin.ts").PaneView>;
   /** The followed log ended because its container did. */
   "workbench:containers-log-ended": CustomEvent<null>;
   "workbench:help-open": CustomEvent<null>;

@@ -14,6 +14,8 @@
 import { component } from "./wb-alpine.ts";
 import type { AlpineMagics } from "./wb-alpine.ts";
 import { DASH } from "./wb-machine-reason.ts";
+import { copyText, listenAddress, localhostIsTheMachine, portAction } from "./wb-port-action.ts";
+import type { PortSocket } from "./wb-port-action.ts";
 import { RESOURCES_TAB } from "./wb-machine-store.ts";
 import type { PortRow, PortsFrame } from "./wb-machine-wire.d.ts";
 import { belongsCell, showMachineConsole, tableNote, usageCells } from "./wb-resources-top.ts";
@@ -30,9 +32,6 @@ type PortsHost = {
   /** Whether the tab is on the desk: the window of one machine has no consoles. */
   onDesk(): boolean;
 };
-
-/** The one action of a row: a link to open, or the address to copy. */
-export type PortAction = { kind: "open"; href: string } | { kind: "copy" };
 
 /** One open port, as its row shows it. */
 export type PortRowView = {
@@ -76,51 +75,17 @@ type Page = {
 
 const NOTE = "Open ports, every 10 s.";
 const NOT_SENT = "This daemon does not send it";
-/** Known ports a browser cannot open: SSH, SQL Server, MySQL, PostgreSQL and Redis. */
-const NOT_HTTP = new Set([22, 1433, 3306, 5432, 6379]);
-const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
-const ANY_ADDRESS = new Set(["0.0.0.0", "::"]);
 
 /** Every address of a port; an older peer sends one. */
 function addressesOf(row: PortRow): string[] {
   return row.addresses ?? [row.address];
 }
 
-/** Whether `http://localhost` reaches the port: it listens on loopback or on any address. */
-function localhostReaches(row: PortRow): boolean {
-  if (row.reach === "this_machine") return true;
-  return addressesOf(row).some((address) => ANY_ADDRESS.has(address) || LOOPBACK.has(address));
-}
-
-/** Whether the port can be a page: TCP, no part of the system, no known other service. */
-function mayBePage(row: PortRow): boolean {
-  return row.protocol !== "udp" && row.system !== true && !NOT_HTTP.has(row.port);
-}
-
-/** Whether `localhost` in the browser names the machine of the daemon shown. */
-function localhostIsTheMachine(pageHost: string, isPageDaemon: boolean): boolean {
-  return isPageDaemon && LOOPBACK.has(pageHost.toLowerCase());
-}
-
-/**
- * "Open" when the page is at a loopback address, shows its own daemon, the port
- * can be a page, and localhost reaches it; else "Copy address".
- */
-export function portAction(pageHost: string, isPageDaemon: boolean, row: PortRow): PortAction {
-  const here = localhostIsTheMachine(pageHost, isPageDaemon) && localhostReaches(row);
-  return here && mayBePage(row)
-    ? { kind: "open", href: `http://localhost:${row.port}` }
-    : { kind: "copy" };
-}
-
-/**
- * The address and port of a socket as typed. A socket for any address is
- * `localhost` only when localhost is the machine shown; else it is sent as it
- * is, because the page knows no host name of a peer or of a remote page's host.
- */
-function listenAddress(address: string, port: number, localhostNamesIt: boolean): string {
-  if (localhostNamesIt && ANY_ADDRESS.has(address)) return `localhost:${port}`;
-  return address.includes(":") ? `[${address}]:${port}` : `${address}:${port}`;
+/** What the rule of Open and Copy address reads of a row. */
+function socketOf(row: PortRow): PortSocket {
+  const { port, protocol, system, reach } = row;
+  const addresses = addressesOf(row);
+  return { port, protocol, system, addresses, thisMachine: reach === "this_machine" };
 }
 
 // The daemon sends the reason of a missing value as readable text.
@@ -168,7 +133,7 @@ function accessTag(row: PortRow) {
 export function rowView(row: PortRow, page: Page): PortRowView {
   const type = (row.protocol ?? "tcp").toUpperCase();
   const key = `${type} ${row.address}:${row.port} ${row.pid}`;
-  const action = portAction(page.host, page.isPageDaemon, row);
+  const action = portAction(page.host, page.isPageDaemon, socketOf(row));
   const process = valueCell(row.process, row.unknown.process);
   return {
     key,
@@ -297,14 +262,7 @@ export function wbResourcesPorts() {
     },
     // Copy the address of a row; a page that has no clipboard (plain http) copies nothing.
     async copyAddress(this: { copied: string }, row: PortRowView) {
-      // oxlint-disable-next-line typescript/no-unnecessary-condition -- absent when insecure
-      if (navigator.clipboard === undefined) return;
-      try {
-        await navigator.clipboard.writeText(row.copyText);
-        this.copied = row.key;
-      } catch {
-        this.copied = "";
-      }
+      this.copied = (await copyText(row.copyText)) ? row.key : "";
     },
   });
 }

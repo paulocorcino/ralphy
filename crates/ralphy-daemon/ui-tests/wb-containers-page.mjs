@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { UI, fakeWindow, fixture, loadComponent, loadShell, partMarkup, runIn, swapFetch, valueIn } from "./harness.mjs";
-import { flush } from "./wb-daemon-fixture.mjs";
+import { flush, pageSockets } from "./wb-daemon-fixture.mjs";
 
 export const LIST = partMarkup("wb-containers.part.html");
 export const PANE = partMarkup("wb-containers-detail.part.html");
@@ -44,14 +44,27 @@ export function listen(window, markup, scope) {
 }
 
 // The tab and its pane on one page. `list` and `detail` are what their routes answer now, and
-// `command` answers a verb. A `detail` that is a promise is a read that is not answered yet.
+// `command` answers a verb. A `detail` or `origin` that is a promise is a read that is not
+// answered yet.
 export async function openPage(t) {
-  const page = { sent: [], list: fixture("api-containers"), detail: fixture("api-containers-detail"), tails: [], command: () => ({}) };
+  const page = {
+    sent: [],
+    list: fixture("api-containers"),
+    detail: fixture("api-containers-detail"),
+    origin: fixture("api-containers-origin"),
+    reads: [],
+    tails: [],
+    command: () => ({}),
+  };
   swapFetch(t, async (url, init) => {
     if (String(url) === "/api/command") return reply(await page.command(JSON.parse(init.body)));
     if (String(url).startsWith("/api/containers/detail")) {
       page.sent.push(String(url));
       return reply(await page.detail);
+    }
+    if (String(url).startsWith("/api/containers/origin")) {
+      page.reads.push(String(url));
+      return reply(await page.origin);
     }
     if (String(url).startsWith("/api/containers")) return reply(page.list);
     return reply({}, 404);
@@ -61,7 +74,7 @@ export async function openPage(t) {
   const tab = loadComponent("wbContainers", { from: shell }).scope;
   const pane = loadComponent("wbContainersDetail", { from: shell }).scope;
   // The pane's own events, and the one by which it asks the list to drop its selection.
-  listen(shell.window, PANE.split("containers-logs-host")[0], pane);
+  listen(shell.window, PANE.split("containers-detail-head")[0], pane);
   shell.window.addEventListener("workbench:containers-deselect", () => {
     runIn(tab, binding(LIST, "containers-tab", "@workbench:containers-deselect.window"));
   });
@@ -77,6 +90,26 @@ export async function openPage(t) {
       }
     }
     await flush();
+  };
+  // The component nested in the pane on the element of class `cls`, as Alpine sets it up.
+  page.nest = (name, cls) => {
+    const nested = loadComponent(name, { from: shell }).scope;
+    const tag = PANE.split("<").find((one) => new RegExp(`class="${cls}"`, "u").test(one));
+    listen(shell.window, tag, nested);
+    return nested;
+  };
+  // A page at another address than loopback, as through a dev tunnel.
+  page.at = (hostname) => {
+    shell.window.location = { hostname, protocol: "https:", host: hostname, pathname: "/", search: "" };
+  };
+  page.at("localhost");
+  // The Containers tab comes to the front, as when the operator opens it.
+  page.front = () => {
+    const sockets = pageSockets();
+    const real = shell.window.WBDaemon;
+    shell.window.WBDaemon = sockets.d;
+    sockets.withFakes(() => runIn(tab, "hold()"));
+    shell.window.WBDaemon = real;
   };
   return Object.assign(page, { tab, pane, shell, window: shell.window });
 }

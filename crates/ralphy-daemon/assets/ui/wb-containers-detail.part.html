@@ -2,7 +2,8 @@
                @workbench:containers-select.window="select($event.detail)"
                @workbench:containers-listed.window="listed($event.detail)"
                @workbench:containers-holding.window="hold($event.detail)"
-               @workbench:containers-log-ended.window="logEnded()">
+               @workbench:containers-log-ended.window="logEnded()"
+               @visibilitychange.document="visibility()">
           <header class="containers-detail-head">
             <button type="button" class="containers-detail-close" @click="back()" title="Close" aria-label="Close">
               <i class="bi bi-arrow-left" aria-hidden="true"></i>
@@ -20,6 +21,8 @@
               </template>
               <button type="button" class="btn accent containers-shell" x-show="shell().shown" :disabled="shellOff()"
                       :title="shell().reason" @click="openShell()"><svg x-icon="'square-terminal'" aria-hidden="true"></svg> Shell</button>
+              <a class="btn containers-open" x-show="openHref()" :href="openHref()" target="_blank" rel="noopener noreferrer">
+                <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i> <span x-text="openLabel()"></span></a>
             </div>
           </header>
           <div class="more-line" x-show="failure">
@@ -35,6 +38,10 @@
                     :aria-selected="view === 'overview'" @click="showTab('overview')">Overview</button>
             <button type="button" class="seg-btn containers-tab-logs" role="tab" :class="{ on: view === 'logs' }"
                     :aria-selected="view === 'logs'" @click="showTab('logs')">Logs</button>
+            <button type="button" class="seg-btn containers-tab-origin" role="tab" :class="{ on: view === 'origin' }"
+                    :aria-selected="view === 'origin'" @click="showTab('origin')">Origin</button>
+            <button type="button" class="seg-btn containers-tab-network" role="tab" :class="{ on: view === 'network' }"
+                    :aria-selected="view === 'network'" @click="showTab('network')">Network</button>
           </div>
           <div class="more-line" x-show="notice">
             <p class="containers-detail-note" x-text="notice"></p>
@@ -42,6 +49,15 @@
           </div>
 
           <div class="containers-overview" x-show="view === 'overview'">
+            <div class="containers-reveal">
+              <button type="button" class="btn containers-show-values" x-show="canShowValues()" :disabled="revealing"
+                      @click="showValues()">Show values</button>
+              <button type="button" class="btn containers-hide-values" x-show="values" @click="hideValues()">Hide values</button>
+            </div>
+            <div class="more-line" x-show="revealFailure">
+              <p class="containers-detail-error containers-reveal-error" role="alert" x-text="revealFailure"></p>
+              <span class="more-detail" x-effect="more($el, revealText)"></span>
+            </div>
             <dl class="containers-kv">
               <template x-for="f in facts()" :key="f.label">
                 <div>
@@ -75,7 +91,158 @@
                 </div>
               </template>
             </dl>
+            <h3 x-show="labels().length">Labels</h3>
+            <dl class="containers-kv containers-env">
+              <template x-for="l in labels()" :key="l.key">
+                <div>
+                  <dt class="containers-label-name" x-text="l.key"></dt>
+                  <dd class="containers-label-value" x-text="l.value"></dd>
+                </div>
+              </template>
+            </dl>
             <p class="containers-detail-note" x-show="leftOut()">Some items are not shown.</p>
+          </div>
+
+          <div class="containers-read" x-data="wbContainersOrigin"
+               @workbench:containers-view.window="follow($event.detail)"
+               @workbench:containers-listed.window="reread()">
+          <div class="more-line" x-show="notice">
+            <p class="containers-detail-note containers-origin-note" x-text="notice"></p>
+            <span class="more-detail" x-effect="more($el, noticeText)"></span>
+          </div>
+          <div class="containers-origin" x-show="onOrigin()">
+            <section class="sec-card containers-compose" x-show="composeShown()">
+              <div class="sec-card-head">
+                <span class="sec-card-title"><i class="bi bi-stack" aria-hidden="true"></i> Compose</span>
+                <span class="badge tone-gold containers-in-project" x-show="inProject()" x-text="inProject()"></span>
+              </div>
+              <dl class="containers-kv">
+                <template x-for="r in composeRows()" :key="r.label">
+                  <div>
+                    <dt x-text="r.label"></dt>
+                    <dd x-text="r.text"></dd>
+                  </div>
+                </template>
+              </dl>
+              <div class="containers-card-actions">
+                <button type="button" class="btn containers-open-compose" x-show="composeFile()" @click="openCompose()">
+                  <i class="bi bi-file-earmark-code" aria-hidden="true"></i> Open compose</button>
+                <button type="button" class="btn containers-open-dockerfile" x-show="dockerfile()" @click="openDockerfile()">
+                  <i class="bi bi-file-earmark-code" aria-hidden="true"></i> Open Dockerfile</button>
+              </div>
+            </section>
+            <p class="containers-detail-note containers-no-source" x-show="noSource()">No source file found in your projects.</p>
+            <section class="sec-card containers-rebuilt" x-show="rebuilt().length">
+              <div class="sec-card-head">
+                <span class="sec-card-title"><i class="bi bi-file-earmark-code" aria-hidden="true"></i> Dockerfile</span>
+                <span class="badge tone-warn">Rebuilt · approximate</span>
+                <button type="button" class="btn containers-copy containers-copy-rebuilt" @click="copyRebuilt()"
+                        x-text="copyLabel('rebuilt')"></button>
+              </div>
+              <p class="containers-detail-note">Marked lines have lost their source.</p>
+              <ol class="containers-code containers-rebuilt-lines">
+                <template x-for="l in rebuilt()" :key="l.key">
+                  <li :class="{ 'containers-lost': l.lost }">
+                    <span x-text="l.text"></span>
+                    <i class="bi bi-exclamation-triangle" x-show="l.lost" title="Lost"></i>
+                  </li>
+                </template>
+              </ol>
+            </section>
+            <section class="sec-card containers-image" x-show="layers().length">
+              <div class="sec-card-head">
+                <span class="sec-card-title"><i class="bi bi-layers" aria-hidden="true"></i> Image</span>
+                <span class="containers-image-name" x-text="imageName()"></span>
+                <span class="containers-card-count" x-text="imageFacts()"></span>
+              </div>
+              <ol class="containers-layers">
+                <template x-for="l in layers()" :key="l.key">
+                  <li>
+                    <span class="containers-layer-size" x-text="l.size"></span>
+                    <span class="containers-layer-text" x-text="l.text"></span>
+                  </li>
+                </template>
+              </ol>
+            </section>
+            <section class="sec-card containers-run" x-show="run()">
+              <div class="sec-card-head">
+                <span class="sec-card-title"><i class="bi bi-terminal" aria-hidden="true"></i> Run command</span>
+                <span class="badge">Rebuilt from the container</span>
+                <button type="button" class="btn containers-copy containers-copy-run" @click="copyRun()"
+                        x-text="copyLabel('run')"></button>
+              </div>
+              <pre class="containers-code containers-run-text" x-text="run()"></pre>
+            </section>
+            <section class="sec-card containers-changes" x-show="ready()">
+              <div class="sec-card-head">
+                <span class="sec-card-title"><i class="bi bi-file-diff" aria-hidden="true"></i> Changes since start</span>
+                <span class="containers-card-count" x-text="changesCount()"></span>
+              </div>
+              <p class="containers-detail-note containers-changes-note" x-show="changesNote()" x-text="changesNote()"></p>
+              <ul class="containers-changed">
+                <template x-for="c in changes()" :key="c.path">
+                  <li>
+                    <span class="badge" :class="c.tone" x-text="c.kind"></span>
+                    <span x-text="c.path"></span>
+                  </li>
+                </template>
+              </ul>
+            </section>
+            <p class="containers-detail-note" x-show="leftOut()">Some items are not shown.</p>
+          </div>
+
+          <div class="containers-network" x-show="onNetwork()">
+            <h3>Published ports</h3>
+            <p class="containers-detail-note containers-no-ports" x-show="noPorts()">No published ports.</p>
+            <table class="containers-mounts containers-ports" x-show="ports().length">
+              <thead>
+                <tr><th>Host</th><th>Container</th><th>Protocol</th><th aria-label="Action"></th></tr>
+              </thead>
+              <tbody>
+                <template x-for="p in ports()" :key="p.key">
+                  <tr>
+                    <td class="containers-port-host" x-text="p.host"></td>
+                    <td x-text="p.inside"></td>
+                    <td x-text="p.protocol"></td>
+                    <td class="containers-port-action">
+                      <a class="btn containers-port-open" x-show="p.open" :href="p.href" target="_blank" rel="noopener noreferrer">
+                        <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i> Open</a>
+                      <button type="button" class="btn containers-port-copy" x-show="p.copy" @click="copyAddress(p)"
+                              x-text="addressLabel(p)"></button>
+                    </td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+            <h3 x-show="networks().length">Networks</h3>
+            <table class="containers-mounts containers-nets" x-show="networks().length">
+              <thead>
+                <tr><th>Network</th><th>Driver</th><th>IP</th><th>Gateway</th><th>Aliases</th></tr>
+              </thead>
+              <tbody>
+                <template x-for="n in networks()" :key="n.name">
+                  <tr>
+                    <td x-text="n.name"></td>
+                    <td x-text="n.driver"></td>
+                    <td x-text="n.address"></td>
+                    <td x-text="n.gateway"></td>
+                    <td x-text="n.aliases"></td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+            <template x-for="r in reaches()" :key="r.name">
+              <div>
+                <h3 x-text="r.title"></h3>
+                <ul class="containers-neighbors">
+                  <template x-for="x in r.neighbors" :key="x.key">
+                    <li class="badge" x-text="x.text"></li>
+                  </template>
+                </ul>
+              </div>
+            </template>
+            <p class="containers-detail-note" x-show="leftOut()">Some items are not shown.</p>
+          </div>
           </div>
 
           <div class="containers-logs-host" x-show="view === 'logs'">

@@ -1,0 +1,89 @@
+// Unit tests for the Network tab of a container and the "Open" of its ports
+// (assets/ui/wb-containers-network.ts, wb-port-action.ts),, over the golden replies
+// `api-containers-detail` and `api-containers-origin`. The bindings run from
+// wb-containers-detail.part.html.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { fixture, runIn, valueIn } from "./harness.mjs";
+import { PANE, binding, openPage, withLocals } from "./wb-containers-page.mjs";
+import { flush } from "./wb-daemon-fixture.mjs";
+
+const PEER = "01ARZ3NDEKTSV4RRFFQ69G5FB1";
+
+const published = (port, inside, ip, protocol = "tcp") => ({ private: inside, public: port, ip, protocol });
+
+// The pane on the Network tab of `shop-db-1`, whose container publishes `ports`.
+async function networkPage(t, ports) {
+  const page = await openPage(t);
+  const detail = structuredClone(fixture("api-containers-detail"));
+  detail.container.ports = ports ?? detail.container.ports;
+  page.detail = detail;
+  const tab = page.nest("wbContainersOrigin", "containers-read");
+  page.front();
+  await page.select("shop-db-1");
+  runIn(page.pane, binding(PANE, "containers-tab-network", "@click"));
+  await flush();
+  const rows = () => valueIn(tab, "ports()");
+  const open = () => valueIn(page.pane, binding(PANE, "containers-open", "x-show"));
+  return Object.assign(page, { networkTab: tab, rows, open });
+}
+
+const PORTS = [published(5353, 53, "0.0.0.0", "udp"), published(8080, 80, "0.0.0.0"), published(8080, 80, "::")];
+
+test("Open shows only on a loopback page of the same daemon", async (t) => {
+  const page = await networkPage(t, PORTS);
+  const links = () => page.rows().map((p) => [p.port, p.href]);
+  assert.deepEqual(links(), [[5353, ""], [8080, "http://localhost:8080"]]);
+  assert.equal(page.open(), "http://localhost:8080");
+  assert.equal(valueIn(page.pane, "openLabel()"), "Open :8080");
+
+  // Through a dev tunnel or from a phone.
+  page.at("abc-7257.euw.devtunnels.ms");
+  assert.deepEqual(links(), [[5353, ""], [8080, ""]]);
+  assert.equal(page.open(), "");
+
+  // A container of a peer, on a loopback page: the first row of the list is this daemon.
+  page.at("localhost");
+  const list = structuredClone(fixture("api-containers"));
+  list.daemons.unshift({ daemon: PEER, state: "on", engines: [] });
+  page.pane.listed({ daemons: list.daemons });
+  await flush();
+  assert.deepEqual(links(), [[5353, ""], [8080, ""]]);
+  assert.equal(page.open(), "");
+});
+
+test("Copy address gives the published address", async (t) => {
+  const page = await networkPage(t);
+  const copied = [];
+  const before = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: { writeText: (text) => Promise.resolve(copied.push(text)) },
+  });
+  t.after(() => {
+    if (before) Object.defineProperty(navigator, "clipboard", before);
+    else delete navigator.clipboard;
+  });
+  const [p, ...others] = page.rows();
+  assert.deepEqual(others, [], "a port that is not published has no row");
+  assert.deepEqual([p.host, p.inside, p.protocol, p.copy], ["127.0.0.1:15432", 5432, "tcp", true]);
+  const row = withLocals(page.networkTab, { p });
+  assert.equal(valueIn(row, binding(PANE, "containers-port-copy", "x-text")), "Copy address");
+  await valueIn(row, binding(PANE, "containers-port-copy", "@click"));
+  assert.deepEqual(copied, ["127.0.0.1:15432"]);
+  assert.equal(valueIn(row, binding(PANE, "containers-port-copy", "x-text")), "Copied");
+});
+
+test("Network names the networks and what the container reaches on each", async (t) => {
+  const page = await networkPage(t);
+  assert.deepEqual(valueIn(page.networkTab, "networks()")[1], {
+    name: "shop_default",
+    driver: "bridge",
+    address: "172.19.0.4",
+    gateway: "172.19.0.1",
+    aliases: "api, shop-api-1",
+  });
+  const reaches = valueIn(page.networkTab, "reaches()");
+  assert.equal(reaches[1].title, "Reaches on shop_default");
+  assert.deepEqual(reaches[1].neighbors.map((n) => n.text), ["shop-db-1 · 172.19.0.2", "shop-web-1 · 172.19.0.3"]);
+});
