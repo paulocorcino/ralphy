@@ -597,7 +597,8 @@ same in a WSL container. Write both outputs in the summary.
 Then with a real Podman (asked by the operator): Podman 3.4.4, rootless, in the WSL distro `Ubuntu-22.04`, socket
 `/run/user/1000/podman/podman.sock`, API 1.40. A scratch daemon built in the distro (its own `RALPHY_DAEMON_DIR` and port, never
 the operator's peer) with a container that has the check label: the engine shows once and keeps its ID over two searches; the
-list, the logs (also of a container that prints nothing for 20 s), start, stop and restart work; a shell opens, and after its close no process of it is left, for a root container
+list, start, stop and restart work; the logs work, also of a container that prints nothing for 20 s;
+a shell opens, and after its close no process of it is left, for a root container
 and for one with `--user 1000`. Write each result in the summary. A failure is a finding to fix in this phase.
 
 ## End-to-end summary (parent fills after final stage)
