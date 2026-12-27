@@ -7,6 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _containers_checks as checks  # noqa: E402
 
 FILES = [
+    "docs/adr/0105-the-ade-shows-the-containers-of-each-host.md",
     "crates/ralphy-containers/",
     "crates/ralphy-daemon/src/containers.rs",
     "crates/ralphy-daemon/src/containers/",
@@ -27,12 +28,14 @@ PROOFS = {
         "C1.1": "a_rebuilt_dockerfile_marks_what_is_lost",
         "C1.2": "a_rebuilt_run_command_masks_values",
         "C1.7": "a_container_lists_its_network_neighbors",
+        "C1.8": "a_run_line_hides_its_build_arguments",
     },
     "ralphy-daemon": {
         "C1.3": "a_label_path_outside_every_project_is_not_answered",
         "C1.4": "a_compose_file_in_a_project_is_named_by_its_project",
         "C1.5": "a_reveal_is_audited_without_a_value",
         "C1.6": "a_reveal_is_refused_on_a_plain_connection",
+        "C1.9": "a_peer_reveals_only_for_a_page",
     },
 }
 

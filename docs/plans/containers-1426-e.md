@@ -299,6 +299,27 @@ What the investigation found, and what this phase does about it:
 - **The criterion of #1433 asks for a sparkline in each row; the mockup shows a small bar.** The issue wins: the sparkline of
   `wb-chart.ts` takes the bar's place, for the rows on screen.
 
+Rulings of the parent after phases C and D (2026-12-27), where they changed what this plan was written on:
+- **A reveal on a peer.** The verb goes through the relay of phase D (one send, 55 s, one audit line on the peer). The rule of a
+  secret holds on each hop: the daemon of the page checks `secret_ok` on the page's request before it relays, and the peer
+  checks the relayed request, as the vault does (ADR-0092 D10b). A bearer gets no reveal: on the daemon of the page it is refused
+  as every Engine verb is, and a relay asks for it only for a signed-in page, with `x-ralphy-relayed-device`. The values are in no
+  log, audit line, stored file or error of either daemon, and no `Debug` prints them.
+- **The origin route joins the forward of a detail read** of phase D (`routes/api_containers/on_peer.rs`). A project named in the
+  answer of a peer is a project of that peer: the page opens the file on that daemon.
+- **An error of a new read or verb** uses "More detail" as the others do (`engine_text`, `wb-more-detail.ts`).
+- **"Open" and "Copy address"** are for a port of the page's own computer. For a peer, "Open" follows the rule that the Ports tab
+  of Resources has for a peer today.
+- **Podman and `limited`:** an engine that gives no CPU or memory shows a short reason in Stats, never a line at zero.
+- **`Limits` is passed by reference**; a stream a page can hide closes after 30 s hidden (phase B), so the five minutes of Stats
+  can have a gap, which the chart shows as a gap.
+- **A `RUN` line can hold the values of build arguments.** The classic builder writes `|2 TOKEN=abc MODE=x /bin/sh -c ...` in the
+  history, and BuildKit writes `RUN |2 TOKEN=abc MODE=x /bin/sh -c ...`. Those values are marked as the `ARG` lines are (D17),
+  also when a value holds spaces; when the head of such a line cannot be read surely, the whole head is marked. The command
+  itself stays. C1.8 covers both forms.
+- **The stylesheet of the pane** is `styles/16-containers-detail.css` since phase D; new rules of the tabs go there or in a
+  sheet of their own, and `15-containers.css` keeps the list.
+
 ## Swept (requirements the source did not state)
 Each theme resolves to the check ids that cover it, to `existing: <where the
 code already enforces it>`, or to `not in scope — <why>`. Every theme gets an
@@ -607,6 +628,7 @@ verb
 
 <!-- STAGE 1: files -->
 **Files:**
+- `docs/adr/0105-the-ade-shows-the-containers-of-each-host.md` - D17: build arguments in a `RUN` line, a reveal on a peer
 - `crates/ralphy-containers/` - history, the rebuilt Dockerfile and run command, changes, neighbors, the values
 - `crates/ralphy-daemon/src/containers.rs` - the reads
 - `crates/ralphy-daemon/src/containers/` - a label's path to a project's file
@@ -644,6 +666,8 @@ Read also: `crates/ralphy-daemon/src/confine.rs`, `crates/ralphy-daemon/src/vaul
 - C1.5 — the audit line of a reveal holds no value · Proof: `nextest -p ralphy-daemon a_reveal_is_audited_without_a_value`
 - C1.6 — a reveal is refused where a secret may not go · Proof: `nextest -p ralphy-daemon a_reveal_is_refused_on_a_plain_connection`
 - C1.7 — a container lists the containers it shares a network with · Proof: `nextest -p ralphy-containers a_container_lists_its_network_neighbors`
+- C1.8 — a `RUN` line hides its build arguments · Proof: `nextest -p ralphy-containers a_run_line_hides_its_build_arguments`
+- C1.9 — a peer reveals only for a signed-in page · Proof: `nextest -p ralphy-daemon a_peer_reveals_only_for_a_page`
 Verify script: `docs/plans/containers-1426-e-verify-stage-1.py`
 
 <!-- STAGE 1: manual -->
@@ -681,7 +705,7 @@ Verify script: `docs/plans/containers-1426-e-verify-stage-1.py`
 - `crates/ralphy-daemon/assets/ui/wb-api.ts` - the route
 - `crates/ralphy-daemon/assets/ui/globals.d.ts` - the reply of the verb
 - `crates/ralphy-daemon/assets/ui/main.ts` - the components
-- `crates/ralphy-daemon/assets/ui/styles/15-containers.css` - the cards
+- `crates/ralphy-daemon/assets/ui/styles/` - `16-containers-detail.css` or a new sheet: the cards
 - `crates/ralphy-daemon/src/tests/shell_modules.rs` - `SHELL_FAMILY`
 - `crates/ralphy-daemon/ui-tests/` - `wb-containers-origin.test.mjs`, `wb-containers-network.test.mjs`, the barrel and the
   harness lists
@@ -743,7 +767,7 @@ Verify script: `docs/plans/containers-1426-e-verify-stage-2.py`
 - `crates/ralphy-daemon/assets/ui/wb-containers.part.html` - the row's sparkline
 - `crates/ralphy-daemon/assets/ui/index.html` - the marker of the new part
 - `crates/ralphy-daemon/assets/ui/main.ts` - the component
-- `crates/ralphy-daemon/assets/ui/styles/15-containers.css` - the tiles and the charts
+- `crates/ralphy-daemon/assets/ui/styles/` - the tiles, the charts and the sparkline
 - `crates/ralphy-daemon/src/tests/shell_modules.rs` - `SHELL_FAMILY`
 - `crates/ralphy-daemon/ui-tests/` - `wb-containers-stats.test.mjs`, `wb-chart.test.mjs`, the barrel and the harness lists
 - `docs/DESIGN-SYSTEM.md` - Time chart: the second scale; the stats tile

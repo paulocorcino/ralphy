@@ -19,7 +19,7 @@ FILES = [
     "crates/ralphy-daemon/assets/ui/wb-api.ts",
     "crates/ralphy-daemon/assets/ui/globals.d.ts",
     "crates/ralphy-daemon/assets/ui/main.ts",
-    "crates/ralphy-daemon/assets/ui/styles/15-containers.css",
+    "crates/ralphy-daemon/assets/ui/styles/",
     "crates/ralphy-daemon/src/tests/shell_modules.rs",
     "crates/ralphy-daemon/ui-tests/",
     "crates/xtask/tests/ratchets/peer_reply_pin.rs",

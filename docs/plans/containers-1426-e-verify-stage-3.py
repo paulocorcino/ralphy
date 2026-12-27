@@ -17,7 +17,7 @@ FILES = [
     "crates/ralphy-daemon/assets/ui/wb-containers.part.html",
     "crates/ralphy-daemon/assets/ui/index.html",
     "crates/ralphy-daemon/assets/ui/main.ts",
-    "crates/ralphy-daemon/assets/ui/styles/15-containers.css",
+    "crates/ralphy-daemon/assets/ui/styles/",
     "crates/ralphy-daemon/src/tests/shell_modules.rs",
     "crates/ralphy-daemon/ui-tests/",
     "docs/DESIGN-SYSTEM.md",
