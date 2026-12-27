@@ -49,6 +49,8 @@ def _cargo_lane(crates: list, linux: bool) -> None:
         names = " ".join(f"-p {c}" for c in crates)
         V.run_gate(f"cargo clippy {names} --locked --all-targets --all-features -- -D warnings", timeout=3600)
         V.run_gate("cargo run -q -p xtask -- complexity --check --base main", timeout=900)
+        os.environ["RUSTDOCFLAGS"] = "-D warnings"
+        V.run_gate(f"cargo doc {names} --no-deps --locked", timeout=1800)
         if linux:
             _linux_clippy(names)
     V.run_gate("cargo run -q -p xtask -- oversized --check", timeout=900)

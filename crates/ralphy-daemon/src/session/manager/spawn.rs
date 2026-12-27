@@ -29,7 +29,7 @@ impl SessionManager {
     /// Spawn a fresh session, start its output pump, and attach to it. The caller
     /// gets the id and an [`Attachment`] to bridge onto the socket. A fresh
     /// session is never busy. `record` is the window record the launch named;
-    /// its [`RecordClaim`] is the caller's.
+    /// its `RecordClaim` is the caller's.
     #[expect(
         clippy::too_many_arguments,
         reason = "the session's labels, its record and its spec; a public method"
