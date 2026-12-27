@@ -1,4 +1,4 @@
-// Unit tests for the free space of each disk in the Performance sub-tab
+// Unit tests for the space of each disk in the Performance sub-tab
 // (assets/ui/wb-resources-performance.ts, wb-resources-stats.ts): which
 // volumes are on a disk, in its row and in its stat row.
 import { test } from "node:test";
@@ -15,22 +15,32 @@ const readingsOf = (volumes, disks) => {
   return { frames: [{ ...frame, volumes, disks: disks ?? frame.disks }], history: null };
 };
 const volume = (mount, free, disks) => ({ mount, total: 512 * GIB, free: free * GIB, disks, unknown: {} });
-const freeCells = (readings, disk) => stats(`disk:${disk}`, readings).filter((s) => s.label.startsWith("Free"));
+const spaceCells = (readings, disk) => stats(`disk:${disk}`, readings).slice(3);
 
-test("each disk shows the free space of its own volumes", () => {
+test("each disk shows the used and the whole space of its own volumes", () => {
   const readings = readingsOf([volume("C:", 128, ["Disk 0"]), volume("E:", 10, ["Disk 0"]), volume("D:", 90, ["Disk 1"])]);
   const detail = (name) => deviceRows(readings).find((r) => r.label === name).detail;
-  assert.equal(detail("Disk 0"), "25 % busy · C: 128.0 GB, E: 10.0 GB free");
-  assert.equal(detail("Disk 1"), "— busy · 90.0 GB free");
-  const cells = freeCells(readings, "Disk 0").map((s) => [s.label, s.value, s.note]);
+  assert.equal(detail("Disk 0"), "25 % busy · C: 384.0 of 512.0 GB, E: 502.0 of 512.0 GB");
+  assert.equal(detail("Disk 1"), "— busy · 422.0 of 512.0 GB");
+  const cells = spaceCells(readings, "Disk 0").map((s) => [s.label, s.value, s.note]);
   assert.deepEqual(cells, [
-    ["Free on C:", "128.0", "Of 512.0 GB"],
-    ["Free on E:", "10.0", "Of 512.0 GB"],
+    ["Used on C:", "384.0", "Of 512.0 GB, 128.0 GB free"],
+    ["Used on E:", "502.0", "Of 512.0 GB, 10.0 GB free"],
   ]);
 });
 
-test("one disk with no volume listed shows its free space as unknown", () => {
-  const readings = readingsOf([], fixture("machine-detail").disks.slice(0, 1));
-  const [free] = freeCells(readings, "Disk 0");
-  assert.deepEqual([free.value, free.why], ["—", "No volume of this disk is known"], "never 0.0 GB");
+const [disk] = fixture("machine-detail").disks;
+const { size: _, ...olderDisk } = disk;
+const cell = (shown) => {
+  const readings = readingsOf([], [shown]);
+  return { cell: spaceCells(readings, "Disk 0")[0], row: deviceRows(readings).find((r) => r.label === "Disk 0").detail };
+};
+
+test("a disk with no volume listed shows its size, and one with no size an unknown space", () => {
+  const sized = cell({ ...disk, size: 8 * GIB });
+  assert.deepEqual([sized.cell.label, sized.cell.value, sized.cell.note], ["Size", "8.0", "No volume of this disk is known"]);
+  assert.equal(sized.row, "25 % busy · 8.0 GB");
+  const older = cell(olderDisk);
+  assert.deepEqual([older.cell.value, older.cell.why], ["—", "No volume of this disk is known"], "never 0.0 GB");
+  assert.equal(older.row, "25 % busy");
 });

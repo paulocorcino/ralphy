@@ -373,6 +373,45 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* The fact list under the stat row of a network interface. */
+.resources-facts {
+  display: grid;
+  gap: var(--space-4);
+  margin: var(--space-8) 0 0;
+}
+.resources-fact {
+  display: grid;
+  grid-template-columns: 7rem 1fr;
+  gap: var(--space-6);
+}
+.resources-fact dt {
+  color: var(--text-muted);
+}
+.resources-fact dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--text-strong);
+  font-variant-numeric: tabular-nums;
+}
+/* The button that shows the interfaces with no address, at the end of the list. */
+.resources-more {
+  width: 100%;
+  padding: var(--space-5) var(--space-7);
+  border: 0;
+  background: none;
+  color: var(--console-text);
+  font: inherit;
+  font-size: var(--fs-xs);
+  text-align: left;
+  cursor: pointer;
+}
+.resources-more:hover {
+  text-decoration: underline;
+}
+.resources-more:focus-visible {
+  outline: 1px solid var(--focus-ring);
+}
+
 /* The Top consumers table (docs/DESIGN-SYSTEM.md, Top consumers table). */
 .resources-top {
   flex: 1;

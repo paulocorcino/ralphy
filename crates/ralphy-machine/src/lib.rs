@@ -27,7 +27,7 @@ pub use cpu::{Cpu, CpuSample, CpuTimes};
 pub use disks::{Disk, DiskCounters, Disks};
 pub use memory::{pressure, Memory, Pressure};
 pub use memory_state::{Level, MemoryInputs, MemoryState, ShortOf, System};
-pub use network::{Interface, InterfaceCounters, Network};
+pub use network::{Interface, InterfaceCounters, InterfaceFacts, Ipv4, Network};
 pub use processor::Processor;
 pub use uptime::Uptime;
 pub use volumes::{Volume, Volumes};

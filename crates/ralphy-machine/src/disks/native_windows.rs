@@ -9,8 +9,9 @@ use windows_sys::Win32::Storage::FileSystem::{
     CreateFileW, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
 };
 use windows_sys::Win32::System::Ioctl::{
-    PropertyStandardQuery, StorageDeviceProperty, DISK_PERFORMANCE, IOCTL_DISK_PERFORMANCE,
-    IOCTL_STORAGE_QUERY_PROPERTY, STORAGE_PROPERTY_QUERY,
+    PropertyStandardQuery, StorageDeviceProperty, DISK_GEOMETRY_EX, DISK_PERFORMANCE,
+    IOCTL_DISK_GET_DRIVE_GEOMETRY_EX, IOCTL_DISK_PERFORMANCE, IOCTL_STORAGE_QUERY_PROPERTY,
+    STORAGE_PROPERTY_QUERY,
 };
 use windows_sys::Win32::System::IO::DeviceIoControl;
 
@@ -49,6 +50,7 @@ pub(super) fn read(state: &mut State) -> Known<Vec<DiskCounters>> {
         if let Some(record) = device.performance() {
             let mut counters = windows::counters(number, record);
             counters.model = state.model(number, &device);
+            counters.size = device.size();
             disks.push(counters);
         }
     }
@@ -119,6 +121,16 @@ impl Device {
             idle_time: number(record.IdleTime)?,
             query_time: number(record.QueryTime)?,
         })
+    }
+
+    /// The bytes of the disk. `IOCTL_DISK_GET_LENGTH_INFO` needs an
+    /// administrator; the geometry has the same number and asks for no right.
+    fn size(&self) -> Option<u64> {
+        let mut geometry = DISK_GEOMETRY_EX::default();
+        let size = size_of::<DISK_GEOMETRY_EX>();
+        let code = IOCTL_DISK_GET_DRIVE_GEOMETRY_EX;
+        self.control(code, None, (&raw mut geometry).cast(), size)?;
+        u64::try_from(geometry.DiskSize).ok()
     }
 
     fn product_id(&self) -> Option<String> {

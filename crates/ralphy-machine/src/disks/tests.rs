@@ -126,6 +126,7 @@ fn disk(read: u64, written: u64, idle: u64, query: u64) -> DiskCounters {
     DiskCounters {
         name: "Disk 0".to_owned(),
         model: None,
+        size: None,
         read_bytes: read,
         written_bytes: written,
         busy: BusyTime::Idle { idle, query },
@@ -164,4 +165,22 @@ fn a_windows_volume_names_each_disk_of_its_extents_once() {
         Some(vec!["Disk 0".to_owned(), "Disk 2".to_owned()])
     );
     assert_eq!(windows::extent_disks(&[1, 0]), None, "a cut answer");
+}
+
+#[test]
+fn wsl_shows_only_the_disks_of_its_own_volumes() {
+    let named = |name: &str| DiskCounters {
+        name: name.to_owned(),
+        ..disk(0, 0, 0, 0)
+    };
+    let shown = |wsl, own: &[&str]| -> Vec<String> {
+        let own: Vec<String> = own.iter().map(|&name| name.to_owned()).collect();
+        let disks = linux::shown(vec![named("sda"), named("sdd")], wsl, &own);
+        disks.into_iter().map(|disk| disk.name).collect()
+    };
+    assert_eq!(shown(true, &["sdd"]), ["sdd"]);
+    assert_eq!(shown(true, &[]), ["sda", "sdd"], "no known volume");
+    assert_eq!(shown(false, &["sdd"]), ["sda", "sdd"], "a real machine");
+    assert!(linux::is_wsl("6.18.58.1-microsoft-standard-WSL2\n"));
+    assert!(!linux::is_wsl("6.8.0-48-generic\n"));
 }

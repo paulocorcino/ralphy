@@ -62,7 +62,8 @@ pub mod linux {
     /// One mounted volume.
     #[derive(Debug, Clone, PartialEq, Eq)]
     pub struct Mount<'a> {
-        /// The `major:minor` number of its device.
+        /// The `major:minor` number of its device, or the path of the device when
+        /// the number names no device: major 0, which Btrfs and ZFS have.
         pub device: &'a str,
         whole: bool,
         pub mount: String,
@@ -90,14 +91,16 @@ pub mod linux {
         let (device, root, mount, options) =
             (left.next()?, left.next()?, left.next()?, left.next()?);
         let mut right = right.split(' ');
-        let (fs_type, super_options) = (right.next()?, right.nth(1).unwrap_or(""));
+        let (fs_type, source) = (right.next()?, right.next().unwrap_or(""));
+        let super_options = right.next().unwrap_or("");
         let read_only = [options, super_options]
             .iter()
             .any(|options| options.split(',').any(|option| option == "ro"));
         let mount = unescape(mount);
         let local = DISK_FILE_SYSTEMS.contains(&fs_type) && !mount.starts_with(WSL_SHARED);
+        let on_path = device.starts_with("0:") && source.starts_with('/');
         (local && !read_only).then_some(Mount {
-            device,
+            device: if on_path { source } else { device },
             whole: root == "/",
             mount,
         })

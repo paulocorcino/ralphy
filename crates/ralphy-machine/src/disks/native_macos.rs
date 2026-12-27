@@ -7,7 +7,7 @@ use std::ffi::CStr;
 use objc2_core_foundation::{CFNumber, CFString};
 
 use super::{macos, DiskCounters};
-use crate::sys::iokit::{dictionary, matching, named, text, value, Object};
+use crate::sys::iokit::{dictionary, matching, named, property, text, value, Object};
 use crate::Known;
 
 const DRIVER: &CStr = c"IOBlockStorageDriver";
@@ -22,12 +22,31 @@ pub(super) fn read(state: &mut State) -> Known<Vec<DiskCounters>> {
     let drivers = matching(DRIVER)?;
     let mut disks = Vec::new();
     while let Some(driver) = drivers.next() {
+        if is_image(&driver) {
+            continue;
+        }
         if let Some(mut counters) = counters(&driver) {
             counters.model = state.model(&driver, &counters.name);
+            counters.size = driver.child().and_then(|media| size(&media));
             disks.push(counters);
         }
     }
     Ok(disks)
+}
+
+/// Whether the disk is an open `.dmg` file, which is on another disk.
+fn is_image(driver: &Object) -> bool {
+    driver
+        .parent()
+        .and_then(|device| dictionary(&device, "Protocol Characteristics"))
+        .and_then(|found| value::<CFString>(&found, "Physical Interconnect Location"))
+        .is_some_and(|location| location.to_string() == "File")
+}
+
+/// The bytes of a media.
+fn size(media: &Object) -> Option<u64> {
+    let size = property(media, "Size")?.downcast::<CFNumber>().ok()?;
+    u64::try_from(size.as_i64()?).ok()
 }
 
 /// How many entries of the registry are between an APFS volume and its disk,

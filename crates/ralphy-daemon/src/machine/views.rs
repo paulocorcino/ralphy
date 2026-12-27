@@ -7,7 +7,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use ralphy_machine::{Cpu, Disk, Interface, Known, Processor, Reading, Uptime, Volumes};
+use ralphy_machine::{
+    Cpu, Disk, Interface, InterfaceFacts, Known, Processor, Reading, Uptime, Volumes,
+};
 use serde_json::{json, Map, Value};
 use tokio::sync::watch;
 
@@ -379,6 +381,7 @@ fn disk_value(disk: &Disk) -> Value {
         vec![
             ("name", disk.name.clone().into()),
             ("model", json!(disk.model)),
+            ("size", json!(disk.size)),
             ("busy", busy),
             ("read", read),
             ("write", write),
@@ -395,9 +398,28 @@ fn interface_value(interface: &Interface) -> Value {
             ("name", interface.name.clone().into()),
             ("received", received),
             ("sent", sent),
+            ("facts", json!(interface.facts.as_ref().map(facts_value))),
         ],
         vec![("received", received_why), ("sent", sent_why)],
     )
+}
+
+fn facts_value(facts: &InterfaceFacts) -> Value {
+    let ipv4 = facts.ipv4.iter().map(|ip| {
+        json!({
+            "address": ip.address,
+            "mask": ip.mask,
+            "prefix": ip.prefix,
+        })
+    });
+    json!({
+        "connected": facts.connected,
+        "ipv4": ipv4.collect::<Vec<_>>(),
+        "ipv6": facts.ipv6,
+        "gateway": facts.gateway,
+        "mac": facts.mac,
+        "bits_per_second": facts.bits_per_second,
+    })
 }
 
 fn processor_value(processor: &Processor) -> Value {

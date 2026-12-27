@@ -157,6 +157,7 @@ fn probe_disks_on_this_machine() -> Vec<String> {
     let took = started.elapsed();
     for disk in &second {
         assert!(disk.read_per_second.is_some(), "{disk:?}");
+        assert!(disk.size.is_some_and(|size| size > 0), "{disk:?}");
         assert!(disk.written_per_second.is_some(), "{disk:?}");
         match System::THIS {
             System::Macos => assert_eq!(disk.busy, Err(Unknown::NotSupported), "{disk:?}"),
@@ -187,6 +188,12 @@ fn probe_network_on_this_machine() -> Vec<String> {
         assert!(interface.received_per_second.is_some(), "{interface:?}");
         assert!(interface.sent_per_second.is_some(), "{interface:?}");
     }
+    let facts = second.iter().filter_map(|i| i.facts.as_ref());
+    assert!(
+        facts.clone().any(|f| f.connected && !f.ipv4.is_empty()),
+        "{second:?}"
+    );
+    assert!(facts.clone().any(|f| f.gateway.is_some()), "{second:?}");
     let mut lines = vec![format!("one read of the network interfaces: {took:?}")];
     lines.extend(second.iter().map(|interface| format!("{interface:?}")));
     lines

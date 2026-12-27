@@ -32,6 +32,13 @@ fn the_linux_volume_filter_keeps_local_fixed_volumes() {
     assert_eq!(kept(mountinfo), [pair("8:2", "/"), pair("8:3", "/home")]);
     let escaped = "1 1 8:5 / /data\\040disk rw,relatime - ext4 /dev/sda5 rw";
     assert_eq!(kept(escaped), [pair("8:5", "/data disk")]);
+    let btrfs = "1 1 0:26 /root / rw - btrfs /dev/nvme0n1p3 rw,ssd\n\
+                 2 1 0:26 /home /home rw - btrfs /dev/nvme0n1p3 rw,ssd";
+    assert_eq!(
+        kept(btrfs),
+        [pair("/dev/nvme0n1p3", "/")],
+        "one volume, by its device"
+    );
 }
 
 #[test]
