@@ -200,7 +200,10 @@
 
         <!-- part: wb-spend-panel.part.html -->
         <!-- part: wb-resources.part.html -->
+        <div class="containers-view" x-show="$store.tabs.active === 'containers'" x-cloak>
         <!-- part: wb-containers.part.html -->
+        <!-- part: wb-containers-detail.part.html -->
+        </div>
 
         <div id="viewers"></div>
       </div>

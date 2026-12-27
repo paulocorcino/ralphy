@@ -1,0 +1,84 @@
+        <aside class="containers-detail" x-data="wbContainersDetail" x-show="target" x-cloak aria-label="Container detail"
+               @workbench:containers-select.window="select($event.detail)"
+               @workbench:containers-listed.window="listed()"
+               @workbench:containers-holding.window="hold($event.detail)">
+          <header class="containers-detail-head">
+            <button type="button" class="containers-detail-close" @click="back()" title="Close" aria-label="Close">
+              <i class="bi bi-arrow-left" aria-hidden="true"></i>
+              <i class="bi bi-x-lg" aria-hidden="true"></i>
+            </button>
+            <span class="container-dot" :class="dot()" aria-hidden="true"></span>
+            <strong class="containers-detail-name" x-text="name()"></strong>
+            <span class="badge containers-detail-state" x-show="stateWord()" x-text="stateWord()"></span>
+            <span class="badge containers-detail-health" x-show="healthWord()" x-text="healthWord()"></span>
+            <p class="containers-detail-place" x-text="place()"></p>
+          </header>
+          <div class="seg seg-sm containers-detail-tabs" role="tablist" aria-label="Container detail">
+            <button type="button" class="seg-btn" role="tab" :class="{ on: view === 'overview' }"
+                    :aria-selected="view === 'overview'" @click="showTab('overview')">Overview</button>
+            <button type="button" class="seg-btn containers-tab-logs" role="tab" :class="{ on: view === 'logs' }"
+                    :aria-selected="view === 'logs'" @click="showTab('logs')">Logs</button>
+          </div>
+          <p class="containers-detail-note" x-show="notice" x-text="notice"></p>
+
+          <div class="containers-overview" x-show="view === 'overview'">
+            <dl class="containers-kv">
+              <template x-for="f in facts()" :key="f.label">
+                <div>
+                  <dt x-text="f.label"></dt>
+                  <dd x-text="f.text"></dd>
+                </div>
+              </template>
+            </dl>
+            <h3 x-show="mounts().length">Mounts</h3>
+            <table class="containers-mounts" x-show="mounts().length">
+              <thead>
+                <tr><th>Source</th><th>In the container</th><th>Mode</th></tr>
+              </thead>
+              <tbody>
+                <template x-for="m in mounts()" :key="m.destination">
+                  <tr>
+                    <td x-text="m.source"></td>
+                    <td x-text="m.destination"></td>
+                    <td x-text="m.mode"></td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+            <h3 x-show="environment().length">Environment</h3>
+            <dl class="containers-kv containers-env">
+              <template x-for="v in environment()" :key="v.name">
+                <div>
+                  <dt class="containers-env-name" x-text="v.name"></dt>
+                  <dd class="containers-env-value" x-text="v.value"></dd>
+                </div>
+              </template>
+            </dl>
+            <p class="containers-detail-note" x-show="leftOut()">Some items are not shown.</p>
+          </div>
+
+          <div class="containers-logs-host" x-show="view === 'logs'">
+          <div class="containers-logs" x-data="wbContainersLogs" @workbench:containers-tail.window="tail($event.detail)">
+            <div class="containers-logs-bar">
+              <div class="seg seg-sm" role="group" aria-label="Which lines">
+                <button type="button" class="seg-btn containers-logs-all" :class="{ on: !errorsOnly }"
+                        :aria-pressed="!errorsOnly" @click="setErrorsOnly(false)">All</button>
+                <button type="button" class="seg-btn containers-logs-errors" :class="{ on: errorsOnly }"
+                        :aria-pressed="errorsOnly" @click="setErrorsOnly(true)">Errors</button>
+              </div>
+              <label class="containers-logs-check">
+                <input type="checkbox" class="containers-logs-follow" :checked="following" @change="toggleFollow()">
+                Follow
+              </label>
+              <label class="containers-logs-check">
+                <input type="checkbox" class="containers-logs-times" :checked="timestamps" @change="toggleTimes()">
+                Time
+              </label>
+              <span class="containers-logs-count" x-text="countText()"></span>
+            </div>
+            <p class="containers-detail-note" x-show="errorsOnly">Errors: lines from stderr, or with error, fatal, panic or exception.</p>
+            <p class="containers-detail-note containers-logs-end" x-show="ended" x-text="ended"></p>
+            <div class="containers-log" x-effect="paint($el)" @scroll="scrolled($el)" tabindex="0" role="log" aria-label="Log"></div>
+          </div>
+          </div>
+        </aside>

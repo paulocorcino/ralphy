@@ -1,0 +1,70 @@
+# Detail pane
+
+What the list selects, beside the list: a header, tabs, and the content of
+the tab. Class `.containers-detail`. It holds a key and value list, a masked
+value and a log.
+
+Layer: component (organism). Made of: [segmented control](./segmented-control.md),
+[chip and badge](./chip-badge.md), [checkbox](./checkbox-switch.md),
+[icon](./icon.md).
+
+## When to use it
+
+- Use it for the one item that a list selected, when the list stays in view.
+- Use a [Modal](./modal.md) for a task that stops the page.
+- The mockups are [the pane](./containers/01-containers-overview.png),
+  [Logs](./containers/02-containers-logs.png) and
+  [the phone](./containers/10-phone-logs.png).
+
+## Reference markup
+
+From `wb-containers-detail.part.html`:
+
+```html
+<aside class="containers-detail" x-show="target">
+  <header class="containers-detail-head">
+    <button type="button" class="containers-detail-close" @click="back()" aria-label="Close">…</button>
+    <span class="container-dot"></span>
+    <strong class="containers-detail-name"></strong>
+    <span class="badge"></span>
+    <p class="containers-detail-place"></p>
+  </header>
+  <div class="seg seg-sm containers-detail-tabs" role="tablist">…</div>
+  <dl class="containers-kv"><div><dt>Image</dt><dd>postgres:17</dd></div></dl>
+</aside>
+```
+
+## The parts
+
+- **Header:** the state dot, the name, the badges of state and health, and on
+  its own line the host, the engine, the compose project and the short ID.
+- **Tabs:** a segmented control with `role="tablist"`. Show only the tabs
+  that exist.
+- **Key and value list:** `.containers-kv`, the key in `--text-muted`, the
+  value on the right. A long value wraps.
+- **Masked value:** eight dots, `••••••••`, whatever the length of the value.
+  A name with no value shows `—`.
+- **Log:** `.containers-log`, on `--window-bg`, the lines as text nodes. A
+  line of an error is in `--danger`. Above it: `All` and `Errors`, the
+  checkboxes `Follow` and `Time`, and the number of lines. With `Errors` on,
+  one line says which lines it keeps.
+
+## States
+
+| State   | What the code does                                                         |
+| ------- | -------------------------------------------------------------------------- |
+| Loading | One note: `Reading the container…`                                         |
+| Removed | One note: `This container was removed.`, under the name                    |
+| Error   | One note says why the container or its log cannot be read                  |
+| Follow  | The log scrolls with new lines; scrolling up stops it, the end starts it   |
+| Narrow  | Up to 700px of the tab the pane covers the list, and Close is a back arrow |
+
+## Keyboard
+
+Every control is a native button or checkbox. The pane adds no shortcut.
+
+## Files
+
+- `styles/15-containers.css`
+- `wb-containers-detail.part.html`, `wb-containers-detail.ts`, `wb-containers-logs.ts`,
+  `wb-containers-log-lines.ts`

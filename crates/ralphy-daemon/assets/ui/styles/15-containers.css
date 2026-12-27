@@ -4,15 +4,22 @@
    One partial of the workbench stylesheet, linked after 14-resources.css.
    --------------------------------------------------------------------- */
 
-.containers-tab {
+/* The toolbar spans the tab; the list and the detail pane share the row under
+   it. The list's own element gives its rows to this grid. */
+.containers-view {
   position: absolute;
   inset: 0;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  container: containers / inline-size;
+}
+.containers-tab {
+  display: contents;
 }
 .containers-bar {
+  grid-area: 1 / 1 / auto / -1;
   display: flex;
-  flex: none;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-6);
@@ -28,6 +35,7 @@
   max-width: 28rem;
 }
 .containers-off {
+  grid-area: 2 / 1 / auto / -1;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -39,14 +47,16 @@
   margin: 0;
 }
 .containers-note {
+  grid-area: 2 / 1 / auto / -1;
   margin: 0;
   padding: var(--space-4) var(--space-6);
   color: var(--text-muted);
 }
 .containers-list {
-  flex: 1;
+  grid-area: 3 / 1;
   min-height: 0;
   overflow: auto;
+  container: containers-list / inline-size;
 }
 
 /* The head row and each container row share the columns. */
@@ -70,8 +80,22 @@
   padding-left: 3.5rem;
   font-size: var(--fs-sm);
 }
-.container-row:hover {
+button.container-row {
+  width: 100%;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.container-row:hover,
+.container-row.selected {
   background: var(--chrome);
+}
+.container-row.selected {
+  box-shadow: inset 2px 0 0 var(--console-text);
 }
 .containers-count {
   margin-left: auto;
@@ -190,8 +214,173 @@
   color: var(--danger);
 }
 
-/* A narrow window leaves the ports and the status out. */
-@media (max-width: 560px) {
+/* The detail pane (docs/design-system/detail-pane.md). */
+.containers-detail {
+  grid-area: 3 / 2;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  width: min(760px, 54cqw);
+  min-height: 0;
+  padding: var(--space-7) var(--space-8);
+  overflow: auto;
+  border-left: 1px solid var(--border);
+  background: var(--chrome);
+}
+.containers-detail-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+}
+.containers-detail-name {
+  color: var(--text-strong);
+}
+.containers-detail-place {
+  width: 100%;
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+  order: 2;
+}
+.containers-detail-close {
+  order: 1;
+  margin-left: auto;
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+}
+.containers-detail-close .bi-arrow-left {
+  display: none;
+}
+.containers-detail-tabs {
+  align-self: flex-start;
+}
+.containers-detail-note {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+.containers-overview h3 {
+  margin: var(--space-8) 0 var(--space-4);
+  font-size: var(--fs-2xs);
+  font-weight: normal;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.containers-kv {
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+.containers-kv > div {
+  display: grid;
+  grid-template-columns: minmax(6rem, 10rem) minmax(0, 1fr);
+  gap: var(--space-6);
+  padding: var(--space-2) 0;
+}
+.containers-kv dt {
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.containers-kv dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.containers-env > div {
+  grid-template-columns: minmax(8rem, 1fr) minmax(0, 1fr);
+  border-bottom: 1px solid var(--border);
+}
+.containers-mounts {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+}
+.containers-mounts th,
+.containers-mounts td {
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.containers-mounts th {
+  font-weight: normal;
+  color: var(--text-muted);
+}
+.containers-logs-host {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+.containers-logs {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-height: 16rem;
+}
+.containers-logs-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-6);
+}
+.containers-logs-check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--fs-sm);
+}
+.containers-logs-count {
+  margin-left: auto;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+.containers-log {
+  flex: 1;
+  min-height: 0;
+  padding: var(--space-4) var(--space-6);
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--window-bg);
+  font-size: var(--fs-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.containers-log-time {
+  margin-right: var(--space-4);
+  color: var(--text-muted);
+}
+.containers-log-line.failed {
+  color: var(--danger);
+}
+
+/* A narrow tab gives the pane the place of the list, and Close becomes Back. */
+@container containers (max-width: 700px) {
+  .containers-detail {
+    grid-area: 3 / 1 / auto / -1;
+    z-index: 1;
+    width: auto;
+    border-left: 0;
+  }
+  .containers-detail-close {
+    order: -1;
+    margin-left: 0;
+  }
+  .containers-detail-close .bi-arrow-left {
+    display: inline;
+  }
+  .containers-detail-close .bi-x-lg {
+    display: none;
+  }
+}
+
+/* A narrow list leaves the ports and the status out. */
+@container containers-list (max-width: 560px) {
   .containers-head {
     grid-template-columns: minmax(6rem, 1fr) 7rem 5rem;
   }

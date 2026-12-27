@@ -368,6 +368,19 @@ interface WindowEventMap {
   "workbench:settings-section": CustomEvent<{ section: string }>;
   /** The daemon said whether its containers view is on (wb-containers.ts). */
   "workbench:containers-state": CustomEvent<{ on: boolean }>;
+  /** The list of the Containers tab selected a container, or none. */
+  "workbench:containers-select": CustomEvent<{
+    selected: import("./wb-containers.ts").Selection | null;
+    holding: boolean;
+  }>;
+  /** The detail pane closes itself: the list drops its selection. */
+  "workbench:containers-deselect": CustomEvent<null>;
+  /** The list of the Containers tab was read. */
+  "workbench:containers-listed": CustomEvent<null>;
+  /** Whether the Containers tab keeps its channel. */
+  "workbench:containers-holding": CustomEvent<{ on: boolean }>;
+  /** The container whose log to follow, or none, and whether it runs. */
+  "workbench:containers-tail": CustomEvent<import("./wb-containers-logs.ts").Tail>;
   "workbench:help-open": CustomEvent<null>;
   "workbench:add-project-open": CustomEvent<null>;
   "workbench:hosts-open": CustomEvent<null>;

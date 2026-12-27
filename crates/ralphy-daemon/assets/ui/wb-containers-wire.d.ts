@@ -116,3 +116,95 @@ export type EngineLoad = { id: string | null; containers: ContainerLoad[] };
 
 /** `containers.load`: one load sample of the engines that gave one. */
 export type ContainersLoad = { daemon: string | null; at_ms: number; engines: EngineLoad[] };
+
+/* The reply of `GET /api/containers/detail` (ADR-0105 D9, D17). */
+
+/** A value that exists and may not be shown. */
+export type Masked = { masked: boolean };
+
+export type ContainerHealth = {
+  status: "starting" | "healthy" | "unhealthy" | null;
+  /** The checks that failed since the last good one. */
+  failing: number | null;
+  check: Masked | null;
+  interval_ms: number | null;
+  last: { ended: number | null; exit_code: number | null; output: Masked | null } | null;
+};
+
+export type ContainerRestart = {
+  policy: "no" | "always" | "unless-stopped" | "on-failure";
+  retries: number | null;
+  /** How often the engine started the container again. */
+  count: number | null;
+};
+
+export type ContainerLimits = {
+  cpus: number | null;
+  /** In bytes. */
+  memory: number | null;
+  pids: number | null;
+};
+
+export type ContainerMount = {
+  kind: string | null;
+  /** The name of a volume. */
+  name: string | null;
+  source: Masked | null;
+  destination: string | null;
+  read_only: boolean;
+};
+
+export type ContainerVariable = { name: string; value: Masked | null };
+
+export type ContainerLabel = { key: string; value: Masked };
+
+export type ContainerDetail = {
+  id: string;
+  name: string | null;
+  image: string | null;
+  command: ContainerCommand | null;
+  state: ContainerState;
+  /** Of a container that ended. */
+  exit_code: number | null;
+  /** In seconds since the Unix epoch, as the two after it. */
+  created: number | null;
+  started: number | null;
+  finished: number | null;
+  health: ContainerHealth | null;
+  restart: ContainerRestart | null;
+  limits: ContainerLimits;
+  compose: ComposeProject | null;
+  ports: ContainerPort[];
+  networks: string[];
+  mounts: ContainerMount[];
+  environment: ContainerVariable[];
+  labels: ContainerLabel[];
+  /** Items of the lists are left out, to stay under the size limit. */
+  truncated: boolean;
+};
+
+export type ReadFailure = { state: EngineState; reason?: EngineReason; code?: string };
+
+/** The reply names what was asked, so a late one is told from the current one. */
+export type DetailReply = { daemon: string | null; engine: string; id: string } & (
+  | { state: "ready"; container: ContainerDetail }
+  | { state: "no-container" | "no-engine" | "off" }
+  | { state: "not-read"; failure: ReadFailure }
+);
+
+/* The frames of the `logs` level of the `containers` channel (ADR-0105 D13). */
+
+export type LogLine = {
+  stream: "stdout" | "stderr";
+  /** The time in the text of the engine, when the channel asked for times. */
+  at?: string;
+  text: string;
+};
+
+/** `containers.log`. */
+export type ContainersLog = { lines: LogLine[] };
+
+export type LogEndReason = "ended" | "no-container" | "no-engine" | "engine-lost" | "off";
+
+/** `containers.log.end`: then the daemon closes the channel. */
+export type ContainersLogEnd = { reason: LogEndReason };

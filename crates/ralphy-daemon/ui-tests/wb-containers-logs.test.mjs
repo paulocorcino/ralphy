@@ -1,0 +1,209 @@
+// Unit tests for the Logs tab of the Containers detail pane (assets/ui/wb-containers-logs.ts and
+// wb-containers-log-lines.ts): the `logs` level of the `containers` channel and the lines on the
+// page. The bindings run from wb-containers-detail.part.html; the frames are the goldens
+// `containers-log` and `containers-log-end`.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { fakeWindow, fixture, loadComponent, partMarkup, runIn, valueIn } from "./harness.mjs";
+import { channelsOf, closeChannel, commandBytes, onChannel, pageSockets } from "./wb-daemon-fixture.mjs";
+
+const PANE = partMarkup("wb-containers-detail.part.html");
+const SELECTED = { daemon: null, engine: "11111111-2222-4333-8444-555555555555", id: "a".repeat(64) };
+
+// The value of `attr` on the first tag of the part whose class list has `cls`.
+function binding(cls, attr) {
+  const tag = PANE.split("<").find((t) => new RegExp(`class="(?:[^"]*\\s)?${cls}(?:[\\s"])`, "u").test(t));
+  assert.ok(tag, `the markup has an element of class ${cls}`);
+  const value = tag.match(new RegExp(`\\s${attr}="([^"]*)"`, "u"));
+  assert.ok(value, `the ${cls} element has ${attr}`);
+  return value[1];
+}
+
+const withLocals = (scope, locals) =>
+  new Proxy(locals, {
+    get: (own, k) => (k in own ? own[k] : scope[k]),
+    has: (own, k) => k in own || k in scope,
+    // A method that the markup calls writes its own component, not the added names.
+    set: (_, k, v) => Reflect.set(scope, k, v),
+  });
+
+// The box of the lines, as far as the page draws into it.
+function fakeBox() {
+  const box = {
+    children: [],
+    scrollTop: 0,
+    scrollHeight: 500,
+    clientHeight: 100,
+    replaceChildren: () => box.children.splice(0),
+    append: (node) => {
+      node.remove = () => box.children.splice(box.children.indexOf(node), 1);
+      box.children.push(node);
+    },
+    ownerDocument: {
+      createElement: () => ({
+        children: [],
+        className: "",
+        textContent: "",
+        append(...nodes) {
+          this.children.push(...nodes);
+        },
+      }),
+    },
+  };
+  return box;
+}
+
+const textOf = (node) => node.children.at(-1).textContent;
+
+// The Logs tab of a selected container on a page with a fake socket.
+function logsPage() {
+  const sockets = pageSockets();
+  const loaded = loadComponent("wbContainersLogs", { window: fakeWindow() });
+  const { scope: logs, window } = loaded;
+  window.WBDaemon = sockets.d;
+  // The page socket stays open while another user holds it, as presence does in the browser.
+  sockets.withFakes(() => sockets.d.subscribeMachine("meter", () => {}));
+  const box = fakeBox();
+  // What the detail pane says to follow.
+  const tail = (target = SELECTED, running = true) =>
+    sockets.withFakes(() =>
+      runIn(
+        withLocals(logs, { $event: { detail: { target, running } } }),
+        binding("containers-logs", "@workbench:containers-tail.window"),
+      ),
+    );
+  tail();
+  const ws = sockets.sockets[0];
+  sockets.open(ws);
+  const channel = () => channelsOf(ws, "containers").at(-1);
+  const opens = () =>
+    ws.sent.filter((f) => f.verb === "channel.open" && f.payload.kind === "containers").map((f) => f.payload);
+  const closes = () => ws.sent.filter((f) => f.verb === "channel.close").map((f) => f.payload.channel);
+  const send = (verb, payload) =>
+    sockets.withFakes(() =>
+      ws.onmessage({ data: onChannel(channel(), commandBytes({ id: 0, verb, payload })).buffer }),
+    );
+  const draw = () => {
+    runIn(withLocals(logs, { $el: box }), binding("containers-log", "x-effect"));
+    return box.children.map(textOf);
+  };
+  return { ...sockets, logs, ws, box, tail, channel, opens, closes, send, draw };
+}
+
+const line = (text, stream = "stdout") => ({ stream, text });
+// The frame of the lines `from` to `to`, the last one left out.
+const batch = (from, to) => ({ lines: Array.from({ length: to - from }, (_, i) => line(`line ${from + i}`)) });
+
+test("the error filter keeps the lines that report an error", () => {
+  const page = logsPage();
+  page.send("containers.log", fixture("containers-log"));
+  page.send("containers.log", {
+    lines: [
+      line("GET /health 200"),
+      line("FATAL: the disk is full"),
+      line("thread main panicked"),
+      line("java.lang.NullPointerException"),
+      line("an Error came back"),
+      line("plain words", "stderr"),
+    ],
+  });
+  assert.equal(page.draw().length, 8);
+  runIn(page.logs, binding("containers-logs-errors", "@click"));
+  assert.deepEqual(page.draw(), [
+    'ERROR: relation "carts" does not exist',
+    "FATAL: the disk is full",
+    "thread main panicked",
+    "java.lang.NullPointerException",
+    "an Error came back",
+    "plain words",
+  ]);
+  assert.match(PANE, /x-show="errorsOnly"[^>]*>Errors: [^<]*stderr[^<]*panic/u, "the control says which lines");
+  page.send("containers.log", { lines: [line("all good"), line("error again")] });
+  assert.equal(page.draw().at(-1), "error again");
+  assert.equal(page.draw().length, 7);
+  runIn(page.logs, binding("containers-logs-all", "@click"));
+  assert.equal(page.draw().length, 10);
+});
+
+test("the timestamp switch reads the log again", () => {
+  const page = logsPage();
+  const first = page.channel();
+  assert.deepEqual(page.opens(), [
+    { kind: "containers", channel: first, level: "logs", engine: SELECTED.engine, id: SELECTED.id, timestamps: false },
+  ]);
+  page.send("containers.log", { lines: [line("before")] });
+  assert.deepEqual(page.draw(), ["before"]);
+  page.withFakes(() => runIn(page.logs, binding("containers-logs-times", "@change")));
+  assert.deepEqual(page.closes(), [first]);
+  assert.equal(page.opens().at(-1).timestamps, true);
+  assert.equal(valueIn(page.logs, binding("containers-logs-times", ":checked")), true);
+  assert.deepEqual(page.draw(), [], "the lines with no time are gone");
+  page.send("containers.log", fixture("containers-log"));
+  page.draw();
+  const [timed, plain] = page.box.children;
+  assert.equal(timed.children.length, 2);
+  assert.match(timed.children[0].textContent, /2026/u);
+  assert.equal(plain.children.length, 1);
+});
+
+test("the log keeps its last 5000 lines", () => {
+  const page = logsPage();
+  page.send("containers.log", batch(0, 3000));
+  assert.equal(page.draw().length, 3000);
+  page.send("containers.log", batch(3000, 5010));
+  const drawn = page.draw();
+  assert.equal(drawn.length, 5000);
+  assert.equal(drawn[0], "line 10");
+  assert.equal(drawn.at(-1), "line 5009");
+  assert.equal(valueIn(page.logs, binding("containers-logs-count", "x-text")), "5000 lines");
+});
+
+test("a log channel closes with its tab", () => {
+  const page = logsPage();
+  const first = page.channel();
+  // The pane says no log: its tab is Overview, or the Containers tab is not in front.
+  page.tail(null);
+  assert.deepEqual(page.closes(), [first]);
+  page.tail();
+  const second = page.channel();
+  assert.notEqual(second, first);
+  page.tail(null);
+  assert.deepEqual(page.closes(), [first, second]);
+});
+
+test("a log that ended is read again only when the container runs again", () => {
+  const page = logsPage();
+  const first = page.channel();
+  page.send("containers.log", { lines: [line("bye")] });
+  page.send("containers.log.end", fixture("containers-log-end"));
+  closeChannel(page, page.ws, first, "done");
+  page.runRetries();
+  assert.equal(page.opens().length, 1, "the log is not read a second time");
+  assert.equal(
+    valueIn(page.logs, binding("containers-logs-end", "x-text")),
+    "The container does not run: this is all its log.",
+  );
+  assert.deepEqual(page.draw(), ["bye"]);
+  page.tail(SELECTED, false);
+  assert.equal(page.opens().length, 1);
+  page.tail(SELECTED, true);
+  assert.equal(page.opens().length, 2);
+});
+
+test("the log follows its end until the operator scrolls up", () => {
+  const page = logsPage();
+  page.send("containers.log", { lines: [line("one")] });
+  page.draw();
+  assert.equal(page.box.scrollTop, 500);
+  const scroll = (top) => {
+    page.box.scrollTop = top;
+    runIn(withLocals(page.logs, { $el: page.box }), binding("containers-log", "@scroll"));
+  };
+  scroll(100);
+  assert.equal(valueIn(page.logs, binding("containers-logs-follow", ":checked")), false);
+  page.send("containers.log", { lines: [line("two")] });
+  page.draw();
+  assert.equal(page.box.scrollTop, 100);
+  scroll(400);
+  assert.equal(valueIn(page.logs, binding("containers-logs-follow", ":checked")), true);
+});

@@ -1,6 +1,7 @@
 # Segmented control
 
-A row of two to four pill buttons. One of them is on. Classes `.seg` and
+A row of two to five pill buttons. One of them is on. Five are allowed
+when they fit on one row. Classes `.seg` and
 `.seg-btn`.
 
 Layer: component (molecule). Made of: buttons (`.seg-btn`).

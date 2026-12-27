@@ -1,5 +1,6 @@
         <section class="containers-tab" x-data="wbContainers" x-show="$store.tabs.active === 'containers'" x-cloak x-effect="follow()"
                  @visibilitychange.document="pageChanged()"
+                 @workbench:containers-deselect.window="deselect()"
                  @workbench:containers-state.window="take($event.detail)">
           <header class="containers-bar">
             <div class="seg seg-sm" role="group" aria-label="Which containers" x-show="listShown()">
@@ -66,7 +67,7 @@
                           </button>
                           <div x-show="opened(g.key)">
                             <template x-for="c in g.rows" :key="c.key">
-                              <div class="container-row">
+                              <button type="button" class="container-row" :class="rowClass(e, c)" @click="select(h, e, c)">
                                 <span class="container-dot" :class="c.dot" aria-hidden="true"></span>
                                 <span class="container-name" x-text="c.name" :title="c.title"></span>
                                 <span class="container-cpu">
@@ -76,7 +77,7 @@
                                 <span class="container-memory" x-text="c.memory"></span>
                                 <span class="container-ports" x-text="c.ports" :title="c.ports"></span>
                                 <span class="container-status" :class="c.tone" x-text="c.status" :title="c.statusTitle"></span>
-                              </div>
+                              </button>
                             </template>
                           </div>
                         </div>
