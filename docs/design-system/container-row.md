@@ -74,7 +74,7 @@ From `wb-containers.part.html`:
 | Unhealthy | Dot `--warn`, status in `--warn`                                                    |
 | Exited    | Code 0: hollow dot. Any other code: dot and status in `--danger`                    |
 | Other     | Paused, created and the rest: hollow dot                                            |
-| Selected  | `.selected`: `--chrome` ground and a `--console-text` line at the left               |
+| Selected  | `.selected`: `--chrome` ground and a `--console-text` line at the left              |
 | Folded    | The chevron points right. A text filter opens every group, so a match is not hidden |
 | Off       | The tab says the view is off, with the button "Open settings"                       |
 | Narrow    | A list up to 560px leaves out the ports and the status; the dot keeps the state     |
