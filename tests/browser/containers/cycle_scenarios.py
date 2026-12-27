@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 import detail_scenarios as detail
+import removed_scenarios as removed
 import tabs_scenarios as tabs
 
 MARKER = tabs.MARKER
@@ -281,10 +282,9 @@ def step_operations(case):
     usable = case.engine.usable(name)
     case.check("the engine's own program can still use the container", True, usable)
     began = datetime.fromisoformat(re.sub(r"\.\d+", "", case.engine.inspect(name)["State"]["StartedAt"]).replace("Z", "+00:00"))
-    now = page.evaluate(f"() => {PANE}.detail.started")
+    now, here = page.evaluate(f"() => {PANE}.detail.started"), began.astimezone()
     case.check("the start time is the new one of the engine", int(began.timestamp()), now)
     case.check("it is later than the first one", f"> {first}", now, now > first)
-    here = began.astimezone()
     view(page, "Overview")
     case.check("Overview shows it", f"{here.day} {here:%b %Y, %H:%M}", fact(page, "Started"))
     if not usable:
@@ -464,10 +464,10 @@ def step_removal(case):
 
 
 def step_traces(case):
-    main, busy, ends = case.named(), case.named("-port"), case.named("-ends")
+    main, busy, ends, gone = (case.named(part) for part in ("", "-port", "-ends", removed.PART))
     lines = [json.loads(line) for line in case.daemon.audit()[case.audited:]]
     did = [(e["verb"].rsplit(".", 1)[1], e.get("target")) for e in lines if "engine.container" in (e.get("verb") or "")]
-    expected = [("stop", main), ("start", main), ("restart", main), *[("reveal", main)] * 3, ("start", busy), ("start", ends)]
+    expected = [("stop", main), ("start", main), ("restart", main), *[("reveal", main)] * 3, ("start", busy), ("start", ends)] + [(verb, gone) for verb in removed.VERBS]
     case.check("one audit line for each operation and reveal", expected, did)
     shells = [e for e in lines if e["event"] == "console_launch"]
     case.check("one audit line for each shell", 2, len(shells))
@@ -485,8 +485,8 @@ STEPS = [
     ("1 created", step_created), ("2 load", step_load), ("3 overview", step_overview),
     ("4 logs", step_logs), ("5 operations", step_operations), ("6 shell", step_shell),
     ("7 stats", step_stats), ("7 origin", step_origin), ("7 network", step_network),
-    ("8 values", step_values), ("9 errors", step_errors), ("10 removal", step_removal),
-    ("11 traces", step_traces),
+    ("8 values", step_values), ("9 errors", step_errors),
+    ("9 with --rm", removed.step_removed), ("10 removal", step_removal), ("11 traces", step_traces),
 ]
 
 

@@ -134,7 +134,7 @@ class Objects:
         self.engine, self.made, self.image = engine, [], cycle.EXPECTED[engine.key]["image"]
         self.prefix = f"ralphy-check-cycle-{engine.key}"
         # What a run that was killed left.
-        for part in ("", "-neighbor", "-port", "-ends"):
+        for part in ("", "-neighbor", "-port", "-ends", "-rm"):
             self.remove_one("container", f"{self.prefix}{part}")
         self.remove_one("network", f"{self.prefix}-net")
         self.remove_one("volume", f"{self.prefix}-data")
