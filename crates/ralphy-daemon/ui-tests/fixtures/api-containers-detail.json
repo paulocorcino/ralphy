@@ -1,0 +1,139 @@
+{
+  "container": {
+    "command": {
+      "arguments": {
+        "masked": true
+      },
+      "program": "docker-entrypoint.sh"
+    },
+    "compose": {
+      "project": "shop",
+      "service": "db"
+    },
+    "created": 1797757357,
+    "environment": [
+      {
+        "name": "POSTGRES_PASSWORD",
+        "value": {
+          "masked": true
+        }
+      },
+      {
+        "name": "PATH",
+        "value": {
+          "masked": true
+        }
+      },
+      {
+        "name": "EMPTY",
+        "value": {
+          "masked": true
+        }
+      },
+      {
+        "name": "NO_VALUE",
+        "value": null
+      }
+    ],
+    "exit_code": null,
+    "finished": null,
+    "health": {
+      "check": {
+        "masked": true
+      },
+      "failing": 0,
+      "interval_ms": 10000,
+      "last": {
+        "ended": 1797768011,
+        "exit_code": 0,
+        "output": {
+          "masked": true
+        }
+      },
+      "status": "healthy"
+    },
+    "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "image": "postgres:17",
+    "labels": [
+      {
+        "key": "com.docker.compose.project",
+        "value": {
+          "masked": true
+        }
+      },
+      {
+        "key": "com.docker.compose.project.working_dir",
+        "value": {
+          "masked": true
+        }
+      },
+      {
+        "key": "com.docker.compose.service",
+        "value": {
+          "masked": true
+        }
+      },
+      {
+        "key": "example.token",
+        "value": {
+          "masked": true
+        }
+      }
+    ],
+    "limits": {
+      "cpus": 1.5,
+      "memory": 536870912,
+      "pids": 200
+    },
+    "mounts": [
+      {
+        "destination": "/etc/postgres",
+        "kind": "bind",
+        "name": null,
+        "read_only": true,
+        "source": {
+          "masked": true
+        }
+      },
+      {
+        "destination": "/var/lib/postgresql/data",
+        "kind": "volume",
+        "name": "shop_data",
+        "read_only": false,
+        "source": {
+          "masked": true
+        }
+      }
+    ],
+    "name": "shop-db-1",
+    "networks": [
+      "shop_default"
+    ],
+    "ports": [
+      {
+        "ip": "127.0.0.1",
+        "private": 5432,
+        "protocol": "tcp",
+        "public": 15432
+      },
+      {
+        "ip": null,
+        "private": 9000,
+        "protocol": "udp",
+        "public": null
+      }
+    ],
+    "restart": {
+      "count": 2,
+      "policy": "on-failure",
+      "retries": 5
+    },
+    "started": 1797757358,
+    "state": "running",
+    "truncated": false
+  },
+  "daemon": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+  "engine": "11111111-2222-4333-8444-555555555555",
+  "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "state": "ready"
+}

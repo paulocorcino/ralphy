@@ -6,7 +6,9 @@
 )]
 
 mod access;
+mod detail;
 mod live;
+mod logs;
 mod lost;
 mod read;
 mod wsl;
@@ -17,6 +19,7 @@ mod golden;
 pub mod page;
 
 use std::ffi::OsString;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -81,6 +84,22 @@ impl Fake {
     /// The same engine behind another name of the fake.
     fn run_by(&self, program: &Path) -> TunnelCommand {
         TunnelCommand::new(program, self.arguments.clone())
+    }
+
+    /// Follows a file that [`Fake::print`] writes.
+    fn with_logs(self) -> Self {
+        let logs = self.log.path().join("printed.log");
+        let logs = logs.to_str().expect("a temp path is text").to_owned();
+        self.with("--logs", &logs)
+    }
+
+    /// What the containers print now, in the lines of the fake.
+    fn print(&self, text: &str) {
+        let mut logs = std::fs::OpenOptions::new();
+        let logs = logs.create(true).append(true);
+        let opened = logs.open(self.log.path().join("printed.log"));
+        let written = opened.and_then(|mut file| file.write_all(text.as_bytes()));
+        written.expect("the file is written");
     }
 
     /// Everything the engine saw, a new connection included.

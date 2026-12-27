@@ -232,6 +232,24 @@ test("containers-load: a number that is not known yet is null", () => {
   assert.equal(typeof first.memory, "number");
 });
 
+test("api-containers-detail: a value that may not be shown is a mark", () => {
+  const { state, container } = fixture("api-containers-detail");
+  assert.equal(state, "ready");
+  assert.deepEqual(container.command.arguments, { masked: true });
+  for (const { name, value } of container.environment) {
+    assert.equal(typeof name, "string");
+    if (value !== null) assert.deepEqual(value, { masked: true }, name);
+  }
+});
+
+test("containers-log: a line has its stream and its text, and a time when it was asked", () => {
+  const [timed, plain] = fixture("containers-log").lines;
+  assert.equal(timed.stream, "stdout");
+  assert.ok(!Number.isNaN(Date.parse(timed.at)), timed.at);
+  assert.deepEqual(Object.keys(plain).toSorted(), ["stream", "text"]);
+  assert.deepEqual(fixture("containers-log-end"), { reason: "ended" });
+});
+
 test("machine-meter: the frame holds the live entry of this daemon with its numbers", () => {
   const { daemons } = fixture("machine-meter");
   assert.equal(daemons.length, 1);

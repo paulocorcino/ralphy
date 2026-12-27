@@ -14,8 +14,14 @@ use sha2::{Digest, Sha256};
 
 use crate::EngineKind;
 
+mod detail;
 mod load;
 
+pub(crate) use detail::container_detail;
+pub use detail::{
+    ContainerDetail, ContainerHealth, HealthResult, HealthStatus, Label, Mount, ResourceLimits,
+    Restart, RestartPolicy, Variable,
+};
 pub(crate) use load::container_load;
 pub use load::{ContainerLoad, LoadSample};
 

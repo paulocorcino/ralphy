@@ -6,9 +6,11 @@
 )]
 
 mod calls;
+mod detail;
 mod list;
 mod live;
 mod log_lines;
+mod logs;
 mod search;
 mod tunnels;
 mod wsl;
@@ -84,6 +86,22 @@ impl Fake {
             text.push('\n');
         }
         std::fs::write(events, text).expect("the event file is written");
+    }
+
+    /// Follows a file that [`Fake::print`] writes.
+    fn with_logs(self) -> Self {
+        let logs = self.temp.path().join("printed.log");
+        let logs = logs.to_str().expect("a temp path is text").to_owned();
+        self.with("--logs", &logs)
+    }
+
+    /// What the containers print now. The end of the last line goes in at once.
+    fn print(&self, text: &[u8]) {
+        let mut logs = std::fs::OpenOptions::new();
+        let logs = logs.create(true).append(true);
+        let opened = logs.open(self.temp.path().join("printed.log"));
+        let written = opened.and_then(|mut file| std::io::Write::write_all(&mut file, text));
+        written.expect("the file is written");
     }
 
     /// Every line of the log so far.

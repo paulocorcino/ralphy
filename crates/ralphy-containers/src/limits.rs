@@ -16,6 +16,10 @@ pub struct Limits {
     pub containers: usize,
     /// The running containers of one load sample.
     pub sampled: usize,
+    /// The bytes of one detail answer.
+    pub detail: usize,
+    /// The lines that a log follow starts with.
+    pub log_tail: usize,
     /// How long an unused engine tunnel stays open. The pool looks once per
     /// this time, so a tunnel closes between one and two of them. It is longer
     /// than the 5 s between two load samples (measured, spike T7).
@@ -63,6 +67,8 @@ impl Default for Limits {
             search: Duration::from_secs(3),
             containers: 2_000,
             sampled: 50,
+            detail: 1024 * 1024,
+            log_tail: 500,
             idle: Duration::from_secs(15),
             idle_tunnels: 2,
             tunnel_exit: Duration::from_secs(30),

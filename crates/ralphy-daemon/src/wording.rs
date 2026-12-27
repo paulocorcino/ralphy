@@ -107,6 +107,7 @@ pub enum DaemonFailure {
     ContainersSettingNotSaved,
     /// `containers.enable` came with no `enabled` that is true or false.
     ContainersBadOptions,
+    ContainersBadTarget,
     /// `consoles.survey` came with no `on` that is true or false.
     SurveyBadOptions,
     /// The console survey setting could not be written to `daemon.toml`.
@@ -170,6 +171,7 @@ impl FailureSet for DaemonFailure {
             Self::QuotaBadOptions,
             Self::ContainersSettingNotSaved,
             Self::ContainersBadOptions,
+            Self::ContainersBadTarget,
             Self::SurveyBadOptions,
             Self::SurveySettingNotSaved,
             Self::AutomaticSleepBadOptions,
@@ -226,6 +228,7 @@ impl FailureSet for DaemonFailure {
             Self::QuotaBadOptions => "quota-bad-options",
             Self::ContainersSettingNotSaved => "containers-setting-not-saved",
             Self::ContainersBadOptions => "containers-bad-options",
+            Self::ContainersBadTarget => "containers-bad-target",
             Self::SurveyBadOptions => "survey-bad-options",
             Self::SurveySettingNotSaved => "survey-setting-not-saved",
             Self::AutomaticSleepBadOptions => "automatic-sleep-bad-options",
@@ -279,6 +282,7 @@ impl FailureSet for DaemonFailure {
             | Self::QuotaBadOptions
             | Self::ContainersSettingNotSaved
             | Self::ContainersBadOptions
+            | Self::ContainersBadTarget
             | Self::SurveyBadOptions
             | Self::SurveySettingNotSaved
             | Self::AutomaticSleepBadOptions

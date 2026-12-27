@@ -3,7 +3,7 @@
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use ralphy_containers::{EngineAnswer, EngineError, FoundEngine};
+use ralphy_containers::{Engine, EngineAnswer, EngineError, FoundEngine};
 
 use super::engines::Engines;
 
@@ -99,13 +99,33 @@ impl Row {
         own.is_some_and(|own| Arc::ptr_eq(own, followed))
     }
 
+    /// The last failure of an engine that is lost.
+    fn lost(&self) -> Option<EngineAnswer> {
+        lock(&self.followed.as_ref()?.lost).clone()
+    }
+
     /// The engine now. One that is lost is not asked: its last failure is known.
     pub(super) async fn read(self) -> EngineAnswer {
-        let lost = self.followed.and_then(|one| lock(&one.lost).clone());
-        match lost {
+        match self.lost() {
             Some(failure) => failure,
             None => self.engine.read().await,
         }
+    }
+
+    /// The client of the engine `id`, or the last failure of one that is lost.
+    /// `None` when this is another engine.
+    pub(super) fn client_of(&self, id: &str) -> Option<Result<Engine, Box<EngineAnswer>>> {
+        let (engine, facts) = self.engine.answered()?;
+        let is_own = facts.id.as_deref() == Some(id);
+        is_own.then(|| match self.lost() {
+            Some(failure) => Err(Box::new(failure)),
+            None => Ok(engine.clone()),
+        })
+    }
+
+    /// The engine did not answer the call.
+    pub(super) fn unread(&self, error: EngineError) -> EngineAnswer {
+        self.engine.unread(error)
     }
 }
 

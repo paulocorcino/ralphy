@@ -1,7 +1,7 @@
 //! The `containers` kind (ADR-0105 D13): what the engines of this machine do
 //! while a page shows them. At the `list` level the page gets one
 //! `containers.dirty` when the lists of an engine changed, and one
-//! `containers.load` per load sample.
+//! `containers.load` per load sample. The `logs` level follows one container.
 
 use std::sync::Arc;
 
@@ -12,16 +12,20 @@ use crate::containers::{Containers, EngineId, Load, News, Subscription};
 use crate::mux::ChannelSender;
 use crate::routes::send_command_on;
 
+mod logs;
+
 /// What a channel follows, a closed set.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Level {
     List,
+    Logs,
 }
 
 impl Level {
     fn of(payload: &serde_json::Value) -> Option<Level> {
         match payload.get("level").and_then(serde_json::Value::as_str)? {
             "list" => Some(Level::List),
+            "logs" => Some(Level::Logs),
             _ => None,
         }
     }
@@ -42,6 +46,7 @@ pub(super) fn open(
                 serve(frames, subscription, out, daemon)
             }))
         }
+        Some(Level::Logs) => logs::open(opening, containers),
         None => Err(CloseReason::Refused),
     }
 }

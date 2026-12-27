@@ -208,6 +208,10 @@
       "cause": "the containers switch needs a value of true or false",
       "note": "The containers.enable verb came with no boolean enabled in its payload."
     },
+    "containers-bad-target": {
+      "cause": "the request does not name a container of this daemon",
+      "note": "The ID of the engine or of the container has not the shape of one, or the daemon ID is that of another daemon. No engine was asked."
+    },
     "containers-setting-not-saved": {
       "cause": "Ralphy could not save the containers setting",
       "remedy": "The daemon log has the cause.",

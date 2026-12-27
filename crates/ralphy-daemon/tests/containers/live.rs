@@ -36,7 +36,7 @@ pub(crate) fn only_events() -> WatchTimes {
 }
 
 /// A daemon on a port, whose watch has the times `watch`.
-async fn serve<const N: usize>(engines: [&Fake; N], watch: WatchTimes) -> (Daemon, u16) {
+pub(crate) async fn serve<const N: usize>(engines: [&Fake; N], watch: WatchTimes) -> (Daemon, u16) {
     let limits = Limits {
         // An unused tunnel closes soon, so its end is in the log.
         idle: Duration::from_millis(300),

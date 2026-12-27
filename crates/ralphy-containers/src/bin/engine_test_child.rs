@@ -15,6 +15,11 @@
 //! - `--events <file>` makes `/events` a stream of the lines that file gets while
 //!   it is open. `streaming` in the log says that it is open, and the line `end`
 //!   ends it.
+//! - `--logs <file>` answers `/containers/<id>/logs` from the lines of that file,
+//!   and with `follow` from those it gets later. `out <text>` and `err <text>` are
+//!   a line, `part <text>` is one with no end, and `end` is the end of the
+//!   container. With an API under 1.42 it answers as Podman 3.4 does: nothing,
+//!   not even the headers, before the first line.
 //! - `--ends-with <text>` writes that text to standard error and fails, as `wslc`
 //!   does. A line `fail <text>` of the events does it while they are open.
 //! - `--session <file>` answers the commands that a session of WSL containers
@@ -55,6 +60,7 @@ struct Asked {
     status: Option<(String, u16)>,
     silent_at: Option<(String, usize)>,
     events: Option<PathBuf>,
+    logs: Option<PathBuf>,
     die_once: Option<String>,
     ends_with: Option<String>,
     session: Option<PathBuf>,
@@ -75,6 +81,7 @@ impl Asked {
                 "--status" => asked.status = path_and_number(&value),
                 "--silent-at" => asked.silent_at = path_and_number(&value),
                 "--events" => asked.events = Some(value.into()),
+                "--logs" => asked.logs = Some(value.into()),
                 "--die-once" => asked.die_once = Some(value),
                 "--ends-with" => asked.ends_with = Some(value),
                 "--session" => asked.session = Some(value.into()),
@@ -176,6 +183,10 @@ fn serve(asked: &Asked) -> io::Result<()> {
             stream(&asked.log, events, &requests)?;
             break;
         }
+        if let Some(logs) = asked.logs.as_ref().filter(|_| is_logs(asked, target)) {
+            follow(asked, logs, target, &requests)?;
+            break;
+        }
         if !answer(asked, target, &requests)? {
             break;
         }
@@ -216,11 +227,7 @@ fn stream(log: &Path, events: &Path, requests: &Receiver<String>) -> io::Result<
     let written = || std::fs::read_to_string(events).unwrap_or_default();
     let mut sent = written().len();
     let mut out = io::stdout().lock();
-    write!(
-        out,
-        "HTTP/1.1 200 Fake\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n"
-    )?;
-    out.flush()?;
+    write_stream_head(&mut out, "application/json")?;
     note(log, "streaming")?;
     while requests.recv_timeout(Duration::from_millis(10)) != Err(RecvTimeoutError::Disconnected) {
         let text = written();
@@ -234,12 +241,91 @@ fn stream(log: &Path, events: &Path, requests: &Receiver<String>) -> io::Result<
             if let Some(text) = line.strip_prefix("fail ") {
                 return fail(text);
             }
-            write!(out, "{:x}\r\n{line}\n\r\n", line.len() + 1)?;
+            write_chunk(&mut out, format!("{line}\n").as_bytes())?;
         }
         out.flush()?;
         sent = sent.max(whole);
     }
     Ok(())
+}
+
+fn write_stream_head(out: &mut impl Write, content: &str) -> io::Result<()> {
+    write!(
+        out,
+        "HTTP/1.1 200 Fake\r\nContent-Type: {content}\r\nTransfer-Encoding: chunked\r\n\r\n"
+    )?;
+    out.flush()
+}
+
+fn write_chunk(out: &mut impl Write, chunk: &[u8]) -> io::Result<()> {
+    write!(out, "{:x}\r\n", chunk.len())?;
+    out.write_all(chunk)?;
+    out.write_all(b"\r\n")
+}
+
+/// Whether `target` is the logs of a container that the fixtures have.
+fn is_logs(asked: &Asked, target: &str) -> bool {
+    let (_, path) = split_version(target);
+    let container = path.strip_suffix("/logs");
+    container.is_some_and(|path| body_of(asked, None, &format!("{path}/json")).0 == 200)
+}
+
+/// Sends the last lines of `logs` and those it gets later, until the line `end` or
+/// until the client closes the pipes.
+fn follow(asked: &Asked, logs: &Path, target: &str, requests: &Receiver<String>) -> io::Result<()> {
+    let query = target.split('?').nth(1).unwrap_or_default();
+    let field = |name: &str| {
+        let mut fields = query.split('&').filter_map(|field| field.split_once('='));
+        fields.find(|(key, _)| *key == name).map(|(_, value)| value)
+    };
+    let tail = field("tail").and_then(|tail| tail.parse::<usize>().ok());
+    let time = match field("timestamps") {
+        Some("true") => "2026-12-20T10:00:00.123456789Z ",
+        _ => "",
+    };
+    let is_podman = minor(&asked.api) < 42;
+    let mut out = io::stdout().lock();
+    if !is_podman {
+        write_stream_head(&mut out, "application/vnd.docker.multiplexed-stream")?;
+    }
+    note(&asked.log, "following")?;
+    let mut sent = None;
+    while requests.recv_timeout(Duration::from_millis(10)) != Err(RecvTimeoutError::Disconnected) {
+        let text = std::fs::read(logs).unwrap_or_default();
+        // What comes after the last end of a line is still being written.
+        let mut lines: Vec<&[u8]> = text.split(|byte| *byte == b'\n').collect();
+        lines.pop();
+        let all = lines.len();
+        let old = sent.unwrap_or_else(|| all.saturating_sub(tail.unwrap_or(all)));
+        if is_podman && sent.is_none() {
+            if all == 0 {
+                continue;
+            }
+            write_stream_head(&mut out, "application/octet-stream")?;
+        }
+        for line in lines.into_iter().skip(old) {
+            if line == b"end" {
+                out.write_all(b"0\r\n\r\n")?;
+                return out.flush();
+            }
+            write_chunk(&mut out, &log_frame(line, time.as_bytes()))?;
+        }
+        out.flush()?;
+        sent = Some(all);
+    }
+    Ok(())
+}
+
+/// One line as an engine sends it: the stream, the length and the text.
+fn log_frame(line: &[u8], time: &[u8]) -> Vec<u8> {
+    let at = line.iter().position(|byte| *byte == b' ');
+    let (kind, text) = line.split_at(at.unwrap_or(line.len()));
+    let text = text.get(1..).unwrap_or_default();
+    let end: &[u8] = if kind == b"part" { b"" } else { b"\n" };
+    let text = [time, text, end].concat();
+    let length = u32::try_from(text.len()).unwrap_or(0).to_be_bytes();
+    let stream = [if kind == b"err" { 2 } else { 1 }, 0, 0, 0];
+    [&stream[..], &length, &text].concat()
 }
 
 fn body_of(asked: &Asked, version: Option<&str>, path: &str) -> (u16, Vec<u8>) {

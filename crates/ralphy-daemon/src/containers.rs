@@ -14,6 +14,8 @@ use crate::single_flight::SingleFlight;
 mod engines;
 mod feed;
 mod followed;
+mod ids;
+mod one;
 mod reader;
 mod setting;
 #[cfg(test)]
@@ -24,6 +26,8 @@ use engines::{Cause, Engines};
 pub(crate) use feed::EngineLoad;
 use feed::Feed;
 pub(crate) use feed::{EngineId, Load, News, Subscription};
+pub(crate) use ids::{EngineKey, ObjectId};
+pub(crate) use one::{Detail, LogEnd};
 pub(crate) use setting::set_enabled;
 use setting::Setting;
 
@@ -125,15 +129,19 @@ impl Containers {
         self.engines(Cause::Page).await
     }
 
+    /// The engines that the watch of an open page follows.
+    fn followed(&self) -> Vec<Arc<followed::Followed>> {
+        let roll = self.feed.roll();
+        roll.map_or_else(Vec::new, |roll| roll.followed())
+    }
+
     /// Every engine of this machine with its containers now, or its reason.
     pub(crate) async fn read(&self, which: Search) -> anyhow::Result<View> {
         if !self.enabled() {
             return Ok(View::Off([]));
         }
         let found = self.found_by(which).await?;
-        let roll = self.feed.roll();
-        let followed = roll.map_or_else(Vec::new, |roll| roll.followed());
-        let answers = followed::rows(&found, &followed)
+        let answers = followed::rows(&found, &self.followed())
             .into_iter()
             .map(followed::Row::read);
         Ok(View::On(join_all(answers).await))

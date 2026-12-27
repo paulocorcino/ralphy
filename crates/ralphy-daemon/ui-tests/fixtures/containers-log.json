@@ -1,0 +1,13 @@
+{
+  "lines": [
+    {
+      "at": "2026-12-20T10:00:00.123456789Z",
+      "stream": "stdout",
+      "text": "database system is ready to accept connections"
+    },
+    {
+      "stream": "stderr",
+      "text": "ERROR: relation \"carts\" does not exist"
+    }
+  ]
+}
