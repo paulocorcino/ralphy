@@ -1,10 +1,11 @@
-//! `GET /api/containers`: the container engines of this machine with their
-//! containers, or the reason they cannot be read (ADR-0105 D9). `?local=1` asks
-//! for this daemon only, which is all it answers now. `fresh=1` asks for a new
-//! search, and `only=state` for the switch alone, with no engine.
+//! `GET /api/containers`: the container engines of this machine and of its peers,
+//! with their containers, or the reason they cannot be read (ADR-0105 D9). The
+//! header `x-ralphy-unanswered` names the peers that did not answer. `?local=1`
+//! asks for this daemon only. `fresh=1` asks for a new search, and `only=state` for
+//! the switch of this daemon alone, with no engine.
 //!
 //! `GET /api/containers/detail?daemon=&engine=&id=`: one container of this daemon,
-//! which a `daemon` that is not here names too.
+//! or of the peer that `daemon` names.
 
 use std::sync::Arc;
 
@@ -12,11 +13,19 @@ use axum::extract::{Query, State};
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
-use axum::{Json, Router};
+use axum::{Extension, Json, Router};
 
-use super::RouterShared;
+use super::{Caller, RouterShared};
 use crate::containers::{Containers, Detail, EngineKey, ObjectId, Search, View};
+use crate::peer::client::RELAYED_DEVICE;
+use crate::peer::join::name_unanswered;
 use crate::wording::{failure_reply, DaemonFailure};
+
+mod hosts;
+mod on_peer;
+
+use hosts::{under_owners, Host, HostState};
+use on_peer::Peers;
 
 #[derive(Debug, Default, serde::Deserialize)]
 struct ContainersQuery {
@@ -35,8 +44,8 @@ enum Only {
 /// The reply of the route. It is a list, so that a daemon that did not answer
 /// can have a row of its own.
 #[derive(Debug, serde::Serialize)]
-struct ContainersReply {
-    daemons: [DaemonContainers; 1],
+struct ContainersReply<Row> {
+    daemons: Vec<Row>,
 }
 
 #[derive(Debug, serde::Serialize)]
@@ -78,6 +87,18 @@ fn is_operator(headers: &HeaderMap) -> bool {
     !headers.contains_key(header::AUTHORIZATION)
 }
 
+/// Whether the caller gets the text of an engine (ADR-0105 D17): a page of this
+/// daemon, or a main daemon that asks for one of its own pages.
+fn gets_engine_text(headers: &HeaderMap) -> bool {
+    is_operator(headers) || headers.contains_key(RELAYED_DEVICE)
+}
+
+/// Who asked, for the peers. The page of a daemon with no login can have no device.
+fn device_of(caller: Option<Extension<Caller>>) -> String {
+    let device = caller.and_then(|Extension(caller)| caller.device);
+    device.map_or_else(|| "unknown".to_owned(), |device| device.to_string())
+}
+
 async fn view(containers: &Containers, query: &ContainersQuery) -> anyhow::Result<View> {
     let search = if query.fresh == Some(1) {
         Search::New
@@ -90,28 +111,57 @@ async fn view(containers: &Containers, query: &ContainersQuery) -> anyhow::Resul
     }
 }
 
-async fn answer(
-    containers: &Containers,
+/// The row of this daemon.
+async fn own_row(
+    State(ContainersState { containers, peers }): &Shared,
     query: &ContainersQuery,
-    (daemon, is_operator): (Option<String>, bool),
+    headers: &HeaderMap,
+) -> anyhow::Result<DaemonContainers> {
+    let view = view(containers, query).await?;
+    let view = if gets_engine_text(headers) {
+        view
+    } else {
+        view.without_engine_text()
+    };
+    let daemon = peers.daemon_id.clone();
+    Ok(DaemonContainers { daemon, view })
+}
+
+/// The rows of this daemon and of every peer, read at the same time.
+async fn joined(
+    shared: &Shared,
+    query: &ContainersQuery,
+    headers: &HeaderMap,
+    device: &str,
 ) -> Response {
-    match view(containers, query).await {
-        Ok(view) => {
-            let view = if is_operator {
-                view
-            } else {
-                view.without_engine_text()
-            };
-            let daemons = [DaemonContainers { daemon, view }];
-            Json(ContainersReply { daemons }).into_response()
-        }
-        Err(e) => not_read(&e),
-    }
+    let peers = &shared.peers;
+    let (own, others) = tokio::join!(
+        own_row(shared, query, headers),
+        peers.hosts(query.fresh == Some(1), device)
+    );
+    let own = own.and_then(|row| Ok(serde_json::from_value(serde_json::to_value(row)?)?));
+    // The rows of the peers are there also when this daemon could not read its own.
+    let own = own.unwrap_or_else(|error| {
+        log_not_read(&error);
+        Host::without_engines(peers.daemon_id.clone(), HostState::NoAnswer)
+    });
+    let silent = others.iter().filter(|one| one.state == HostState::NoAnswer);
+    let silent: Vec<String> = silent.filter_map(|one| one.daemon.clone()).collect();
+    let mut daemons = vec![own];
+    daemons.extend(others);
+    under_owners(&mut daemons);
+    let mut response = Json(ContainersReply { daemons }).into_response();
+    name_unanswered(&mut response, &silent);
+    response
+}
+
+fn log_not_read(error: &anyhow::Error) {
+    let error = format!("{error:#}");
+    tracing::warn!(error, "the containers could not be read");
 }
 
 fn not_read(error: &anyhow::Error) -> Response {
-    let error = format!("{error:#}");
-    tracing::warn!(error, "the containers could not be read");
+    log_not_read(error);
     let message = "the containers of this machine could not be read";
     (StatusCode::INTERNAL_SERVER_ERROR, message).into_response()
 }
@@ -121,25 +171,19 @@ fn bad_target(status: StatusCode) -> Response {
     (status, Json(failure_reply(&failure))).into_response()
 }
 
-/// The shapes are checked before anything reads an engine (ADR-0105 D10).
-async fn detail(
-    containers: &Containers,
+/// One container of this daemon.
+async fn own_detail(
+    State(ContainersState { containers, peers }): &Shared,
     query: DetailQuery,
-    (own, is_operator): (Option<String>, bool),
+    (engine, id): (EngineKey, ObjectId),
+    headers: &HeaderMap,
 ) -> Response {
-    if query.daemon.is_some() && query.daemon != own {
-        return bad_target(StatusCode::NOT_FOUND);
-    }
-    let ids = (EngineKey::parse(&query.engine), ObjectId::parse(&query.id));
-    let (Some(engine), Some(id)) = ids else {
-        return bad_target(StatusCode::BAD_REQUEST);
-    };
     match containers.detail(&engine, &id).await {
         Ok(detail) => Json(DetailReply {
-            daemon: own,
+            daemon: peers.daemon_id.clone(),
             engine: query.engine,
             id: query.id,
-            detail: if is_operator {
+            detail: if gets_engine_text(headers) {
                 detail
             } else {
                 detail.without_engine_text()
@@ -150,33 +194,70 @@ async fn detail(
     }
 }
 
+#[derive(Clone)]
+struct ContainersState {
+    containers: Arc<Containers>,
+    peers: Peers,
+}
+
+type Shared = State<ContainersState>;
+
 pub(crate) fn containers_routes(s: &RouterShared) -> Router {
-    let state = (Arc::clone(&s.containers), s.daemon_id.clone());
+    let state = ContainersState {
+        containers: Arc::clone(&s.containers),
+        peers: Peers {
+            store: s.peers_dir.clone(),
+            bound_port: s.bound_port,
+            daemon_id: s.daemon_id.clone(),
+        },
+    };
     Router::new()
         .route("/api/containers", get(get_list))
         .route("/api/containers/detail", get(get_detail))
         .with_state(state)
 }
 
-type Shared = State<(Arc<Containers>, Option<String>)>;
-
 async fn get_list(
-    State((containers, daemon)): Shared,
+    shared: Shared,
     Query(query): Query<ContainersQuery>,
+    caller: Option<Extension<Caller>>,
     headers: HeaderMap,
 ) -> Response {
     if !may_read(&query, &headers) {
         let message = "a machine client reads only the containers of this daemon";
         return (StatusCode::FORBIDDEN, message).into_response();
     }
-    answer(&containers, &query, (daemon, is_operator(&headers))).await
+    if query.local == Some(1) || query.only.is_some() {
+        let daemons = own_row(&shared, &query, &headers)
+            .await
+            .map(|row| vec![row]);
+        return match daemons {
+            Ok(daemons) => Json(ContainersReply { daemons }).into_response(),
+            Err(e) => not_read(&e),
+        };
+    }
+    joined(&shared, &query, &headers, &device_of(caller)).await
 }
 
-/// A machine client may read it: it is of this daemon only.
+/// The shapes are checked before anything reads an engine or asks a peer (ADR-0105
+/// D10). A machine client reads only this daemon, so a peer never asks another one.
 async fn get_detail(
-    State((containers, daemon)): Shared,
+    shared: Shared,
     Query(query): Query<DetailQuery>,
+    caller: Option<Extension<Caller>>,
     headers: HeaderMap,
 ) -> Response {
-    detail(&containers, query, (daemon, is_operator(&headers))).await
+    let ids = (EngineKey::parse(&query.engine), ObjectId::parse(&query.id));
+    let is_own = query.daemon.is_none() || query.daemon == shared.peers.daemon_id;
+    if !is_own && !is_operator(&headers) {
+        return bad_target(StatusCode::NOT_FOUND);
+    }
+    let (Some(engine), Some(id)) = ids else {
+        return bad_target(StatusCode::BAD_REQUEST);
+    };
+    if is_own {
+        return own_detail(&shared, query, (engine, id), &headers).await;
+    }
+    let answer = shared.peers.detail(&query, &device_of(caller)).await;
+    answer.unwrap_or_else(|| bad_target(StatusCode::NOT_FOUND))
 }

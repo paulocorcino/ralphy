@@ -51,6 +51,9 @@ pub struct EngineAnswer {
     pub experimental: bool,
     /// The load that the engine reports does not describe its containers.
     pub limited: bool,
+    /// False for an engine of another host that this one only reaches, so the host
+    /// it runs on lists it.
+    pub runs_here: bool,
     pub containers: Vec<EngineContainer>,
     /// The containers over the limit of one answer.
     pub more: usize,
@@ -200,6 +203,7 @@ impl EngineAnswer {
             memory: None,
             experimental: kind.is_experimental(),
             limited: false,
+            runs_here: true,
             containers: Vec::new(),
             more: 0,
             shell: None,
@@ -223,6 +227,7 @@ impl EngineAnswer {
             cpus: facts.cpus,
             memory: facts.memory,
             limited: facts.limited,
+            runs_here: facts.runs_here,
             ..Self::without_facts(facts.kind, failure)
         }
     }

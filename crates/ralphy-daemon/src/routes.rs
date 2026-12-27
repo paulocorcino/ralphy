@@ -137,6 +137,15 @@ fn store_peers(
     peer::subscription::StorePeers::new(peers_dir, me)
 }
 
+/// The container engines of the daemon of `store`; a page also hears of those of `peers`.
+fn containers_with(
+    peers: &peer::subscription::StorePeers,
+    store: &Path,
+    engines: ralphy_containers::EngineSearch,
+) -> Arc<crate::containers::Containers> {
+    crate::containers::Containers::with_peers(store, engines, Some(peers.clone()))
+}
+
 /// The router, the push bus its `/ws` relays, and the cloud claim on this daemon.
 fn build_router(
     identity: identity::LiveIdentity,
@@ -197,7 +206,7 @@ fn build_router(
     );
     let audit = store_audit(&registry_path, &pushes);
     let store_peers = store_peers(peers_dir.clone(), (auth.bound_port(), &identity));
-    let containers = crate::containers::Containers::new(&store_dir(&peers_dir), engines);
+    let containers = containers_with(&store_peers, &store_dir(&peers_dir), engines);
     let sessions = sessions
         .with_audit(Arc::clone(&audit))
         .with_shell_cleanup(containers.shell_cleanup());

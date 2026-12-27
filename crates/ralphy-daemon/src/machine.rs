@@ -355,7 +355,8 @@ impl Machine {
 
     /// Starts the permanent read of this machine. The first reading is taken
     /// now, so a page that opens before the first 5 s tick has an entry at once.
-    /// A page's meter joins `peers`; the top view asks the process registry of `sessions` which console holds a process.
+    /// A page's meter joins `peers`; the top view asks the process registry of
+    /// `sessions` which console holds a process.
     pub(crate) fn start_native(peers: StorePeers, sessions: Weak<SessionManager>) -> Arc<Self> {
         let mut reader = ralphy_machine::Reader::new();
         let first = reader.read(CPU_AND_MEMORY);

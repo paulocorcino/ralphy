@@ -22,7 +22,7 @@ use crate::protocol::{self, Command, Frame};
 mod kind;
 mod store;
 
-pub(crate) use kind::SharedKind;
+pub(crate) use kind::{Heard, SharedKind};
 pub(crate) use store::{PeersWatch, StorePeers};
 
 /// The reason of a `channel.closed` for a kind or an open the peer does not
@@ -280,7 +280,7 @@ struct Upstream {
     silence: Duration,
     state: Arc<watch::Sender<Option<PeerState>>>,
     upstreams: Arc<AtomicUsize>,
-    /// What the peer sent in some frames of this open, put back into each later frame.
+    /// What the peer sent in some frames, put back into each later frame.
     kept: Map<String, Value>,
     /// Whether the peer refused the union, so the upstream asks for the least.
     least_only: bool,
@@ -344,7 +344,7 @@ impl Upstream {
     /// Read the channel until it ends or the union changes, then close it.
     async fn serve(&mut self, mut channel: PeerChannel, ask: &mut watch::Receiver<Ask>) -> End {
         self.upstreams.fetch_add(1, Ordering::SeqCst);
-        self.kept.clear();
+        self.kind.reopen(&mut self.kept);
         tracing::debug!(kind = self.kind.name(), "a peer subscription opened");
         let end = self.read(&mut channel, ask).await;
         self.upstreams.fetch_sub(1, Ordering::SeqCst);
@@ -374,7 +374,7 @@ impl Upstream {
         match event {
             PeerEvent::Frame(bytes) => {
                 if let Ok(Frame::Command(mut command)) = protocol::decode(&bytes) {
-                    self.kind.carry(&mut self.kept, &mut command.payload);
+                    self.kind.carry(&mut self.kept, &mut command);
                     let state = if self.least_only {
                         PeerState::MeterOnly(command)
                     } else {

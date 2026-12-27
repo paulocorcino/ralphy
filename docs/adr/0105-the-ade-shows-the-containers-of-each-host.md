@@ -436,8 +436,17 @@ limits:
 - it is at most 4 KiB, with a mark where it is cut, and the page writes it as
   a text node;
 - it is in no log line, no audit line and no stored file;
-- a caller with a bearer gets none. How a relay (D11) gives it to the page is
-  decided with the relay.
+- a caller with a bearer gets none, with one exception, the relay. The daemon
+  of the page adds the header `x-ralphy-relayed-device` to what it asks of a
+  peer, only when its own caller is a signed-in page, or the local page of a
+  daemon with no login. The header names the device, or is `unknown`. A peer
+  gives the text to a machine bearer with that header, and to no other bearer.
+  A bearer that calls the daemon of the page gets no text, from any host. The
+  header is no security border: who holds the token of a machine is trusted as
+  its daemon (D11, ADR-0072). It keeps the text away from a caller that did
+  not ask for it. The text is in no log line and no audit line of either
+  daemon. The places are the list, the detail, the reply of an Engine verb and
+  the `session-end` of a shell.
 
 **D18. The origin of a container is read in this order:**
 

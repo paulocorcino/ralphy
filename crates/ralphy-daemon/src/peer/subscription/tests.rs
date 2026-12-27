@@ -387,23 +387,84 @@ async fn a_silent_peer_is_disconnected_and_dialed_again() {
     );
 }
 
+fn frame(verb: &str, payload: Value) -> Command {
+    Command {
+        id: 0,
+        verb: verb.to_owned(),
+        payload,
+    }
+}
+
 #[test]
 fn a_machine_frame_keeps_the_history_and_the_counted_views_sent_before() {
     let mut kept = Map::new();
-    let mut first = json!({ "views": {
+    let mut first = frame(
+        "machine.view",
+        json!({ "views": {
         "performance": { "cpu": 1, "history": { "hour": [] } },
         "top": { "rows": [{ "pid": 7 }] },
         "ports": { "rows": [{ "port": 5173 }] },
-    } });
+    } }),
+    );
     SharedKind::Machine.carry(&mut kept, &mut first);
-    let mut later = json!({ "views": { "performance": { "cpu": 2 } } });
+    let mut later = frame(
+        "machine.view",
+        json!({ "views": { "performance": { "cpu": 2 } } }),
+    );
     SharedKind::Machine.carry(&mut kept, &mut later);
     assert_eq!(
-        later,
+        later.payload,
         json!({ "views": {
             "performance": { "cpu": 2, "history": { "hour": [] } },
             "top": { "rows": [{ "pid": 7 }] },
             "ports": { "rows": [{ "port": 5173 }] },
         } })
     );
+}
+
+/// The peer's channel ended after the first two frames, and opened again.
+#[test]
+fn a_containers_frame_is_the_sum_of_those_before() {
+    let mut kept = Map::new();
+    let mut heard = |verb, payload| {
+        let mut frame = frame(verb, payload);
+        SharedKind::Containers.carry(&mut kept, &mut frame);
+        if verb == "containers.load" {
+            SharedKind::Containers.reopen(&mut kept);
+        }
+        frame.payload
+    };
+    let load = json!({ "at_ms": 1 });
+    heard("containers.dirty", json!({ "engine": "e1" }));
+    assert_eq!(
+        heard("containers.load", load.clone()),
+        json!({ "changes": { "e1": 1 }, "load": load }),
+        "the change is not lost behind the load"
+    );
+    heard("containers.dirty", json!({ "engine": null }));
+    assert_eq!(
+        heard("containers.dirty", json!({ "engine": "e1" })),
+        json!({ "changes": { "": 1, "e1": 2 } }),
+        "the counts go on in the next open, and the load is old"
+    );
+}
+
+#[tokio::test]
+async fn two_kinds_have_their_own_channel_to_a_peer() {
+    let peer = peer().await;
+    let subscriptions = subscriptions();
+    let d = descriptor(peer.port);
+    let machine = subscriptions.hold(&d, SharedKind::Machine, meter());
+    let containers = subscriptions.hold(&d, SharedKind::Containers, Value::Null);
+    let says = |hold: &SubscriptionHold, field: &str| match &*hold.state().borrow() {
+        Some(PeerState::Live(frame)) => frame.payload.get(field).is_some(),
+        _ => false,
+    };
+    assert!(
+        becomes(|| says(&machine, "daemons") && says(&containers, "changes")).await,
+        "each hold reads its own kind: {:?} {:?}",
+        machine.state().borrow(),
+        containers.state().borrow()
+    );
+    assert_eq!(subscriptions.upstreams(), 2, "one channel for each kind");
 }

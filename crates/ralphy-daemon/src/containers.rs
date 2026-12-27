@@ -9,11 +9,13 @@ use std::time::Duration;
 use futures_util::future::join_all;
 use ralphy_containers::{EngineAnswer, EngineSearch, TunnelMarker};
 
+use crate::peer::subscription::StorePeers;
 use crate::single_flight::SingleFlight;
 
 mod engines;
 mod failures;
 mod feed;
+mod fleet;
 mod followed;
 mod ids;
 mod one;
@@ -30,7 +32,9 @@ use failures::Failures;
 #[cfg(test)]
 pub(crate) use feed::EngineLoad;
 use feed::Feed;
-pub(crate) use feed::{EngineId, Load, News, Subscription};
+use feed::Subscription;
+pub(crate) use feed::{EngineId, Load, News};
+pub(crate) use fleet::{PageFeed, PeerNews, Told};
 pub(crate) use ids::{EngineKey, ObjectId};
 pub(crate) use one::{Detail, LogEnd};
 pub(crate) use operate::{NotDone, Why};
@@ -57,6 +61,8 @@ pub(crate) struct Containers {
     feed: Feed,
     names: operate::Names,
     answered: Answered,
+    /// The peers whose containers a page shows too.
+    peers: Option<StorePeers>,
 }
 
 /// Which search a read uses.
@@ -86,8 +92,19 @@ pub(crate) fn of_this_machine() -> EngineSearch {
 }
 
 impl Containers {
-    /// The engines that `search` finds, for the daemon whose store is `store`.
+    /// [`Containers::with_peers`] of a daemon with no peer.
+    #[cfg(test)]
     pub(crate) fn new(store: &Path, search: EngineSearch) -> Arc<Self> {
+        Self::with_peers(store, search, None)
+    }
+
+    /// The engines that `search` finds, for the daemon whose store is `store`. A
+    /// page also hears of those of `peers`.
+    pub(crate) fn with_peers(
+        store: &Path,
+        search: EngineSearch,
+        peers: Option<StorePeers>,
+    ) -> Arc<Self> {
         Arc::new(Self {
             setting: Setting::beside(store),
             search,
@@ -97,6 +114,7 @@ impl Containers {
             feed: Feed::default(),
             names: operate::Names::default(),
             answered: Answered::default(),
+            peers,
         })
     }
 

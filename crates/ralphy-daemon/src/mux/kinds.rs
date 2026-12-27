@@ -141,6 +141,11 @@ pub(crate) fn channel_id(payload: &serde_json::Value) -> Option<u32> {
     u32::try_from(id).ok().filter(|id| *id >= 1)
 }
 
+/// Whether an open asks for this daemon only, as a main daemon does.
+fn own_only(payload: &serde_json::Value) -> bool {
+    payload.get("own").and_then(serde_json::Value::as_bool) == Some(true)
+}
+
 /// What the channels of one socket share: who opened the socket and the
 /// daemon state the kinds serve from.
 pub(crate) struct Ctx {

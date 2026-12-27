@@ -11,6 +11,7 @@ mod live;
 mod logs;
 mod lost;
 mod operations;
+mod peers;
 mod read;
 mod said;
 mod shell;
@@ -170,9 +171,18 @@ impl Daemon {
 
     /// A daemon that starts on a store with files of an earlier one.
     fn over(store: tempfile::TempDir, search: EngineSearch, auth: Arc<AuthState>) -> Self {
+        Self::named(DAEMON_ID, store, search, auth)
+    }
+
+    fn named(
+        id: &str,
+        store: tempfile::TempDir,
+        search: EngineSearch,
+        auth: Arc<AuthState>,
+    ) -> Self {
         let (stop, stopped) = tokio::sync::watch::channel(false);
         let identity = Identity {
-            id: DAEMON_ID.parse().expect("the test id parses"),
+            id: id.parse().expect("the test id parses"),
             name: "anvil".to_owned(),
             avatar: "🐙".to_owned(),
         };

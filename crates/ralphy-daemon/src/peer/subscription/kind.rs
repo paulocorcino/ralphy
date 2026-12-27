@@ -6,6 +6,11 @@ use std::collections::BTreeSet;
 use serde_json::{Map, Value};
 
 use crate::machine::View;
+use crate::protocol::Command;
+
+mod containers;
+
+pub(crate) use containers::Heard;
 
 /// The levels of the `machine` kind, from the least to the most a peer sends.
 const MACHINE_LEVELS: [&str; 2] = ["meter", "detail"];
@@ -14,6 +19,7 @@ const MACHINE_LEVELS: [&str; 2] = ["meter", "detail"];
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum SharedKind {
     Machine,
+    Containers,
 }
 
 impl SharedKind {
@@ -21,6 +27,7 @@ impl SharedKind {
     pub(super) fn name(self) -> &'static str {
         match self {
             SharedKind::Machine => "machine",
+            SharedKind::Containers => "containers",
         }
     }
 
@@ -28,6 +35,7 @@ impl SharedKind {
     pub(super) fn union(self, payloads: &[Value]) -> Value {
         match self {
             SharedKind::Machine => machine_union(payloads),
+            SharedKind::Containers => containers::own_list(),
         }
     }
 
@@ -40,14 +48,24 @@ impl SharedKind {
                 let level = payload.get("level").and_then(Value::as_str);
                 (level != Some(least)).then(|| serde_json::json!({ "level": least, "own": true }))
             }
+            SharedKind::Containers => None,
         }
     }
 
-    /// Put into `frame` what the peer sent in an earlier frame of this open
-    /// only, as last kept in `kept`, so a hold that comes later reads it too.
-    pub(super) fn carry(self, kept: &mut Map<String, Value>, frame: &mut Value) {
+    /// Put into `frame` what the peer sent in earlier frames only, as last kept in
+    /// `kept`: a hold reads the last frame, and one that comes later reads it too.
+    pub(super) fn carry(self, kept: &mut Map<String, Value>, frame: &mut Command) {
         match self {
-            SharedKind::Machine => carry_parts(kept, frame),
+            SharedKind::Machine => carry_parts(kept, &mut frame.payload),
+            SharedKind::Containers => containers::join(kept, frame),
+        }
+    }
+
+    /// What is still true of `kept` when the channel opens again.
+    pub(super) fn reopen(self, kept: &mut Map<String, Value>) {
+        match self {
+            SharedKind::Machine => kept.clear(),
+            SharedKind::Containers => containers::keep_changes(kept),
         }
     }
 }
