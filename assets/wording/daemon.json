@@ -212,6 +212,37 @@
       "cause": "the request does not name a container of this daemon",
       "note": "The ID of the engine or of the container has not the shape of one, or the daemon ID is that of another daemon. No engine was asked."
     },
+    "containers-operator-only": {
+      "cause": "only the ADE can change a container",
+      "note": "An Engine verb came with the daemon token: from the CLI or from a peer. Only a browser session of the ADE may start, stop or restart a container."
+    },
+    "containers-off": {
+      "cause": "the containers view is off",
+      "remedy": "Turn it on in Settings.",
+      "note": "The operator turned the containers view of this daemon off. No engine was asked."
+    },
+    "containers-no-engine": {
+      "cause": "this engine is no longer here",
+      "note": "This daemon found no container engine with the ID that the page sent."
+    },
+    "containers-no-container": {
+      "cause": "this container was removed",
+      "note": "The engine answered 404: it has no container with the ID that the page sent."
+    },
+    "containers-engine-late": {
+      "cause": "the engine did not answer in time",
+      "remedy": "It may still do it.",
+      "note": "An engine gave no answer to a start, a stop or a restart within 20 seconds. The operation may still end well: it is what the engine was asked to do."
+    },
+    "containers-engine-not-reachable": {
+      "cause": "the engine does not answer",
+      "note": "The engine is stopped, or the call to it failed. Refresh reads its state again."
+    },
+    "containers-engine-refused": {
+      "cause": "the engine refused it with error {status}",
+      "remedy": "The log of the engine has the cause.",
+      "note": "The engine answered a start, a stop or a restart with an HTTP error status. Its own text is not shown: it can hold a path or an argument that the ADE hides."
+    },
     "containers-setting-not-saved": {
       "cause": "Ralphy could not save the containers setting",
       "remedy": "The daemon log has the cause.",

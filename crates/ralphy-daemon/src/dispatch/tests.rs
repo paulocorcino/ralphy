@@ -1,5 +1,6 @@
 use super::*;
 
+mod engine;
 mod vendors;
 
 #[test]
@@ -132,8 +133,8 @@ fn verb_effect_classes() {
     }
     assert_eq!(
         Verb::ALL.len(),
-        91,
-        "the registry holds exactly ninety-one verbs"
+        94,
+        "the registry holds exactly ninety-four verbs"
     );
 }
 
@@ -361,7 +362,7 @@ fn takes_checkout_cwd_is_exactly_the_git_backed_family() {
         }
     }
     assert_eq!(count, 14, "the family is the 14 git-backed verbs");
-    assert_eq!(Verb::ALL.len(), 91, "Verb::ALL grew — revisit the family");
+    assert_eq!(Verb::ALL.len(), 94, "Verb::ALL grew — revisit the family");
 
     for &v in Verb::ALL {
         if matches!(

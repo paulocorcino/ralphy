@@ -6,7 +6,7 @@ value and a log.
 
 Layer: component (organism). Made of: [segmented control](./segmented-control.md),
 [chip and badge](./chip-badge.md), [checkbox](./checkbox-switch.md),
-[icon](./icon.md).
+[button](./button.md), [icon](./icon.md).
 
 ## When to use it
 
@@ -28,7 +28,11 @@ From `wb-containers-detail.part.html`:
     <strong class="containers-detail-name"></strong>
     <span class="badge"></span>
     <p class="containers-detail-place"></p>
+    <div class="containers-detail-actions">
+      <button type="button" class="btn containers-action" :disabled="working()"><svg x-icon="a.icon"></svg> <span>Stop</span></button>
+    </div>
   </header>
+  <p class="containers-detail-error" role="alert" x-show="failure" x-text="failure"></p>
   <div class="seg seg-sm containers-detail-tabs" role="tablist">…</div>
   <dl class="containers-kv"><div><dt>Image</dt><dd>postgres:17</dd></div></dl>
 </aside>
@@ -38,6 +42,9 @@ From `wb-containers-detail.part.html`:
 
 - **Header:** the state dot, the name, the badges of state and health, and on
   its own line the host, the engine, the compose project and the short ID.
+- **Actions:** `.containers-detail-actions`, default buttons on the last line
+  of the header, and only those that the state offers: Start, or Restart and
+  Stop.
 - **Tabs:** a segmented control with `role="tablist"`. Show only the tabs
   that exist.
 - **Key and value list:** `.containers-kv`, the key in `--text-muted`, the
@@ -56,6 +63,8 @@ From `wb-containers-detail.part.html`:
 | Loading | One note: `Reading the container…`                                         |
 | Removed | One note: `This container was removed.`, under the name                    |
 | Error   | One note says why the container or its log cannot be read                  |
+| Working | All the buttons are disabled, and the one that runs says so: `Stopping…`   |
+| Failed  | One line in `--danger` under the header, until the next operation or item  |
 | Follow  | The log scrolls with new lines; scrolling up stops it, the end starts it   |
 | Narrow  | Up to 700px of the tab the pane covers the list, and Close is a back arrow |
 
@@ -66,5 +75,5 @@ Every control is a native button or checkbox. The pane adds no shortcut.
 ## Files
 
 - `styles/15-containers.css`
-- `wb-containers-detail.part.html`, `wb-containers-detail.ts`, `wb-containers-logs.ts`,
-  `wb-containers-log-lines.ts`
+- `wb-containers-detail.part.html`, `wb-containers-detail.ts`, `wb-containers-actions.ts`,
+  `wb-containers-logs.ts`, `wb-containers-log-lines.ts`

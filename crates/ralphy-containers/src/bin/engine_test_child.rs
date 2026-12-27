@@ -6,6 +6,7 @@
 //! `--api <1.N>`, and `{{call}}` a text that is new in each answer. As Docker
 //! does, it refuses a newer version, `ping` included.
 //! `<name>.<n>.json`, when it exists, is the answer number `n` of a path.
+//! A start, a stop or a restart of a container that the folder has is done.
 //! `--log <file>` gets one line per event, shared by every child of a test:
 //! `open`, `<METHOD> <target>`, and `closed` when the client closes the pipes.
 //!
@@ -267,7 +268,19 @@ fn write_chunk(out: &mut impl Write, chunk: &[u8]) -> io::Result<()> {
 fn is_logs(asked: &Asked, target: &str) -> bool {
     let (_, path) = split_version(target);
     let container = path.strip_suffix("/logs");
-    container.is_some_and(|path| body_of(asked, None, &format!("{path}/json")).0 == 200)
+    container.is_some_and(|container| has_container(asked, container))
+}
+
+/// The container that `path` starts, stops or restarts.
+fn operated(path: &str) -> Option<&str> {
+    let (container, operation) = path.rsplit_once('/')?;
+    ["start", "stop", "restart"]
+        .contains(&operation)
+        .then_some(container)
+}
+
+fn has_container(asked: &Asked, container: &str) -> bool {
+    body_of(asked, None, &format!("{container}/json")).0 == 200
 }
 
 /// Sends the last lines of `logs` and those it gets later, until the line `end` or
@@ -340,6 +353,9 @@ fn body_of(asked: &Asked, version: Option<&str>, path: &str) -> (u16, Vec<u8>) {
     }
     if path == "/_ping" {
         return (200, b"OK".to_vec());
+    }
+    if operated(path).is_some_and(|container| has_container(asked, container)) {
+        return (204, Vec::new());
     }
     let name = path.trim_start_matches('/').replace('/', "_");
     let number = requests_of(&asked.log, path);

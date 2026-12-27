@@ -13,6 +13,7 @@ mod limits;
 mod list;
 mod live;
 mod logs;
+mod operation;
 mod place;
 mod search;
 mod settings;
@@ -29,6 +30,7 @@ pub use error::EngineError;
 pub use kind::EngineKind;
 pub use limits::{Limits, WatchTimes};
 pub use logs::{LogLine, LogStream};
+pub use operation::ContainerOperation;
 pub use place::Place;
 pub use search::{EngineSearch, Found, LateEngine, SearchFailed, TriedAddress};
 pub use shown::{

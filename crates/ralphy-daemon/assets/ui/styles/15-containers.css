@@ -244,6 +244,19 @@ button.container-row {
   overflow-wrap: anywhere;
   order: 2;
 }
+.containers-detail-actions {
+  order: 3;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  width: 100%;
+}
+.containers-detail-error {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
 .containers-detail-close {
   order: 1;
   margin-left: auto;

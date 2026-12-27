@@ -18,7 +18,7 @@ use crate::protocol::Command;
 
 mod verb_line;
 
-use verb_line::{command_event, upload_event};
+use verb_line::{command_event, engine_event, upload_event};
 
 /// Mutating paths the layer does not record as an `action`: a peer polls the
 /// first every few seconds, so its lines would push every other line out; the
@@ -101,6 +101,12 @@ impl SocketAudit {
         if let Some(event) = command_event(verb, cmd, self.device, self.actor, self.ip.clone()) {
             self.record_verb(event);
         }
+    }
+
+    /// Record an Engine verb: `target` is the engine and the container.
+    pub(crate) fn record_engine(&self, cmd: &Command, target: Option<(&str, &str)>) {
+        let event = engine_event(cmd, target, self.device, self.actor, self.ip.clone());
+        self.record_verb(event);
     }
 
     /// Record the line of a verb under this socket's login; a use from

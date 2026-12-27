@@ -5,7 +5,7 @@ mod class;
 
 /// The effect class of a verb (ADR-0036 §2): `Native` runs in-daemon,
 /// `Observe`/`Query` read state, `Spawn` launches a detached `ralphy` child,
-/// `Mutate` writes daemon-owned state.
+/// `Mutate` writes daemon-owned state, `Engine` changes a container engine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EffectClass {
     Native,
@@ -16,6 +16,10 @@ pub enum EffectClass {
     /// A byte-op on the confined workspace (ADR-0036 Write amendment). Runs
     /// in-daemon (`crate::fswrite`), never spawns, and does NOT consult the run lock.
     Write,
+    /// A call to a container engine of this machine that is not a plain read
+    /// (ADR-0105 D10). Runs in-daemon (`crate::containers`), names no repo, and
+    /// only an operator session may ask for it. Its verbs are under `engine.`.
+    Engine,
 }
 
 /// The closed set of remotely-triggerable verbs, in forge-neutral Ralphy words.
@@ -256,6 +260,12 @@ pub enum Verb {
     ConsolesAutomaticSleep,
     /// The automatic sleep setting of this daemon (Native).
     ConsolesAutomaticSleepStatus,
+    /// Start a container (Engine).
+    EngineContainerStart,
+    /// Stop a container: the engine asks its program to end, then ends it (Engine).
+    EngineContainerStop,
+    /// Stop a container and start it again (Engine).
+    EngineContainerRestart,
 }
 
 impl Verb {
@@ -358,6 +368,9 @@ impl Verb {
             "consoles.survey.status" => Some(Verb::ConsolesSurveyStatus),
             "consoles.automatic-sleep" => Some(Verb::ConsolesAutomaticSleep),
             "consoles.automatic-sleep.status" => Some(Verb::ConsolesAutomaticSleepStatus),
+            "engine.container.start" => Some(Verb::EngineContainerStart),
+            "engine.container.stop" => Some(Verb::EngineContainerStop),
+            "engine.container.restart" => Some(Verb::EngineContainerRestart),
             _ => None,
         }
     }

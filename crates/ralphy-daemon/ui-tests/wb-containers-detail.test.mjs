@@ -3,75 +3,11 @@
 // wb-containers.part.html and wb-containers-detail.part.html.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fakeWindow, fixture, loadComponent, loadShell, partMarkup, runIn, swapFetch, valueIn } from "./harness.mjs";
+import { fixture, runIn, valueIn } from "./harness.mjs";
+import { LIST, PANE, binding, openPage, withLocals } from "./wb-containers-page.mjs";
 import { flush, pageSockets } from "./wb-daemon-fixture.mjs";
 
-const LIST = partMarkup("wb-containers.part.html");
-const PANE = partMarkup("wb-containers-detail.part.html");
 const MASK = "••••••••";
-
-// The value of `attr` on the first tag of `markup` whose class list has `cls`.
-function binding(markup, cls, attr) {
-  const tag = markup.split("<").find((t) => new RegExp(`class="(?:[^"]*\\s)?${cls}(?:[\\s"])`, "u").test(t));
-  assert.ok(tag, `the markup has an element of class ${cls}`);
-  const value = tag.match(new RegExp(`\\s${attr}="([^"]*)"`, "u"));
-  assert.ok(value, `the ${cls} element has ${attr}`);
-  return value[1];
-}
-
-// A scope that adds other names to another scope.
-const withLocals = (scope, locals) =>
-  new Proxy(locals, {
-    get: (own, k) => (k in own ? own[k] : scope[k]),
-    has: (own, k) => k in own || k in scope,
-    // A method that the markup calls writes its own component, not the added names.
-    set: (_, k, v) => Reflect.set(scope, k, v),
-  });
-
-const reply = (body, status = 200) => ({ ok: status === 200, status, json: () => Promise.resolve(body) });
-
-// Run each `@workbench:…window` binding of `markup` on `scope`, as Alpine does.
-function listen(window, markup, scope) {
-  for (const [, name, expr] of markup.matchAll(/@(workbench:[\w-]+)\.window="([^"]*)"/gu)) {
-    window.addEventListener(name, (e) => runIn(withLocals(scope, { $event: e }), expr));
-  }
-}
-
-// The tab and its pane on one page. `detail` is what the detail route answers now.
-async function openPage(t) {
-  const page = { sent: [], detail: fixture("api-containers-detail"), tails: [] };
-  swapFetch(t, (url) => {
-    if (String(url).startsWith("/api/containers/detail")) {
-      page.sent.push(String(url));
-      return Promise.resolve(reply(page.detail));
-    }
-    if (String(url).startsWith("/api/containers")) return Promise.resolve(reply(fixture("api-containers")));
-    return Promise.resolve(reply({}, 404));
-  });
-  const shell = loadShell({ window: fakeWindow() });
-  shell.state.$store.projects.fleetThis = { environment: "Windows 11", os: "windows", daemon_name: "pc" };
-  const tab = loadComponent("wbContainers", { from: shell }).scope;
-  const pane = loadComponent("wbContainersDetail", { from: shell }).scope;
-  // The pane's own events, and the one by which it asks the list to drop its selection.
-  listen(shell.window, PANE.split("containers-logs-host")[0], pane);
-  shell.window.addEventListener("workbench:containers-deselect", () => {
-    runIn(tab, binding(LIST, "containers-tab", "@workbench:containers-deselect.window"));
-  });
-  shell.window.addEventListener("workbench:containers-tail", (e) => page.tails.push(e.detail));
-  await tab.load();
-  await flush();
-  // Click the row of the container `name`.
-  page.select = async (name) => {
-    for (const h of valueIn(tab, "hosts()")) {
-      for (const e of h.engines) {
-        const c = e.groups.flatMap((g) => g.rows).find((row) => row.name === name);
-        if (c) runIn(withLocals(tab, { h, e, c }), binding(LIST, "container-row", "@click"));
-      }
-    }
-    await flush();
-  };
-  return Object.assign(page, { tab, pane, window: shell.window });
-}
 
 const fact = (page, label) => valueIn(page.pane, "facts()").find((f) => f.label === label)?.text;
 const shown = (page) => Boolean(valueIn(page.pane, binding(PANE, "containers-detail", "x-show")));

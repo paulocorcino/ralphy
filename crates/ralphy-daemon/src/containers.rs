@@ -16,6 +16,7 @@ mod feed;
 mod followed;
 mod ids;
 mod one;
+mod operate;
 mod reader;
 mod setting;
 #[cfg(test)]
@@ -28,6 +29,7 @@ use feed::Feed;
 pub(crate) use feed::{EngineId, Load, News, Subscription};
 pub(crate) use ids::{EngineKey, ObjectId};
 pub(crate) use one::{Detail, LogEnd};
+pub(crate) use operate::NotDone;
 pub(crate) use setting::set_enabled;
 use setting::Setting;
 
@@ -45,6 +47,7 @@ pub(crate) struct Containers {
     swept: AtomicBool,
     /// What the pages that show the engines hear.
     feed: Feed,
+    names: operate::Names,
 }
 
 /// Which search a read uses.
@@ -82,6 +85,7 @@ impl Containers {
             found: SingleFlight::new(SEARCH_KEPT),
             swept: AtomicBool::new(false),
             feed: Feed::default(),
+            names: operate::Names::default(),
         })
     }
 
@@ -144,7 +148,9 @@ impl Containers {
         let answers = followed::rows(&found, &self.followed())
             .into_iter()
             .map(followed::Row::read);
-        Ok(View::On(join_all(answers).await))
+        let answers = join_all(answers).await;
+        self.names.keep(&answers);
+        Ok(View::On(answers))
     }
 }
 

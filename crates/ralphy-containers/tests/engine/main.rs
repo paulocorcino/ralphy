@@ -11,6 +11,7 @@ mod list;
 mod live;
 mod log_lines;
 mod logs;
+mod operations;
 mod search;
 mod tunnels;
 mod wsl;

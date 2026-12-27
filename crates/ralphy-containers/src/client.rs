@@ -72,7 +72,7 @@ impl Engine {
 }
 
 /// The answer, body included: the limit of `bollard` ends at the headers.
-async fn within<T>(
+pub(crate) async fn within<T>(
     limit: Duration,
     answer: impl Future<Output = Result<T, ClientError>>,
 ) -> Result<T, EngineError> {

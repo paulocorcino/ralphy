@@ -9,7 +9,8 @@ use crate::protocol::Command;
 /// The line a command-socket verb writes, or `None` for a verb that only
 /// reads (D12). The line names the verb and its project, never the
 /// arguments, and it is written when the verb is asked for, before its result.
-/// `file.upload` writes its line after the last part instead ([`upload_event`]).
+/// `file.upload` writes its line after the last part instead ([`upload_event`]),
+/// and an Engine verb when its container is known ([`engine_event`]).
 pub(super) fn command_event(
     verb: Verb,
     cmd: &Command,
@@ -25,7 +26,9 @@ pub(super) fn command_event(
         EffectClass::Native if crate::vault::VaultVerb::of(verb).is_some() => {
             Some(verb_event(cmd, device, actor, ip))
         }
-        EffectClass::Native | EffectClass::Observe | EffectClass::Query => None,
+        EffectClass::Native | EffectClass::Observe | EffectClass::Query | EffectClass::Engine => {
+            None
+        }
         EffectClass::Spawn | EffectClass::Mutate | EffectClass::Write => {
             Some(verb_event(cmd, device, actor, ip))
         }
@@ -42,6 +45,23 @@ fn verb_event(cmd: &Command, device: Option<DeviceId>, actor: Actor, ip: Option<
         .map(audit::clip)
         .filter(|r| !r.is_empty());
     e.ip = ip;
+    e
+}
+
+/// The line of an Engine verb (ADR-0105 D10), with the engine and the container
+/// it changes; a request that is refused before it has a `target` names none.
+pub(super) fn engine_event(
+    cmd: &Command,
+    target: Option<(&str, &str)>,
+    device: Option<DeviceId>,
+    actor: Actor,
+    ip: Option<String>,
+) -> Event {
+    let mut e = verb_event(cmd, device, actor, ip);
+    if let Some((engine, container)) = target {
+        e.engine = Some(audit::clip(engine));
+        e.target = Some(audit::clip(container));
+    }
     e
 }
 

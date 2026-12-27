@@ -131,6 +131,13 @@ pub(crate) struct Event {
     /// On the same line: `created`, `replaced` or `conflict`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub result: Option<String>,
+    /// On the `command` line of an Engine verb: the ID of the engine (ADR-0105 D10).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub engine: Option<String>,
+    /// On the same line: the name of the container, or its ID when this daemon
+    /// has not listed it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
     /// On `device_profile_changed`: the normalized fields that changed.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub changed: Vec<&'static str>,
@@ -168,6 +175,8 @@ impl Event {
             file: None,
             size: None,
             result: None,
+            engine: None,
+            target: None,
             changed: Vec::new(),
             normalized: None,
             client: None,

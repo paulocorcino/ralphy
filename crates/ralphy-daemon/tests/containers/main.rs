@@ -10,6 +10,7 @@ mod detail;
 mod live;
 mod logs;
 mod lost;
+mod operations;
 mod read;
 mod wsl;
 
@@ -196,16 +197,40 @@ impl Daemon {
 
     /// Turns the view on or off, as the settings of the page do.
     async fn switch(&self, on: bool) {
-        let command = json!({ "id": 1, "verb": "containers.enable", "payload": { "enabled": on } });
-        let request = Request::post("/api/command")
-            .header(header::HOST, "127.0.0.1")
-            .header(header::CONTENT_TYPE, "application/json")
-            .body(Body::from(command.to_string()));
-        let (status, reply) = self.send(request).await;
+        let turn = self.command("containers.enable", json!({ "enabled": on }), None);
+        let (status, reply) = turn.await;
         assert_eq!(status, StatusCode::OK, "{reply}");
         let file = std::fs::read_to_string(self.store.path().join("daemon.toml"));
         let file = file.expect("the switch writes the setting");
         assert!(file.contains(&format!("containers = {on}")), "{file}");
+    }
+
+    async fn command(
+        &self,
+        verb: &str,
+        payload: Value,
+        bearer: Option<&str>,
+    ) -> (StatusCode, Value) {
+        self.post("/api/command", verb, payload, bearer).await
+    }
+
+    /// Sends a verb to `path`, as the page or another daemon does.
+    async fn post(
+        &self,
+        path: &str,
+        verb: &str,
+        payload: Value,
+        bearer: Option<&str>,
+    ) -> (StatusCode, Value) {
+        let command = json!({ "id": 1, "verb": verb, "payload": payload });
+        let mut request = Request::post(path)
+            .header(header::HOST, "127.0.0.1")
+            .header(header::CONTENT_TYPE, "application/json");
+        if let Some(token) = bearer {
+            request = request.header(header::AUTHORIZATION, format!("Bearer {token}"));
+        }
+        self.send(request.body(Body::from(command.to_string())))
+            .await
     }
 
     /// The status and the body, as JSON or as text.

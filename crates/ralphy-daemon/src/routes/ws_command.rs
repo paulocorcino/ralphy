@@ -9,6 +9,7 @@ use std::time::Duration;
 
 mod automatic_sleep_verbs;
 mod containers_verbs;
+mod engine_verbs;
 mod host;
 mod oneshot;
 mod preview_verb;
@@ -42,6 +43,8 @@ pub(crate) struct CommandCtx {
     pub(crate) peers_dir: PathBuf,
     pub(crate) daemon_id: Option<String>,
     pub(crate) sessions: Arc<session::SessionManager>,
+    /// The container engines of this machine, which the Engine verbs change.
+    pub(crate) containers: Arc<crate::containers::Containers>,
     pub(crate) secret_ok: bool,
     /// The port this daemon listens on, which a command sent to a peer names.
     pub(crate) bound_port: u16,
@@ -78,6 +81,9 @@ pub(crate) async fn answer_one(ctx: &CommandCtx, cmd: &Command, who: &SocketAudi
     }
     if let Some(reply) = vault_verbs::answer(ctx, cmd, verb, who).await {
         return Answer::Reply(reply);
+    }
+    if let Some(operation) = verb.container_operation() {
+        return Answer::Reply(engine_verbs::answer(ctx, cmd, operation, who).await);
     }
     let own = quota_verbs::answer(ctx, cmd, verb)
         .or_else(|| containers_verbs::answer(ctx, cmd, verb))
@@ -129,7 +135,7 @@ async fn local_reply(
     if verb == dispatch::Verb::FilePreview {
         return preview_verb::here(cmd, &path).await;
     }
-    // `None` only for the `Native` class, which is answered above.
+    // `None` only for the `Native` and `Engine` classes, which are answered above.
     execute_oneshot(
         verb,
         cmd,

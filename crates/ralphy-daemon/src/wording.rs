@@ -108,6 +108,20 @@ pub enum DaemonFailure {
     /// `containers.enable` came with no `enabled` that is true or false.
     ContainersBadOptions,
     ContainersBadTarget,
+    /// An Engine verb came with a bearer: only the ADE may change a container.
+    ContainersOperatorOnly,
+    /// The containers view of this daemon is off.
+    ContainersOff,
+    /// This daemon has no engine with the ID.
+    ContainersNoEngine,
+    /// The engine has no container with the ID.
+    ContainersNoContainer,
+    /// The engine did not answer an operation in time.
+    ContainersEngineLate,
+    /// The engine gave no answer that can be read.
+    ContainersEngineNotReachable,
+    /// The engine answered an operation with an error status.
+    ContainersEngineRefused,
     /// `consoles.survey` came with no `on` that is true or false.
     SurveyBadOptions,
     /// The console survey setting could not be written to `daemon.toml`.
@@ -172,6 +186,13 @@ impl FailureSet for DaemonFailure {
             Self::ContainersSettingNotSaved,
             Self::ContainersBadOptions,
             Self::ContainersBadTarget,
+            Self::ContainersOperatorOnly,
+            Self::ContainersOff,
+            Self::ContainersNoEngine,
+            Self::ContainersNoContainer,
+            Self::ContainersEngineLate,
+            Self::ContainersEngineNotReachable,
+            Self::ContainersEngineRefused,
             Self::SurveyBadOptions,
             Self::SurveySettingNotSaved,
             Self::AutomaticSleepBadOptions,
@@ -229,6 +250,13 @@ impl FailureSet for DaemonFailure {
             Self::ContainersSettingNotSaved => "containers-setting-not-saved",
             Self::ContainersBadOptions => "containers-bad-options",
             Self::ContainersBadTarget => "containers-bad-target",
+            Self::ContainersOperatorOnly => "containers-operator-only",
+            Self::ContainersOff => "containers-off",
+            Self::ContainersNoEngine => "containers-no-engine",
+            Self::ContainersNoContainer => "containers-no-container",
+            Self::ContainersEngineLate => "containers-engine-late",
+            Self::ContainersEngineNotReachable => "containers-engine-not-reachable",
+            Self::ContainersEngineRefused => "containers-engine-refused",
             Self::SurveyBadOptions => "survey-bad-options",
             Self::SurveySettingNotSaved => "survey-setting-not-saved",
             Self::AutomaticSleepBadOptions => "automatic-sleep-bad-options",
@@ -240,6 +268,7 @@ impl FailureSet for DaemonFailure {
         match self {
             Self::RalphyFailed | Self::VaultCheckoutNotFound | Self::VaultUnreadable => &["cause"],
             Self::VaultStepFailed => &["step"],
+            Self::ContainersEngineRefused => &["status"],
             Self::VaultBadVariable | Self::VaultKindNeedsValue => &["field"],
             Self::VaultSameVariable => &["first", "second"],
             Self::VaultPeerOlder => &["env"],
@@ -283,6 +312,12 @@ impl FailureSet for DaemonFailure {
             | Self::ContainersSettingNotSaved
             | Self::ContainersBadOptions
             | Self::ContainersBadTarget
+            | Self::ContainersOperatorOnly
+            | Self::ContainersOff
+            | Self::ContainersNoEngine
+            | Self::ContainersNoContainer
+            | Self::ContainersEngineLate
+            | Self::ContainersEngineNotReachable
             | Self::SurveyBadOptions
             | Self::SurveySettingNotSaved
             | Self::AutomaticSleepBadOptions

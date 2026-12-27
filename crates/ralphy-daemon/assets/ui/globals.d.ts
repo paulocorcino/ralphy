@@ -141,6 +141,10 @@ interface DaemonReplies {
   /** `enabled` is the setting the daemon now keeps. */
   "quota.enable": DaemonReply & { enabled?: boolean };
   "containers.enable": DaemonReply & { enabled?: boolean };
+  /** The operations on a container: `ok` also when it already was so. */
+  "engine.container.start": DaemonReply;
+  "engine.container.stop": DaemonReply;
+  "engine.container.restart": DaemonReply;
   /** The setting the daemon now keeps. */
   "consoles.automatic-sleep": DaemonReply & { on?: boolean; minutes?: number };
   "consoles.automatic-sleep.status": DaemonReply & { on?: boolean; minutes?: number };

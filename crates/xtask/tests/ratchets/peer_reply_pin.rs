@@ -153,7 +153,9 @@ const NOT_PEER_REPLIES: &[(&str, &str, &str)] = &[
 /// An `EngineAnswer` gains the optional `code`: without one the page shows the text with no code.
 /// The types of `GET /api/containers/detail` join the list at version 7: no older daemon has the
 /// route, and the page asks only this daemon.
-const PEER_REPLY_PIN: (u32, u64) = (7, 0xf389_e75a_0b53_2e10);
+/// `DaemonReplies` gains the Engine verbs: they are not relayed to a peer, and their reply has no
+/// field but `status`.
+const PEER_REPLY_PIN: (u32, u64) = (7, 0x8b73_a608_d92a_130d);
 
 /// Where `PEER_PROTOCOL_VERSION` is, from the repo root.
 const PEER_RS: &str = "crates/ralphy-daemon/src/peer.rs";

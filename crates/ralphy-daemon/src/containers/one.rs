@@ -75,7 +75,7 @@ fn is_gone(error: &EngineError) -> bool {
 }
 
 /// An engine of the view, with its client or its last failure.
-type Client = (followed::Row, Result<Engine, Box<EngineAnswer>>);
+pub(super) type Client = (followed::Row, Result<Engine, Box<EngineAnswer>>);
 
 impl Containers {
     /// The container `id` of `engine` now.
@@ -135,7 +135,7 @@ impl Containers {
     }
 
     /// `None` when this daemon has no engine with this ID.
-    async fn client(&self, engine: &EngineKey) -> anyhow::Result<Option<Client>> {
+    pub(super) async fn client(&self, engine: &EngineKey) -> anyhow::Result<Option<Client>> {
         let found = self.found_by(Search::Kept).await?;
         let mut rows = followed::rows(&found, &self.followed()).into_iter();
         Ok(rows.find_map(|row| {

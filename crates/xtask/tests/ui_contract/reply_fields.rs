@@ -25,6 +25,18 @@ const FLAT_REPLIES: &[(&str, &str)] = &[
         "crates/ralphy-daemon/src/routes/ws_command/containers_verbs.rs",
     ),
     (
+        "engine.container.start",
+        "crates/ralphy-daemon/src/routes/ws_command/engine_verbs.rs",
+    ),
+    (
+        "engine.container.stop",
+        "crates/ralphy-daemon/src/routes/ws_command/engine_verbs.rs",
+    ),
+    (
+        "engine.container.restart",
+        "crates/ralphy-daemon/src/routes/ws_command/engine_verbs.rs",
+    ),
+    (
         "consoles.survey",
         "crates/ralphy-daemon/src/routes/ws_command/survey_verbs.rs",
     ),

@@ -1,0 +1,86 @@
+/* ---------------------------------------------------------------------------
+   The operations of the detail pane of the Containers tab: which ones the
+   state of a container offers, and the call of one (ADR-0105 D10).
+
+   `wbContainersDetail` (`wb-containers-detail.ts`) has the buttons and keeps
+   which operation runs.
+   --------------------------------------------------------------------------- */
+import type { ContainerState } from "./wb-containers-wire.d.ts";
+import type { Selection } from "./wb-containers.ts";
+import { WBFail } from "./wb-fail.ts";
+
+export type Operation = "start" | "stop" | "restart";
+
+/** A button of the header; `doing` is on the one whose operation runs. */
+export type Action = { operation: Operation; label: string; icon: string; doing: boolean };
+
+const WORDS: Record<Operation, { label: string; doing: string; icon: string; failed: string }> = {
+  start: {
+    label: "Start",
+    doing: "Starting…",
+    icon: "play",
+    failed: "Could not start the container.",
+  },
+  stop: {
+    label: "Stop",
+    doing: "Stopping…",
+    icon: "square",
+    failed: "Could not stop the container.",
+  },
+  restart: {
+    label: "Restart",
+    doing: "Restarting…",
+    icon: "rotate-cw",
+    failed: "Could not restart the container.",
+  },
+};
+
+const OF_STOPPED: Operation[] = ["start"];
+const OF_RUNNING: Operation[] = ["restart", "stop"];
+
+function offered(state: ContainerState): Operation[] {
+  switch (state) {
+    case "created":
+    case "exited":
+    case "stopped":
+      return OF_STOPPED;
+    case "running":
+    case "paused":
+    case "restarting":
+      return OF_RUNNING;
+    case "removing":
+    case "dead":
+    case "stopping":
+    case "unknown":
+      return [];
+    default: {
+      const other: never = state;
+      return other;
+    }
+  }
+}
+
+/** The buttons for `state`. The state can change before the operation `doing` ends, and its
+ * button stays until then. */
+export function actionsOf(state: ContainerState | null, doing: Operation | null): Action[] {
+  let shown = state === null ? [] : offered(state);
+  if (doing !== null) shown = doing === "start" ? OF_STOPPED : OF_RUNNING;
+  return shown.map((operation) => {
+    const { label, doing: progress, icon } = WORDS[operation];
+    const runs = operation === doing;
+    return { operation, label: runs ? progress : label, icon, doing: runs };
+  });
+}
+
+/** Do `operation` on the container `target`: "", or why it was not done. */
+export async function operate(target: Selection, operation: Operation): Promise<string> {
+  const { daemon, engine, id } = target;
+  const { failed } = WORDS[operation];
+  try {
+    const payload = { daemon, engine, id };
+    const reply = await window.WBDaemon.observe(`engine.container.${operation}`, payload);
+    return WBFail.isError(reply) ? WBFail.failed(reply, failed) : "";
+  } catch {
+    return WBFail.failed({ status: "error", reason: WBFail.transport }, failed);
+  }
+}

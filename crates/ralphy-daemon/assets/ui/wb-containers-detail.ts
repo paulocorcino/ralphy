@@ -5,13 +5,16 @@
    `wbContainersDetail` is on the pane, beside `wbContainers`, which holds the
    selection and tells it as an event. It reads the container when the selection
    or the list changes: the daemon tells a change of the list, and the detail has
-   no frame of its own. It tells the Logs tab which log to follow. A value that
+   no frame of its own. It has the buttons that start, stop and restart the
+   container (`wb-containers-actions.ts`). It tells the Logs tab which log to follow. A value that
    may not be shown is one mark, whatever its length.
 
    `main.ts` registers it as `wbContainersDetail` (ADR-0075 D5).
    --------------------------------------------------------------------------- */
-import { component } from "./wb-alpine.ts";
+import { component, emptyRecord } from "./wb-alpine.ts";
 import { apiFetch } from "./wb-api.ts";
+import { actionsOf, operate } from "./wb-containers-actions.ts";
+import type { Operation } from "./wb-containers-actions.ts";
 import { stateText } from "./wb-containers-view.ts";
 import type {
   ContainerDetail,
@@ -129,6 +132,8 @@ function dotOf(state: ContainerState, health: string, code: number | null) {
 const sameContainer = (a: Selection | null, b: Selection | null) =>
   a?.daemon === b?.daemon && a?.engine === b?.engine && a?.id === b?.id;
 
+const keyOf = ({ daemon, engine, id }: Selection) => `${daemon ?? ""}/${engine}/${id}`;
+
 function queryOf({ daemon, engine, id }: Selection): Record<string, string> {
   return daemon === null ? { engine, id } : { daemon, engine, id };
 }
@@ -144,6 +149,10 @@ export function wbContainersDetail() {
     running: false,
     /** Whether the tab keeps its channel. */
     holding: false,
+    /** The operation that runs on each container, by `keyOf`. */
+    doing: emptyRecord<Operation | null>(),
+    /** Why the last operation was not done. */
+    failure: "",
 
     select({ selected, holding }: { selected: Selection | null; holding: boolean }) {
       this.holding = holding;
@@ -152,6 +161,7 @@ export function wbContainersDetail() {
       if (!same) {
         this.detail = null;
         this.running = false;
+        this.failure = "";
         this.notice = selected === null ? "" : "Reading the container…";
       }
       this.tell();
@@ -187,6 +197,30 @@ export function wbContainersDetail() {
     tell() {
       const target = this.holding && this.view === "logs" ? this.target : null;
       sendWindow(window, "workbench:containers-tail", { target, running: this.running });
+    },
+    /** The operation that runs on the container of the pane. */
+    current() {
+      return this.target === null ? null : (this.doing[keyOf(this.target)] ?? null);
+    },
+    working() {
+      return this.current() !== null;
+    },
+    actions() {
+      return actionsOf(this.detail?.state ?? null, this.current());
+    },
+    // The buttons wait for the new state: a stopped container offers no Stop.
+    async operate(operation: Operation) {
+      const { target } = this;
+      if (target === null || this.working()) return;
+      const key = keyOf(target);
+      this.failure = "";
+      this.doing[key] = operation;
+      const failure = await operate(target, operation);
+      if (sameContainer(this.target, target)) {
+        this.failure = failure;
+        await this.read(target);
+      }
+      this.doing[key] = null;
     },
     back() {
       sendWindow(window, "workbench:containers-deselect");
