@@ -74,6 +74,12 @@
         }
       },
       {
+        "key": "com.microsoft.wsl.container.metadata",
+        "value": {
+          "masked": true
+        }
+      },
+      {
         "key": "example.token",
         "value": {
           "masked": true

@@ -167,7 +167,8 @@ impl FoundEngine {
     pub async fn read(&self) -> EngineAnswer {
         match &self.standing {
             Standing::Failed(answer) => answer.clone(),
-            Standing::Reached(reached) => match reached.engine.containers().await {
+            Standing::Reached(reached) => match reached.engine.containers(reached.facts.kind).await
+            {
                 Ok(list) => EngineAnswer {
                     shell: self.shell_offer(),
                     ..EngineAnswer::ready(&reached.facts, list)

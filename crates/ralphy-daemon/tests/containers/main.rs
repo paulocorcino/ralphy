@@ -35,7 +35,7 @@ use std::time::{Duration, Instant};
 use axum::body::Body;
 use axum::http::{header, Request, StatusCode};
 use http_body_util::BodyExt as _;
-use ralphy_containers::{EngineSearch, Limits, Place, TunnelCommand};
+use ralphy_containers::{EngineKind, EngineSearch, Limits, Place, Programs, TunnelCommand};
 use ralphy_daemon::auth::AuthState;
 use ralphy_daemon::identity::Identity;
 use ralphy_daemon::{router_with_engines, StorePaths};
@@ -157,6 +157,14 @@ impl Daemon {
         limits: &Limits,
     ) -> Self {
         Self::searching(EngineSearch::of(places, Self::patient(limits)), auth)
+    }
+
+    /// A daemon whose only engine is `engine`, which is also the `wslc` of the machine:
+    /// what a tunnel reaches is WSL containers, and those start by their program.
+    fn of(engine: &Fake, auth: Arc<AuthState>) -> Self {
+        let search = EngineSearch::of([engine.place()], Self::patient(&Limits::default()));
+        let programs = Programs::default().with(EngineKind::WslContainers, engine.command());
+        Self::searching(search.with_programs(programs), auth)
     }
 
     /// Longer than the fake takes to start on a busy machine.

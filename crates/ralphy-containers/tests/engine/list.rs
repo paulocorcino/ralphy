@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use ralphy_containers::Limits;
+use ralphy_containers::{EngineKind, Limits};
 use serde_json::{json, Map, Value};
 
 use crate::Fake;
@@ -13,7 +13,10 @@ const LISTED: &str = include_str!("../fixtures/docker/containers_json.json");
 async fn a_list_answer_holds_no_value_outside_the_field_list() {
     let fake = Fake::new("docker", "1.44");
     let engine = fake.connect(&Limits::default()).await.expect("it connects");
-    let list = engine.containers().await.expect("the fake has a list");
+    let list = engine
+        .containers(EngineKind::DockerLinux)
+        .await
+        .expect("the fake has a list");
     let answer = serde_json::to_value(&list).expect("an answer is JSON");
     // Every value of the fixture that may not be shown has this word.
     assert!(LISTED.matches("forbidden").count() > 20);
@@ -71,7 +74,10 @@ async fn the_list_stops_at_2000_and_counts_the_rest() {
         write_engine_with(made, fixtures.path());
         let fake = Fake::serving(fixtures.path(), "1.44");
         let engine = fake.connect(&Limits::default()).await.expect("it connects");
-        let list = engine.containers().await.expect("the fake has a list");
+        let list = engine
+            .containers(EngineKind::DockerLinux)
+            .await
+            .expect("the fake has a list");
         assert_eq!((list.containers.len(), list.more), (kept, more));
         let oldest = list.containers.last().map(|kept| kept.id.as_str());
         assert_eq!(oldest, Some("container-2000"));

@@ -1,14 +1,16 @@
 //! WSL containers (ADR-0105 D2, D4): the fixed arguments that reach the engine
-//! in the session of this account, and the end of the tunnels that a dead
-//! daemon left there.
+//! in the session of this account, the start of a container, and the end of the
+//! tunnels that a dead daemon left there.
 
 use std::io;
-use std::process::Stdio;
+use std::process::{Child, Stdio};
 use std::time::{Duration, Instant};
 
 use ralphy_proc_util::{no_window, output_within, OutputError};
 
-use crate::{SearchFailed, TunnelCommand, TunnelEnd};
+use crate::error::of_io;
+use crate::tunnel::ProgramFailed;
+use crate::{EngineCause, EngineError, EngineText, SearchFailed, TunnelCommand, TunnelEnd};
 
 /// The variable that marks the process of a tunnel in the session.
 const MARKER: &str = "RALPHY_ENGINE_TUNNEL";
@@ -111,16 +113,63 @@ fn old_tunnels<'a>(listed: &'a str, current: &TunnelMarker) -> Vec<&'a str> {
         .collect()
 }
 
-/// What `command` prints, when it ends well in time.
-fn run(command: &TunnelCommand) -> Result<String, SweepFailed> {
+/// Starts the container `id` with `program`, which is `wslc` with no arguments. A start
+/// by the API of the engine leaves the service of Windows without the container: its
+/// ports of Windows are closed and `wslc exec` refuses it (measured, `wslc` 3.0.5).
+pub(crate) async fn start_container(
+    program: &TunnelCommand,
+    id: &str,
+    limit: Duration,
+) -> Result<(), EngineError> {
+    if !is_whole_id(id) {
+        return Err(EngineCause::Refused { status: 404 }.into());
+    }
+    let command = program.clone().and(["start", id]);
+    let until = Instant::now() + limit;
+    let started = tokio::task::spawn_blocking(move || start(&command, until)).await;
+    started.unwrap_or_else(|stopped| {
+        log::warn!("the start of a WSL container stopped: {stopped}");
+        Err(EngineCause::NotReachable.into())
+    })
+}
+
+/// A name or a short ID can become that of another container.
+fn is_whole_id(id: &str) -> bool {
+    let hex = |byte: u8| matches!(byte, b'0'..=b'9' | b'a'..=b'f');
+    id.len() == 64 && id.bytes().all(hex)
+}
+
+fn start(command: &TunnelCommand, until: Instant) -> Result<(), EngineError> {
+    let child = spawn(command).map_err(|error| of_io(&error))?;
+    let output = match output_within(child, Some(until), SESSION_OUTPUT) {
+        Ok(output) => output,
+        Err(OutputError::TooSlow) => return Err(EngineCause::TimedOut.into()),
+        Err(error @ (OutputError::TooMuch | OutputError::Io(_))) => {
+            log::warn!("the start of a WSL container {error}");
+            return Err(EngineCause::NotReachable.into());
+        }
+    };
+    let Some(end) = TunnelEnd::of(output.status, &output.stderr) else {
+        return Ok(());
+    };
+    let text = EngineText::of(&String::from_utf8_lossy(&output.stderr));
+    Err(EngineError::of_program(ProgramFailed { end, text }))
+}
+
+fn spawn(command: &TunnelCommand) -> io::Result<Child> {
     let mut command = command.as_std();
     command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     no_window(&mut command);
+    command.spawn()
+}
+
+/// What `command` prints, when it ends well in time.
+fn run(command: &TunnelCommand) -> Result<String, SweepFailed> {
     let until = Instant::now() + SESSION_CALL;
-    let output = output_within(command.spawn()?, Some(until), SESSION_OUTPUT)?;
+    let output = output_within(spawn(command)?, Some(until), SESSION_OUTPUT)?;
     match TunnelEnd::of(output.status, &output.stderr) {
         Some(end) => Err(SweepFailed::Ended(end)),
         None => Ok(String::from_utf8_lossy(&output.stdout).into_owned()),

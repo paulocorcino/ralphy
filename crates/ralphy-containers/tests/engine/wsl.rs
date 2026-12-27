@@ -112,7 +112,7 @@ async fn a_dead_stream_ends_with_an_error() {
         let said = async {
             fake.wait_for("streaming", 2).await;
             engine
-                .containers()
+                .containers(EngineKind::DockerLinux)
                 .await
                 .expect("a tunnel beside the streams");
             assert_eq!(fake.count("open"), 3, "each stream holds a tunnel");
@@ -132,7 +132,7 @@ async fn a_dead_stream_ends_with_an_error() {
     assert_eq!(heard, Ok([Some(Ok(())), died, None]));
 
     engine
-        .containers()
+        .containers(EngineKind::DockerLinux)
         .await
         .expect("the other tunnel still answers");
 }

@@ -19,6 +19,7 @@ mod load;
 pub(crate) mod origin;
 mod size;
 mod values;
+mod windows_ports;
 
 pub(crate) use detail::container_detail;
 pub use detail::{
@@ -128,7 +129,7 @@ pub enum ContainerState {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Port {
     pub private: u16,
-    /// The port of the host, when the port is published.
+    /// The port of the host, when the port is published and the port is known.
     pub public: Option<u16>,
     /// The address of the host it is published on.
     pub ip: Option<String>,
@@ -178,10 +179,12 @@ fn podman_id(info: &SystemInfo) -> Option<String> {
     Some(format!("podman-{hash:x}"))
 }
 
-pub(crate) fn container(listed: ContainerSummary) -> EngineContainer {
+pub(crate) fn container(kind: EngineKind, listed: ContainerSummary) -> EngineContainer {
     let networks = listed
         .network_settings
         .and_then(|settings| settings.networks);
+    let labels = listed.labels.unwrap_or_default();
+    let ports = listed.ports.unwrap_or_default().into_iter().map(port);
     EngineContainer {
         id: listed.id.unwrap_or_default(),
         name: listed.names.and_then(|names| own_name(&names)),
@@ -190,14 +193,9 @@ pub(crate) fn container(listed: ContainerSummary) -> EngineContainer {
         state: state(listed.state),
         status: listed.status,
         created: listed.created,
-        ports: listed
-            .ports
-            .unwrap_or_default()
-            .into_iter()
-            .map(port)
-            .collect(),
+        ports: windows_ports::on_the_host(kind, ports.collect(), &labels),
         networks: networks.unwrap_or_default().into_keys().collect(),
-        compose: compose(&listed.labels.unwrap_or_default()),
+        compose: compose(&labels),
     }
 }
 
@@ -250,7 +248,7 @@ fn protocol(reported: PortSummaryTypeEnum) -> Option<Protocol> {
     }
 }
 
-fn state(reported: Option<ContainerSummaryStateEnum>) -> ContainerState {
+pub(crate) fn state(reported: Option<ContainerSummaryStateEnum>) -> ContainerState {
     use ContainerSummaryStateEnum as Reported;
     match reported {
         Some(Reported::CREATED) => ContainerState::Created,

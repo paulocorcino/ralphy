@@ -79,6 +79,16 @@ test("an operation shows its progress and its error", async (t) => {
   assert.equal(failure(page), "", "another selection takes it away too");
 });
 
+test("a restart that did not start the container again says that it is stopped", async (t) => {
+  const page = await openPage(t);
+  await page.select("shop-db-1");
+  page.command = () => fixture("engine.container.restart--left-stopped");
+  click(page, "Restart");
+  await flush();
+  const shown = "The container is stopped and did not start again: a port of this container is already in use.";
+  assert.equal(failure(page), shown);
+});
+
 test("the buttons follow the state of the container", async (t) => {
   const page = await openPage(t);
   const held = holdCommands(page);

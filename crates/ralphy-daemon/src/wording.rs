@@ -124,6 +124,8 @@ pub enum DaemonFailure {
     ContainersEngineNotReachable,
     /// The engine answered an operation with an error status.
     ContainersEngineRefused,
+    /// The program of the engine did not start a container.
+    ContainersProgramFailed,
     /// A shell was asked for, and this computer has not the program that opens it.
     ContainersNoProgram,
     /// A shell was asked for in a container that has none.
@@ -204,6 +206,7 @@ impl FailureSet for DaemonFailure {
             Self::ContainersEngineLate,
             Self::ContainersEngineNotReachable,
             Self::ContainersEngineRefused,
+            Self::ContainersProgramFailed,
             Self::ContainersNoProgram,
             Self::ContainersNoShell,
             Self::ContainersNotSent,
@@ -273,6 +276,7 @@ impl FailureSet for DaemonFailure {
             Self::ContainersEngineLate => "containers-engine-late",
             Self::ContainersEngineNotReachable => "containers-engine-not-reachable",
             Self::ContainersEngineRefused => "containers-engine-refused",
+            Self::ContainersProgramFailed => "containers-program-failed",
             Self::ContainersNoProgram => "containers-no-program",
             Self::ContainersNoShell => "containers-no-shell",
             Self::ContainersNotSent => "containers-not-sent",
@@ -341,6 +345,7 @@ impl FailureSet for DaemonFailure {
             | Self::ContainersPortInUse
             | Self::ContainersEngineLate
             | Self::ContainersEngineNotReachable
+            | Self::ContainersProgramFailed
             | Self::ContainersNoShell
             | Self::SurveyBadOptions
             | Self::SurveySettingNotSaved

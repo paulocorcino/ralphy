@@ -88,10 +88,10 @@ pub(crate) fn container_origin(read: Read, most: usize) -> (ContainerOrigin, Lab
     let endpoints = inspected.network_settings.clone();
     let endpoints = endpoints.and_then(|settings| settings.networks);
     // The run command has a name for each item of the detail: half is enough for it.
-    let detail = container_detail(inspected, most / 2);
+    let detail = container_detail(read.kind, inspected, most / 2);
     let image = read.image;
     let of_image = image.as_ref().map(|image| &image.config);
-    let given = run::Given::of(&config, &host, of_image);
+    let given = run::Given::of(read.kind, &config, &host, of_image);
     let known = dockerfile::Known {
         variables: names(config.env.as_ref()),
         labels: config

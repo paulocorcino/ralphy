@@ -10,8 +10,10 @@ use bollard::models::{
 use serde::Serialize;
 
 use super::size::Room;
+use super::windows_ports::on_the_host;
 use super::{command, compose, state, Command, ComposeProject, ContainerState, Masked};
 use super::{Port, Protocol};
+use crate::EngineKind;
 
 mod health;
 
@@ -97,6 +99,7 @@ pub struct Label {
 
 /// The detail in `inspected`, in at most `most` bytes of JSON.
 pub(crate) fn container_detail(
+    kind: EngineKind,
     inspected: ContainerInspectResponse,
     most: usize,
 ) -> ContainerDetail {
@@ -123,7 +126,7 @@ pub(crate) fn container_detail(
         restart: restart(&host, inspected.restart_count),
         limits: limits(&host),
         compose: compose(&labels),
-        ports: ports(network.ports, host.port_bindings),
+        ports: on_the_host(kind, ports(network.ports, host.port_bindings), &labels),
         networks: sorted(network.networks.unwrap_or_default().into_keys()),
         mounts: inspected
             .mounts

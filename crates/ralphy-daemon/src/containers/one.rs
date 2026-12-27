@@ -2,7 +2,7 @@
 //! log follow. Its origin is read in the same way.
 
 use ralphy_containers::{ContainerDetail, Engine, EngineAnswer, EngineCause};
-use ralphy_containers::{EngineError, EngineReason, EngineState, EngineText};
+use ralphy_containers::{EngineError, EngineKind, EngineReason, EngineState, EngineText};
 use tokio::time::Instant;
 
 use super::{followed, Containers, EngineKey, ObjectId, Search};
@@ -91,8 +91,8 @@ impl Containers {
         engine: &EngineKey,
         id: &ObjectId,
     ) -> anyhow::Result<OneRead<Detail>> {
-        let read = self.read_one(engine, async |_, client| {
-            let container = Box::new(client.detail(id.as_str()).await?);
+        let read = self.read_one(engine, async |kind, client| {
+            let container = Box::new(client.detail(kind, id.as_str()).await?);
             Ok(Detail { container })
         });
         read.await
@@ -102,7 +102,7 @@ impl Containers {
     pub(super) async fn read_one<T>(
         &self,
         engine: &EngineKey,
-        read: impl AsyncFnOnce(&followed::Row, &Engine) -> Result<T, EngineError>,
+        read: impl AsyncFnOnce(EngineKind, &Engine) -> Result<T, EngineError>,
     ) -> anyhow::Result<OneRead<T>> {
         if !self.enabled() {
             return Ok(OneRead::Off);
@@ -112,7 +112,10 @@ impl Containers {
             Some((_, Err(failure))) => return Ok((*failure).into()),
             None => return Ok(OneRead::NoEngine),
         };
-        Ok(match read(&row, &client).await {
+        let Some(kind) = row.kind() else {
+            return Ok(OneRead::NoEngine);
+        };
+        Ok(match read(kind, &client).await {
             Ok(read) => OneRead::Ready(read),
             Err(error) if is_gone(&error) => OneRead::NoContainer,
             Err(error) => row.unread(error).into(),

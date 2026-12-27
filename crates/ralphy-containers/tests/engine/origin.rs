@@ -464,6 +464,8 @@ async fn a_reveal_gives_the_values_that_the_detail_marks() {
     let values = values.expect("the fake has the container");
     assert!(!format!("{values:?}").contains("forbidden"), "{values:?}");
     let label = |key: &str, value: &str| json!({ "key": key, "value": value });
+    let wslc = "com.microsoft.wsl.container.metadata";
+    let ports = fixture(&container())["Config"]["Labels"][wslc].take();
     let wanted = json!({
         "environment": [
             { "name": "DATABASE_URL", "value": "postgres://sa:forbidden=env@db/shop" },
@@ -479,6 +481,7 @@ async fn a_reveal_gives_the_values_that_the_detail_marks() {
             label("com.docker.compose.project.config_files", "/forbidden/shop/compose.yaml"),
             label("com.docker.compose.project.working_dir", "/forbidden/shop"),
             label("com.docker.compose.service", "api"),
+            { "key": wslc, "value": ports },
             label("example.token", "forbidden-label-value"),
         ],
         "mounts": [

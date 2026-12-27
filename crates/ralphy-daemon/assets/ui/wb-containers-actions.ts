@@ -6,7 +6,7 @@
    `wbContainersDetail` (`wb-containers-detail.ts`) has the buttons and keeps
    which operation runs.
    --------------------------------------------------------------------------- */
-import type { ContainerState, DaemonContainers } from "./wb-containers-wire.d.ts";
+import type { ContainerState, DaemonContainers, OperationReply } from "./wb-containers-wire.d.ts";
 import type { Selection } from "./wb-containers.ts";
 import { WBFail } from "./wb-fail.ts";
 
@@ -36,6 +36,7 @@ const WORDS: Record<Operation, { label: string; doing: string; icon: string; fai
   },
 };
 
+const LEFT_STOPPED = "The container is stopped and did not start again.";
 const OF_STOPPED: Operation[] = ["start"];
 const OF_RUNNING: Operation[] = ["restart", "stop"];
 
@@ -98,14 +99,17 @@ export type NotDone = { cause: string; engineText: string };
 export async function operate(target: Selection, operation: Operation): Promise<NotDone | null> {
   const { daemon, engine, id } = target;
   const { failed } = WORDS[operation];
+  // A peer that gave no answer may still do it: that is no "could not".
+  const causeOf = (reply: OperationReply) => {
+    const unknown = WBFail.codeOf(reply) === "containers-result-unknown";
+    if (unknown) return WBFail.cause(reply, failed);
+    return WBFail.failed(reply, reply.left_stopped === true ? LEFT_STOPPED : failed);
+  };
   try {
     const payload = { daemon, engine, id };
     const reply = await window.WBDaemon.observe(`engine.container.${operation}`, payload);
     if (!WBFail.isError(reply)) return null;
-    // A peer that gave no answer may still do it: that is no "could not".
-    const unknown = WBFail.codeOf(reply) === "containers-result-unknown";
-    const cause = unknown ? WBFail.cause(reply, failed) : WBFail.failed(reply, failed);
-    return { cause, engineText: reply.engine_text ?? "" };
+    return { cause: causeOf(reply), engineText: reply.engine_text ?? "" };
   } catch {
     const cause = WBFail.failed({ status: "error", reason: WBFail.transport }, failed);
     return { cause, engineText: "" };

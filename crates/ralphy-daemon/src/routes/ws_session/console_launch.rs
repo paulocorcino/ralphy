@@ -141,7 +141,7 @@ pub(super) fn failed(failure: DaemonFailure) -> Opened {
     Opened::Refused(Refusal::Fail(failure.failure(&[]), None))
 }
 
-fn not_opened(NotDone { why, text }: NotDone) -> Opened {
+fn not_opened(NotDone { why, text, .. }: NotDone) -> Opened {
     // Nothing was started, so "it may still do it" is not true here.
     let why = if why == Why::TimedOut {
         Why::NotReachable

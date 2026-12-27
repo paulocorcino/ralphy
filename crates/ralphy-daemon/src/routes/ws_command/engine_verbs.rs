@@ -95,11 +95,23 @@ async fn here(
     };
     match done {
         Ok(reply) => reply,
-        Err(NotDone { why, text }) => {
+        Err(NotDone {
+            why,
+            text,
+            left_stopped,
+        }) => {
             let reply = failure_reply(&not_done_failure(why));
-            with_engine_text(reply, text.as_ref())
+            left_stopped_in(with_engine_text(reply, text.as_ref()), left_stopped)
         }
     }
+}
+
+/// `reply` of a restart that failed, with the fact that the container is stopped now.
+fn left_stopped_in(mut reply: serde_json::Value, left_stopped: bool) -> serde_json::Value {
+    if let Some(fields) = reply.as_object_mut().filter(|_| left_stopped) {
+        fields.insert("left_stopped".to_owned(), true.into());
+    }
+    reply
 }
 
 /// Relays the verb to the peer `daemon`, which writes the audit line. The only line here
@@ -152,6 +164,7 @@ pub(crate) fn not_done_failure(why: Why) -> Failure {
         Why::PortInUse => plain(DaemonFailure::ContainersPortInUse),
         Why::TimedOut => plain(DaemonFailure::ContainersEngineLate),
         Why::NotReachable => plain(DaemonFailure::ContainersEngineNotReachable),
+        Why::ProgramFailed => plain(DaemonFailure::ContainersProgramFailed),
         Why::Refused(status) => {
             let status = status.to_string();
             DaemonFailure::ContainersEngineRefused.failure(&[("status", &status)])

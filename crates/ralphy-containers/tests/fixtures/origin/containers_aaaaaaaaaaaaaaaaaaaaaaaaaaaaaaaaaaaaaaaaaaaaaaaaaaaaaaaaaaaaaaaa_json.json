@@ -97,6 +97,7 @@
       "com.docker.compose.service": "api",
       "com.docker.compose.project.working_dir": "/forbidden/shop",
       "com.docker.compose.project.config_files": "/forbidden/shop/compose.yaml",
+      "com.microsoft.wsl.container.metadata": "{\"V1\":{\"Image\":\"forbidden-image-of-the-label\",\"Ports\":[{\"BindingAddress\":\"127.0.0.1\",\"ContainerPort\":80,\"Family\":2,\"HostPort\":8080,\"Protocol\":6,\"VmPort\":8080}]}}",
       "example.token": "forbidden-label-value"
     }
   },

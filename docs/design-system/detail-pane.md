@@ -105,8 +105,8 @@ From `wb-containers-detail.part.html`:
   and the last line goes. With no line kept, only the note shows.
 - **Network:** tables as the mounts table, `.containers-mounts`, and the
   containers it reaches as [badges](./chip-badge.md). A published port has
-  `Open` or `Copy address`; while the container does not run, only `Copy
-  address`. A port that the engine has not chosen yet has no row. Up to 480px of the tab a table scrolls sideways.
+  `Copy address`, and `Open` beside it when a browser of this computer can open
+  it and the container runs. A port that the engine has not chosen yet has no row. Up to 480px of the tab a table scrolls sideways.
 - **Log:** `.containers-log`, on `--window-bg`, the lines as text nodes. A
   line of an error is in `--danger`. Above it: `All` and `Errors`, the
   checkboxes `Follow` and `Time`, and the number of lines. With `Errors` on,

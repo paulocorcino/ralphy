@@ -5,7 +5,7 @@
 use std::path::{Component, Path, Prefix};
 use std::time::Duration;
 
-use ralphy_containers::{Change, ContainerNetwork, ContainerOrigin, EngineCause};
+use ralphy_containers::{Change, ContainerNetwork, ContainerOrigin};
 use ralphy_containers::{LabelPaths, Layer, RebuiltDockerfile, RunShell};
 
 use super::one::OneRead;
@@ -89,9 +89,7 @@ impl Containers {
         id: &ObjectId,
         registry: &Path,
     ) -> anyhow::Result<OneRead<Origin>> {
-        let read = self.read_one(engine, async |row, client| {
-            let kind = row.found().answered().map(|(_, facts)| facts.kind);
-            let kind = kind.ok_or(EngineCause::NotReachable)?;
+        let read = self.read_one(engine, async |kind, client| {
             let (origin, paths) = client.origin(kind, id.as_str()).await?;
             let registry = registry.to_owned();
             let files = found_within(FILES_LIMIT, move || files(&registry, &paths)).await;

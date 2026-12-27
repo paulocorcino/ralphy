@@ -236,7 +236,7 @@
     "containers-engine-late": {
       "cause": "the engine did not answer in time",
       "remedy": "It may still do it.",
-      "note": "An engine gave no answer to a start within 20 seconds, or to a stop or a restart within the stop time of the container and 10 seconds more, at most 50 in all. The operation may still end well: it is what the engine was asked to do."
+      "note": "An engine gave no answer to a start within 20 seconds, or to a stop or a restart within the stop time of the container and 10 seconds more, at most 50 in all. The operation may still end well: it is what the engine was asked to do. A restart on Podman and of a WSL container is a stop and then a start, so when the stop is late the container is not started."
     },
     "containers-engine-not-reachable": {
       "cause": "the engine does not answer",
@@ -245,6 +245,10 @@
     "containers-engine-refused": {
       "cause": "the engine refused it with error {status}",
       "note": "The engine answered a start, a stop or a restart with an HTTP error status. Its own text is beside it, for the operator only."
+    },
+    "containers-program-failed": {
+      "cause": "wslc reported an error",
+      "note": "A start or a restart of a WSL container. The daemon ran wslc, and it ended with an error that is not a port in use. Its own text is beside it, for the operator only."
     },
     "containers-no-program": {
       "cause": "{program} is not installed on this computer",

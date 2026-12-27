@@ -505,6 +505,52 @@ write `/bin/sh -c <command>`.
 - Another tool writes what it wants: the first entry of `debian` is
   `# debian.sh --arch 'amd64' out/ …`.
 
+## F — Start, stop and ports on real engines, measured on 2026-12-27
+
+An end-to-end check on the three engines found what no fake engine showed. One
+container answered on a published port (`nc`), and each row asked its port, its
+engine and its own program. `wslc` 3.0.5, Podman 3.4.4.
+
+**F1. Who tells the service of Windows.** 🔬 "Port" is a real connection from
+Windows, "exec" is `wslc exec`, and "list" is `wslc list -a`.
+
+| After | Port | exec | list | Engine |
+| --- | --- | --- | --- | --- |
+| `wslc run` | answers | works | Up, with the port | running |
+| `wslc stop` | closed | refused | Exited | exited |
+| `wslc start` | answers | works | Up, with the port | running |
+| API stop | closed | refused | Exited | exited |
+| API stop, then `wslc start` (24 of 24) | answers | works | Up, with the port | running |
+| API restart, or API start | **closed** | **refused** | Up, with no port | running |
+| then `wslc stop` (exit code 0) | closed | refused | Up | **running** |
+| then `wslc start` | closed | refused | Up | exit code 1, `E_FAIL` |
+
+- `wslc stop` keeps the container's own stop time, as the API does: 3.2 s for a
+  program that ignores TERM, with `--stop-timeout 3`.
+- 20 times, `wslc start` came right after the API stop of a program that ends
+  at once: no start was lost.
+- `wslc start` of a container that runs, and `wslc stop` of one that does not,
+  end with exit code 0.
+- A container that its restart policy starts again keeps its port and its exec.
+
+**F2. The codes of `wslc start`.** 🔬 `WSAEADDRINUSE` for a port that a
+container or a Windows program has; `WSLC_E_CONTAINER_NOT_FOUND`;
+`E_INVALIDARG` for a program that is not in the image. All end with exit code 1,
+and the text is UTF-8 in the language of Windows. The start takes about 0.25 s.
+
+**F3. The label with the ports.** 🔬 `wslc run -p 127.0.0.1:50675:8080` gives
+the engine the binding `0.0.0.0:20002`, and writes the label
+`com.microsoft.wsl.container.metadata`:
+`{"V1":{"Flags":0,"Image":"…","Ports":[{"BindingAddress":"127.0.0.1","ContainerPort":8080,"Family":2,"HostPort":50675,"Protocol":6,"VmPort":20002}],…}}`.
+`Family` is 2 for IPv4 and 23 for IPv6, and `Protocol` is 6 for TCP and 17 for
+UDP. `-p 8080` has `HostPort` 0, also while it runs, although `wslc list` shows
+the port that Windows chose. `-p 50675:8080` binds `127.0.0.1`.
+
+**F4. Restart of Podman.** 🔬 With a published port, `POST …/restart?t=10`
+answered 500 with `rootlessport listen tcp 127.0.0.1:23417: bind: address
+already in use` 8 of 8 times, and left the container stopped. A stop and then a
+start worked 12 of 12 times.
+
 ## What the results mean for ADR-0105
 
 Confirmed:

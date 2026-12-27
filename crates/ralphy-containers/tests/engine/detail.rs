@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use ralphy_containers::{ContainerDetail, Limits};
+use ralphy_containers::{ContainerDetail, EngineKind, Limits};
 use serde_json::{json, Value};
 
 use crate::Fake;
@@ -16,7 +16,9 @@ const MIB: usize = 1024 * 1024;
 
 async fn detail_of(fake: &Fake, letter: &str) -> ContainerDetail {
     let engine = fake.connect(&Limits::default()).await.expect("it connects");
-    let detail = engine.detail(&letter.repeat(64)).await;
+    let detail = engine
+        .detail(EngineKind::DockerLinux, &letter.repeat(64))
+        .await;
     detail.expect("the fake has the container")
 }
 
@@ -82,6 +84,7 @@ async fn a_detail_answer_masks_every_value_outside_the_list() {
             label("com.docker.compose.project"),
             label("com.docker.compose.project.working_dir"),
             label("com.docker.compose.service"),
+            label("com.microsoft.wsl.container.metadata"),
             label("example.token"),
         ],
         "truncated": false,

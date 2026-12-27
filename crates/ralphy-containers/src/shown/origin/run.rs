@@ -7,6 +7,7 @@ use bollard::models::{ContainerConfig, HostConfig, ImageConfig};
 use serde::Serialize;
 
 use crate::shown::detail::ports;
+use crate::shown::windows_ports::on_the_host;
 use crate::shown::{first_program, ContainerDetail, Mount, Port, Protocol, RestartPolicy, MARK};
 use crate::EngineKind;
 
@@ -30,6 +31,7 @@ pub(super) struct Given {
 impl Given {
     /// What `config` and `host` set that `image` does not set already.
     pub(super) fn of(
+        kind: EngineKind,
         config: &ContainerConfig,
         host: &HostConfig,
         image: Option<&ImageConfig>,
@@ -43,8 +45,9 @@ impl Given {
         let is_new = entrypoint != list(image.entrypoint.as_ref());
         let changed = is_new.then_some(entrypoint);
         let joined = host.network_mode.clone();
+        let labels = config.labels.clone().unwrap_or_default();
         Self {
-            ports: ports(None, host.port_bindings.clone()),
+            ports: on_the_host(kind, ports(None, host.port_bindings.clone()), &labels),
             joined: joined.filter(|mode| mode.starts_with("container:")),
             variables: own.map(|entry| name_of(entry)).collect(),
             command: command(config, image, changed),
@@ -137,7 +140,8 @@ fn restart(detail: &ContainerDetail) -> Option<String> {
 
 /// `None` for a port of the container that the host does not publish.
 fn published(port: &Port) -> Option<String> {
-    let public = port.public?;
+    // A port with an address of the host and no number is one that the engine chooses.
+    let public = port.public.or(port.ip.as_ref().map(|_| 0))?;
     let ip = port.ip.as_deref().map_or_else(String::new, |ip| {
         // An address of IPv6 has colons of its own.
         if ip.contains(':') {
@@ -146,7 +150,6 @@ fn published(port: &Port) -> Option<String> {
             format!("{ip}:")
         }
     });
-    // Port 0 is one that the engine chooses.
     let public = match (public, ip.is_empty()) {
         (0, true) => String::new(),
         (0, false) => ":".to_owned(),

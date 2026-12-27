@@ -63,7 +63,7 @@ async fn a_call_ends_at_its_time_limit() {
     };
     let engine = fake.connect(&limits).await.expect("a ping has no delay");
     let started = Instant::now();
-    let listed = tokio::time::timeout(PATIENCE, engine.containers()).await;
+    let listed = tokio::time::timeout(PATIENCE, engine.containers(EngineKind::DockerLinux)).await;
     assert_eq!(listed, Ok(Err(EngineCause::TimedOut.into())));
     assert!(started.elapsed() >= limits.call, "it waited for its limit");
 }
@@ -122,7 +122,10 @@ async fn the_words_of_an_engine_are_kept_and_the_body_it_hides_is_not() {
         let fake = Fake::new("docker", "1.44").with("--says", body);
         let fake = fake.with("--status", "/containers/json=500");
         let engine = fake.connect(&Limits::default()).await.expect("it connects");
-        let error = engine.containers().await.expect_err("the engine refuses");
+        let error = engine
+            .containers(EngineKind::DockerLinux)
+            .await
+            .expect_err("the engine refuses");
         assert_eq!(error.cause(), &EngineCause::Refused { status: 500 });
         assert_eq!(json!(error.text()), wanted, "{body}");
         let logged = format!("{error} {error:?}");

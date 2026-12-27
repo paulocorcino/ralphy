@@ -4,7 +4,7 @@
    tab of a container use it. Pure but for the clipboard.
    --------------------------------------------------------------------------- */
 
-/** The one action of a port. */
+/** What the rule says of a port. The Network tab has "Copy address" beside "Open" too. */
 export type PortAction = { kind: "open"; href: string } | { kind: "copy" };
 
 /** What the rule reads of one port. */

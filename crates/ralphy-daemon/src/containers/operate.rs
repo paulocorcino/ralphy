@@ -17,6 +17,8 @@ pub(crate) struct NotDone {
     pub(crate) why: Why,
     /// The words of the engine.
     pub(crate) text: Option<EngineText>,
+    /// A restart stopped the container and did not start it again.
+    pub(crate) left_stopped: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -40,11 +42,17 @@ pub(crate) enum Why {
     TimedOut,
     #[error("the engine does not answer")]
     NotReachable,
+    #[error("the program of the engine reported an error")]
+    ProgramFailed,
 }
 
 impl From<Why> for NotDone {
     fn from(why: Why) -> Self {
-        Self { why, text: None }
+        Self {
+            why,
+            text: None,
+            left_stopped: false,
+        }
     }
 }
 
@@ -53,6 +61,7 @@ impl From<EngineError> for NotDone {
         Self {
             why: error.cause().into(),
             text: error.text().cloned(),
+            left_stopped: error.is_left_stopped(),
         }
     }
 }
@@ -64,6 +73,7 @@ impl From<&EngineCause> for Why {
             EngineCause::Refused { status } => Self::Refused(*status),
             EngineCause::PortInUse => Self::PortInUse,
             EngineCause::TimedOut => Self::TimedOut,
+            EngineCause::ProgramFailed(_) => Self::ProgramFailed,
             EngineCause::NotInstalled
             | EngineCause::NoAccess
             | EngineCause::Stopped
@@ -109,7 +119,14 @@ impl Containers {
             return Err(Why::Off.into());
         }
         let (row, _) = self.reached(engine).await?;
-        row.operate(id, operation).await?;
+        // A page that goes away drops this call, and a restart is a stop and then a start:
+        // the operation goes on to its end.
+        let id = id.clone();
+        let done = tokio::spawn(async move { row.operate(&id, operation).await }).await;
+        done.unwrap_or_else(|stopped| {
+            tracing::warn!(%stopped, "an operation on a container stopped");
+            Err(EngineCause::NotReachable.into())
+        })?;
         // A limited engine may send no event, and a page shows its list too.
         let changed = Some(engine.as_str().to_owned());
         self.feed.known().send_modify(|known| known.change(changed));
@@ -123,6 +140,7 @@ impl Containers {
             Ok(Some((_, Err(failure)))) => Err(NotDone {
                 why: Why::NotReachable,
                 text: failure.engine_text,
+                left_stopped: false,
             }),
             Ok(None) => Err(Why::NoEngine.into()),
             Err(error) => {

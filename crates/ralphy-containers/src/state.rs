@@ -87,7 +87,7 @@ impl From<&EngineCause> for Failure {
             }
             EngineCause::BadAnswer => Self::not_reachable(EngineReason::BadAnswer),
             EngineCause::NotReachable => Self::not_reachable(EngineReason::NoConnection),
-            EngineCause::TunnelFailed(end) => Self {
+            EngineCause::TunnelFailed(end) | EngineCause::ProgramFailed(end) => Self {
                 end: Some(end.clone()),
                 ..Self::not_reachable(EngineReason::NoConnection)
             },

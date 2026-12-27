@@ -26,6 +26,7 @@
       "com.docker.compose.service": "db",
       "com.docker.compose.config-hash": "forbidden-hash",
       "com.docker.compose.project.config_files": "/forbidden/compose.yaml",
+      "com.microsoft.wsl.container.metadata": "{\"V1\":{\"Image\":\"forbidden-image-of-the-label\",\"Ports\":[{\"BindingAddress\":\"127.0.0.1\",\"ContainerPort\":5432,\"Family\":2,\"HostPort\":15432,\"Protocol\":6,\"VmPort\":15432}]}}",
       "example.token": "forbidden-label-value"
     },
     "State": "running",

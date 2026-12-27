@@ -145,8 +145,8 @@ refuses it with HTTP 400 even for `ping`, and answers at most 1.49. Podman
 comes from `/version`, never from a ping that succeeded.
 
 **D4. The crate runs `wslc` only as a fixed argv,** never a shell line: the
-engine tunnel of D2 and the ephemeral console of D15. A failure to start a tunnel
-is read from the exit code and the error code of `wslc` (`WSLC_E_*`,
+engine tunnel of D2, the ephemeral console of D15 and the start of a WSL
+container (D10). A failure of `wslc` is read from the exit code and the error code of `wslc` (`WSLC_E_*`,
 `ERROR_*`), never from its text: the text follows the language of Windows.
 A tunnel ends when the backend closes its pipes; none was left in the
 session in the spike. A process that `session run` started and that the
@@ -161,6 +161,18 @@ another marker ID. The marker ID is new at each daemon start: an ID that
 stays the same would keep the tunnels of the dead daemon. The sweep can end
 a tunnel of a second live daemon of the same account; that daemon opens a
 new one at its next call.
+
+*Amendment of 2026-12-27: a WSL container is started by `wslc start <full ID>`.*
+A service of Windows holds the ports of Windows and serves `wslc exec`. It sees
+that a container stopped, also when the engine API stopped it, but it does not
+see a start by the API: the container then runs with a dead port, `wslc exec`
+refuses it, `wslc stop` ends well and stops nothing, and `wslc start` fails with
+`E_FAIL` (measured with 3.0.5, docs/research/containers-spike-0105.md, part F).
+The daemon passes only an ID of 64 hex digits, gives the program the time that
+is left of the operation, at most 20 s, and then ends it. It reads the exit code
+and the error code: `WSAEADDRINUSE` is a port in use, and
+`WSLC_E_CONTAINER_NOT_FOUND` a container that is gone. The output is only in
+`engine_text` (D17).
 
 The crate runs no `docker` or `podman` program on the host to read or to
 change an engine; it builds a `docker`, `podman` or `wslc` argv on the host
@@ -262,6 +274,27 @@ A stop and a restart give the program of the container its own stop time
 engine: 30 s for Windows containers, and 10 s for the others. Podman 3.4.4 restarts with a time of 0 when the
 call names none, and so kills at once (measured), so a restart on Podman
 always names the time. Docker reads it from the container.
+
+*Amendment of 2026-12-27: a restart can be a stop and then a start.*
+
+- **WSL containers.** Stop is the call of the engine API, with the container's
+  own stop time, and start is `wslc start` (D4). A restart is both. Stop does
+  not use `wslc stop`: it keeps the stop time too, but it does nothing to a
+  container that runs and that the service of Windows believes to be stopped,
+  as one that an older Ralphy started. After the stop of the API, `wslc start`
+  repairs such a container.
+- **Podman.** The restart of 3.4.4 takes the published port before its old
+  helper lets it go, and leaves the container stopped (8 of 8 with a published
+  port); a stop and then a start worked 12 of 12 times. So a restart is these
+  two calls, and the call that names the time is not used. When the start says
+  that the port is in use, the daemon waits 500 ms and tries again, at most 3
+  times.
+- When that start fails, the reply says that the container is stopped
+  (`left_stopped`), with the cause. The operation goes on when the page that
+  asked for it goes away.
+- **Limit.** The 50 s of D21 hold for the two parts together. A container whose
+  stop takes longer is stopped by its engine and is not started again; the
+  reply says that the engine did not answer in time.
 
 **D11. An Engine verb for a peer is relayed** on the peer link, through
 `/api/peer/command`, as the registry verbs are (ADR-0036 amendment of
@@ -539,6 +572,23 @@ no "Open". When
 ADR-0090 is built, "Open" calls its `port.preview` verb with the port the
 view already knows; a port of a peer waits for the later decision that
 ADR-0090 D12 names.
+
+*Amendment of 2026-12-27.* The Network tab has "Copy address" on each row with a
+port of the host, and "Open" beside it where the rule above allows it. The Ports
+tab of Resources keeps one action for each row (ADR-0107 D16).
+
+The engine of WSL containers knows only the port inside its virtual machine
+(`0.0.0.0:20002`), which nobody can use. The port of Windows is in the label
+`com.microsoft.wsl.container.metadata` that `wslc` writes: JSON, with
+`BindingAddress`, `HostPort`, `VmPort`, `ContainerPort`, `Protocol` and `Family`
+for each port under `V1`. The list, the detail, Network, "Open", "Copy address"
+and the rebuilt `run` command all show that port. Whoever makes a container can
+write the label, so at most 64 KiB of it are read, and an entry counts only when
+its address, ports and protocol are valid and it names a binding that the engine
+reports. Without such an entry the container shows no port of the host, and
+never the one of the virtual machine. The value of the label itself stays hidden
+(D17). For a port that Windows chose (`-p 8080`), the label has 0, so the view
+shows no port of the host.
 
 **D20. The load lines are drawn by the chart module of ADR-0106.**
 

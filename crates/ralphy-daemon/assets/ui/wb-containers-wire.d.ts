@@ -211,8 +211,9 @@ export type DetailReply = { daemon: string | null; engine: string; id: string } 
   | { state: "not-read"; failure: ReadFailure }
 );
 
-/** The reply of an Engine verb: `engine_text` is what the engine said about a failure. */
-export type OperationReply = DaemonReply & { engine_text?: string };
+/** The reply of an Engine verb: `engine_text` is what the engine said about a failure, and
+ * `left_stopped` says that a restart stopped the container and did not start it again. */
+export type OperationReply = DaemonReply & { engine_text?: string; left_stopped?: boolean };
 
 /* The reply of `GET /api/containers/origin` (ADR-0105 D17, D18). */
 

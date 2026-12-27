@@ -176,7 +176,8 @@ const NOT_PEER_REPLIES: &[(&str, &str, &str)] = &[
 /// The types of `GET /api/containers/origin` and of `engine.container.reveal` join the list at
 /// version 7: an older peer answers the route 404 and the verb `unknown verb`, and the page shows
 /// that it could not read. `run_shell` is optional: without it the page names no shell.
-const PEER_REPLY_PIN: (u32, u64) = (7, 0x1563_d96b_4beb_79ee);
+/// `left_stopped` of an operation is optional: without it the page says that the restart failed.
+const PEER_REPLY_PIN: (u32, u64) = (7, 0xc6c9_4451_04d4_a6a1);
 
 /// Where `PEER_PROTOCOL_VERSION` is, from the repo root.
 const PEER_RS: &str = "crates/ralphy-daemon/src/peer.rs";

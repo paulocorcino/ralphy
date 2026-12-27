@@ -55,10 +55,12 @@ fn code_in(text: &str) -> Option<String> {
     words.rev().find(|word| is_code(word)).map(str::to_owned)
 }
 
-/// `ERROR_SHARING_VIOLATION`, `WSLC_E_SESSION_NOT_FOUND` or `E_FAIL` (measured
-/// with `wslc` 3.0.5).
+/// `ERROR_SHARING_VIOLATION`, `WSLC_E_SESSION_NOT_FOUND`, `E_FAIL` or `WSAEADDRINUSE`
+/// (measured with `wslc` 3.0.5).
 fn is_code(word: &str) -> bool {
-    let named = ["ERROR_", "E_"].iter().any(|start| word.starts_with(start));
+    let named = ["ERROR_", "E_", "WSAE"]
+        .iter()
+        .any(|start| word.starts_with(start));
     let upper = |c: char| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_';
     (named || word.contains("_E_")) && word.len() <= 80 && word.chars().all(upper)
 }

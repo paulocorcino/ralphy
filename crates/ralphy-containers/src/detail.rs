@@ -3,14 +3,18 @@
 use bollard::models::ContainerInspectResponse;
 use bollard::query_parameters::InspectContainerOptions;
 
-use crate::{shown, ContainerDetail, ContainerValues, Engine, EngineError};
+use crate::{shown, ContainerDetail, ContainerValues, Engine, EngineError, EngineKind};
 
 impl Engine {
-    /// The container `id` now, with a mark in the place of each value that may
-    /// not be shown.
-    pub async fn detail(&self, id: &str) -> Result<ContainerDetail, EngineError> {
+    /// The container `id` of this engine, which is of `kind`, now, with a mark in the place
+    /// of each value that may not be shown.
+    pub async fn detail(&self, kind: EngineKind, id: &str) -> Result<ContainerDetail, EngineError> {
         let inspected = self.inspect(id).await?;
-        Ok(shown::container_detail(inspected, self.limits().detail))
+        Ok(shown::container_detail(
+            kind,
+            inspected,
+            self.limits().detail,
+        ))
     }
 
     /// The values that the detail of the container `id` has a mark for. Only the audited

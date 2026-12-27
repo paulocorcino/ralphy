@@ -20,7 +20,6 @@ export type PublishedPort = {
   protocol: string;
   href: string;
   open: boolean;
-  copy: boolean;
   /** What "Copy address" puts on the clipboard. */
   copyText: string;
 };
@@ -45,8 +44,8 @@ function grouped(ports: ContainerPort[]) {
   }));
 }
 
-/** The published ports by their port of the host, each with its one action (ADR-0105 D19).
- * `isPageDaemon`: the container is on the daemon of the page. */
+/** The published ports by their port of the host, with the link of "Open" where D19 of
+ * ADR-0105 allows one. `isPageDaemon`: the container is on the daemon of the page. */
 export function publishedPorts(
   { ports, state }: Pick<ContainerDetail, "ports" | "state">,
   pageHost: string,
@@ -69,7 +68,6 @@ export function publishedPorts(
       protocol,
       href,
       open: href !== "",
-      copy: href === "",
       copyText: listenAddress(address, port.public, here),
     };
   });

@@ -55,8 +55,19 @@ test("Open shows only on a loopback page of the same daemon", async (t) => {
 
 test("a container that does not run has no Open, and an unknown port no row", async (t) => {
   const page = await networkPage(t, [...PORTS, published(0, 9229, "127.0.0.1")], "exited");
-  assert.deepEqual(page.rows().map((p) => [p.port, p.open, p.copy]), [[5353, false, true], [8080, false, true]]);
+  assert.deepEqual(page.rows().map((p) => [p.port, p.open]), [[5353, false], [8080, false]]);
   assert.equal(page.open(), "");
+});
+
+test("each published port has Copy address, with Open beside it or not", async (t) => {
+  const page = await networkPage(t, PORTS);
+  const buttons = (p) =>
+    ["containers-port-open", "containers-port-copy"].map((cls) => {
+      const tag = PANE.split("<").find((one) => one.includes(` ${cls}"`));
+      assert.ok(tag, `the markup has ${cls}`);
+      return !tag.includes("x-show=") || Boolean(valueIn(withLocals(page.networkTab, { p }), binding(PANE, cls, "x-show")));
+    });
+  assert.deepEqual(page.rows().map((p) => [p.port, ...buttons(p)]), [[5353, false, true], [8080, true, true]]);
 });
 
 test("Copy address gives the published address", async (t) => {
@@ -73,7 +84,7 @@ test("Copy address gives the published address", async (t) => {
   });
   const [p, ...others] = page.rows();
   assert.deepEqual(others, [], "a port that is not published has no row");
-  assert.deepEqual([p.host, p.inside, p.protocol, p.copy], ["127.0.0.1:15432", 5432, "tcp", true]);
+  assert.deepEqual([p.host, p.inside, p.protocol], ["127.0.0.1:15432", 5432, "tcp"]);
   const row = withLocals(page.networkTab, { p });
   assert.equal(valueIn(row, binding(PANE, "containers-port-copy", "x-text")), "Copy address");
   await valueIn(row, binding(PANE, "containers-port-copy", "@click"));
