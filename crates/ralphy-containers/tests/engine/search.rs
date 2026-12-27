@@ -204,3 +204,31 @@ async fn an_engine_that_stops_after_the_search_says_why() {
     assert_eq!(engine.state, EngineState::Stopped);
     assert_eq!(engine.version.as_deref(), Some("25.0.3"));
 }
+
+#[tokio::test]
+async fn an_engine_whose_address_is_gone_after_the_search_is_stopped() {
+    // A second name of the fake in the build folder: a rename takes it away.
+    let folder = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a temp dir");
+    let program = folder
+        .path()
+        .join("tunnel")
+        .with_extension(std::env::consts::EXE_EXTENSION);
+    std::fs::hard_link(env!("CARGO_BIN_EXE_engine_test_child"), &program).expect("a link");
+    let fake = Fake::new("docker", "1.44");
+    let place = Place::tunnel(TunnelCommand::new(&program, fake.arguments.clone()));
+    // No tunnel is kept, so the read must start the program again.
+    let limits = Limits {
+        idle_tunnels: 0,
+        ..patient()
+    };
+    let found = EngineSearch::of([place], limits).run().await;
+    let found = found.expect("no settings are read here").engines;
+    let engine = found.first().expect("the engine has a row");
+
+    std::fs::rename(&program, folder.path().join("gone")).expect("the name goes");
+    let answer = engine.read().await;
+    assert_eq!(
+        (answer.state, answer.reason, answer.version.as_deref()),
+        (EngineState::Stopped, None, Some("25.0.3"))
+    );
+}

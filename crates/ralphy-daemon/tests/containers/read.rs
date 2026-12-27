@@ -68,3 +68,37 @@ async fn a_daemon_with_the_view_off_reads_nothing() {
         "the found engine rests"
     );
 }
+
+#[tokio::test]
+async fn a_fresh_read_searches_again() {
+    let engine = Fake::new("docker", "1.44");
+    let daemon = Daemon::new([engine.place()], AuthState::localhost());
+    let asked = || (engine.asked("/info"), engine.asked("/containers/json"));
+    let fresh = || daemon.get("/api/containers?local=1&fresh=1", None);
+    daemon.containers().await;
+    assert_eq!(asked(), (1, 1));
+
+    tokio::join!(fresh(), fresh());
+    assert_eq!(asked(), (2, 3), "two fresh reads at once share one search");
+    daemon.containers().await;
+    assert_eq!(asked(), (2, 4), "a plain read uses the new search");
+
+    daemon.switch(false).await;
+    let (_, reply) = fresh().await;
+    assert_eq!(reply["daemons"][0]["state"], "off", "{reply}");
+    assert_eq!(asked(), (2, 4), "a view that is off calls no engine");
+}
+
+#[tokio::test]
+async fn a_read_of_the_state_alone_asks_no_engine() {
+    let engine = Fake::new("docker", "1.44");
+    let daemon = Daemon::new([engine.place()], AuthState::localhost());
+    let state = || daemon.get("/api/containers?local=1&only=state", None);
+    let row =
+        |state| json!({ "daemons": [{ "daemon": DAEMON_ID, "state": state, "engines": [] }] });
+    assert_eq!(state().await.1, row("on"));
+    assert_eq!(engine.log(), "", "no search and no engine call");
+
+    daemon.switch(false).await;
+    assert_eq!(state().await.1, row("off"));
+}

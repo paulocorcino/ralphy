@@ -79,7 +79,10 @@ impl FoundEngine {
             Standing::Failed(answer) => answer.clone(),
             Standing::Reached(reached) => match reached.engine.containers().await {
                 Ok(list) => EngineAnswer::ready(&reached.facts, list),
-                Err(error) => EngineAnswer::unread(&reached.facts, error.into()),
+                Err(error) => {
+                    let failure = error.after_the_search().into();
+                    EngineAnswer::unread(&reached.facts, failure)
+                }
             },
         }
     }

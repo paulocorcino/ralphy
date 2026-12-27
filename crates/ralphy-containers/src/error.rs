@@ -47,6 +47,20 @@ impl EngineError {
         }
         io_cause(error).map_or(Self::NotReachable, of_io)
     }
+
+    /// The error of an engine that a search reached: its socket or pipe that is
+    /// gone now means that it stopped, not that it is not installed.
+    pub(crate) fn after_the_search(self) -> Self {
+        match self {
+            Self::NotInstalled => Self::Stopped,
+            other @ (Self::NoAccess
+            | Self::Stopped
+            | Self::TimedOut
+            | Self::Refused { .. }
+            | Self::BadAnswer
+            | Self::NotReachable) => other,
+        }
+    }
 }
 
 fn is_bad_answer(error: &ClientError) -> bool {

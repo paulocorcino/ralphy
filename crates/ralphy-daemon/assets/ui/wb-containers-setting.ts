@@ -2,9 +2,10 @@
    Settings → Containers: the switch that turns the containers view of this
    daemon off and on (ADR-0105 D22).
 
-   The daemon keeps the setting. The page reads it from the reply of
-   `GET /api/containers?local=1` each time the section opens and sends
-   `containers.enable`; what the daemon answers is what the switch shows.
+   The daemon keeps the setting. The page reads it with
+   `GET /api/containers?local=1&only=state`, which calls no engine, each time
+   the section opens, and sends `containers.enable`; what the daemon answers is
+   what the switch shows.
 
    `main.ts` registers it as `wbContainersSetting` (ADR-0075 D5).
    --------------------------------------------------------------------------- */
@@ -28,7 +29,8 @@ export function containersSetting() {
     async load() {
       this.error = "";
       try {
-        const res = await apiFetch("GET /api/containers?local", { query: { local: 1 } });
+        const query = { local: 1, only: "state" };
+        const res = await apiFetch("GET /api/containers?local", { query });
         if (!res.ok) throw new Error(`the daemon answered ${res.status}`);
         this.shown(!allOff((await res.json()).daemons));
         this.loaded = true;

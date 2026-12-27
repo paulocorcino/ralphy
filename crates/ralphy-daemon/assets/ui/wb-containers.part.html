@@ -9,7 +9,7 @@
             </div>
             <input class="text-field containers-search" type="search" x-model="query" x-show="listShown()"
                    placeholder="Filter containers by name, image, port or project" aria-label="Filter containers" />
-            <button class="side-refresh" :class="{ spinning: loading }" :disabled="loading" @click="load()"
+            <button class="side-refresh" :class="{ spinning: loading }" :disabled="loading" @click="refresh()"
                     title="Refresh" aria-label="Refresh containers"><svg x-icon="'refresh-cw'"></svg></button>
           </header>
 

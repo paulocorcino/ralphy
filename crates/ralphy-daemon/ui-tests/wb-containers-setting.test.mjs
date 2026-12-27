@@ -22,7 +22,7 @@ test("the containers switch turns the view off", async (t) => {
   const states = [];
   window.addEventListener("workbench:containers-state", (e) => states.push(e.detail));
   await scope.load();
-  assert.equal(sent[0].url, "/api/containers?local=1");
+  assert.equal(sent[0].url, "/api/containers?local=1&only=state");
   assert.equal(scope.enabled, true, "the daemon's reading is on");
 
   const change = SECTION.match(/type="checkbox"[^>]*@change="([^"]*)"/u)[1];

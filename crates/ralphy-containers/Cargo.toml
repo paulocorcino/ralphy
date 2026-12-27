@@ -12,8 +12,12 @@ futures-util = "0.3"
 hyper = { version = "1", features = ["client", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio", "client-legacy", "http1"] }
 # `bollard` writes each whole answer to the `log` crate at debug level, secrets
-# included. This feature removes those calls from every binary that links it.
-log = { version = "0.4", features = ["max_level_info"] }
+# included. These features remove those calls from every binary that links it,
+# in a debug and in a release build.
+log = { version = "0.4", features = [
+    "max_level_info",
+    "release_max_level_info",
+] }
 ralphy-proc-util.workspace = true
 serde.workspace = true
 serde_json.workspace = true

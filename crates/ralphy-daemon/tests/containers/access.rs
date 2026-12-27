@@ -19,6 +19,8 @@ async fn a_bearer_reads_only_the_local_list() {
         ("/api/containers?local=1", "wrong", StatusCode::UNAUTHORIZED),
         ("/api/containers", TOKEN, StatusCode::FORBIDDEN),
         ("/api/containers?local=0", TOKEN, StatusCode::FORBIDDEN),
+        ("/api/containers?fresh=1", TOKEN, StatusCode::FORBIDDEN),
+        ("/api/containers?only=state", TOKEN, StatusCode::FORBIDDEN),
     ];
     for (path, token, wanted) in refused {
         let (status, body) = daemon.get(path, Some(token)).await;

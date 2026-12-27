@@ -3,7 +3,10 @@
 // `containers.enable`; the bindings run from wb-containers.part.html.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fakeWindow, fixture, loadComponent, partMarkup, runIn, swapFetch, valueIn } from "./harness.mjs";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { UI, fakeWindow, fixture, loadComponent, partMarkup, runIn, swapFetch, valueIn } from "./harness.mjs";
+import { hostsView } from "../assets/ui/wb-containers-view.ts";
 import { fullTime } from "../assets/ui/wb-time.ts";
 
 const MARKUP = partMarkup("wb-containers.part.html");
@@ -25,14 +28,14 @@ const withLocals = (scope, locals) =>
   });
 
 // The tab with a daemon that answers the route with `reply`.
-async function tabWith(t, reply = fixture("api-containers")) {
+async function tabWith(t, reply = fixture("api-containers"), status = 200) {
   const sent = [];
   swapFetch(t, (url) => {
     if (!String(url).startsWith("/api/containers")) {
       return Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) });
     }
     sent.push(String(url));
-    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(reply) });
+    return Promise.resolve({ ok: status === 200, status, json: () => Promise.resolve(reply) });
   });
   const loaded = loadComponent("wbContainers", { window: fakeWindow() });
   loaded.shell.$store.projects.fleetThis = { environment: "Windows 11", os: "windows", daemon_name: "pc" };
@@ -74,12 +77,13 @@ test("an engine that cannot be read says why", async (t) => {
     [{ state: "no-access", reason: undefined }, "No access: this account may not use the engine."],
     [{ state: "stopped", reason: undefined }, "The engine is stopped."],
     [{ state: "socket-off", reason: undefined }, "Podman socket is off."],
-    [{ state: "not-installed", reason: undefined }, "Not installed."],
+    [{ state: "not-installed", reason: undefined, endpoint: undefined }, "Not installed."],
+    [{ state: "not-installed", reason: undefined }, "Not installed: tcp://10.0.0.7:2375."],
     [{ state: "not-reachable", reason: "timed-out" }, "The engine did not answer in time."],
     [{ state: "not-reachable", reason: "refused" }, "The engine refused the request."],
     [{ state: "not-reachable", reason: "bad-answer" }, "The engine sent an answer that cannot be read."],
     [{ state: "not-reachable", reason: "no-connection" }, "Could not connect to the engine."],
-    [{ reason: "not-on-this-machine" }, "Not supported: tcp://10.0.0.7:2375 is not on this machine."],
+    [{ reason: "not-on-this-machine" }, "Not supported: tcp://10.0.0.7:2375 is not a local socket or pipe."],
     [{ reason: "not-on-this-system" }, "Not supported: tcp://10.0.0.7:2375 does not work on this system."],
     [{ state: "ready", reason: undefined }, "No containers."],
   ];
@@ -149,4 +153,77 @@ test("an engine that is not ready shows no container", () => {
 
 test("the containers switch answers what the daemon keeps", () => {
   assert.deepEqual(fixture("containers.enable"), { status: "ok", enabled: false });
+});
+
+test("a daemon with no engine says that none was found", async (t) => {
+  const { tab } = await tabWith(t, withEngines());
+  assert.equal(valueIn(tab, binding("containers-note", "x-text")), "No container engine was found.");
+});
+
+test("a read that the daemon answers with an error says so", async (t) => {
+  const { tab } = await tabWith(t, "the containers of this machine could not be read", 500);
+  assert.equal(valueIn(tab, binding("containers-note", "x-text")), "Could not read the containers.");
+});
+
+test("Refresh asks the daemon to search again", async (t) => {
+  const { tab, sent } = await tabWith(t);
+  await runIn(tab, `return ${binding("side-refresh", "@click")}`);
+  assert.deepEqual(sent, ["/api/containers?local=1", "/api/containers?local=1&fresh=1"]);
+});
+
+// The words of a union of wb-containers-wire.d.ts.
+function union(name) {
+  const source = readFileSync(join(UI, "wb-containers-wire.d.ts"), "utf8");
+  const body = source.match(new RegExp(`export type ${name} =([^;]*);`, "u"))[1];
+  return [...body.matchAll(/"([^"]+)"/gu)].map((m) => m[1]);
+}
+
+test("each word the daemon sends has its own name or text", () => {
+  const words = fixture("api-containers--words");
+  const [sample] = fixture("api-containers").daemons[0].engines;
+  const view = (fields) => {
+    const engine = { ...sample, reason: undefined, endpoint: undefined, ...fields };
+    return hostsView(withEngines(engine).daemons, "all", "", [])[0].engines[0];
+  };
+  const kinds = {
+    "docker-linux": "Docker Linux",
+    "docker-windows": "Docker Windows",
+    podman: "Podman Linux",
+    "wsl-containers": "WSL containers Linux",
+  };
+  const states = {
+    ready: "No containers.",
+    "no-access": "No access: this account may not use the engine.",
+    stopped: "The engine is stopped.",
+    "socket-off": "Podman socket is off.",
+    "not-installed": "Not installed.",
+    "not-reachable": "Could not connect to the engine.",
+    "not-supported": "Not supported: this address is not a local socket or pipe.",
+  };
+  const reasons = {
+    "timed-out": ["not-reachable", "The engine did not answer in time."],
+    refused: ["not-reachable", "The engine refused the request."],
+    "bad-answer": ["not-reachable", "The engine sent an answer that cannot be read."],
+    "no-connection": ["not-reachable", "Could not connect to the engine."],
+    "not-on-this-machine": ["not-supported", states["not-supported"]],
+    "not-on-this-system": ["not-supported", "Not supported: this address does not work on this system."],
+  };
+  for (const [type, table, sent] of [
+    ["EngineKind", kinds, words.kinds],
+    ["EngineState", states, words.states],
+    ["EngineReason", reasons, words.reasons],
+  ]) {
+    assert.deepEqual(Object.keys(table).toSorted(), sent.toSorted(), type);
+    assert.deepEqual(union(type).toSorted(), sent.toSorted(), type);
+  }
+  for (const [kind, wanted] of Object.entries(kinds)) {
+    const { name, system } = view({ kind });
+    assert.equal(`${name} ${system}`, wanted, kind);
+  }
+  for (const [state, wanted] of Object.entries(states)) {
+    assert.equal(view({ state, containers: [] }).reason, wanted, state);
+  }
+  for (const [reason, [state, wanted]] of Object.entries(reasons)) {
+    assert.equal(view({ state, reason }).reason, wanted, reason);
+  }
 });

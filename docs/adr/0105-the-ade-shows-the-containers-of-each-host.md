@@ -158,7 +158,9 @@ only for an **ephemeral console** (D15).
 
 **D5. Each daemon finds the engines of its own machine** when a page first
 opens the view, never on the daemon's start path, and again when the view
-opens and the last search is older than 60 s. It tries, in parallel, the
+opens and the last search is older than 60 s. The Refresh button asks for a
+new search whatever the age of the last one (`fresh=1`), and shares a search
+that already runs. It tries, in parallel, the
 endpoint of `DOCKER_HOST` and of the current Docker context, the platform
 defaults, the Docker Desktop pipes of both engines, the Podman sockets and
 pipes, and an engine tunnel when `wslc` is on the `PATH`. `wslc` is read in
@@ -177,7 +179,7 @@ this machine (`npipe:////./pipe/<name>`), and the engine tunnel are used. A
 pipe path with a server name reaches another machine over SMB, so it is
 refused. A `tcp://`, `ssh://` or any other endpoint (from `DOCKER_HOST` or
 a context) is not called: it is shown as an engine state, "not supported:
-not on this machine", with the endpoint. An engine on another machine is
+not a local socket or pipe", with the endpoint. An engine on another machine is
 reached through that machine's daemon (D8).
 
 **D7. A failure to reach an engine is shown as a failure.** "No access" (a
@@ -186,7 +188,8 @@ user outside the `docker` or `docker-users` group), "engine stopped",
 state are states of the engine, each with its reason. They are never an
 empty list (ADR-0070). A pipe that answers HTTP 500 with an empty body is
 "engine stopped" (the Docker Desktop pipe of the engine not in use). A pipe
-or socket that does not exist is "not installed". A rootless Podman engine
+or socket that does not exist is "not installed"; when a search did reach an
+engine there and it is now gone, the engine is "engine stopped". A rootless Podman engine
 whose `/info` reports the `cgroupfs` cgroup driver is "limited": its load is
 not shown, because its stats do not describe the container, and its list is
 read again every 30 s while the view is open, because its events may not
@@ -416,7 +419,9 @@ ADR-0090 D12 names.
 
 **D22. The view is on when an engine is found,** and a switch in Settings
 turns it off for that daemon. With it off, the routes of D9 answer "off"
-and the verbs of D10 are refused.
+and the verbs of D10 are refused. `GET /api/containers` with `only=state`
+answers the switch alone, with no engine, no search and no engine call: the
+setting and the rail button read it.
 
 ### Tests
 

@@ -92,6 +92,14 @@ where
         lock(&self.slots).remove(key);
     }
 
+    /// Ends the kept value of `key`, and leaves a read in flight for the next caller to share.
+    pub(crate) fn forget_kept(&self, key: &K) {
+        let mut slots = lock(&self.slots);
+        if matches!(slots.get(key), Some(Slot::Kept { .. })) {
+            slots.remove(key);
+        }
+    }
+
     /// Ends every kept value early, as [`Self::forget`] does for one key.
     pub(crate) fn forget_all(&self) {
         lock(&self.slots).clear();

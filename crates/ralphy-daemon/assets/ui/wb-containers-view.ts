@@ -72,7 +72,7 @@ function notSupported({ reason, endpoint }: EngineAnswer): string {
   const texts: Partial<Record<EngineReason, string>> = {
     "not-on-this-system": "does not work on this system",
   };
-  const where = (reason && texts[reason]) ?? "is not on this machine";
+  const where = (reason && texts[reason]) ?? "is not a local socket or pipe";
   return `Not supported: ${endpoint ?? "this address"} ${where}.`;
 }
 
@@ -84,6 +84,10 @@ function notReachable({ reason }: EngineAnswer): string {
     "bad-answer": "The engine sent an answer that cannot be read.",
   };
   return (reason && texts[reason]) ?? "Could not connect to the engine.";
+}
+
+function notInstalled({ endpoint }: EngineAnswer): string {
+  return endpoint === undefined ? "Not installed." : `Not installed: ${endpoint}.`;
 }
 
 /** Why the engine cannot be read, or "" for a ready one. */
@@ -98,7 +102,7 @@ function stateText(engine: EngineAnswer): string {
     case "socket-off":
       return "Podman socket is off.";
     case "not-installed":
-      return "Not installed.";
+      return notInstalled(engine);
     case "not-reachable":
       return notReachable(engine);
     case "not-supported":

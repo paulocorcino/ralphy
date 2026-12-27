@@ -18,7 +18,7 @@ import type { DaemonContainers } from "./wb-containers-wire.d.ts";
 import { sendWindow } from "./wb-events.ts";
 
 const TAB = "containers";
-const UNREAD = "Could not read the containers: the daemon did not answer.";
+const UNREAD = "Could not read the containers.";
 const everyContainer = (): Filter => "all";
 
 export function wbContainers() {
@@ -43,13 +43,15 @@ export function wbContainers() {
       this.here = here;
       if (here) void this.load();
     },
-    async load() {
+    // `fresh` asks the daemon to search for engines again.
+    async load(fresh = false) {
       this.read += 1;
       const read = this.read;
       this.loading = true;
       this.error = "";
       try {
-        const res = await apiFetch("GET /api/containers?local", { query: { local: 1 } });
+        const query: Record<string, number> = fresh ? { local: 1, fresh: 1 } : { local: 1 };
+        const res = await apiFetch("GET /api/containers?local", { query });
         if (!res.ok) throw new Error(`the daemon answered ${res.status}`);
         const { daemons } = await res.json();
         if (read !== this.read) return;
@@ -61,6 +63,10 @@ export function wbContainers() {
         this.error = UNREAD;
         this.loading = false;
       }
+    },
+    // The Refresh button: the only read that does not take the daemon's kept search.
+    refresh() {
+      return this.load(true);
     },
     // The switch changed while the tab is on screen: read again.
     take({ on }: { on: boolean }) {
