@@ -63,7 +63,7 @@ function highestText(item: "cpu" | "memory", readings: Readings): string {
   return `Highest in the last hour: ${Math.round(Math.max(...known))} %`;
 }
 
-// "Since 15 Dec, 15:35", from when the frame was read, or "".
+// "Since 15/12, 15:35", from when the frame was read, or "".
 function sinceText(frame: DetailFrame, seconds: number | null): string {
   if (seconds === null || frame.at == null) return "";
   return `Since ${momentTime(frame.at - seconds * 1000, frame.at)}`;

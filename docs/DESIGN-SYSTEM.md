@@ -570,7 +570,7 @@ Code: `stats` in `wb-resources-stats.ts`.
   `--text-muted` at `--fs-xs` that explains the value. A `--border` line
   is between two cells.
 - CPU: CPU in use (`Highest in the last hour: 62 %`), Processes
-  (`5,240 threads in total`), Up time (`8d 21h`, `Since 15 Dec, 15:35`).
+  (`5,240 threads in total`), Up time (`8d 21h`, `Since 15/12, 15:35`).
   Memory: In use (`Of 19.7 GB. Highest in the last hour: 76 %`), then
   Reserved memory on Windows (`Of 40.5 GB, RAM and page file`) or Swap on
   Linux and macOS. GPU: GPU in use, Video memory (`Of 12.0 GB`, or `Shared`

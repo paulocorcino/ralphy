@@ -63,7 +63,7 @@ def scenario_summary(page):
     page.locator(".machine-meter").first.click()
     disks = page.locator(".machine-summary-label", has_text="Disk")
     disks.first.wait_for(state="visible", timeout=15000)
-    # The daemon reads its disks first 60 s after it starts: until then one row says why.
+    # The daemon reads its disks when it starts: until the first read one row says why.
     check("a the summary has its disk row", disks.count() >= 1, str(disks.all_inner_texts()))
     shot(page, "1-summary")
     page.evaluate(EIGHT_DISKS)

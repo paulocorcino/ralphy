@@ -42,7 +42,7 @@ test("the peers section shows each peer state", async (t) => {
   assert.equal(s.hasPeers(), true);
   const rows = s.peers().map((p) => [p.name, s.peerLine(p), s.peerBadgeText(p), s.peerSwitchShown(p)]);
   assert.deepEqual(rows, [
-    ["Desktop", "Last cloud copy sent at 14 Dec 2026, 06:00.", "", true],
+    ["Desktop", "Last cloud copy sent at 14/12/2026, 06:00.", "", true],
     ["Laptop", "This peer sends its vaults with its own Google Drive.", "Own Google Drive", false],
     ["Server", "Laptop sends the vaults of this peer.", "Sent by another daemon", false],
     ["Tablet", "This peer did not answer. Its state shows here when it answers.", "No answer", false],
