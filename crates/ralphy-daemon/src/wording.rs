@@ -103,6 +103,10 @@ pub enum DaemonFailure {
     QuotaSettingNotSaved,
     /// `quota.enable` came with no `enabled` that is true or false.
     QuotaBadOptions,
+    /// The containers view setting could not be written to `daemon.toml`.
+    ContainersSettingNotSaved,
+    /// `containers.enable` came with no `enabled` that is true or false.
+    ContainersBadOptions,
     /// `consoles.survey` came with no `on` that is true or false.
     SurveyBadOptions,
     /// The console survey setting could not be written to `daemon.toml`.
@@ -164,6 +168,8 @@ impl FailureSet for DaemonFailure {
             Self::SetupNeedsAuthenticator,
             Self::QuotaSettingNotSaved,
             Self::QuotaBadOptions,
+            Self::ContainersSettingNotSaved,
+            Self::ContainersBadOptions,
             Self::SurveyBadOptions,
             Self::SurveySettingNotSaved,
             Self::AutomaticSleepBadOptions,
@@ -218,6 +224,8 @@ impl FailureSet for DaemonFailure {
             Self::SetupNeedsAuthenticator => "setup-needs-authenticator",
             Self::QuotaSettingNotSaved => "quota-setting-not-saved",
             Self::QuotaBadOptions => "quota-bad-options",
+            Self::ContainersSettingNotSaved => "containers-setting-not-saved",
+            Self::ContainersBadOptions => "containers-bad-options",
             Self::SurveyBadOptions => "survey-bad-options",
             Self::SurveySettingNotSaved => "survey-setting-not-saved",
             Self::AutomaticSleepBadOptions => "automatic-sleep-bad-options",
@@ -269,6 +277,8 @@ impl FailureSet for DaemonFailure {
             | Self::SetupNeedsAuthenticator
             | Self::QuotaSettingNotSaved
             | Self::QuotaBadOptions
+            | Self::ContainersSettingNotSaved
+            | Self::ContainersBadOptions
             | Self::SurveyBadOptions
             | Self::SurveySettingNotSaved
             | Self::AutomaticSleepBadOptions

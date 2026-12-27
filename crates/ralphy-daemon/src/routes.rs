@@ -22,6 +22,7 @@ mod api_audit;
 mod api_cloud_storage;
 mod api_command;
 mod api_consoles;
+mod api_containers;
 mod api_daemon;
 mod api_desk;
 mod api_file_bytes;
@@ -60,6 +61,7 @@ pub(crate) use api_audit::*;
 pub(crate) use api_cloud_storage::*;
 pub(crate) use api_command::*;
 pub(crate) use api_consoles::*;
+pub(crate) use api_containers::*;
 pub(crate) use api_daemon::*;
 pub(crate) use api_desk::*;
 pub(crate) use api_file_bytes::*;
@@ -154,6 +156,7 @@ fn build_router(
         neighbor_ports,
         quota_tick,
         cloud_storage,
+        engines,
     } = dependencies;
     let sessions = session_manager(&registry_path, console_launcher);
     let desk_path = open_desk(&registry_path, &sessions);
@@ -196,6 +199,7 @@ fn build_router(
     let sessions = sessions_saved_at_stop(sessions.with_audit(Arc::clone(&audit)));
     let push_bus = pushes.clone();
     let bound_port = auth.bound_port();
+    let containers = crate::containers::Containers::new(&store_dir(&peers_dir), engines);
     let shared = RouterShared {
         machine: start_machine(peers_dir.clone(), (bound_port, &identity), &sessions),
         daemon_id: identity.current().map(|i| i.id.to_string()),
@@ -240,20 +244,14 @@ fn build_router(
         repo_facts,
         cloud_storage,
         cloud_now: peer::cloud_sender::SendNow::default(),
+        containers,
     };
     survey::resume(&shared.sessions, &store_dir(&shared.peers_dir));
     crate::auto_sleep::resume(&shared.sessions, &store_dir(&shared.peers_dir));
     // Its cookie key lives in this process only (ADR-0102 D5); the setup
     // routes and the setup gate share it.
     let setup_key = SetupKey::mint();
-    let guard_state = GuardState {
-        auth: Arc::clone(&auth),
-        setup: setup_gate::SetupGate::new(
-            setup_store(&shared.registry_path),
-            setup_key.clone(),
-            shared.daemon_id.clone(),
-        ),
-    };
+    let guard_state = guard_state(&shared, &setup_key);
     spawn_start_always_on(&shared);
     let router = area_routes(&shared, setup_key, quota_tick)
         .fallback(ui_asset)
@@ -282,6 +280,18 @@ fn build_router(
     (router, push_bus, Arc::clone(&shared.cloud_claim))
 }
 
+/// What the auth guard reads on each request.
+fn guard_state(shared: &RouterShared, setup_key: &SetupKey) -> GuardState {
+    GuardState {
+        auth: Arc::clone(&shared.auth),
+        setup: setup_gate::SetupGate::new(
+            setup_store(&shared.registry_path),
+            setup_key.clone(),
+            shared.daemon_id.clone(),
+        ),
+    }
+}
+
 /// The routes of every area, merged.
 fn area_routes(shared: &RouterShared, setup_key: SetupKey, quota_tick: bool) -> Router {
     Router::new()
@@ -308,6 +318,7 @@ fn area_routes(shared: &RouterShared, setup_key: SetupKey, quota_tick: bool) -> 
         .merge(neighbor_routes(shared))
         .merge(quota_routes(shared, quota_tick))
         .merge(cloud_storage_routes(shared))
+        .merge(containers_routes(shared))
         .merge(daemon_routes())
 }
 

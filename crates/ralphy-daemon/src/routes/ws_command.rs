@@ -8,6 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 mod automatic_sleep_verbs;
+mod containers_verbs;
 mod host;
 mod oneshot;
 mod preview_verb;
@@ -79,6 +80,7 @@ pub(crate) async fn answer_one(ctx: &CommandCtx, cmd: &Command, who: &SocketAudi
         return Answer::Reply(reply);
     }
     let own = quota_verbs::answer(ctx, cmd, verb)
+        .or_else(|| containers_verbs::answer(ctx, cmd, verb))
         .or_else(|| survey_verbs::answer(ctx, cmd, verb))
         .or_else(|| automatic_sleep_verbs::answer(ctx, cmd, verb));
     if let Some(reply) = own {

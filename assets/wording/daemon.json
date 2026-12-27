@@ -204,6 +204,15 @@
       "remedy": "The daemon log has the cause.",
       "note": "The quota.enable verb could not write the plan_quota key to the daemon.toml of this daemon."
     },
+    "containers-bad-options": {
+      "cause": "the containers switch needs a value of true or false",
+      "note": "The containers.enable verb came with no boolean enabled in its payload."
+    },
+    "containers-setting-not-saved": {
+      "cause": "Ralphy could not save the containers setting",
+      "remedy": "The daemon log has the cause.",
+      "note": "The containers.enable verb could not write the containers key to the daemon.toml of this daemon."
+    },
     "survey-bad-options": {
       "cause": "the console survey switch needs a value of true or false",
       "note": "The consoles.survey verb came with no boolean on in its payload."

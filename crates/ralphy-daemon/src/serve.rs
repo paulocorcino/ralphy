@@ -155,12 +155,11 @@ pub(crate) async fn serve(
     let (page_sockets, drain) = mux::tracked();
     // Only the daemon reads the plan quota on a tick (ADR-0098 D4).
     let dependencies = RouterDependencies {
-        auth: auth_state,
-        roster_locator: std::sync::Arc::new(session::Agent::locate_program),
         page_sockets,
-        neighbor_ports: None,
         quota_tick: true,
         cloud_storage: config.cloud_storage,
+        engines: ralphy_containers::EngineSearch::this_machine(),
+        ..RouterDependencies::of(auth_state)
     };
     let app = router_hosting_consoles(
         live,

@@ -39,6 +39,7 @@ fn peer_router(dir: &Path) -> axum::Router {
         page_sockets: mux::Sockets::default(),
         neighbor_ports: None,
         quota_tick: false,
+        engines: ralphy_containers::EngineSearch::default(),
         cloud_storage: None,
     };
     let me = identity::Identity {

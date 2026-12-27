@@ -82,6 +82,7 @@ async fn a_repos_dirty_push_follows_the_slow_read() {
         page_sockets: mux::Sockets::default(),
         neighbor_ports: None,
         quota_tick: false,
+        engines: ralphy_containers::EngineSearch::default(),
         cloud_storage: None,
     };
     let (app, pushes) = router_with_pushes(

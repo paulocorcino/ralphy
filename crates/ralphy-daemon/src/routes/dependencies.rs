@@ -26,6 +26,25 @@ pub(crate) struct RouterDependencies {
     pub(crate) quota_tick: bool,
     /// The storage provider of the vault copies, which the composition root chose.
     pub(crate) cloud_storage: Option<Arc<dyn ralphy_cloud_storage::CloudStorage>>,
+    /// Where this daemon looks for container engines; only `serve` looks on
+    /// this machine.
+    pub(crate) engines: ralphy_containers::EngineSearch,
+}
+
+impl RouterDependencies {
+    /// What a router gets besides `auth` when nobody chose more: it asks for
+    /// no quota, sends no copy and knows no container engine.
+    pub(crate) fn of(auth: Arc<auth::AuthState>) -> Self {
+        Self {
+            auth,
+            roster_locator: Arc::new(session::Agent::locate_program),
+            page_sockets: crate::mux::Sockets::default(),
+            neighbor_ports: None,
+            quota_tick: false,
+            cloud_storage: None,
+            engines: ralphy_containers::EngineSearch::default(),
+        }
+    }
 }
 
 #[cfg(test)]

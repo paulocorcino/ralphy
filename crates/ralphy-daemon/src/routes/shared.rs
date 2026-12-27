@@ -75,6 +75,8 @@ pub(crate) struct RouterShared {
     pub(crate) cloud_now: peer::cloud_sender::SendNow,
     /// The CPU and memory of this machine, read every 5 s for the daemon's life.
     pub(crate) machine: Arc<crate::machine::Machine>,
+    /// The container engines of this machine, read only when asked.
+    pub(crate) containers: Arc<crate::containers::Containers>,
 }
 
 impl RouterShared {

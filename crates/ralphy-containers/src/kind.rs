@@ -31,6 +31,16 @@ impl EngineKind {
             Transport::EngineTunnel(_) => Self::WslContainers,
         }
     }
+
+    /// Whether no spike measured this kind (ADR-0105 D5): Windows containers,
+    /// and Docker Desktop on macOS.
+    pub(crate) fn is_experimental(self) -> bool {
+        match self {
+            Self::DockerWindows => true,
+            Self::DockerLinux => cfg!(target_os = "macos"),
+            Self::Podman | Self::WslContainers => false,
+        }
+    }
 }
 
 #[cfg(test)]

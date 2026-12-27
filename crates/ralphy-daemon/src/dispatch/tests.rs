@@ -19,6 +19,13 @@ fn the_console_settings_are_native_verbs() {
 }
 
 #[test]
+fn the_containers_switch_is_a_native_verb() {
+    let verb = Verb::from_query("containers.enable");
+    assert_eq!(verb, Some(Verb::ContainersEnable));
+    assert_eq!(Verb::ContainersEnable.effect_class(), EffectClass::Native);
+}
+
+#[test]
 fn verb_effect_classes() {
     assert_eq!(Verb::TreeList.effect_class(), EffectClass::Observe);
     assert_eq!(Verb::TreeFind.effect_class(), EffectClass::Observe);
@@ -125,8 +132,8 @@ fn verb_effect_classes() {
     }
     assert_eq!(
         Verb::ALL.len(),
-        90,
-        "the registry holds exactly ninety verbs"
+        91,
+        "the registry holds exactly ninety-one verbs"
     );
 }
 
@@ -354,7 +361,7 @@ fn takes_checkout_cwd_is_exactly_the_git_backed_family() {
         }
     }
     assert_eq!(count, 14, "the family is the 14 git-backed verbs");
-    assert_eq!(Verb::ALL.len(), 90, "Verb::ALL grew — revisit the family");
+    assert_eq!(Verb::ALL.len(), 91, "Verb::ALL grew — revisit the family");
 
     for &v in Verb::ALL {
         if matches!(

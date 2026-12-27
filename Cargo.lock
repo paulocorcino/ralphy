@@ -3677,12 +3677,14 @@ name = "ralphy-containers"
 version = "0.1.0-rc.51"
 dependencies = [
  "bollard",
+ "futures-util",
  "hyper",
  "hyper-util",
  "log",
  "ralphy-proc-util",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -3737,6 +3739,7 @@ dependencies = [
  "notify-debouncer-full",
  "pbkdf2 0.12.2",
  "ralphy-cloud-storage",
+ "ralphy-containers",
  "ralphy-git-read",
  "ralphy-machine",
  "ralphy-pricing",

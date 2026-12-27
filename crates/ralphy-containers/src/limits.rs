@@ -10,6 +10,8 @@ pub struct Limits {
     pub tunnel_health: Duration,
     /// The same on a socket or a pipe.
     pub socket_health: Duration,
+    /// The whole search for the engines of this machine.
+    pub search: Duration,
     /// The containers of one list answer; the rest is counted.
     pub containers: usize,
     /// How long an unused engine tunnel stays open. The pool looks once per
@@ -26,6 +28,7 @@ impl Default for Limits {
             call: Duration::from_secs(10),
             tunnel_health: Duration::from_secs(5),
             socket_health: Duration::from_secs(2),
+            search: Duration::from_secs(3),
             containers: 2_000,
             idle: Duration::from_secs(15),
             idle_tunnels: 2,

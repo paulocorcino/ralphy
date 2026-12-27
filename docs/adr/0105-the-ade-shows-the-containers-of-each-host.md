@@ -20,7 +20,7 @@ D2 to D5, D7, D13 to D15, "Not measured" and the options. Revised again
 no `wslc` CLI reader, local pipes only, streams to the page, D17 as a list
 of fields that may be shown, the test fake (D23) and the slice order.
 Revised again 2026-12-26 with the measurements T6, T7 and D8: D1, D4, D15
-and "Not measured".
+and "Not measured"; and with the ID of a Podman engine: D5.
 
 ## Context
 
@@ -166,9 +166,11 @@ the default session of the operator's account, the one every process of the
 account shares, so the containers an agent starts are in it. An endpoint
 that negotiates and answers `ping` within 2 s is an engine, and the whole
 search ends within 3 s. Two endpoints that report the same engine ID are one
-engine (Podman can take the `docker_engine` pipe). An engine kind that no
-spike measured (Windows containers, Docker Desktop on macOS) is labeled
-"experimental" until one does.
+engine (Podman can take the `docker_engine` pipe). Podman makes a new
+`info.ID` for each call (measured on 3.4.4), so the ID of a Podman engine is a
+hash of its `Name` and its `DockerRootDir`, which stay the same. An engine
+kind that no spike measured (Windows containers, Docker Desktop on macOS) is
+labeled "experimental" until one does.
 
 **D6. Only local endpoints are engines.** A `unix://` socket, a pipe of
 this machine (`npipe:////./pipe/<name>`), and the engine tunnel are used. A

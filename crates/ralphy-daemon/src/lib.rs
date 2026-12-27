@@ -48,6 +48,7 @@ pub mod child_env;
 pub mod clipboard;
 pub mod confine;
 mod console_settings;
+mod containers;
 pub mod cookie;
 pub mod desk;
 pub(crate) mod device;
@@ -284,14 +285,7 @@ pub fn router_with_attention_every(
     (start, shutdown): (Instant, tokio::sync::watch::Receiver<bool>),
     (auth, every): (Arc<auth::AuthState>, std::time::Duration),
 ) -> Router {
-    let dependencies = RouterDependencies {
-        auth,
-        roster_locator: Arc::new(session::Agent::locate_program),
-        page_sockets: mux::Sockets::default(),
-        neighbor_ports: None,
-        quota_tick: false,
-        cloud_storage: None,
-    };
+    let dependencies = RouterDependencies::of(auth);
     router_ticking_every(
         store_identity(identity, &registry_path),
         registry_path,
@@ -311,12 +305,30 @@ pub fn router_with_neighbor_ports(
     (auth, neighbor_ports): (Arc<auth::AuthState>, Vec<u16>),
 ) -> Router {
     let dependencies = RouterDependencies {
-        auth,
-        roster_locator: Arc::new(session::Agent::locate_program),
-        page_sockets: mux::Sockets::default(),
         neighbor_ports: Some(neighbor_ports),
-        quota_tick: false,
-        cloud_storage: None,
+        ..RouterDependencies::of(auth)
+    };
+    router_ticking_every(
+        store_identity(identity, &registry_path),
+        registry_path,
+        (usage_dir, stores),
+        (start, attention::tick::EVERY),
+        (shutdown, dependencies),
+    )
+}
+
+/// [`router`], whose containers view looks for engines with `engines`: a test
+/// passes a search that names only its own fakes.
+pub fn router_with_engines(
+    identity: Option<identity::Identity>,
+    registry_path: PathBuf,
+    (usage_dir, stores): (PathBuf, StorePaths),
+    (start, shutdown): (Instant, tokio::sync::watch::Receiver<bool>),
+    (auth, engines): (Arc<auth::AuthState>, ralphy_containers::EngineSearch),
+) -> Router {
+    let dependencies = RouterDependencies {
+        engines,
+        ..RouterDependencies::of(auth)
     };
     router_ticking_every(
         store_identity(identity, &registry_path),
@@ -351,12 +363,8 @@ pub(crate) fn router_tracking(
         (
             shutdown,
             RouterDependencies {
-                auth,
-                roster_locator: Arc::new(session::Agent::locate_program),
                 page_sockets,
-                neighbor_ports: None,
-                quota_tick: false,
-                cloud_storage: None,
+                ..RouterDependencies::of(auth)
             },
         ),
     )

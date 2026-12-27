@@ -3,7 +3,8 @@
 //!
 //! `--fixtures <folder>` holds the answers: `/v1.44/containers/json?all=true` is
 //! read from `containers_json.json`, and `{{api}}` in it becomes the version of
-//! `--api <1.N>`. As Docker does, it refuses a newer version, `ping` included.
+//! `--api <1.N>`, and `{{call}}` a text that is new in each answer. As Docker
+//! does, it refuses a newer version, `ping` included.
 //! `--log <file>` gets one line per event, shared by every child of a test:
 //! `open`, `<METHOD> <target>`, and `closed` when the client closes the pipes.
 //!
@@ -114,9 +115,15 @@ fn body_of(asked: &Asked, version: Option<&str>, path: &str) -> (u16, Vec<u8>) {
     }
     let name = path.trim_start_matches('/').replace('/', "_");
     match std::fs::read_to_string(asked.fixtures.join(format!("{name}.json"))) {
-        Ok(text) => (200, text.replace("{{api}}", &asked.api).into_bytes()),
+        Ok(text) => (200, filled(asked, path, &text).into_bytes()),
         Err(_missing) => (404, br#"{"message":"page not found"}"#.to_vec()),
     }
+}
+
+fn filled(asked: &Asked, path: &str, text: &str) -> String {
+    let call = format!("{}-{}", std::process::id(), requests_of(&asked.log, path));
+    text.replace("{{api}}", &asked.api)
+        .replace("{{call}}", &call)
 }
 
 /// `/v1.44/info?x=y` as `1.44` and `/info`.

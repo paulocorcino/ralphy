@@ -6,9 +6,11 @@ use std::collections::{BTreeSet, HashMap};
 
 use bollard::models::{
     ContainerSummary, ContainerSummaryStateEnum, PortSummary, PortSummaryTypeEnum, SystemInfo,
+    SystemInfoCgroupDriverEnum,
 };
 use serde::ser::SerializeStruct;
 use serde::{Serialize, Serializer};
+use sha2::{Digest, Sha256};
 
 use crate::EngineKind;
 
@@ -44,6 +46,8 @@ pub struct EngineFacts {
     pub cpus: Option<u32>,
     /// In bytes.
     pub memory: Option<u64>,
+    /// The load that the engine reports does not describe its containers.
+    pub limited: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -115,13 +119,29 @@ pub enum Protocol {
 }
 
 pub(crate) fn facts(kind: EngineKind, info: SystemInfo) -> EngineFacts {
+    // The stats of Podman with this manager are not those of the container (D7).
+    let limited = kind == EngineKind::Podman
+        && info.cgroup_driver == Some(SystemInfoCgroupDriverEnum::CGROUPFS);
+    let id = match kind {
+        EngineKind::Podman => podman_id(&info),
+        EngineKind::DockerLinux | EngineKind::DockerWindows | EngineKind::WslContainers => info.id,
+    };
     EngineFacts {
-        id: info.id,
+        id,
         kind,
         version: info.server_version,
         cpus: info.ncpu.and_then(|count| u32::try_from(count).ok()),
         memory: info.mem_total.and_then(|bytes| u64::try_from(bytes).ok()),
+        limited,
     }
+}
+
+/// Podman makes a new ID for each call (measured on 3.4.4), so its ID is a hash
+/// of the two facts that stay: the name of its machine and its data folder.
+fn podman_id(info: &SystemInfo) -> Option<String> {
+    let (name, folder) = (info.name.as_ref()?, info.docker_root_dir.as_ref()?);
+    let hash = Sha256::digest(format!("{name}\0{folder}"));
+    Some(format!("podman-{hash:x}"))
 }
 
 pub(crate) fn container(listed: ContainerSummary) -> EngineContainer {

@@ -3,24 +3,33 @@
 //! the fields that may be shown (D17). No other crate names `bollard` or an
 //! engine program.
 
+mod answer;
 mod client;
 mod endpoint;
 mod error;
 mod kind;
 mod limits;
 mod list;
+mod place;
+mod search;
+mod settings;
 mod shown;
+mod state;
 mod transport;
 mod tunnel;
 
+pub use answer::{EngineAnswer, FoundEngine};
 pub use client::Engine;
 pub use endpoint::{Endpoint, EndpointRefused};
 pub use error::EngineError;
 pub use kind::EngineKind;
 pub use limits::Limits;
+pub use place::Place;
+pub use search::{EngineSearch, Found, SearchFailed, TriedAddress};
 pub use shown::{
     Command, ComposeProject, ContainerList, ContainerState, EngineContainer, EngineFacts, Masked,
     Port, Protocol,
 };
+pub use state::{EngineReason, EngineState};
 pub use transport::Transport;
 pub use tunnel::TunnelCommand;

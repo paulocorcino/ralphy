@@ -1,0 +1,156 @@
+//! `GET /api/containers` and its switch, against the fake engine
+//! `daemon_engine_test_child`. No test here reaches a real engine.
+#![expect(
+    clippy::tests_outside_test_module,
+    reason = "an integration test crate is the test module"
+)]
+
+mod access;
+mod read;
+
+#[path = "../support/golden.rs"]
+mod golden;
+
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use axum::body::Body;
+use axum::http::{header, Request, StatusCode};
+use http_body_util::BodyExt as _;
+use ralphy_containers::{EngineSearch, Limits, Place, TunnelCommand};
+use ralphy_daemon::auth::AuthState;
+use ralphy_daemon::identity::Identity;
+use ralphy_daemon::{router_with_engines, StorePaths};
+use serde_json::{json, Value};
+use tower::ServiceExt as _;
+
+const DAEMON_ID: &str = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
+
+/// One fake engine, and the log of what was asked of it.
+struct Fake {
+    log: tempfile::TempDir,
+    arguments: Vec<OsString>,
+}
+
+impl Fake {
+    /// The engine whose answers are in the fixtures `name` of `ralphy-containers`.
+    fn new(name: &str, api: &str) -> Self {
+        let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let fixtures = crates.join("ralphy-containers/tests/fixtures").join(name);
+        let log = tempfile::tempdir().expect("this test needs a temp dir");
+        let arguments = vec![
+            "--fixtures".into(),
+            fixtures.into(),
+            "--log".into(),
+            log.path().join("calls.log").into(),
+            "--api".into(),
+            api.into(),
+        ];
+        Self { log, arguments }
+    }
+
+    fn with(mut self, flag: &str, value: &str) -> Self {
+        self.arguments.extend([flag.into(), value.into()]);
+        self
+    }
+
+    fn place(&self) -> Place {
+        let program = PathBuf::from(env!("CARGO_BIN_EXE_daemon_engine_test_child"));
+        Place::tunnel(TunnelCommand::new(program, self.arguments.clone()))
+    }
+
+    /// Everything the engine saw, a new connection included.
+    fn log(&self) -> String {
+        std::fs::read_to_string(self.log.path().join("calls.log")).unwrap_or_default()
+    }
+
+    /// How many requests of `path` the engine got.
+    fn asked(&self, path: &str) -> usize {
+        let log = self.log();
+        let targets = log.lines().filter_map(|line| line.split(' ').nth(1));
+        targets.filter(|target| target.contains(path)).count()
+    }
+}
+
+/// A daemon over a store of its own that looks for engines at `places` only.
+struct Daemon {
+    router: axum::Router,
+    store: tempfile::TempDir,
+    _stop: tokio::sync::watch::Sender<bool>,
+}
+
+impl Daemon {
+    fn new(places: impl IntoIterator<Item = Place>, auth: Arc<AuthState>) -> Self {
+        let store = tempfile::tempdir().expect("this test needs a temp dir");
+        let (stop, stopped) = tokio::sync::watch::channel(false);
+        // Longer than the fake takes to start on a busy machine.
+        let limits = Limits {
+            search: Duration::from_secs(30),
+            tunnel_health: Duration::from_secs(30),
+            ..Limits::default()
+        };
+        let identity = Identity {
+            id: DAEMON_ID.parse().expect("the test id parses"),
+            name: "anvil".to_owned(),
+            avatar: "🐙".to_owned(),
+        };
+        let router = router_with_engines(
+            Some(identity),
+            store.path().join("repos.toml"),
+            (PathBuf::from("does-not-exist"), StorePaths::default()),
+            (Instant::now(), stopped),
+            (auth, EngineSearch::of(places, limits)),
+        );
+        Self {
+            router,
+            store,
+            _stop: stop,
+        }
+    }
+
+    async fn get(&self, path: &str, bearer: Option<&str>) -> (StatusCode, Value) {
+        let mut request = Request::get(path).header(header::HOST, "127.0.0.1");
+        if let Some(token) = bearer {
+            request = request.header(header::AUTHORIZATION, format!("Bearer {token}"));
+        }
+        self.send(request.body(Body::empty())).await
+    }
+
+    /// The reply of the route to the page.
+    async fn containers(&self) -> Value {
+        let (status, reply) = self.get("/api/containers", None).await;
+        assert_eq!(status, StatusCode::OK, "{reply}");
+        reply
+    }
+
+    /// Turns the view on or off, as the settings of the page do.
+    async fn switch(&self, on: bool) {
+        let command = json!({ "id": 1, "verb": "containers.enable", "payload": { "enabled": on } });
+        let request = Request::post("/api/command")
+            .header(header::HOST, "127.0.0.1")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(command.to_string()));
+        let (status, reply) = self.send(request).await;
+        assert_eq!(status, StatusCode::OK, "{reply}");
+        let file = std::fs::read_to_string(self.store.path().join("daemon.toml"));
+        let file = file.expect("the switch writes the setting");
+        assert!(file.contains(&format!("containers = {on}")), "{file}");
+    }
+
+    /// The status and the body, as JSON or as text.
+    async fn send(&self, request: axum::http::Result<Request<Body>>) -> (StatusCode, Value) {
+        let request = request.expect("the request is well formed");
+        let reply = self.router.clone().oneshot(request).await;
+        let reply = reply.expect("the router answers");
+        let status = reply.status();
+        let body = reply.into_body().collect().await;
+        let body = body.expect("the body reads").to_bytes();
+        let text = || Value::String(String::from_utf8_lossy(&body).into_owned());
+        (
+            status,
+            serde_json::from_slice(&body).unwrap_or_else(|_| text()),
+        )
+    }
+}

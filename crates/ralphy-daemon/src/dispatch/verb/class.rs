@@ -28,6 +28,7 @@ impl Verb {
             | Verb::VaultEnv
             | Verb::VaultSet
             | Verb::QuotaEnable
+            | Verb::ContainersEnable
             | Verb::ConsolesSurvey
             | Verb::ConsolesSurveyStatus
             | Verb::ConsolesAutomaticSleep

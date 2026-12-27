@@ -8,18 +8,20 @@
 mod calls;
 mod list;
 mod log_lines;
+mod search;
 mod tunnels;
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use ralphy_containers::{Engine, EngineError, Limits, Transport, TunnelCommand};
+use ralphy_containers::{Engine, EngineError, Limits, Place, Transport, TunnelCommand};
 
 /// How long a test waits for something that must happen.
 const PATIENCE: Duration = Duration::from_secs(20);
 
 /// One fake engine and the log that all its tunnels share.
+#[derive(Debug)]
 struct Fake {
     temp: tempfile::TempDir,
     arguments: Vec<OsString>,
@@ -55,9 +57,17 @@ impl Fake {
     }
 
     async fn connect(&self, limits: Limits) -> Result<Engine, EngineError> {
+        Engine::connect(Transport::EngineTunnel(self.command()), limits).await
+    }
+
+    fn command(&self) -> TunnelCommand {
         let program = PathBuf::from(env!("CARGO_BIN_EXE_engine_test_child"));
-        let command = TunnelCommand::new(program, self.arguments.clone());
-        Engine::connect(Transport::EngineTunnel(command), limits).await
+        TunnelCommand::new(program, self.arguments.clone())
+    }
+
+    /// This engine as an address of a search.
+    fn place(&self) -> Place {
+        Place::tunnel(self.command())
     }
 
     /// Every line of the log so far.
