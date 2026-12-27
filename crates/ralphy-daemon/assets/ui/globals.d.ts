@@ -140,6 +140,7 @@ interface DaemonReplies {
   };
   /** `enabled` is the setting the daemon now keeps. */
   "quota.enable": DaemonReply & { enabled?: boolean };
+  "containers.enable": DaemonReply & { enabled?: boolean };
   /** The setting the daemon now keeps. */
   "consoles.automatic-sleep": DaemonReply & { on?: boolean; minutes?: number };
   "consoles.automatic-sleep.status": DaemonReply & { on?: boolean; minutes?: number };
@@ -363,6 +364,10 @@ interface WindowEventMap {
   "workbench:setup-reread": CustomEvent<null>;
   "workbench:about-open": CustomEvent<null>;
   "workbench:settings-open": CustomEvent<null>;
+  /** Select the section that the Settings dialog shows. */
+  "workbench:settings-section": CustomEvent<{ section: string }>;
+  /** The daemon said whether its containers view is on (wb-containers.ts). */
+  "workbench:containers-state": CustomEvent<{ on: boolean }>;
   "workbench:help-open": CustomEvent<null>;
   "workbench:add-project-open": CustomEvent<null>;
   "workbench:hosts-open": CustomEvent<null>;

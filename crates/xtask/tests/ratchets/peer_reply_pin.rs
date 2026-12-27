@@ -26,6 +26,17 @@ const PEER_REPLY_TYPES: &[(&str, &str)] = &[
     ("wb-branch-order.ts", "BranchListing"),
     ("wb-changes.ts", "ChangeRow"),
     ("wb-changes.ts", "SyncBody"),
+    ("wb-containers-wire.d.ts", "ComposeProject"),
+    ("wb-containers-wire.d.ts", "ContainerCommand"),
+    ("wb-containers-wire.d.ts", "ContainerEntry"),
+    ("wb-containers-wire.d.ts", "ContainerPort"),
+    ("wb-containers-wire.d.ts", "ContainerState"),
+    ("wb-containers-wire.d.ts", "ContainersReply"),
+    ("wb-containers-wire.d.ts", "DaemonContainers"),
+    ("wb-containers-wire.d.ts", "EngineAnswer"),
+    ("wb-containers-wire.d.ts", "EngineKind"),
+    ("wb-containers-wire.d.ts", "EngineReason"),
+    ("wb-containers-wire.d.ts", "EngineState"),
     ("wb-console-frames.ts", "FramePayload"),
     ("wb-console-frames.ts", "SessionFrame"),
     ("wb-kanban.ts", "BoardLabel"),
@@ -127,7 +138,9 @@ const NOT_PEER_REPLIES: &[(&str, &str, &str)] = &[
 /// A `Secret` gains the optional `profiles`: an older peer sends none, and shows "No profile".
 /// A `SecretField` gains the `variable`: an older peer sends none, and a command shows no name.
 /// `DaemonReplies` gains the automatic sleep verbs: they are never relayed to a peer.
-const PEER_REPLY_PIN: (u32, u64) = (7, 0xd5c9_d1a6_08fc_beee);
+/// The types of `GET /api/containers` join the list at version 7: no older daemon has the route,
+/// and a field that a later daemon adds is optional. `containers.enable` is never relayed.
+const PEER_REPLY_PIN: (u32, u64) = (7, 0xcb5f_1259_37f6_15b3);
 
 /// Where `PEER_PROTOCOL_VERSION` is, from the repo root.
 const PEER_RS: &str = "crates/ralphy-daemon/src/peer.rs";

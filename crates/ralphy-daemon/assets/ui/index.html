@@ -26,6 +26,7 @@
     <link rel="stylesheet" href="vendor/crepe/crepe.css" />
     <link rel="stylesheet" href="styles/13-notes.css" />
     <link rel="stylesheet" href="styles/14-resources.css" />
+    <link rel="stylesheet" href="styles/15-containers.css" />
   </head>
   <body x-data="shell" x-cloak :class="{ 'side-collapsed': !sideOpen, 'runs-open': runsOpen, locked: !$store.connection.authed }">
     <div class="build-notice" x-show="$store.connection.buildSkew" x-cloak role="status">
@@ -43,6 +44,8 @@
       <!-- part: wb-account.part.html -->
       <button :class="{ active: sideOpen && sideView === 'projects' }" @click="showSideView('projects')" title="Projects"><svg x-icon="'folder-tree'"></svg></button>
       <button :class="{ active: sideOpen && sideView === 'changes' }" @click="showSideView('changes')" title="Changes"><svg x-icon="'git-compare'"></svg></button>
+      <button x-data="wbContainersRail" :class="{ active: $store.tabs.active === 'containers' }" :title="title()" @click="open()"
+              @workbench:containers-state.window="take($event.detail)"><svg x-icon="'container'"></svg></button>
       <button :class="{ active: runsOpen }" @click="toggleRuns()" title="Runs"><svg x-icon="'refresh-cw'"></svg></button>
       <button :class="{ active: kanbanOpen }" @click="toggleKanban()" title="Kanban (tasks)"><svg x-icon="'square-kanban'"></svg></button>
       <button x-show="$store.release.devBuild" x-cloak :class="{ active: $store.tabs.active === 'spend' }" @click="$dispatch('workbench:spend-open')" title="Spend (cost of this project)"><svg x-icon="'coins'"></svg></button>
@@ -197,6 +200,7 @@
 
         <!-- part: wb-spend-panel.part.html -->
         <!-- part: wb-resources.part.html -->
+        <!-- part: wb-containers.part.html -->
 
         <div id="viewers"></div>
       </div>
