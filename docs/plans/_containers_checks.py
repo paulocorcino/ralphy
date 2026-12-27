@@ -60,6 +60,7 @@ def _light_lane(ui: bool) -> None:
     """Checks that use no cargo target folder; they run beside the cargo lane."""
     V.run_gate("cargo fmt --all --check")
     V.run_gate("typos")
+    V.run_gate("taplo fmt --check")
     V.run_gate("npx -y jscpd@5.4.3 --baseline-from-ref main --fail-on-new-clones 0 crates", timeout=900)
     if ui:
         V.run_gate(f"npx -y -p typescript@7.0.2 tsc --noEmit -p {UI}", timeout=900)
