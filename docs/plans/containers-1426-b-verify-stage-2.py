@@ -26,7 +26,7 @@ UI = {
     "C2.3": "a row shows the CPU and memory of the last frame",
     "C2.4": "the host header shows the load of the machine, not a sum",
     "C2.5": "a WSL host says its load is the virtual machine's",
-    "C2.6": "a channel that opens again reads the list",
+    "C2.6": "each open of the channel reads the list",
 }
 
 sys.exit(
