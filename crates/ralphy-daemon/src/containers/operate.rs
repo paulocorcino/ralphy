@@ -2,6 +2,7 @@
 //! log gives it.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
 
 use ralphy_containers::{ContainerOperation, Engine, EngineAnswer};
@@ -40,6 +41,12 @@ pub(crate) enum Why {
     /// The engine may still do it.
     #[error("the engine did not answer in time")]
     TimedOut,
+    /// The first read of a removal had no answer, so nothing was sent that changes it.
+    #[error("the engine did not answer before a removal")]
+    NothingSent,
+    /// Another removal ran on the engine for the whole time.
+    #[error("another removal runs on the engine")]
+    RemovalRuns,
     #[error("the engine does not answer")]
     NotReachable,
     #[error("the program of the engine reported an error")]
@@ -141,9 +148,9 @@ impl Containers {
         });
         let done = done.await.unwrap_or_else(|stopped| {
             tracing::warn!(%stopped, "an operation on a container stopped");
-            Err(EngineCause::NotReachable.into())
+            Err(Why::NotReachable.into())
         });
-        Ok(done?)
+        done
     }
 
     /// Whether something new may be done in a container now.
@@ -183,10 +190,12 @@ async fn to_its_end(
     (engine, id): (&str, &ObjectId),
     operation: ContainerOperation,
     ending: Ending,
-) -> Result<(), EngineError> {
+) -> Result<(), NotDone> {
     let is_ending = || ending.has_begun();
-    let doing = Box::pin(row.operate(id, operation, &is_ending));
+    let left_stopped = AtomicBool::new(false);
+    let doing = Box::pin(row.operate(id, operation, &is_ending, &left_stopped));
     let done = ending.clone().or_cut(doing).await;
+    let done = done.map(|done| done.map_err(NotDone::from));
     done.unwrap_or_else(|| {
         let container = id.as_str();
         tracing::warn!(
@@ -195,6 +204,9 @@ async fn to_its_end(
             ?operation,
             "the stop of the daemon cut an operation"
         );
-        Err(EngineCause::TimedOut.into())
+        Err(NotDone {
+            left_stopped: left_stopped.load(Ordering::Relaxed),
+            ..Why::TimedOut.into()
+        })
     })
 }

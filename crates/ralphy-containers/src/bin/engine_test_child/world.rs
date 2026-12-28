@@ -6,9 +6,12 @@
 //! An entry has more fields, which no answer shows: `Inspect` is added to its inspect
 //! answer and `Libpod` is its answer in the own API of Podman. `StopMs` is how long the
 //! stop of a container takes, and `OnStop` a container that is there after it.
-//! `Refuses` makes the engine keep a container that is stopped. `LeavingMs` is the time that
-//! another call still needs to remove the container after a `DELETE`. `MadeByApi` is a
-//! network that `wslc` does not know.
+//! `OnStopVolume` is a volume that is there after it, in place of one with its name, and
+//! `Survives` keeps a container made with `--rm`.
+//! `Refuses` makes the engine keep a container that is stopped, and `wslc` a network.
+//! `LeavingMs` is the time that another call still needs to remove the container after a
+//! `DELETE`. `MadeByApi` is an object that `wslc` does not know. `History` is that
+//! of an image, and `MovedTags` the ID of the image that a tag names by now.
 
 use std::fs::OpenOptions;
 use std::io;
@@ -21,7 +24,7 @@ use super::{fail, note, split_version, Asked};
 
 type Answer = (u16, Vec<u8>);
 
-const OWN: [&str; 8] = [
+const OWN: [&str; 12] = [
     "Inspect",
     "Libpod",
     "StopMs",
@@ -30,6 +33,10 @@ const OWN: [&str; 8] = [
     "MadeByApi",
     "LeavingMs",
     "GoneAt",
+    "OnStopVolume",
+    "Survives",
+    "History",
+    "MovedTags",
 ];
 
 /// The answer to the request `line`, or `None` when it is about nothing of the world.
@@ -69,6 +76,9 @@ pub(super) fn by_program(asked: &Asked, object: &str, id: &str) -> io::Result<()
         let known = find(world, &list, id)?;
         if at(known, "/MadeByApi") == true {
             return None;
+        }
+        if at(known, "/Refuses") == true {
+            return Some((409, Value::Null));
         }
         delete(world, &format!("{list}/{id}"), "", false)
     });
@@ -149,6 +159,35 @@ fn find<'a>(world: &'a Value, name: &str, id: &str) -> Option<&'a Value> {
     list(world, name).iter().find(|object| is_named(object, id))
 }
 
+/// The object that a removal takes for `id`. Podman takes the only volume whose name starts
+/// with it when none has that name (3.4.4, measured).
+fn find_as<'a>(world: &'a Value, name: &str, id: &str, is_podman: bool) -> Option<&'a Value> {
+    let exact = find(world, name, id);
+    if exact.is_some() || !is_podman || name != "volumes" {
+        return exact;
+    }
+    let starts = |one: &&Value| {
+        at(one, "/Name")
+            .as_str()
+            .is_some_and(|own| own.starts_with(id))
+    };
+    let mut like = list(world, name).iter().filter(starts);
+    like.next().filter(|_| like.next().is_none())
+}
+
+/// One line of its own, when the test gives none.
+fn history(image: &Value) -> Value {
+    let own = at(image, "/History");
+    if own.is_null() {
+        let line = json!({
+            "Id": "<missing>", "Created": 1, "CreatedBy": at(image, "/Id"), "Tags": null,
+            "Size": 1, "Comment": "",
+        });
+        return json!([line]);
+    }
+    own.clone()
+}
+
 /// Without the fields that only the test reads.
 fn shown(object: &Value) -> Value {
     let mut object = object.clone();
@@ -186,6 +225,9 @@ fn read(world: &Value, path: &str, is_podman: bool) -> Option<(u16, Value)> {
 fn one(world: &Value, path: &str) -> Option<(u16, Value)> {
     let (name, id) = path.split_once('/')?;
     list(world, name).first()?;
+    if let Some(id) = id.strip_suffix("/history").filter(|_| name == "images") {
+        return Some(find(world, name, id).map_or_else(not_found, |image| (200, history(image))));
+    }
     let id = id.strip_suffix("/json").unwrap_or(id);
     let id = id.replace("%2F", "/").replace("%3A", ":");
     if !["containers", "images", "networks", "volumes"].contains(&name) {
@@ -196,7 +238,8 @@ fn one(world: &Value, path: &str) -> Option<(u16, Value)> {
     };
     if name == "images" {
         // Its inspect answer has other forms of the other fields.
-        return Some((200, json!({ "Id": at(found, "/Id") })));
+        let moved = at(found, "/MovedTags").get(&id);
+        return Some((200, json!({ "Id": moved.unwrap_or(at(found, "/Id")) })));
     }
     if name != "containers" {
         return Some((200, shown(found)));
@@ -242,7 +285,8 @@ fn stop(world: &mut Value, path: &str) -> Option<(u16, Value)> {
     let Some(found) = find(world, "containers", id).cloned() else {
         return Some(not_found());
     };
-    if at(&found, "/Inspect/HostConfig/AutoRemove") == true {
+    let is_removed = at(&found, "/Inspect/HostConfig/AutoRemove") == true;
+    if is_removed && at(&found, "/Survives") != true {
         drop_from(world, "containers", id);
         let mounts = at(&found, "/Mounts")
             .as_array()
@@ -252,8 +296,10 @@ fn stop(world: &mut Value, path: &str) -> Option<(u16, Value)> {
             .iter()
             .filter_map(|mount| at(mount, "/Name").as_str())
         {
-            let is_own = find(world, "volumes", volume)
-                .is_some_and(|volume| !at(volume, "/Labels/com.docker.volume.anonymous").is_null());
+            let is_own = find(world, "volumes", volume).is_some_and(|volume| {
+                !at(volume, "/Labels/com.docker.volume.anonymous").is_null()
+                    || at(volume, "/Libpod/Anonymous") == true
+            });
             if is_own && users(world, "volumes", volume).is_empty() {
                 drop_from(world, "volumes", volume);
             }
@@ -265,6 +311,11 @@ fn stop(world: &mut Value, path: &str) -> Option<(u16, Value)> {
     }
     if !at(&found, "/OnStop").is_null() {
         every.push(at(&found, "/OnStop").clone());
+    }
+    let volume = at(&found, "/OnStopVolume");
+    if let Some(name) = at(volume, "/Name").as_str() {
+        drop_from(world, "volumes", name);
+        list_mut(world, "volumes")?.push(volume.clone());
     }
     Some((204, Value::Null))
 }
@@ -323,7 +374,7 @@ fn refusal(world: &Value, name: &str, id: &str, found: &Value) -> Option<(u16, &
 fn delete(world: &mut Value, path: &str, query: &str, is_podman: bool) -> Option<(u16, Value)> {
     let (name, id) = path.split_once('/')?;
     let id = id.replace("%2F", "/").replace("%3A", ":");
-    let Some(found) = find(world, name, &id).cloned() else {
+    let Some(found) = find_as(world, name, &id, is_podman).cloned() else {
         return Some(not_found());
     };
     if let Some(ms) = at(&found, "/LeavingMs").as_u64() {
@@ -340,7 +391,9 @@ fn delete(world: &mut Value, path: &str, query: &str, is_podman: bool) -> Option
         }
     }
     if name != "images" {
-        drop_from(world, name, &id);
+        let own = found.get("Id").unwrap_or(at(&found, "/Name"));
+        let own = own.as_str().unwrap_or(&id);
+        drop_from(world, name, own);
         return Some((204, Value::Null));
     }
     if names(&found).len() > 1 {

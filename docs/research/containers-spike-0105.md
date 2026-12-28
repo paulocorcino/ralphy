@@ -666,6 +666,62 @@ lists of the engine had lost exactly what `removed` named. Podman 3.4.4 did not
 start a container on a new network ("CNI network not found"), so there the
 containers with a network were created and did not run.
 
+### G8 — What an engine finds when the exact name is gone
+
+Two volumes, `ralphy-check-pfx_data` and `ralphy-check-pfx_data_backup`, and two removals
+of the first one by the API.
+
+| Engine | Second removal | The longer volume |
+| --- | --- | --- |
+| Podman 3.4.4 | **204** | **removed** |
+| Docker 28.1.1 | 404 | stays |
+| `wslc` 3.0.5, by the program and by the API | not found | stays |
+
+- `GET /volumes/<name>/json` of Podman 3.4.4 is exact: 404 for the name that is gone. Only
+  the removal looks for the start of a name, and it compares each character exactly: with
+  `a_b` gone, a volume `A-B_x` stays.
+- From the source, not measured: `libpod/boltdb_state.go` of 3.4.4 takes the only volume
+  whose name has the text as its start. The SQLite state of 5.3 asks for `LIKE '<name>%'`,
+  where `_` is any character and the case of an ASCII letter does not count.
+- A container by its full ID: the second removal is 404 on Podman. A network by its full
+  ID: "not found" on Docker and `wslc`. The other object stays. From the source, not
+  measured: the engines also look for a full ID among the names, so an object that is named
+  with the ID of another one could be found. The 64 hex digits of an image are no valid
+  name of a repository.
+
+### G9 — Which containers need another one
+
+- `Dependencies` in `/libpod/containers/<id>/json` of Podman lists the containers of the
+  network, IPC, process, UTS, user and cgroup namespace, and those of `--requires` (all
+  seven tried). The API of Docker that Podman serves gives the first five as
+  `container:<id>`, and not the last two.
+- Podman refuses to remove a container that another one needs, with 500 "has dependent
+  containers", but stops it. Docker removes it with no word (network and process namespace).
+- Docker writes the full ID in `NetworkMode` and `PidMode`, also when the command had the
+  name.
+
+### G10 — Who made an anonymous volume of Podman
+
+- The times in Podman's own API have nanoseconds. A volume that Podman makes for a
+  container is about 20 ms younger than the container.
+- One that was given again, by its name of 64 hex digits or by `--volumes-from`, is older
+  than the second container.
+- A container made with `--rm` that was given such a volume by its name removes it at its
+  stop. While another container mounts the volume, it stays.
+
+### G11 — The time of the removal of a project
+
+On Docker, with a debug build: 10 containers that run, each with an anonymous volume, and
+one network, so 21 items.
+
+| | Plan | Removal |
+| --- | --- | --- |
+| Every step reads all lists again, 8 runs | 0.12 to 0.31 s | 2.84 to 3.30 s |
+| Every step reads what it decides on, 4 runs | 0.27 to 0.50 s | 1.88 to 2.23 s |
+
+The plan takes longer because it also reads the history of each image once, to find the
+images that are built on another one.
+
 ## What the results mean for ADR-0105
 
 Confirmed:

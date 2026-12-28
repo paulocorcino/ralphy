@@ -11,6 +11,7 @@ import cycle_scenarios as cycle
 import objects_scenarios as objects
 import tabs_scenarios as tabs
 
+LONGER = "-kept_backup"
 PULLED = "registry.k8s.io/pause:3.9"
 ENGINE_WORDS = {"docker": "Docker", "wslc": "WSL", "podman": "Podman"}
 REMOVAL = "Alpine.$data(document.querySelector('.containers-removal'))"
@@ -103,7 +104,9 @@ def step_remove(case):
     page, name, kept = case.page, case.named("-page"), case.named("-kept")
     image = case.objects.build()
     net = case.named("-net")
+    # Podman can take the second one for the first one, when that is gone.
     case.objects.volume(kept)
+    case.objects.volume(case.named(LONGER))
     case.objects.create(
         name, ["-v", "/kept", "-v", f"{kept}:/data", "--network", net],
         ["sleep", "600"], ("run", "-d"), image,
@@ -131,14 +134,22 @@ def step_remove(case):
     case.check("the list before the confirmation", wanted, listed(case))
     data = page.locator(".containers-removal-data .containers-removal-name").all_inner_texts()
     case.check("the named volume is in the danger box", [volume_label(kept)], data)
+    row = page.locator(".containers-removal-data .containers-removal-row")
+    alike = f"{case.named(LONGER)} has a similar name" if case.key == "podman" else ""
+    case.check("why the named volume is not offered", alike, row.locator(".containers-removal-note").inner_text())
+    case.check("only Podman does not offer it", case.key == "podman", row.locator("input").is_disabled())
+    more = {kept} if case.key == "docker" else set()
+    if more:
+        row.locator("input").check()
     said = page.locator(".containers-removal-summary").inner_text()
-    case.check("the last line", f"Will be removed: container {name}, 1 anonymous volume.", said)
+    last = "".join(f", volume {one}" for one in more)
+    case.check("the last line", f"Will be removed: container {name}, 1 anonymous volume{last}.", said)
     compare(case, before, {})
     case.shot("remove-container")
     case.removed.append(("engine.container.remove", name))
     confirm(case)
     case.within(case.want["seconds"], "the row goes", 0, lambda: cycle.row(page, name).count())
-    compare(case, before, {"containers": {made["Id"]}, "volumes": {anon}})
+    compare(case, before, {"containers": {made["Id"]}, "volumes": {anon, *more}})
 
 
 def step_project(case):
@@ -185,7 +196,7 @@ def step_image(case):
     button.click()
     case.check("the list before the confirmation", {(True, f"Image {tag}")}, listed(case))
     case.shot("remove-image")
-    case.removed.append(("engine.image.remove", tag))
+    case.removed.append(("engine.image.remove", facts["Id"].removeprefix("sha256:")))
     confirm(case)
     case.within(case.want["seconds"], "its row goes", False, lambda: tag in image_names(case.page))
     compare(case, before, {"images": {facts["Id"]}})

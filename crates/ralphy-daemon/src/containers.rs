@@ -31,6 +31,7 @@ mod setting;
 mod shell;
 #[cfg(test)]
 mod tests;
+mod turns;
 mod values;
 
 pub(crate) use ending::Ending;
@@ -76,6 +77,7 @@ pub(crate) struct Containers {
     /// The last read of each of these peers.
     peer_reads: fleet::PeerReads,
     ending: Ending,
+    turns: turns::Turns,
 }
 
 /// Which search a read uses.
@@ -131,6 +133,7 @@ impl Containers {
             peers,
             peer_reads: fleet::PeerReads::default(),
             ending,
+            turns: turns::Turns::default(),
         })
     }
 

@@ -125,6 +125,7 @@ export function wbContainersRemoval() {
     /** The plan of the daemon, or `null` while it is read and when there is none. */
     items: noItems(),
     ticks: noTicks(),
+    severalFolders: false,
     notice: "",
     running: false,
     /** What was kept of the last removal of this target. */
@@ -162,6 +163,7 @@ export function wbContainersRemoval() {
       this.failure = "";
       this.engineText = "";
       this.notice = "";
+      this.severalFolders = false;
       this.removalOpen = true;
       // Enter on Cancel removes nothing.
       void this.$nextTick(() => this.$refs["removalCancel"]?.focus());
@@ -178,6 +180,7 @@ export function wbContainersRemoval() {
         const reply = await res.json();
         if (turn !== asked) return;
         this.items = reply.state === "ready" ? reply.items : null;
+        this.severalFolders = reply.state === "ready" && (reply.several_folders ?? false);
         this.notice = planNotice(reply);
         this.engineText = "failure" in reply ? (reply.failure.engine_text ?? "") : "";
       } catch {
@@ -287,7 +290,11 @@ export function wbContainersRemoval() {
   });
 }
 
-type Opening = { notice: string; readPlan(target: RemovalTarget): Promise<void> };
+type Opening = {
+  notice: string;
+  severalFolders: boolean;
+  readPlan(target: RemovalTarget): Promise<void>;
+};
 type Confirming = {
   take(target: RemovalTarget, items: RemovalItem[], reply: RemovalReply | null): void;
 };

@@ -4,7 +4,7 @@
 use axum::http::HeaderMap;
 
 use super::verb_line::engine_event;
-use super::{console_event, ConsoleRecord, SocketAudit};
+use super::{console_event, ConsoleRecord, EngineNamed, SocketAudit};
 use crate::audit::{self, Actor, Event};
 use crate::device::DeviceId;
 use crate::peer::client::{ForPage, RELAYED_BY, RELAYED_DEVICE};
@@ -59,19 +59,19 @@ impl SocketAudit {
         (self.actor != Actor::Bearer).then(|| ForPage::new(self.device, own))
     }
 
-    /// Record an Engine verb: `target` is the engine and the container.
-    pub(crate) fn record_engine(&self, cmd: &Command, target: Option<(&str, &str)>) {
+    /// Record an Engine verb.
+    pub(crate) fn record_engine(&self, cmd: &Command, target: Option<EngineNamed>) {
         self.record_verb(self.engine_line(cmd, target));
     }
 
     /// Record an Engine verb that did not reach the peer `peer`, which has no line of it.
-    pub(crate) fn record_not_sent(&self, cmd: &Command, target: (&str, &str), peer: &str) {
+    pub(crate) fn record_not_sent(&self, cmd: &Command, target: EngineNamed, peer: &str) {
         let mut event = self.engine_line(cmd, Some(target));
         event.peer = Some(peer.to_owned());
         self.record_verb(event);
     }
 
-    fn engine_line(&self, cmd: &Command, target: Option<(&str, &str)>) -> Event {
+    fn engine_line(&self, cmd: &Command, target: Option<EngineNamed>) -> Event {
         let mut event = engine_event(cmd, target, self.device, self.actor, self.ip.clone());
         if let Some(relayed) = &self.relayed {
             relayed.name_in(&mut event);

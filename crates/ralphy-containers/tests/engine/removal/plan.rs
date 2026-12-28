@@ -110,11 +110,53 @@ async fn a_named_volume_is_never_selected() {
     let plan = World::of(&from, DOCKER).await.plan(&web()).await;
     assert_eq!(selected(&plan), Vec::<String>::new());
 
-    // Podman has no label, and its settings name every volume: its own API says it.
-    world["volumes"][0]["Labels"] = json!({});
-    world["volumes"][0]["Libpod"] = json!({ "Anonymous": true });
-    let plan = World::of(&world, PODMAN).await.plan(&web()).await;
-    assert_eq!(selected(&plan), [made.as_str()]);
+    // Two containers of a project mount the volume, and one of them was given it.
+    let label = json!({ "com.docker.compose.project": "shop" });
+    let one = labelled(("c", "one"), &[&made], &[], &label);
+    let other = labelled(("d", "other"), &[&made], &[&made], &label);
+    world["containers"] = json!([one, other]);
+    let shop = RemovalTarget::Project("shop".to_owned());
+    let plan = World::of(&world, DOCKER).await.plan(&shop).await;
+    assert_eq!(selected(&plan), Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn podman_selects_only_a_volume_that_it_made_for_the_container() {
+    // When Podman made the container, and when the volume.
+    let on_podman = |container: &str, volume: &str| {
+        let mut world = world();
+        world["containers"][0]["Libpod"] = json!({ "Created": container });
+        world["volumes"][0]["Labels"] = json!({});
+        world["volumes"][0]["Libpod"] = json!({ "Anonymous": true, "CreatedAt": volume });
+        world
+    };
+    // Podman has no label, and its settings name every volume. It makes the container first.
+    let a = id("a");
+    let first = "2026-12-28T03:03:07.262654042-03:00";
+    let then = "2026-12-28T06:03:07.282429673Z";
+    let mut from = on_podman(first, then);
+    from["containers"][0]["Inspect"]["HostConfig"]["VolumesFrom"] = json!(["gone"]);
+    let rows = [
+        (on_podman(first, then), true),
+        (on_podman(then, first), false),
+        (on_podman(first, "soon"), false),
+        (from, false),
+    ];
+    for (mut world, is_selected) in rows {
+        let plan = World::of(&world, PODMAN).await.plan(&web()).await;
+        let volume = item(&plan, &a);
+        assert_eq!((volume.offered, volume.selected), (true, is_selected));
+        assert!(!item(&plan, "data").selected);
+
+        // Its stop takes it, whoever gave it to the container: the plan says so.
+        world["containers"][0]["Inspect"]["HostConfig"]["AutoRemove"] = json!(true);
+        let plan = World::of(&world, PODMAN).await.plan(&web()).await;
+        assert!(item(&plan, "web").offered);
+        let volume = item(&plan, &a);
+        assert_eq!((volume.offered, volume.selected), (false, is_selected));
+        assert_eq!(volume.why, Some(KeptWhy::GoesWithContainer));
+        assert_eq!(volume.goes_with, Some(id("c")));
+    }
 }
 
 #[tokio::test]
@@ -290,23 +332,98 @@ async fn a_plan_shows_what_the_engine_takes_along() {
 }
 
 #[tokio::test]
-async fn a_container_that_podman_keeps_is_not_offered() {
+async fn the_infra_container_of_a_pod_is_not_offered() {
     let mut world = world();
-    let mut infra = container("e", "pod-infra", &[], &[]);
-    infra["Libpod"] = json!({ "IsInfra": true });
-    let mut helper = container("d", "helper", &[], &[]);
-    helper["Inspect"]["HostConfig"]["NetworkMode"] = json!(format!("container:{}", id("c")));
-    let web_of = &mut world["containers"][0]["Inspect"]["HostConfig"];
-    web_of["NetworkMode"] = json!(format!("container:{}", id("e")));
-    world["containers"] = json!([world["containers"][0], helper, infra]);
-    let engine = World::of(&world, PODMAN).await;
-    let plan = engine.plan(&web()).await;
-    let first = plan.first().expect("the container");
-    assert_eq!((first.offered, first.why), (false, Some(KeptWhy::NeededBy)));
-    assert_eq!(first.used_by, ["helper"]);
-    let plan = engine.plan(&RemovalTarget::Container(id("e"))).await;
+    world["containers"][0]["Libpod"] = json!({ "IsInfra": true });
+    let plan = World::of(&world, PODMAN).await.plan(&web()).await;
     assert_eq!(rows(&plan)[0].4, Some(KeptWhy::PodInfra));
-    // Docker lets such a container go.
-    let plan = World::of(&world, DOCKER).await.plan(&web()).await;
-    assert!(plan.first().is_some_and(|one| one.offered));
+}
+
+#[tokio::test]
+async fn a_container_that_another_one_needs_is_not_offered() {
+    let c = id("c");
+    let label = json!({ "com.docker.compose.project": "shop" });
+    let of = |setting: &str, value: &str| {
+        let mut helper = labelled(("d", "helper"), &[], &[], &label);
+        helper["Inspect"]["HostConfig"][setting] = json!(value);
+        helper
+    };
+    let by_id = format!("container:{c}");
+    // Podman names those of `--requires` and of each namespace only in its own API.
+    let mut required = of("NetworkMode", "bridge");
+    required["Libpod"] = json!({ "Dependencies": [c] });
+    let every = [DOCKER, PODMAN, EngineKind::WslContainers];
+    let needing = [
+        of("NetworkMode", &by_id),
+        of("NetworkMode", "container:web"),
+        of("NetworkMode", &format!("container:{}", "c".repeat(12))),
+        of("PidMode", &by_id),
+        of("IpcMode", &by_id),
+        of("UTSMode", &by_id),
+        of("UsernsMode", &by_id),
+    ];
+    let mut cases: Vec<(EngineKind, &Value, bool)> = Vec::new();
+    for kind in every {
+        cases.extend(needing.iter().map(|helper| (kind, helper, true)));
+    }
+    let another = of("NetworkMode", &format!("container:{}", id("e")));
+    cases.extend([(PODMAN, &required, true), (DOCKER, &another, false)]);
+    for (kind, helper, is_needed) in cases {
+        let mut world = world();
+        world["containers"][0]["Labels"] = label.clone();
+        world["containers"] = json!([world["containers"][0], helper]);
+        let engine = World::of(&world, kind).await;
+        let plan = engine.plan(&web()).await;
+        let one = item(&plan, "web");
+        let wanted = is_needed.then_some(KeptWhy::NeededBy);
+        assert_eq!(
+            (one.offered, one.why),
+            (!is_needed, wanted),
+            "{kind:?} {helper}"
+        );
+        let by: &[&str] = if is_needed { &["helper"] } else { &[] };
+        assert_eq!(one.used_by, by);
+        // Those that go together do not hold back each other.
+        let shop = RemovalTarget::Project("shop".to_owned());
+        let plan = engine.plan(&shop).await;
+        assert!(item(&plan, "web").offered && item(&plan, "helper").offered);
+    }
+}
+
+#[tokio::test]
+async fn no_plan_has_a_network_that_the_engine_made_for_itself() {
+    let windows = EngineKind::DockerWindows;
+    for (kind, name, is_there) in [
+        (DOCKER, "bridge", false),
+        (DOCKER, "podman", true),
+        (PODMAN, "podman", false),
+        (PODMAN, "bridge", true),
+        (windows, "nat", false),
+        (windows, "bridge", true),
+    ] {
+        let mut world = world();
+        world["networks"] = json!([network("7", name, &json!({}))]);
+        let plan = World::of(&world, kind).await.plan(&web()).await;
+        let found = plan.iter().any(|one| one.kind == ItemKind::Network);
+        assert_eq!(found, is_there, "{kind:?} {name}");
+    }
+}
+
+#[tokio::test]
+async fn a_project_of_two_folders_says_so() {
+    let of = |letter: &str, folder: &str| {
+        let label = json!({
+            "com.docker.compose.project": "shop",
+            "com.docker.compose.project.working_dir": folder,
+        });
+        labelled((letter, letter), &[], &[], &label)
+    };
+    let shop = RemovalTarget::Project("shop".to_owned());
+    for (folder, several) in [("/a/shop", false), ("/b/shop", true)] {
+        let mut world = world();
+        world["containers"] = json!([of("c", "/a/shop"), of("d", folder)]);
+        let plan = World::of(&world, DOCKER).await.whole_plan(&shop).await;
+        assert_eq!(plan.several_folders, several, "{folder}");
+        assert_eq!(json!(plan).get("several_folders").is_some(), several);
+    }
 }

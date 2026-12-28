@@ -8,6 +8,7 @@ export type RemovalKind = "container" | "network" | "volume" | "image";
 export type KeptWhy =
   | "used-by"
   | "built-on"
+  | "named-alike"
   | "needed-by"
   | "pod-infra"
   | "goes-with-container"
@@ -35,6 +36,8 @@ export type RemovalItem = {
   why?: KeptWhy;
   /** The names of what `why` speaks of. */
   used_by?: string[];
+  /** When the engine made a volume, in its own words. The verb gets it back. */
+  created?: string;
   /** Every tag that goes with an image. The verb gets them back. */
   tags?: string[];
   /** The ID of the item that takes this one with it: it must be confirmed too. */
@@ -43,27 +46,36 @@ export type RemovalItem = {
 
 /** The reply of `GET /api/containers/removal`. */
 export type RemovalPlanReply = { daemon: string | null; engine: string; id: string } & (
-  | { state: "ready"; items: RemovalItem[] }
+  | {
+      state: "ready";
+      items: RemovalItem[];
+      /** The containers of the project name more than one folder. */
+      several_folders?: boolean;
+    }
   | { state: "no-container" | "no-object" | "no-engine" | "off" }
   | { state: "not-read"; failure: ReadFailure }
 );
 
 export type ReportedItem = { kind: RemovalKind; id: string };
 
-export type KeptItem = ReportedItem & {
-  why: KeptWhy;
-  used_by?: string[];
-  engine_text?: string;
-  /** The removal stopped this container, and it is still there. */
+/** An item that is not known to be gone. */
+export type LeftItem = ReportedItem & {
+  /** The removal stopped this container. */
   stopped?: boolean;
   /** The tags of the image that are gone. */
   tags_gone?: string[];
+};
+
+export type KeptItem = LeftItem & {
+  why: KeptWhy;
+  used_by?: string[];
+  engine_text?: string;
 };
 
 /** The reply of the verbs that remove. Nothing is known about the items of `unknown`. */
 export type RemovalReply = DaemonReply & {
   removed?: ReportedItem[];
   kept?: KeptItem[];
-  unknown?: ReportedItem[];
+  unknown?: LeftItem[];
   engine_text?: string;
 };

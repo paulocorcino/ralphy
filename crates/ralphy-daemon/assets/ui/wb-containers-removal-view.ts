@@ -3,6 +3,7 @@
 import type {
   KeptItem,
   KeptWhy,
+  LeftItem,
   RemovalItem,
   RemovalReply,
   ReportedItem,
@@ -97,6 +98,7 @@ const some = (names: string[]) => (names.length > 3 ? `${names.length} objects` 
 const WHY: Record<KeptWhy, (by: string) => string> = {
   "used-by": (by) => `used by ${by}`,
   "built-on": (by) => `other images are built on it: ${by}`,
+  "named-alike": (by) => `${by} has a similar name`,
   "needed-by": (by) => `${by} needs it`,
   "pod-infra": () => "part of a pod",
   "goes-with-container": () => "goes with the container",
@@ -179,11 +181,14 @@ export function summaryText(asked: Asked): string {
   return canConfirm(asked) ? `${goingText(goingOf(asked))}.` : "";
 }
 
-/** The items of the verb: each ticked one, an image with the tags that the dialog showed. */
+/** The items of the verb: each ticked one, an image with its tags and a volume with its time. */
 export function verbItems(asked: Asked) {
-  return goingOf(asked).map(({ kind, id, tags }) =>
-    tags === undefined ? { kind, id } : { kind, id, tags },
-  );
+  return goingOf(asked).map(({ kind, id, tags, created }) => ({
+    kind,
+    id,
+    ...(tags === undefined ? {} : { tags }),
+    ...(created === undefined ? {} : { created }),
+  }));
 }
 
 export const VERBS = {
@@ -203,16 +208,22 @@ function nameIn(items: RemovalItem[], item: ReportedItem): string {
   return planned === undefined ? `${item.kind} ${item.id.slice(0, 12)}` : labelOf(planned);
 }
 
-function keptLine(items: RemovalItem[], item: KeptItem): KeptLine {
-  const { why, used_by: usedBy, stopped, tags_gone: tags } = item;
-  const said = [
-    `${nameIn(items, item)} was kept: ${whyText(why, usedBy)}.`,
+/** `said` of an item, with what the removal did to it. */
+function withDone(said: string, { stopped, tags_gone: tags }: LeftItem): string {
+  return [
+    said,
     stopped === true ? "It is stopped now." : "",
     tags === undefined || tags.length === 0 ? "" : `Tags removed: ${tags.join(", ")}.`,
-  ];
+  ]
+    .filter((part) => part !== "")
+    .join(" ");
+}
+
+function keptLine(items: RemovalItem[], item: KeptItem): KeptLine {
+  const said = `${nameIn(items, item)} was kept: ${whyText(item.why, item.used_by)}.`;
   return {
     key: keyOfItem(item),
-    text: said.filter((part) => part !== "").join(" "),
+    text: withDone(said, item),
     engineText: item.engine_text ?? "",
   };
 }
@@ -225,7 +236,7 @@ export function outcomeOf(items: RemovalItem[], reply: RemovalReply): Outcome | 
   return {
     gone: gone === "" ? "Nothing was removed." : `Removed: ${gone}.`,
     kept: kept.map((item) => keptLine(items, item)),
-    unknown: unknown.map((item) => `${nameIn(items, item)} may be gone.`),
+    unknown: unknown.map((item) => withDone(`${nameIn(items, item)} may be gone.`, item)),
   };
 }
 

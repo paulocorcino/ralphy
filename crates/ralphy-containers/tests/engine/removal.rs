@@ -1,12 +1,16 @@
 //! The plan of a removal, and the removal, on the engine that has a world.
 
 use ralphy_containers::{ConfirmedItem, Engine, EngineKind, ItemKind, KeptWhy, Limits};
-use ralphy_containers::{RemovalItem, RemovalProgress, RemovalTarget};
+use ralphy_containers::{RemovalItem, RemovalPlan, RemovalProgress, RemovalTarget};
 use serde_json::{json, Value};
 
 use crate::Fake;
 
+mod found;
+mod kept;
+mod known;
 mod plan;
+mod reads;
 mod run;
 
 /// The ID made of `letter`.
@@ -96,6 +100,7 @@ struct World {
     fake: Fake,
     engine: Engine,
     kind: EngineKind,
+    limits: Limits,
 }
 
 impl World {
@@ -114,22 +119,59 @@ impl World {
         std::fs::write(&file, world.to_string()).expect("the world is written");
         let fake = fake.with("--world", file.to_str().expect("a temp path is text"));
         let engine = fake.connect(limits).await.expect("it connects");
-        Self { fake, engine, kind }
+        let limits = *limits;
+        Self {
+            fake,
+            engine,
+            kind,
+            limits,
+        }
     }
 
-    async fn plan(&self, target: &RemovalTarget) -> Vec<RemovalItem> {
+    /// The same engine whose fake has one more option.
+    async fn with(self, flag: &str, value: &str) -> Self {
+        let fake = self.fake.with(flag, value);
+        let engine = fake.connect(&self.limits).await.expect("it connects");
+        Self {
+            fake,
+            engine,
+            ..self
+        }
+    }
+
+    async fn whole_plan(&self, target: &RemovalTarget) -> RemovalPlan {
         let plan = self.engine.removal_plan(self.kind, target).await;
         plan.expect("the engine is read")
     }
 
+    async fn plan(&self, target: &RemovalTarget) -> Vec<RemovalItem> {
+        self.whole_plan(target).await.items
+    }
+
     /// Removes `items`, and gives the report as the reply has it.
     async fn remove(&self, target: &RemovalTarget, items: Vec<ConfirmedItem>) -> Value {
+        self.remove_until(target, items, &|| false).await
+    }
+
+    /// The same by a process that `is_ending` at some time.
+    async fn remove_until(
+        &self,
+        target: &RemovalTarget,
+        items: Vec<ConfirmedItem>,
+        is_ending: ralphy_containers::IsEnding<'_>,
+    ) -> Value {
         let progress = RemovalProgress::of(items);
         let program = self.fake.command();
         let on = (self.kind, Some(&program));
-        let done = self.engine.remove(on, target, &progress, &|| false).await;
+        let done = self.engine.remove(
+            on,
+            target,
+            &progress,
+            (self.limits.longest_operation, is_ending),
+        );
+        let done = done.await;
         assert_eq!(done, Ok(()));
-        json!(progress.report(false))
+        json!(progress.report(is_ending()))
     }
 
     /// The names or the IDs that the engine has now, without those of the images.
@@ -169,8 +211,12 @@ fn web() -> RemovalTarget {
 }
 
 fn confirmed(kind: ItemKind, id: impl Into<String>) -> ConfirmedItem {
-    let (id, tags) = (id.into(), Vec::new());
-    ConfirmedItem { kind, id, tags }
+    ConfirmedItem {
+        kind,
+        id: id.into(),
+        tags: Vec::new(),
+        created: None,
+    }
 }
 
 fn confirmed_image(letter: &str, tags: &[&str]) -> ConfirmedItem {
@@ -187,5 +233,18 @@ fn rows(plan: &[RemovalItem]) -> Vec<Row<'_>> {
     let row = |one: &RemovalItem| (one.kind, one.offered, one.selected, one.why);
     let rows = plan.iter().map(|one| (one.name.as_str(), row(one)));
     rows.map(|(name, (kind, offered, selected, why))| (kind, name, offered, selected, why))
+        .collect()
+}
+
+fn kept(report: &Value) -> Vec<(&str, &str)> {
+    let kept = report["kept"].as_array().expect("a list").iter();
+    kept.filter_map(|one| Some((one["id"].as_str()?, one["why"].as_str()?)))
+        .collect()
+}
+
+fn removed(report: &Value) -> Vec<String> {
+    let removed = report["removed"].as_array().expect("a list").iter();
+    removed
+        .map(|one| one["id"].as_str().unwrap_or_default().to_owned())
         .collect()
 }

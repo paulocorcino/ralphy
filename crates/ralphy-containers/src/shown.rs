@@ -50,6 +50,7 @@ pub use values::{ContainerValues, RevealedLabel, RevealedMount, RevealedVariable
 
 pub(crate) const COMPOSE_PROJECT: &str = "com.docker.compose.project";
 const COMPOSE_SERVICE: &str = "com.docker.compose.service";
+pub(crate) const COMPOSE_FOLDER: &str = "com.docker.compose.project.working_dir";
 /// What a text has in the place of a value that may not be shown.
 const MARK: &str = "•••";
 

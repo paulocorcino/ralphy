@@ -1,5 +1,6 @@
 //! The operations on one container (ADR-0105 D10).
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use bollard::models::ContainerInspectResponse;
@@ -45,6 +46,8 @@ struct Operated<'a> {
     id: &'a str,
     until: Instant,
     is_ending: IsEnding<'a>,
+    /// Set when a restart stopped the container and still has to start it.
+    left_stopped: &'a AtomicBool,
 }
 
 impl Operated<'_> {
@@ -58,18 +61,28 @@ impl Operated<'_> {
 }
 
 impl FoundEngine {
-    /// Does `operation` on the container `id`, unless this process `is_ending`.
+    /// Does `operation` on the container `id`, unless this process `is_ending`. While a
+    /// restart has stopped the container and not started it, `left_stopped` is true: a
+    /// caller that drops the restart reads it there.
     pub async fn operate(
         &self,
         id: &str,
         operation: ContainerOperation,
         is_ending: IsEnding<'_>,
+        left_stopped: &AtomicBool,
     ) -> Result<(), EngineError> {
         let Some((engine, facts)) = self.answered() else {
             return Err(EngineCause::NotReachable.into());
         };
-        let on = (facts.kind, self.program());
-        engine.operate(on, id, operation, is_ending).await
+        let on = Operated {
+            kind: facts.kind,
+            program: self.program(),
+            id,
+            until: Instant::now() + engine.limits().longest_operation,
+            is_ending,
+            left_stopped,
+        };
+        engine.operate_on(on, operation).await
     }
 }
 
@@ -90,7 +103,16 @@ impl Engine {
             id,
             until: Instant::now() + self.limits().longest_operation,
             is_ending,
+            left_stopped: &AtomicBool::new(false),
         };
+        self.operate_on(on, operation).await
+    }
+
+    async fn operate_on(
+        &self,
+        on: Operated<'_>,
+        operation: ContainerOperation,
+    ) -> Result<(), EngineError> {
         match operation {
             ContainerOperation::Start => {
                 on.may_begin()?;
@@ -98,8 +120,8 @@ impl Engine {
             }
             ContainerOperation::Stop => {
                 // The operation itself says why a container cannot be read.
-                let read = self.inspect(id).await.ok();
-                self.stop(on, stop_time(kind, read.as_ref())).await
+                let read = self.inspect(on.id).await.ok();
+                self.stop(on, stop_time(on.kind, read.as_ref())).await
             }
             ContainerOperation::Restart => self.restart(on).await,
         }
@@ -151,6 +173,7 @@ impl Engine {
         };
         self.stop(first, stop_time(on.kind, Some(&container)))
             .await?;
+        on.left_stopped.store(true, Ordering::Relaxed);
         self.start_again(on)
             .await
             .map_err(EngineError::after_a_stop)
@@ -198,7 +221,7 @@ impl Engine {
         &self,
         kind: EngineKind,
         id: &str,
-        container: &ContainerInspectResponse,
+        container: Option<&ContainerInspectResponse>,
     ) -> Result<(), EngineError> {
         let on = Operated {
             kind,
@@ -206,8 +229,9 @@ impl Engine {
             id,
             until: Instant::now() + self.limits().longest_operation,
             is_ending: &|| false,
+            left_stopped: &AtomicBool::new(false),
         };
-        self.stop(on, stop_time(kind, Some(container))).await
+        self.stop(on, stop_time(kind, container)).await
     }
 
     /// The client's own limit is that of a read, so `limit` replaces it.

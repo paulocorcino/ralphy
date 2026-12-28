@@ -1,7 +1,10 @@
 //! The plan of a removal and the three verbs that remove, against an engine whose
 //! objects can go.
 
+use std::time::Duration;
+
 use axum::http::StatusCode;
+use ralphy_containers::{EngineKind, EngineSearch, Limits, Programs};
 use ralphy_daemon::auth::{AuthPolicy, AuthState};
 use ralphy_daemon::epoch::SessionEpoch;
 use serde_json::{json, Value};
@@ -16,6 +19,9 @@ const CONTAINER: &str = "engine.container.remove";
 const PROJECT: &str = "engine.compose.remove";
 const IMAGE: &str = "engine.image.remove";
 
+/// When each volume was made.
+const MADE: &str = "2026-12-28T06:00:00Z";
+
 fn id(letter: &str) -> String {
     letter.repeat(64)
 }
@@ -24,9 +30,10 @@ fn id(letter: &str) -> String {
 /// network and an image. Its stop takes `stop_ms`.
 fn world(stop_ms: u64) -> Value {
     let shop = json!({ "com.docker.compose.project": "shop" });
-    let volume = |name: &str, labels: &Value| {
+    let made = |name: &str, labels: &Value| {
         json!({
             "Name": name, "Driver": "local", "Mountpoint": "/m", "Scope": "local",
+            "CreatedAt": MADE,
             "Labels": labels, "Options": null,
         })
     };
@@ -51,8 +58,8 @@ fn world(stop_ms: u64) -> Value {
             "Containers": -1, "Labels": null,
         }],
         "volumes": [
-            volume(&id("a"), &json!({ "com.docker.volume.anonymous": "" })),
-            volume("shop_data", &shop),
+            made(&id("a"), &json!({ "com.docker.volume.anonymous": "" })),
+            made("shop_data", &shop),
         ],
         "networks": [{
             "Id": id("7"), "Name": "shop", "Driver": "bridge", "Labels": shop,
@@ -83,6 +90,10 @@ fn plan(daemon: &str, target: &str, id: &str) -> String {
 
 fn item(kind: &str, id: &str) -> Value {
     json!({ "kind": kind, "id": id })
+}
+
+fn volume(name: &str) -> Value {
+    json!({ "kind": "volume", "id": name, "created": MADE })
 }
 
 fn image() -> Value {
@@ -142,8 +153,8 @@ async fn a_removal_answers_what_is_gone_and_what_is_kept() {
     let daemon = Daemon::of(&fake, AuthState::localhost());
     let items = [
         item("container", &id("c")),
-        item("volume", &id("a")),
-        item("volume", "other"),
+        volume(&id("a")),
+        volume("other"),
         json!({ "kind": "image", "id": id("1"), "tags": ["app:2"] }),
     ];
     let (status, reply) = daemon
@@ -171,16 +182,22 @@ async fn each_removal_writes_one_audit_line() {
     let fake = engine(0);
     let daemon = Daemon::of(&fake, AuthState::localhost());
     daemon.containers().await;
-    let network = item("network", &id("7"));
+    let image_id = id("1");
+    let shop = [
+        item("network", &id("7")),
+        volume("shop_data"),
+        volume(&id("a")),
+    ];
     let web = item("container", &id("c"));
     let rows = [
-        (PROJECT, asked("shop", &[network]), Some("shop")),
+        (PROJECT, asked("shop", &shop), Some("shop")),
         (
             CONTAINER,
             asked(&id("c"), std::slice::from_ref(&web)),
             Some("web"),
         ),
-        (IMAGE, asked(&id("1"), &[image()]), Some("app:1")),
+        // The page says which tags the image has, so they are beside its ID.
+        (IMAGE, asked(&id("1"), &[image()]), Some(image_id.as_str())),
         // It is refused, and the line names no target.
         (IMAGE, asked(&id("1"), &[web]), None),
     ];
@@ -195,6 +212,22 @@ async fn each_removal_writes_one_audit_line() {
     });
     assert_eq!(said.collect::<Vec<_>>(), named, "{lines:?}");
     assert_eq!(lines[0]["engine"], DOCKER);
+    let counts = |line: &Value| {
+        let kinds = ["container", "network", "volume", "image"];
+        kinds.map(|kind| line["items"][kind].as_u64())
+    };
+    let every: Vec<_> = lines.iter().map(counts).collect();
+    let of = |counts: [u64; 4]| counts.map(Some);
+    let wanted = [
+        of([0, 1, 2, 0]),
+        of([1, 0, 0, 0]),
+        of([0, 0, 0, 1]),
+        [None; 4],
+    ];
+    assert_eq!(every, wanted);
+    assert_eq!(lines[0]["volumes"], json!(["shop_data", id("a")]));
+    assert_eq!(lines[2]["tags"], json!(["app:1"]));
+    assert_eq!(lines[0].get("tags"), None);
 }
 
 #[tokio::test]
@@ -233,7 +266,7 @@ async fn only_an_operator_removes_and_only_in_the_shape() {
 async fn a_removal_goes_on_when_the_page_goes_away() {
     let fake = engine(500);
     let daemon = Daemon::of(&fake, AuthState::localhost());
-    let items = [item("container", &id("c")), item("volume", &id("a"))];
+    let items = [item("container", &id("c")), volume(&id("a"))];
     let stop = format!("POST /v1.44/containers/{}/stop", id("c"));
     tokio::select! {
         (_, reply) = daemon.command(CONTAINER, asked(&id("c"), &items), None) => {
@@ -246,6 +279,67 @@ async fn a_removal_goes_on_when_the_page_goes_away() {
     wait_until("the volume goes too", || fake.count(&last) == 1).await;
 }
 
+/// A daemon whose engine has the limits `limits`.
+fn limited(engine: &Fake, limits: &Limits) -> Daemon {
+    let programs = Programs::default().with(EngineKind::WslContainers, engine.command());
+    let search = EngineSearch::of([engine.place()], Daemon::patient(limits));
+    Daemon::searching(search.with_programs(programs), AuthState::localhost())
+}
+
+#[tokio::test]
+async fn one_removal_at_a_time_runs_on_an_engine() {
+    let stop = format!("POST /v1.44/containers/{}/stop", id("c"));
+    let first = asked(&id("c"), &[item("container", &id("c"))]);
+    let second = asked("shop", &[volume("shop_data")]);
+    let short = Limits {
+        longest_operation: Duration::from_millis(4_000),
+        after_stop: Duration::from_millis(3_500),
+        ..Limits::default()
+    };
+    for (limits, stop_ms, is_late) in [(Limits::default(), 1_000, false), (short, 2_000, true)] {
+        let fake = engine(stop_ms);
+        let daemon = limited(&fake, &limits);
+        let then = async {
+            wait_until("the first one stops it", || fake.count(&stop) == 1).await;
+            daemon.command(PROJECT, second.clone(), None).await.1
+        };
+        let ((_, one), two) = tokio::join!(daemon.command(CONTAINER, first.clone(), None), then);
+        assert_eq!(
+            one["removed"],
+            json!([item("container", &id("c"))]),
+            "{one}"
+        );
+        if is_late {
+            let code = &two["failure"]["code"];
+            assert_eq!(code, "containers-removal-runs", "{two}");
+        } else {
+            // The container is gone when the second one looks who uses the volume.
+            assert_eq!(
+                two["removed"],
+                json!([item("volume", "shop_data")]),
+                "{two}"
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_removal_that_could_not_read_first_says_that_nothing_was_sent() {
+    let fake = engine(0).with("--silent-at", "/volumes=1");
+    let limits = Limits {
+        call: Duration::from_secs(1),
+        ..Limits::default()
+    };
+    let daemon = limited(&fake, &limits);
+    let items = [item("container", &id("c")), volume("shop_data")];
+    let (_, reply) = daemon
+        .command(CONTAINER, asked(&id("c"), &items), None)
+        .await;
+    let code = &reply["failure"]["code"];
+    assert_eq!(code, "containers-nothing-sent", "{reply}");
+    assert_eq!(changes(&fake), 0);
+}
+
 #[test]
 fn a_removal_that_the_stop_of_the_daemon_cuts_says_what_is_not_known() {
     Lines::of_every_thread(tracing::Level::WARN, cut_removal);
@@ -254,12 +348,12 @@ fn a_removal_that_the_stop_of_the_daemon_cuts_says_what_is_not_known() {
 async fn cut_removal(_lines: Lines) {
     let fake = engine(6_000);
     let daemon = Daemon::of(&fake, AuthState::localhost());
-    let items = [item("container", &id("c")), item("volume", &id("a"))];
+    let items = [item("container", &id("c")), volume(&id("a"))];
     let stop = format!("POST /v1.44/containers/{}/stop", id("c"));
     let ends = async {
         wait_until("the container stops", || fake.count(&stop) == 1).await;
         daemon.stop.send_replace(true);
-        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        tokio::time::sleep(Duration::from_millis(100)).await;
         later(6).await;
     };
     let payload = asked(&id("c"), &items);

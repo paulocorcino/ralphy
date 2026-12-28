@@ -2,27 +2,15 @@
 
 use std::time::Duration;
 
-use ralphy_containers::{EngineKind, ItemKind, Limits, RemovalProgress, RemovalTarget};
-use serde_json::{json, Value};
+use ralphy_containers::{EngineKind, ItemKind, Limits, RemovalTarget};
+use serde_json::json;
 
-use super::{confirmed, confirmed_image, container, id, image, volume, web, world, World};
+use super::{confirmed, confirmed_image, container, id, image, kept, removed};
+use super::{volume, web, world, World};
 
 const DOCKER: EngineKind = EngineKind::DockerLinux;
 const PODMAN: EngineKind = EngineKind::Podman;
 const WSL: EngineKind = EngineKind::WslContainers;
-
-fn kept(report: &Value) -> Vec<(&str, &str)> {
-    let kept = report["kept"].as_array().expect("a list").iter();
-    kept.filter_map(|one| Some((one["id"].as_str()?, one["why"].as_str()?)))
-        .collect()
-}
-
-fn removed(report: &Value) -> Vec<String> {
-    let removed = report["removed"].as_array().expect("a list").iter();
-    removed
-        .map(|one| one["id"].as_str().unwrap_or_default().to_owned())
-        .collect()
-}
 
 #[tokio::test]
 async fn a_removal_takes_only_what_was_confirmed() {
@@ -132,14 +120,8 @@ async fn a_half_done_removal_says_what_is_gone() {
 
     // One volume that the engine keeps does not hold back the next one.
     let engine = World::of(&super::world(), DOCKER).await;
-    let fake = engine.fake.with("--status", "/volumes/data=500");
-    let fake = fake.with("--says", r#"{"message":"device busy"}"#);
-    let connected = fake.connect(&Limits::default()).await.expect("it connects");
-    let engine = World {
-        fake,
-        engine: connected,
-        kind: DOCKER,
-    };
+    let engine = engine.with("--status", "/volumes/data=500").await;
+    let engine = engine.with("--says", r#"{"message":"device busy"}"#).await;
     let report = engine.remove(&web(), items).await;
     assert_eq!(removed(&report), [id("c"), id("a")]);
     // Nothing says if the volume is there: not even its inspect answers.
@@ -309,11 +291,7 @@ async fn what_is_not_known_is_said() {
 
     // A daemon that stops begins nothing.
     let engine = World::of(&super::world(), DOCKER).await;
-    let progress = RemovalProgress::of(items);
-    let on = (DOCKER, None);
-    let done = engine.engine.remove(on, &web(), &progress, &|| true).await;
-    assert_eq!(done, Ok(()));
-    let report = json!(progress.report(true));
+    let report = engine.remove_until(&web(), items, &|| true).await;
     assert!(
         kept(&report).iter().all(|row| row.1 == "stopping"),
         "{report}"

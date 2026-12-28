@@ -16,9 +16,11 @@ use crate::device::{self, DeviceId};
 use crate::dispatch::Verb;
 use crate::protocol::Command;
 
+mod engine_named;
 mod relayed;
 mod verb_line;
 
+pub(crate) use engine_named::EngineNamed;
 use relayed::Relayed;
 use verb_line::{command_event, upload_event};
 

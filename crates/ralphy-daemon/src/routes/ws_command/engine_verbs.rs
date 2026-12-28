@@ -14,7 +14,7 @@ use crate::dispatch::{EngineAction, EngineTarget, EngineTask};
 use crate::peer::client::{self, ForPage, NoReply, SelfRef};
 use crate::peer::read_peer_store;
 use crate::protocol::Command;
-use crate::routes::audit_layer::SocketAudit;
+use crate::routes::audit_layer::{EngineNamed, SocketAudit};
 use crate::wording::failure_reply;
 use crate::DaemonFailure;
 
@@ -79,23 +79,28 @@ pub(crate) async fn answer_a_relay(
     }
 }
 
-/// What the audit line names in the engine: a container, by its name when the last
-/// list had it, a compose project, an image, or all its volumes.
-fn audited(containers: &Containers, task: &EngineTask) -> String {
+/// What the audit line says: the engine, what the verb is of, and what a removal takes.
+fn audited(containers: &Containers, target: &EngineTarget) -> EngineNamed {
+    let engine = target.engine.as_str();
+    let named = EngineNamed::new(engine, &target_name(containers, &target.task));
+    match &target.task {
+        EngineTask::Remove(of, items) => named.removing(of, items),
+        EngineTask::Operate(..) | EngineTask::Reveal(_) | EngineTask::VolumeSizes => named,
+    }
+}
+
+/// A container, by its name when the last list had it, a compose project, the ID of an
+/// image, or all volumes. The page says which tags an image has, so none is its name here.
+fn target_name(containers: &Containers, task: &EngineTask) -> String {
     let named = |id: &ObjectId| {
         let name = containers.name_of(id);
         name.unwrap_or_else(|| id.as_str().to_owned())
     };
     match task {
         EngineTask::Operate(_, id) | EngineTask::Reveal(id) => named(id),
-        EngineTask::Remove(target, items) => match target {
+        EngineTask::Remove(target, _) => match target {
             RemovalTarget::Container(id) => ObjectId::parse(id).map_or_default(|id| named(&id)),
-            RemovalTarget::Project(name) => name.clone(),
-            RemovalTarget::Image(id) => {
-                let own = items.iter().find(|item| item.id == *id);
-                let tag = own.and_then(|item| item.tags.first());
-                tag.unwrap_or(id).clone()
-            }
+            RemovalTarget::Project(name) | RemovalTarget::Image(name) => name.clone(),
         },
         EngineTask::VolumeSizes => "volumes".to_owned(),
     }
@@ -104,10 +109,11 @@ fn audited(containers: &Containers, task: &EngineTask) -> String {
 async fn here(
     containers: &Containers,
     cmd: &Command,
-    EngineTarget { engine, task, .. }: &EngineTarget,
+    target: &EngineTarget,
     who: &SocketAudit,
 ) -> serde_json::Value {
-    who.record_engine(cmd, Some((engine.as_str(), &audited(containers, task))));
+    who.record_engine(cmd, Some(audited(containers, target)));
+    let EngineTarget { engine, task, .. } = target;
     let done = match task {
         EngineTask::Operate(operation, id) => {
             let done = containers.operate(engine, id, *operation).await;
@@ -181,8 +187,7 @@ async fn on_peer(
     match client::operate(peer, me, &relayed, &ForPage::new(who.device, own)).await {
         Ok(reply) => reply,
         Err(NoReply::NotSent(why)) => {
-            let named = audited(&ctx.containers, &target.task);
-            who.record_not_sent(cmd, (target.engine.as_str(), &named), daemon);
+            who.record_not_sent(cmd, audited(&ctx.containers, target), daemon);
             failure_reply(&DaemonFailure::ContainersNotSent.failure(&[("why", &why)]))
         }
         Err(NoReply::Unknown) => {
@@ -207,6 +212,8 @@ pub(crate) fn not_done_failure(why: Why) -> Failure {
         Why::NoContainer => plain(DaemonFailure::ContainersNoContainer),
         Why::PortInUse => plain(DaemonFailure::ContainersPortInUse),
         Why::TimedOut => plain(DaemonFailure::ContainersEngineLate),
+        Why::NothingSent => plain(DaemonFailure::ContainersNothingSent),
+        Why::RemovalRuns => plain(DaemonFailure::ContainersRemovalRuns),
         Why::NotReachable => plain(DaemonFailure::ContainersEngineNotReachable),
         Why::ProgramFailed => plain(DaemonFailure::ContainersProgramFailed),
         Why::RemovedAtStop => plain(DaemonFailure::ContainersRemovedAtStop),

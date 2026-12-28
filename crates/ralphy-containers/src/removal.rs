@@ -2,6 +2,8 @@
 //! first a plan of what goes, then the removal of what the operator confirmed.
 //! No call here uses force, and none is a prune: a refusal of the engine is final.
 
+use std::time::Duration;
+
 use serde::{Deserialize, Serialize};
 
 use crate::{Engine, EngineCause, EngineError, EngineKind, EngineText, FoundEngine};
@@ -9,12 +11,15 @@ use crate::{IsEnding, TunnelCommand};
 
 mod blocked;
 mod containers;
+mod facts;
 mod plan;
 mod progress;
 mod run;
 mod seen;
 mod steps;
+mod volumes;
 
+use facts::Facts;
 pub use progress::RemovalProgress;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -24,6 +29,11 @@ pub enum ItemKind {
     Network,
     Volume,
     Image,
+}
+
+impl ItemKind {
+    /// In the order of a removal.
+    const EVERY: [Self; 4] = [Self::Container, Self::Network, Self::Volume, Self::Image];
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,7 +54,10 @@ pub enum KeptWhy {
     UsedBy,
     /// Images that stay are built on it.
     BuiltOn,
-    /// Containers that stay share a namespace of it, and Podman refuses then.
+    /// Podman can take the volumes `used_by` for this one when it is gone: they are named
+    /// alike.
+    NamedAlike,
+    /// Containers that stay share a namespace of it, or require it.
     NeededBy,
     /// It belongs to a pod of Podman, and goes only with the pod.
     PodInfra,
@@ -62,7 +75,7 @@ pub enum KeptWhy {
     NotConfirmed,
     /// It is no part of what is removed now.
     NotPart,
-    /// It has other tags than the confirmed ones.
+    /// It has other tags than the confirmed ones, or it is another volume of that name.
     Changed,
     /// The engine did not remove it, and says why.
     Refused,
@@ -85,6 +98,9 @@ pub struct RemovalItem {
     /// In bytes; only of an image.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub size: Option<u64>,
+    /// In the words of the engine; only of a volume, whose name can come back.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub created: Option<String>,
     pub offered: bool,
     pub selected: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -100,6 +116,16 @@ pub struct RemovalItem {
     pub goes_with: Option<String>,
 }
 
+/// Everything that a removal can take.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct RemovalPlan {
+    pub items: Vec<RemovalItem>,
+    /// The containers of the project name more than one folder: two projects can have the
+    /// same name.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub several_folders: bool,
+}
+
 /// An item that the operator confirmed.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -109,6 +135,9 @@ pub struct ConfirmedItem {
     /// The tags of an image that the operator saw.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tags: Vec<String>,
+    /// The `created` of a volume that the operator saw.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created: Option<String>,
 }
 
 /// An object that stays, or that stayed in part.
@@ -129,11 +158,24 @@ pub struct KeptItem {
     pub tags_gone: Vec<String>,
 }
 
-/// An object that is gone, or of which nothing is known.
+/// An object that is gone.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ReportedItem {
     pub kind: ItemKind,
     pub id: String,
+}
+
+/// An object of which the engine did not say what became of it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct UnknownItem {
+    pub kind: ItemKind,
+    pub id: String,
+    /// The removal stopped this container.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub stopped: bool,
+    /// The tags of the image that are gone.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tags_gone: Vec<String>,
 }
 
 /// What became of each confirmed item.
@@ -141,32 +183,32 @@ pub struct ReportedItem {
 pub struct RemovalReport {
     pub removed: Vec<ReportedItem>,
     pub kept: Vec<KeptItem>,
-    /// The engine did not say what became of these.
-    pub unknown: Vec<ReportedItem>,
+    pub unknown: Vec<UnknownItem>,
 }
 
 impl FoundEngine {
     /// Everything that a removal of `target` can take, now. An empty plan is that of a
     /// target that is not there.
-    pub async fn removal_plan(
-        &self,
-        target: &RemovalTarget,
-    ) -> Result<Vec<RemovalItem>, EngineError> {
+    pub async fn removal_plan(&self, target: &RemovalTarget) -> Result<RemovalPlan, EngineError> {
         let (engine, facts) = self.answered().ok_or(EngineCause::NotReachable)?;
         engine.removal_plan(facts.kind, target).await
     }
 
-    /// Removes what `progress` holds of `target`, one after the other, and writes there
-    /// what became of each. An error says that nothing was begun.
+    /// Removes what `progress` holds of `target`, one after the other within `limit`, and
+    /// writes there what became of each. An error says that nothing was begun. The caller
+    /// runs one removal at a time on an engine: two can remove more than was confirmed.
     pub async fn remove(
         &self,
         target: &RemovalTarget,
         progress: &RemovalProgress,
+        limit: Duration,
         is_ending: IsEnding<'_>,
     ) -> Result<(), EngineError> {
         let (engine, facts) = self.answered().ok_or(EngineCause::NotReachable)?;
         let on = (facts.kind, self.program());
-        engine.remove(on, target, progress, is_ending).await
+        engine
+            .remove(on, target, progress, (limit, is_ending))
+            .await
     }
 }
 
@@ -176,8 +218,9 @@ impl Engine {
         &self,
         kind: EngineKind,
         target: &RemovalTarget,
-    ) -> Result<Vec<RemovalItem>, EngineError> {
-        Ok(plan::plan(&self.seen(kind, target).await?, target))
+    ) -> Result<RemovalPlan, EngineError> {
+        let seen = self.seen(kind, target, &ItemKind::EVERY, Facts::default());
+        Ok(plan::plan(&seen.await?, target))
     }
 
     /// The removal on an engine of this `kind`, whose command-line program is `program`:
@@ -187,7 +230,7 @@ impl Engine {
         (kind, program): (EngineKind, Option<&TunnelCommand>),
         target: &RemovalTarget,
         progress: &RemovalProgress,
-        is_ending: IsEnding<'_>,
+        (limit, is_ending): (Duration, IsEnding<'_>),
     ) -> Result<(), EngineError> {
         let run = run::Run {
             engine: self,
@@ -197,6 +240,6 @@ impl Engine {
             progress,
             is_ending,
         };
-        run.whole().await
+        run.within(limit).await
     }
 }

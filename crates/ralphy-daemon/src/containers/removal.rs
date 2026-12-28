@@ -3,17 +3,21 @@
 
 use std::sync::Arc;
 
-use ralphy_containers::{ConfirmedItem, EngineCause, ImageReference, ItemKind};
-use ralphy_containers::{RemovalItem, RemovalProgress, RemovalReport, RemovalTarget};
+use ralphy_containers::{ConfirmedItem, EngineCause, EngineError, ImageReference, ItemKind};
+use ralphy_containers::{RemovalPlan, RemovalProgress, RemovalReport, RemovalTarget};
 use serde_json::Value;
+use tokio::time::Instant;
 
-use super::{Containers, Ending, EngineKey, NotDone, ObjectId, OneRead};
+use super::turns;
+use super::{Containers, Ending, EngineKey, NotDone, ObjectId, OneRead, Why};
 
 /// The most items that one removal takes, and the most tags of one of them.
 const MOST_ITEMS: usize = 500;
 const MOST_TAGS: usize = 100;
 /// The longest name of a compose project.
 const LONGEST_PROJECT: usize = 255;
+/// The longest time that an engine writes for a volume.
+const LONGEST_CREATED: usize = 64;
 
 /// What a removal is of.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
@@ -79,17 +83,20 @@ fn is_of(target: &RemovalTarget, item: &ConfirmedItem) -> bool {
     let tags = &item.tags;
     let has_tags = tags.is_empty() || item.kind == ItemKind::Image;
     let tags_fit = tags.len() <= MOST_TAGS && tags.iter().all(|tag| is_tag(tag));
-    has_id && is_part && has_tags && tags_fit
+    has_id && is_part && has_tags && tags_fit && created_fits(item)
+}
+
+/// Only a volume has a time, which the engine wrote in its own form.
+fn created_fits(item: &ConfirmedItem) -> bool {
+    item.created.as_ref().is_none_or(|created| {
+        let is_time = (1..=LONGEST_CREATED).contains(&created.len())
+            && created.bytes().all(|byte| byte.is_ascii_graphic());
+        item.kind == ItemKind::Volume && is_time
+    })
 }
 
 fn is_tag(tag: &str) -> bool {
     ImageReference::parse(tag).is_some()
-}
-
-/// The plan, as the route gives it beside what was asked.
-#[derive(Debug, serde::Serialize)]
-pub(crate) struct Plan {
-    items: Vec<RemovalItem>,
 }
 
 impl Containers {
@@ -98,13 +105,12 @@ impl Containers {
         &self,
         engine: &EngineKey,
         target: &RemovalTarget,
-    ) -> anyhow::Result<OneRead<Plan>> {
+    ) -> anyhow::Result<OneRead<RemovalPlan>> {
         let read = self.read_one(engine, async |kind, client| {
-            let items = client.removal_plan(kind, target).await?;
-            Ok(Plan { items })
+            client.removal_plan(kind, target).await
         });
         Ok(match read.await? {
-            OneRead::Ready(Plan { items }) if items.is_empty() => match target {
+            OneRead::Ready(plan) if plan.items.is_empty() => match target {
                 RemovalTarget::Container(_) => OneRead::NoContainer,
                 RemovalTarget::Project(_) | RemovalTarget::Image(_) => OneRead::NoObject,
             },
@@ -117,8 +123,8 @@ impl Containers {
         })
     }
 
-    /// Removes what is confirmed of `target` in `engine`. An error says that nothing was
-    /// begun.
+    /// Removes what is confirmed of `target` in `engine`, after the removals there that came
+    /// before it. An error says that nothing was begun.
     pub(crate) async fn remove(
         &self,
         engine: &EngineKey,
@@ -127,15 +133,21 @@ impl Containers {
     ) -> Result<RemovalReport, NotDone> {
         self.may_begin()?;
         let (row, _) = self.reached(engine).await?;
+        let turn = self.turns.of(engine);
+        let limits = self.search.limits();
+        let until = Instant::now() + limits.longest_operation;
+        // What is left after the wait is for the removal itself.
+        let turn_until = until - limits.after_stop.min(limits.longest_operation);
         let (engine, target) = (engine.as_str().to_owned(), target.clone());
         let progress = Arc::new(RemovalProgress::of(items.to_vec()));
         let (ending, known) = (self.ending.clone(), self.feed.known());
         // A page that goes away drops this call, and a half removal helps nobody.
         let task = Arc::clone(&progress);
         let done = tokio::spawn(async move {
-            let done = to_its_end(row.found(), &target, &task, ending).await;
+            let _turn = turns::take(turn, turn_until, ending.clone()).await?;
+            let done = to_its_end(row.found(), &target, (&task, until), ending).await;
             known.send_modify(|known| known.change(Some(engine)));
-            done
+            done.map_err(nothing_sent)
         });
         let done = done.await.unwrap_or_else(|stopped| {
             tracing::warn!(%stopped, "a removal stopped");
@@ -146,19 +158,28 @@ impl Containers {
     }
 }
 
+/// An error of a removal, which ended before its first change.
+fn nothing_sent(error: EngineError) -> NotDone {
+    let is_late = *error.cause() == EngineCause::TimedOut;
+    let done = NotDone::from(error);
+    let why = if is_late { Why::NothingSent } else { done.why };
+    NotDone { why, ..done }
+}
+
 /// The removal, also while the daemon stops, but not longer than the stop waits. What is
 /// cut then stays in `progress` as begun.
 async fn to_its_end(
     engine: &ralphy_containers::FoundEngine,
     target: &RemovalTarget,
-    progress: &RemovalProgress,
+    (progress, until): (&RemovalProgress, Instant),
     ending: Ending,
-) -> Result<(), ralphy_containers::EngineError> {
+) -> Result<(), EngineError> {
     let is_ending = || ending.has_begun();
     if is_ending() {
         return Err(EngineCause::Ending.into());
     }
-    let removing = Box::pin(engine.remove(target, progress, &is_ending));
+    let limit = until.saturating_duration_since(Instant::now());
+    let removing = Box::pin(engine.remove(target, progress, limit, &is_ending));
     let done = ending.clone().or_cut(removing).await;
     done.unwrap_or_else(|| {
         tracing::warn!("the stop of the daemon cut a removal");
@@ -177,7 +198,7 @@ mod tests {
         let id = "0a".repeat(32);
         let other = "0b".repeat(32);
         let own = json!({ "kind": "container", "id": id });
-        let volume = json!({ "kind": "volume", "id": "data" });
+        let volume = json!({ "kind": "volume", "id": "data", "created": "2026-12-28T06:00:00Z" });
         let image = json!({ "kind": "image", "id": id, "tags": ["app:1"] });
         let of = |kind: TargetKind, items: Value| {
             let target = kind.target(&id).expect("an ID fits each kind");
@@ -208,6 +229,9 @@ mod tests {
             json!([{ "kind": "image", "id": id, "tags": ["--force"] }]),
             json!([{ "kind": "image", "id": id, "tags": vec!["a:1"; 101] }]),
             json!([{ "kind": "volume", "id": "data", "force": true }]),
+            json!([{ "kind": "volume", "id": "data", "created": "a b" }]),
+            json!([{ "kind": "volume", "id": "data", "created": "1".repeat(65) }]),
+            json!([{ "kind": "network", "id": id, "created": "2026" }]),
             many(501),
         ] {
             assert_eq!(of(container, items.clone()), None, "{items}");

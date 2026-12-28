@@ -140,7 +140,7 @@ class Objects:
         self.remove_image()
         for net in ("-net", "-project-net"):
             self.remove_one("network", f"{self.prefix}{net}")
-        for volume in ("-data", "-kept", "-project-data"):
+        for volume in ("-data", "-kept", "-kept_backup", "-project-data"):
             self.remove_one("volume", f"{self.prefix}{volume}")
         self.pulled = engine.inspect(self.image, "image") is None
         if self.pulled:

@@ -78,6 +78,7 @@ const PEER_REPLY_TYPES: &[(&str, &str)] = &[
     ("wb-containers-wire.d.ts", "VolumeSizesReply"),
     ("wb-containers-removal-wire.d.ts", "KeptItem"),
     ("wb-containers-removal-wire.d.ts", "KeptWhy"),
+    ("wb-containers-removal-wire.d.ts", "LeftItem"),
     ("wb-containers-removal-wire.d.ts", "RemovalItem"),
     ("wb-containers-removal-wire.d.ts", "RemovalKind"),
     ("wb-containers-removal-wire.d.ts", "RemovalPlanReply"),
@@ -209,8 +210,10 @@ const NOT_PEER_REPLIES: &[(&str, &str, &str)] = &[
 /// counts. A peer with none shows no number.
 /// The types of `GET /api/containers/removal` and of the verbs that remove join the list at
 /// version 7: an older peer answers the route 404 and the verbs `unknown verb`, and removes
-/// nothing.
-const PEER_REPLY_PIN: (u32, u64) = (7, 0x5046_15bf_d7c1_bb84);
+/// nothing. `created` of a volume, `several_folders` of a plan, and `stopped` and `tags_gone`
+/// of an unknown item are optional: without them the page sends no time and shows no line. No
+/// release had `named-alike` or the plan.
+const PEER_REPLY_PIN: (u32, u64) = (7, 0xf541_392a_c75b_df34);
 
 /// Where `PEER_PROTOCOL_VERSION` is, from the repo root.
 const PEER_RS: &str = "crates/ralphy-daemon/src/peer.rs";

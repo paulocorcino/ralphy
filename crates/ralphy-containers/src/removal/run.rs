@@ -1,11 +1,17 @@
 //! The order of a removal: containers, then networks, volumes and images. A failure of
 //! one item does not end the others.
 
+use std::time::Duration;
+
+use bollard::models::ImageSummary;
+
 use super::blocked::{tags, Going};
 use super::plan::plan;
 use super::progress::{Kept, Outcome};
 use super::seen::Seen;
-use super::{ConfirmedItem, ItemKind, KeptWhy, RemovalItem, RemovalProgress, RemovalTarget};
+use super::{ConfirmedItem, Facts, ItemKind, KeptWhy};
+use super::{RemovalItem, RemovalProgress, RemovalTarget};
+use crate::shown::plain_id;
 use crate::{Engine, EngineError, EngineKind, IsEnding, TunnelCommand};
 
 /// One removal, with how it reaches its engine.
@@ -22,25 +28,31 @@ pub(super) struct Run<'a> {
 
 impl Run<'_> {
     /// The time ends every step: what was begun then is unknown, and the rest is kept.
-    pub(super) async fn whole(&self) -> Result<(), EngineError> {
-        let limit = self.engine.limits().longest_operation;
+    pub(super) async fn within(&self, limit: Duration) -> Result<(), EngineError> {
         let steps = tokio::time::timeout(limit, Box::pin(self.steps()));
         steps.await.unwrap_or(Ok(()))
     }
 
     async fn steps(&self) -> Result<(), EngineError> {
-        let seen = self.engine.seen(self.kind, self.target).await?;
+        let is_confirmed = |kind: &ItemKind| !self.progress.waiting(*kind).is_empty();
+        let kinds: Vec<ItemKind> = ItemKind::EVERY.into_iter().filter(is_confirmed).collect();
+        let seen = self.seen(&kinds, Facts::default()).await?;
         self.sort_out(&seen);
-        self.containers(seen).await;
+        let mut facts = self.containers(seen).await;
         for kind in [ItemKind::Network, ItemKind::Volume, ItemKind::Image] {
             for item in self.in_order(kind) {
                 if (self.is_ending)() {
                     return Ok(());
                 }
-                self.object(&item).await;
+                facts = self.object(&item, facts).await;
             }
         }
         Ok(())
+    }
+
+    pub(super) async fn seen(&self, asked: &[ItemKind], facts: Facts) -> Result<Seen, EngineError> {
+        let engine = self.engine;
+        engine.seen(self.kind, self.target, asked, facts).await
     }
 
     /// A parent image waits for the image that takes it along.
@@ -52,13 +64,8 @@ impl Run<'_> {
 
     /// Ends the turn of each confirmed item that the plan of now does not let go.
     fn sort_out(&self, seen: &Seen) {
-        let plan = plan(seen, self.target);
-        for kind in [
-            ItemKind::Container,
-            ItemKind::Network,
-            ItemKind::Volume,
-            ItemKind::Image,
-        ] {
+        let plan = plan(seen, self.target).items;
+        for kind in ItemKind::EVERY {
             for item in self.progress.waiting(kind) {
                 let of_plan = plan
                     .iter()
@@ -75,61 +82,87 @@ impl Run<'_> {
         }
     }
 
-    /// The next step of an object, after a new look at the engine.
-    async fn object(&self, item: &ConfirmedItem) {
-        let outcome = match self.engine.seen(self.kind, self.target).await {
-            Ok(seen) => match self.kept_now(&seen, item) {
-                Some(outcome) => outcome,
-                None if (self.is_ending)() => return,
-                None => {
-                    self.progress.begin(item);
-                    self.remove(item).await
+    /// The next step of an object, after a new look at what this one step needs.
+    async fn object(&self, item: &ConfirmedItem, facts: Facts) -> Facts {
+        let seen = match self.seen(&[item.kind], facts).await {
+            Ok(seen) => seen,
+            Err(error) => {
+                self.progress.end(item, self.not_read(item, &error));
+                return Facts::default();
+            }
+        };
+        let outcome = match self.kept_now(&seen, item) {
+            Some(outcome) => outcome,
+            None if (self.is_ending)() => return seen.facts,
+            None => {
+                self.progress.begin(item);
+                let image = seen.image(&item.id);
+                for parent in image.into_iter().flat_map(|one| seen.parents_that_go(one)) {
+                    let id = plain_id(&parent.id);
+                    self.progress.take_along(ItemKind::Image, id);
                 }
-            },
-            Err(error) => Outcome::Kept(Kept {
-                text: error.text().cloned(),
-                ..KeptWhy::NotRead.into()
-            }),
+                self.remove(item).await
+            }
         };
         self.progress.end(item, outcome);
+        seen.facts
     }
 
-    /// The second check: what changed since the plan, or since another step.
+    /// What is known of `item` when the engine cannot be read right before its step.
+    pub(super) fn not_read(&self, item: &ConfirmedItem, error: &EngineError) -> Outcome {
+        if self.progress.is_taken(item) {
+            return Outcome::Unknown;
+        }
+        Outcome::Kept(Kept {
+            text: error.text().cloned(),
+            ..KeptWhy::NotRead.into()
+        })
+    }
+
+    /// The second check: what changed since the plan, or since another step. Every
+    /// container counts here, also one of the target: it is still there.
     fn kept_now(&self, seen: &Seen, item: &ConfirmedItem) -> Option<Outcome> {
         let nothing = Going::new();
         let id = &item.id;
-        let blocked = match item.kind {
+        let kept = match item.kind {
             // A container has its own steps.
             ItemKind::Container => return None,
             ItemKind::Network => seen
                 .network(id)
-                .map(|one| seen.network_blocked(one, &nothing)),
-            ItemKind::Volume => seen
-                .volume(id)
-                .map(|one| seen.volume_blocked(one, &nothing)),
-            ItemKind::Image => {
-                let image = seen.image(id);
-                if let Some(image) = image {
-                    if !has_tags(item, &tags(image)) {
-                        return Some(Outcome::Kept(KeptWhy::Changed.into()));
-                    }
-                    let mut parents = seen.parents_that_go(image).into_iter();
-                    let is_known = |parent: &str| self.progress.has(ItemKind::Image, parent);
-                    if !parents.all(|one| is_known(crate::shown::plain_id(&one.id))) {
-                        return Some(Outcome::Kept(KeptWhy::NotConfirmed.into()));
-                    }
-                }
-                image.map(|image| seen.image_blocked(image, &nothing))
-            }
+                .map(|one| seen.network_blocked(one, &nothing).map(Kept::from)),
+            ItemKind::Volume => seen.volume(id).map(|one| {
+                let changed = seen.is_another(item).then(|| KeptWhy::Changed.into());
+                changed.or_else(|| seen.volume_blocked(one, &nothing).map(Kept::from))
+            }),
+            ItemKind::Image => seen
+                .image(id)
+                .map(|image| self.image_kept(seen, item, image)),
         };
-        match blocked {
+        match kept {
             None => Some(Outcome::Removed),
-            Some(blocked) => blocked.map(|blocked| Outcome::Kept(blocked.into())),
+            Some(kept) => kept.map(Outcome::Kept),
         }
+    }
+
+    fn image_kept(&self, seen: &Seen, item: &ConfirmedItem, image: &ImageSummary) -> Option<Kept> {
+        if !has_tags(item, &tags(image)) {
+            return Some(KeptWhy::Changed.into());
+        }
+        let mut parents = seen.parents_that_go(image).into_iter();
+        let is_known = |parent: &ImageSummary| {
+            let id = plain_id(&parent.id);
+            self.progress.confirmed(ItemKind::Image, id).is_some()
+        };
+        if !parents.all(is_known) {
+            return Some(KeptWhy::NotConfirmed.into());
+        }
+        let blocked = seen.image_blocked(image, &Going::new());
+        blocked.map(Kept::from)
     }
 }
 
 fn kept_by_plan(one: &RemovalItem, item: &ConfirmedItem) -> Option<Kept> {
+    // The step that takes a volume looks if it is the confirmed one.
     if item.kind == ItemKind::Image && !has_tags(item, &one.tags) {
         return Some(KeptWhy::Changed.into());
     }

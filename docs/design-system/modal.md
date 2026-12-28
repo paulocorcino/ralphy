@@ -122,12 +122,13 @@ The two dialogs of the Containers tab are `min(440px, 96vw)` wide and at most
 a container, a compose project or an image. It opens from the `⋯` menu of a
 container pane or of a project row, and from Remove on an image pane. It is an
 `alertdialog`. Its head is the title and the host and engine; one line says
-what happens first. Then:
+what happens first, and a second one says when the containers of a project come from
+different folders. Then:
 
 - **The list:** one row for each object that goes or stays, a checkbox, the
-  name and one short note. A locked box is ticked when the object always goes
-  (the target, or what goes with a ticked object) and empty when it stays, and
-  the note says why.
+  name and, on its own line under the name, one short note. A locked box is
+  ticked when the object always goes (the target, or what goes with a ticked
+  object) and empty when it stays, and the note says why.
 - **Danger box** (`.containers-removal-data`): the named volumes, with a
   `--danger` border, the title "Volumes with data" and the line "The data of a
   removed volume is lost." No box in it is ticked when the dialog opens.

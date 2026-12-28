@@ -443,20 +443,16 @@ button.container-row {
   color: var(--text-muted);
 }
 .containers-removal-row {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-4);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  column-gap: var(--space-4);
   padding: var(--space-2) 0;
   overflow-wrap: anywhere;
   cursor: pointer;
 }
-.containers-removal-row input {
-  flex: none;
-  align-self: center;
-}
 .containers-removal-note {
-  flex: 1;
-  min-width: 0;
+  grid-column: 2;
   font-size: var(--fs-sm);
 }
 .containers-removal-data {

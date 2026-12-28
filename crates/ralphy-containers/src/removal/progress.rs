@@ -3,7 +3,8 @@
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use super::{ConfirmedItem, ItemKind, KeptItem, KeptWhy, RemovalReport, ReportedItem};
+use super::{ConfirmedItem, ItemKind, KeptItem, KeptWhy};
+use super::{RemovalReport, ReportedItem, UnknownItem};
 use crate::EngineText;
 
 /// How the turn of an item ended.
@@ -19,8 +20,6 @@ pub(super) struct Kept {
     pub(super) why: KeptWhy,
     pub(super) used_by: Vec<String>,
     pub(super) text: Option<EngineText>,
-    pub(super) stopped: bool,
-    pub(super) tags_gone: Vec<String>,
 }
 
 impl From<KeptWhy> for Kept {
@@ -29,8 +28,6 @@ impl From<KeptWhy> for Kept {
             why,
             used_by: Vec::new(),
             text: None,
-            stopped: false,
-            tags_gone: Vec::new(),
         }
     }
 }
@@ -47,55 +44,101 @@ impl From<super::blocked::Blocked> for Kept {
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Standing {
     Waiting,
+    /// The step of another item can take it, or took it. It still gets its own turn.
+    Taken,
     /// A call that can change it was sent, or is about to be.
     Begun,
     Ended(Outcome),
 }
 
+#[derive(Debug)]
+struct Entry {
+    item: ConfirmedItem,
+    now: Standing,
+    /// The removal stopped this container.
+    stopped: bool,
+    /// The tags of the image that the removal took.
+    tags_gone: Vec<String>,
+}
+
+impl Entry {
+    fn is(&self, kind: ItemKind, id: &str) -> bool {
+        (self.item.kind, self.item.id.as_str()) == (kind, id)
+    }
+}
+
 /// The confirmed items of one removal, in the order of the request.
 #[derive(Debug)]
-pub struct RemovalProgress(Mutex<Vec<(ConfirmedItem, Standing)>>);
+pub struct RemovalProgress(Mutex<Vec<Entry>>);
 
 impl RemovalProgress {
     pub fn of(items: Vec<ConfirmedItem>) -> Self {
-        let waiting = items.into_iter().map(|item| (item, Standing::Waiting));
-        Self(Mutex::new(waiting.collect()))
+        let entry = |item| Entry {
+            item,
+            now: Standing::Waiting,
+            stopped: false,
+            tags_gone: Vec::new(),
+        };
+        Self(Mutex::new(items.into_iter().map(entry).collect()))
     }
 
-    fn items(&self) -> MutexGuard<'_, Vec<(ConfirmedItem, Standing)>> {
+    fn entries(&self) -> MutexGuard<'_, Vec<Entry>> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Whether the operator confirmed the item.
-    pub(super) fn has(&self, kind: ItemKind, id: &str) -> bool {
-        let items = self.items();
-        items
-            .iter()
-            .any(|(item, _)| (item.kind, item.id.as_str()) == (kind, id))
+    /// The item, when the operator confirmed it.
+    pub(super) fn confirmed(&self, kind: ItemKind, id: &str) -> Option<ConfirmedItem> {
+        let entries = self.entries();
+        let found = entries.iter().find(|entry| entry.is(kind, id));
+        found.map(|entry| entry.item.clone())
     }
 
-    /// The items of `kind` that had no turn.
+    /// The items of `kind` that had no turn of their own.
     pub(super) fn waiting(&self, kind: ItemKind) -> Vec<ConfirmedItem> {
-        let items = self.items();
-        let waits = items
-            .iter()
-            .filter(|(item, now)| item.kind == kind && *now == Standing::Waiting);
-        waits.map(|(item, _)| item.clone()).collect()
+        let entries = self.entries();
+        let is_next = |entry: &&Entry| {
+            entry.item.kind == kind && matches!(entry.now, Standing::Waiting | Standing::Taken)
+        };
+        let waits = entries.iter().filter(is_next);
+        waits.map(|entry| entry.item.clone()).collect()
     }
 
     pub(super) fn begin(&self, item: &ConfirmedItem) {
-        self.set(item, Standing::Begun);
+        self.change(item, |entry| entry.now = Standing::Begun);
+    }
+
+    /// The step of another item begins, which can take the item `id` along.
+    pub(super) fn take_along(&self, kind: ItemKind, id: &str) {
+        let mut entries = self.entries();
+        if let Some(entry) = entries.iter_mut().find(|entry| entry.is(kind, id)) {
+            if entry.now == Standing::Waiting {
+                entry.now = Standing::Taken;
+            }
+        }
+    }
+
+    pub(super) fn is_taken(&self, item: &ConfirmedItem) -> bool {
+        let entries = self.entries();
+        let mut entries = entries.iter();
+        entries.any(|entry| entry.is(item.kind, &item.id) && entry.now == Standing::Taken)
+    }
+
+    pub(super) fn stopped(&self, item: &ConfirmedItem) {
+        self.change(item, |entry| entry.stopped = true);
+    }
+
+    pub(super) fn untagged(&self, item: &ConfirmedItem, tag: &str) {
+        self.change(item, |entry| entry.tags_gone.push(tag.to_owned()));
     }
 
     pub(super) fn end(&self, item: &ConfirmedItem, outcome: Outcome) {
-        self.set(item, Standing::Ended(outcome));
+        self.change(item, |entry| entry.now = Standing::Ended(outcome));
     }
 
-    fn set(&self, item: &ConfirmedItem, now: Standing) {
-        let mut items = self.items();
-        let known = items.iter_mut().find(|(known, _)| known == item);
-        if let Some((_, standing)) = known {
-            *standing = now;
+    fn change(&self, item: &ConfirmedItem, change: impl FnOnce(&mut Entry)) {
+        let mut entries = self.entries();
+        if let Some(entry) = entries.iter_mut().find(|entry| entry.item == *item) {
+            change(entry);
         }
     }
 
@@ -108,18 +151,18 @@ impl RemovalProgress {
             KeptWhy::NoTime
         };
         let mut report = RemovalReport::default();
-        for (item, standing) in self.items().iter() {
-            let (kind, id) = (item.kind, item.id.clone());
-            match standing {
-                Standing::Ended(Outcome::Removed) => {
-                    report.removed.push(ReportedItem { kind, id });
+        for entry in self.entries().iter() {
+            match &entry.now {
+                Standing::Ended(Outcome::Removed) => report.removed.push(ReportedItem {
+                    kind: entry.item.kind,
+                    id: entry.item.id.clone(),
+                }),
+                Standing::Taken | Standing::Begun | Standing::Ended(Outcome::Unknown) => {
+                    report.unknown.push(unknown_item(entry));
                 }
-                Standing::Begun | Standing::Ended(Outcome::Unknown) => {
-                    report.unknown.push(ReportedItem { kind, id });
-                }
-                Standing::Waiting => report.kept.push(kept_item(item, rest.into())),
+                Standing::Waiting => report.kept.push(kept_item(entry, rest.into())),
                 Standing::Ended(Outcome::Kept(kept)) => {
-                    report.kept.push(kept_item(item, kept.clone()));
+                    report.kept.push(kept_item(entry, kept.clone()));
                 }
             }
         }
@@ -127,14 +170,23 @@ impl RemovalProgress {
     }
 }
 
-fn kept_item(item: &ConfirmedItem, kept: Kept) -> KeptItem {
+fn unknown_item(entry: &Entry) -> UnknownItem {
+    UnknownItem {
+        kind: entry.item.kind,
+        id: entry.item.id.clone(),
+        stopped: entry.stopped,
+        tags_gone: entry.tags_gone.clone(),
+    }
+}
+
+fn kept_item(entry: &Entry, kept: Kept) -> KeptItem {
     KeptItem {
-        kind: item.kind,
-        id: item.id.clone(),
+        kind: entry.item.kind,
+        id: entry.item.id.clone(),
         why: kept.why,
         used_by: kept.used_by,
         engine_text: kept.text,
-        stopped: kept.stopped,
-        tags_gone: kept.tags_gone,
+        stopped: entry.stopped,
+        tags_gone: entry.tags_gone.clone(),
     }
 }

@@ -3,17 +3,14 @@
 
 use std::collections::HashSet;
 
+use bollard::models::Network;
 use bollard::models::{ContainerSummary, ContainerSummaryStateEnum, HostConfig, ImageSummary};
-use bollard::models::{Network, Volume};
 
-use super::seen::{is_volume_name, volumes_of, Seen};
+use super::seen::Seen;
 use super::KeptWhy;
-use crate::shown::{is_removed_when_it_stops, own_name, plain_id, Used, UsingContainer, NO_TAG};
+use crate::origin::is_older_end;
+use crate::shown::{own_name, plain_id, Used, UsingContainer, NO_TAG};
 use crate::{EngineKind, ImageReference};
-
-/// On Docker and WSL containers: also on a volume that `volume create` made with no name
-/// (28.1.1 and `wslc` 3.0.5, measured).
-const ANONYMOUS: &str = "com.docker.volume.anonymous";
 
 /// Why an object stays, with the names of what `why` speaks of.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -32,19 +29,11 @@ impl From<KeptWhy> for Blocked {
 /// The IDs of the containers that go too.
 pub(super) type Going<'a> = HashSet<&'a str>;
 
-/// Who made a volume that a container mounts.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Made {
-    ByEngine,
-    ByOperator,
-    Unknown,
-}
-
-fn blocked(why: KeptWhy, by: Vec<String>) -> Option<Blocked> {
+pub(super) fn blocked(why: KeptWhy, by: Vec<String>) -> Option<Blocked> {
     (!by.is_empty()).then_some(Blocked { why, by })
 }
 
-fn staying(users: Vec<UsingContainer>, going: &Going<'_>) -> Vec<String> {
+pub(super) fn staying(users: Vec<UsingContainer>, going: &Going<'_>) -> Vec<String> {
     let stay = users
         .into_iter()
         .filter(|user| !going.contains(user.id.as_str()));
@@ -62,14 +51,6 @@ pub(super) fn container_name(one: &ContainerSummary) -> String {
 }
 
 impl Seen {
-    pub(super) fn volume_blocked(&self, volume: &Volume, going: &Going<'_>) -> Option<Blocked> {
-        if !is_volume_name(&volume.name) {
-            return Some(KeptWhy::OddName.into());
-        }
-        let users = Used::volumes(&self.containers).of(&[&volume.name]);
-        blocked(KeptWhy::UsedBy, staying(users, going))
-    }
-
     /// An engine removes a network that only stopped containers use (measured on all
     /// three), and those cannot start again: this check is the only guard.
     pub(super) fn network_blocked(&self, network: &Network, going: &Going<'_>) -> Option<Blocked> {
@@ -80,21 +61,44 @@ impl Seen {
     }
 
     pub(super) fn image_blocked(&self, image: &ImageSummary, going: &Going<'_>) -> Option<Blocked> {
-        let id = plain_id(&image.id);
-        let users = Used::images(&self.containers).of(&[id]);
-        let on_it = self
-            .images
-            .iter()
-            .filter(|other| plain_id(&other.parent_id) == id);
-        let on_it = on_it.map(image_name).collect();
+        let users = Used::images(&self.containers).of(&[plain_id(&image.id)]);
         blocked(KeptWhy::UsedBy, staying(users, going))
-            .or_else(|| blocked(KeptWhy::BuiltOn, on_it))
+            .or_else(|| blocked(KeptWhy::BuiltOn, self.built_on(image)))
+            .or_else(|| (!self.has_histories()).then(|| KeptWhy::NotRead.into()))
             .or_else(|| odd_names(image).map(Blocked::from))
     }
 
-    /// Podman refuses to remove these, but only after their stop.
+    /// The images built on `image`, by the comparison of the Images list and by the parent
+    /// that the engine names, which only some builders write.
+    fn built_on(&self, image: &ImageSummary) -> Vec<String> {
+        let id = plain_id(&image.id);
+        let histories = &self.facts.histories;
+        let own = histories.get(id);
+        let is_on_it = |other: &&ImageSummary| {
+            let history = histories.get(plain_id(&other.id));
+            let goes_on = own
+                .zip(history)
+                .is_some_and(|(own, on)| is_older_end(own, on));
+            goes_on || plain_id(&other.parent_id) == id
+        };
+        self.images
+            .iter()
+            .filter(is_on_it)
+            .map(image_name)
+            .collect()
+    }
+
+    fn has_histories(&self) -> bool {
+        let known = &self.facts.histories;
+        let mut images = self.images.iter();
+        images.all(|image| known.contains_key(plain_id(&image.id)))
+    }
+
+    /// Podman refuses to remove these, but only after their stop. The other engines remove
+    /// a container that another one needs, and that one cannot start again.
     pub(super) fn container_blocked(&self, id: &str, going: &Going<'_>) -> Option<Blocked> {
-        if self.infra.contains(id) {
+        let own = self.facts.podman.get(id);
+        if own.is_some_and(|own| own.is_infra) {
             return Some(KeptWhy::PodInfra.into());
         }
         let needing = self.containers.iter().filter(|one| {
@@ -105,86 +109,31 @@ impl Seen {
         blocked(KeptWhy::NeededBy, by)
     }
 
-    /// Whether the container `one` runs in a namespace of the container `other`, which
-    /// Podman then does not remove. Docker does.
+    /// Whether the container `one` runs in a namespace of the container `other`, or
+    /// requires it.
     pub(super) fn needs(&self, one: &str, other: &str) -> bool {
-        if self.kind != EngineKind::Podman {
-            return false;
+        let named = self.facts.podman.get(one);
+        let mut named = named.into_iter().flat_map(|own| own.dependencies.iter());
+        if named.any(|ids| ids.iter().any(|id| id == other)) {
+            return true;
         }
-        let host = self.host_config(one);
-        let modes = host.map(|host| [&host.network_mode, &host.ipc_mode, &host.pid_mode]);
-        let mut joined = modes.into_iter().flatten().flatten();
-        joined.any(|mode| mode.strip_prefix("container:") == Some(other))
+        let modes = self.host_config(one).map(namespaces).into_iter().flatten();
+        let mut joined = modes
+            .flatten()
+            .filter_map(|mode| mode.strip_prefix("container:"));
+        joined.any(|named| self.is_of(named, other))
     }
 
-    fn host_config(&self, id: &str) -> Option<&HostConfig> {
-        self.inspected.get(id)?.host_config.as_ref()
+    /// Whether `named` is the ID of the container `id`, the start of it, or its name.
+    fn is_of(&self, named: &str, id: &str) -> bool {
+        let mut listed = self.containers.iter();
+        let one = listed.find(|one| one.id.as_deref() == Some(id));
+        !named.is_empty()
+            && (id.starts_with(named) || one.is_some_and(|one| container_name(one) == named))
     }
 
-    /// Who made `volume`, which the container `id` mounts. A volume that the operator gave
-    /// is in the container's own settings, also one whose name is 64 hex digits.
-    pub(super) fn made(&self, id: &str, volume: &str) -> Made {
-        if self.kind == EngineKind::Podman {
-            return match self.made_by_podman.get(volume) {
-                Some(true) => Made::ByEngine,
-                Some(false) => Made::ByOperator,
-                None => Made::Unknown,
-            };
-        }
-        let Some(host) = self.host_config(id) else {
-            return Made::Unknown;
-        };
-        if is_given(host, volume) {
-            return Made::ByOperator;
-        }
-        // The settings of this container do not say what another one was given.
-        if host.volumes_from.iter().flatten().next().is_some() {
-            return Made::Unknown;
-        }
-        if self.is_anonymous(volume) {
-            Made::ByEngine
-        } else {
-            Made::Unknown
-        }
-    }
-
-    fn is_anonymous(&self, name: &str) -> bool {
-        let hex = |byte: u8| matches!(byte, b'0'..=b'9' | b'a'..=b'f');
-        let is_hex = name.len() == 64 && name.bytes().all(hex);
-        let volume = self.volume(name);
-        is_hex || volume.is_some_and(|volume| volume.labels.contains_key(ANONYMOUS))
-    }
-
-    /// Whether a stop of the container `one` also removes it, or nothing says that it
-    /// does not.
-    pub(super) fn goes_at_stop(&self, one: &ContainerSummary) -> bool {
-        let id = one.id.as_deref().unwrap_or_default();
-        let inspected = self.inspected.get(id);
-        let removed =
-            inspected.and_then(|inspected| is_removed_when_it_stops(self.kind, inspected));
-        removed != Some(false) && has_to_stop(one)
-    }
-
-    /// The volumes that the engine removes with `one` when it stops: those that it made
-    /// and that no container that stays mounts. An error when nothing says who made one.
-    pub(super) fn volumes_that_go<'a>(
-        &self,
-        one: &'a ContainerSummary,
-        going: &Going<'_>,
-    ) -> Result<Vec<&'a str>, KeptWhy> {
-        let id = one.id.as_deref().unwrap_or_default();
-        let used = Used::volumes(&self.containers);
-        let mut go = Vec::new();
-        for name in volumes_of(one) {
-            let stays = !staying(used.of(&[name]), going).is_empty();
-            match self.made(id, name) {
-                _ if stays => {}
-                Made::ByOperator => {}
-                Made::ByEngine => go.push(name),
-                Made::Unknown => return Err(KeptWhy::VolumesUnknown),
-            }
-        }
-        Ok(go)
+    pub(super) fn host_config(&self, id: &str) -> Option<&HostConfig> {
+        self.facts.inspected.get(id)?.host_config.as_ref()
     }
 
     /// The untagged images under `image` that Podman removes with it, also when it is told
@@ -210,14 +159,15 @@ impl Seen {
     }
 }
 
-/// Whether the settings of a container name `volume`: `name:/path` in the binds, or as the
-/// source of a mount, as WSL containers write it.
-fn is_given(host: &HostConfig, volume: &str) -> bool {
-    let binds = host.binds.iter().flatten();
-    let mut bound = binds.filter_map(|bind| bind.split_once(':'));
-    let mut mounts = host.mounts.iter().flatten();
-    bound.any(|(source, _)| source == volume)
-        || mounts.any(|mount| mount.source.as_deref() == Some(volume))
+/// The settings that can name another container.
+fn namespaces(host: &HostConfig) -> [Option<&str>; 5] {
+    [
+        host.network_mode.as_deref(),
+        host.ipc_mode.as_deref(),
+        host.pid_mode.as_deref(),
+        host.uts_mode.as_deref(),
+        host.userns_mode.as_deref(),
+    ]
 }
 
 /// Whether the engine refuses to remove `one` before a stop.

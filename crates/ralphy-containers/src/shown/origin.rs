@@ -7,7 +7,7 @@ use bollard::models::{ImageConfig, ImageHistoryResponseItem, Network};
 use serde::Serialize;
 
 use super::size::Room;
-use super::{container_detail, ComposeProject, COMPOSE_SERVICE};
+use super::{container_detail, ComposeProject, COMPOSE_FOLDER, COMPOSE_SERVICE};
 use crate::aliases::Aliases;
 use crate::EngineKind;
 
@@ -24,7 +24,6 @@ pub use network::{ContainerNetwork, Neighbor};
 pub use run::RunShell;
 
 const COMPOSE_FILES: &str = "com.docker.compose.project.config_files";
-const COMPOSE_FOLDER: &str = "com.docker.compose.project.working_dir";
 
 /// What may be shown of the origin of one container.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

@@ -1,6 +1,7 @@
 //! The engines that this daemon follows while a page shows them (ADR-0105 D5,
 //! D7). A search that does not find one of them does not take it away.
 
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use ralphy_containers::{ContainerOperation, Engine, EngineAnswer};
@@ -151,8 +152,10 @@ impl Row {
         id: &ObjectId,
         operation: ContainerOperation,
         is_ending: IsEnding<'_>,
+        left_stopped: &AtomicBool,
     ) -> Result<(), EngineError> {
-        let done = self.engine.operate(id.as_str(), operation, is_ending);
+        let engine = &self.engine;
+        let done = engine.operate(id.as_str(), operation, is_ending, left_stopped);
         done.await
     }
 

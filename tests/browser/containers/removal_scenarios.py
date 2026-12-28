@@ -39,6 +39,7 @@ def step_traces(case):
     log = case.daemon.log()
     case.check("the log is at the debug level", True, " DEBUG " in log)
     case.check("no file of a store holds the marker", [], case.daemon.holding(cycle.MARKER))
+    case.check("the volume with the longer name is still there", True, case.named(paged.LONGER) in case.objects.lists()["volumes"])
     case.objects.remove()
     case.check("nothing of the check is left in the engine", [], case.objects.left())
     # The page asks `/api/setup`, which a named daemon answers with 401.

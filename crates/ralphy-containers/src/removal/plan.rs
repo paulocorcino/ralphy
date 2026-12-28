@@ -5,17 +5,22 @@ use std::collections::BTreeSet;
 
 use bollard::models::{ContainerSummary, ImageSummary, Network, Volume};
 
-use super::blocked::{container_name, image_name, tags, Blocked, Going, Made};
+use super::blocked::{container_name, image_name, tags, Blocked, Going};
 use super::seen::{volumes_of, Seen};
-use super::{ItemKind, KeptWhy, RemovalItem, RemovalTarget};
-use crate::shown::{plain_id, COMPOSE_PROJECT};
+use super::volumes::Made;
+use super::{ItemKind, KeptWhy, RemovalItem, RemovalPlan, RemovalTarget};
+use crate::shown::{plain_id, COMPOSE_FOLDER, COMPOSE_PROJECT};
 use crate::EngineKind;
 
 /// Nothing is listed twice, and a named volume is never selected.
-pub(super) fn plan(seen: &Seen, target: &RemovalTarget) -> Vec<RemovalItem> {
+pub(super) fn plan(seen: &Seen, target: &RemovalTarget) -> RemovalPlan {
     if let RemovalTarget::Image(id) = target {
         let image = seen.image(id);
-        return image.map_or_else(Vec::new, |image| images(seen, image, &Going::new(), true));
+        let items = image.map(|image| images(seen, image, &Going::new(), true));
+        return RemovalPlan {
+            items: items.unwrap_or_default(),
+            several_folders: false,
+        };
     }
     let own: Vec<&ContainerSummary> = seen.of(target).collect();
     let going = going(seen, &own);
@@ -27,7 +32,17 @@ pub(super) fn plan(seen: &Seen, target: &RemovalTarget) -> Vec<RemovalItem> {
     for image in ids.into_iter().filter_map(|id| seen.image(id)) {
         items.extend(images(seen, image, &going, false));
     }
-    items
+    RemovalPlan {
+        items,
+        several_folders: folders(&own) > 1,
+    }
+}
+
+/// How many folders the containers `own` were made from.
+fn folders(own: &[&ContainerSummary]) -> usize {
+    let labels = own.iter().filter_map(|one| one.labels.as_ref());
+    let folders = labels.filter_map(|labels| labels.get(COMPOSE_FOLDER));
+    folders.collect::<BTreeSet<_>>().len()
 }
 
 impl RemovalItem {
@@ -37,6 +52,7 @@ impl RemovalItem {
             id: id.to_owned(),
             name,
             size: None,
+            created: None,
             offered: true,
             selected: false,
             why: None,
@@ -190,6 +206,7 @@ fn volume(
 ) -> RemovalItem {
     let name = &volume.name;
     let mut item = RemovalItem::new(ItemKind::Volume, name, name.clone());
+    item.created.clone_from(&volume.created_at);
     if let Some(blocked) = seen.volume_blocked(volume, going) {
         return item.or_kept(Some(blocked));
     }

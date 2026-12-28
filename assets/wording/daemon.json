@@ -238,6 +238,16 @@
       "remedy": "It may still do it.",
       "note": "An engine gave no answer to a start within 20 seconds, or to a stop or a restart within the stop time of the container and 10 seconds more, at most 50 in all. The operation may still end well: it is what the engine was asked to do. A restart on Podman and of a WSL container is a stop and then a start: 10 of the 50 seconds are for the start, and when the stop is late the container is not started."
     },
+    "containers-nothing-sent": {
+      "cause": "the engine did not answer in time",
+      "remedy": "No removal was sent to it.",
+      "note": "A removal reads what the engine has before it changes anything, and that read had no answer. Nothing was stopped or removed."
+    },
+    "containers-removal-runs": {
+      "cause": "another removal runs on this engine",
+      "remedy": "Nothing was removed.",
+      "note": "One removal at a time runs on an engine. This one waited up to 40 seconds for its turn, and the other one still ran. Nothing was asked of the engine."
+    },
     "containers-engine-not-reachable": {
       "cause": "the engine does not answer",
       "note": "The engine is stopped, or the call to it failed. Refresh reads its state again."

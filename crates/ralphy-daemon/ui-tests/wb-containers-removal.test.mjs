@@ -68,7 +68,8 @@ function containerPlan(id) {
       planned("network", NET, "shop_default", { offered: false, why: "used-by", used_by: ["shop-api-1"] }),
       planned("volume", HEX, HEX, { selected: true }),
       planned("volume", "b".repeat(64), "b".repeat(64), { selected: true, offered: false, why: "goes-with-container", goes_with: id }),
-      planned("volume", "shop_data", "shop_data"),
+      planned("volume", "shop_data", "shop_data", { created: "2026-12-28T06:00:00Z" }),
+      planned("volume", "shop", "shop", { offered: false, why: "named-alike", used_by: ["shop_data"] }),
       planned("image", IMAGE, "app:1", { size: 2_000_000, tags: ["app:1", "app:latest"] }),
       planned("image", PARENT, "<none>", { offered: false, why: "goes-with-image", goes_with: IMAGE }),
     ],
@@ -95,7 +96,8 @@ test("the removal dialog names what goes", async (t) => {
     "[ ] Image app:1, app:latest · 2 MB · no other container uses it",
     "[ ]! Image <none> 999999999999 · goes with the image",
   ]);
-  assert.deepEqual(d.rows("dataRows()"), ["[ ] Volume shop_data"], "a named volume is apart and not ticked");
+  assert.deepEqual(d.rows("dataRows()"), ["[ ] Volume shop_data", "[ ]! Volume shop · shop_data has a similar name"], "a named volume is apart and not ticked");
+  assert.equal(valueIn(d.removal, "severalFolders"), false);
   const summary = () => valueIn(d.removal, "summary()");
   assert.equal(summary(), "container shop-db-1, 2 anonymous volumes.");
   d.tick("Image app:1, app:latest");
@@ -109,6 +111,7 @@ test("a removal sends only the ticked items", async (t) => {
   await d.more();
   d.tick("Volume aaaa…aaaaaa");
   d.tick("Image app:1, app:latest");
+  d.tick("Volume shop_data");
   await d.click("containers-removal-confirm");
   const { daemon, engine } = fixture("api-containers-detail");
   assert.deepEqual(d.sent.map(({ verb, payload }) => ({ verb, payload })), [
@@ -121,6 +124,7 @@ test("a removal sends only the ticked items", async (t) => {
         items: [
           { kind: "container", id: d.id },
           { kind: "volume", id: "b".repeat(64) },
+          { kind: "volume", id: "shop_data", created: "2026-12-28T06:00:00Z" },
           { kind: "image", id: IMAGE, tags: ["app:1", "app:latest"] },
           { kind: "image", id: PARENT },
         ],
@@ -159,7 +163,7 @@ test("what stays shows why, and what is unknown may be gone", async (t) => {
     status: "ok",
     removed: [{ kind: "volume", id: HEX }],
     kept: [{ kind: "container", id: d.id, why: "refused", stopped: true, engine_text: "no" }],
-    unknown: [{ kind: "image", id: IMAGE }],
+    unknown: [{ kind: "image", id: IMAGE, tags_gone: ["app:1"] }, { kind: "container", id: "d".repeat(64), stopped: true }],
   };
   await d.click("containers-removal-confirm");
   assert.equal(valueIn(d.removal, "removalOpen"), true);
@@ -167,7 +171,10 @@ test("what stays shows why, and what is unknown may be gone", async (t) => {
   assert.deepEqual(valueIn(d.removal, "kept()").map((k) => [k.text, k.engineText]), [
     ["Container shop-db-1 was kept: the engine refused it. It is stopped now.", "no"],
   ]);
-  assert.deepEqual(valueIn(d.removal, "unknown()"), ["Image app:1, app:latest may be gone."]);
+  assert.deepEqual(valueIn(d.removal, "unknown()"), [
+    "Image app:1, app:latest may be gone. Tags removed: app:1.",
+    "container dddddddddddd may be gone. It is stopped now.",
+  ]);
   assert.equal(valueIn(d.removal, "confirmShown()"), false, "a new confirmation needs a new plan");
 });
 
@@ -177,6 +184,7 @@ test("a project is removed from its row", async (t) => {
   const ids = ["c", "d"].map((c) => c.repeat(64));
   page.plan = {
     state: "ready",
+    several_folders: true,
     items: [
       planned("container", ids[0], "shop-api-1", { selected: true }),
       planned("container", ids[1], "shop-db-1", { selected: true }),
@@ -192,6 +200,7 @@ test("a project is removed from its row", async (t) => {
   assert.equal(valueIn(d.removal, "menu.label"), "Remove project…");
   await d.click("containers-menu-remove");
   assert.equal(valueIn(d.removal, "title()"), `Remove project ${g.name}`);
+  assert.equal(valueIn(d.removal, binding(PART, "containers-removal-folders", "x-show")), true);
   assert.match(page.planned.at(-1), new RegExp(`id=${g.name}&target=project$`, "u"));
   assert.equal(valueIn(d.removal, "summary()"), "2 containers, 1 network.");
   await d.click("containers-removal-confirm");

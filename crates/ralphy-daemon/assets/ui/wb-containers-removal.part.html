@@ -24,6 +24,7 @@
           </div>
           <div x-show="planShown()">
             <p class="containers-removal-lead" x-text="lead()"></p>
+            <p class="containers-removal-folders" x-show="severalFolders">Its containers come from different folders.</p>
             <template x-for="row in rows()" :key="row.key">
               <label class="containers-removal-row">
                 <input type="checkbox" :checked="row.ticked" :disabled="row.locked" @change="toggle(row)">

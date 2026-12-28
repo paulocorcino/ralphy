@@ -69,18 +69,17 @@ impl Run<'_> {
     /// Each tag but the last by its name, then the image by its ID: an engine refuses an
     /// ID with several tags, and the last call removes nothing that got a new tag.
     async fn image(&self, item: &ConfirmedItem) -> Outcome {
-        let mut gone = Vec::new();
         for tag in item.tags.iter().skip(1) {
             if (self.is_ending)() {
-                return tags_gone(Outcome::Kept(KeptWhy::Stopping.into()), gone);
+                return Outcome::Kept(KeptWhy::Stopping.into());
             }
             if let Err(outcome) = self.untag(item, tag).await {
-                return tags_gone(outcome, gone);
+                return outcome;
             }
-            gone.push(tag.clone());
+            self.progress.untagged(item, tag);
         }
         let done = self.delete_image(&item.id).await;
-        tags_gone(self.after_delete(done, item).await, gone)
+        self.after_delete(done, item).await
     }
 
     /// The engine does not say that a tag moved to another image: this look right before
@@ -120,7 +119,10 @@ impl Run<'_> {
     /// What is known after a call that failed: the engine is asked again.
     pub(super) async fn after(&self, error: &EngineError, item: &ConfirmedItem) -> Outcome {
         if !is_final(error) {
-            return self.gone_in_time(item).await;
+            return match self.is_there_in_time(item).await {
+                Ok(false) => Outcome::Removed,
+                Ok(true) | Err(_) => Outcome::Unknown,
+            };
         }
         match self.is_there(item).await {
             Ok(false) => Outcome::Removed,
@@ -132,14 +134,14 @@ impl Run<'_> {
         }
     }
 
-    /// Looks for a while if the engine still does what it was asked.
-    pub(super) async fn gone_in_time(&self, item: &ConfirmedItem) -> Outcome {
+    /// Whether the item is there after the time in which the engine still does what it was
+    /// asked. It ends as soon as the item is gone.
+    pub(super) async fn is_there_in_time(&self, item: &ConfirmedItem) -> Result<bool, EngineError> {
         let until = Instant::now() + self.engine.limits().after_stop;
         loop {
-            match self.is_there(item).await {
-                Ok(false) => return Outcome::Removed,
-                Ok(true) | Err(_) if Instant::now() < until => {}
-                Ok(true) | Err(_) => return Outcome::Unknown,
+            let now = self.is_there(item).await;
+            if matches!(now, Ok(false)) || Instant::now() >= until {
+                return now;
             }
             tokio::time::sleep(LOOK_AGAIN).await;
         }
@@ -163,13 +165,6 @@ impl Run<'_> {
         };
         Ok(if_there(found)?.is_some())
     }
-}
-
-fn tags_gone(mut outcome: Outcome, gone: Vec<String>) -> Outcome {
-    if let Outcome::Kept(kept) = &mut outcome {
-        kept.tags_gone = gone;
-    }
-    outcome
 }
 
 /// Whether `error` says that the engine did nothing and does nothing any more.
