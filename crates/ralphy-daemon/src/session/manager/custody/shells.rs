@@ -31,6 +31,7 @@ impl Custody {
             root: None,
             screen: false,
             ended: false,
+            to_start: false,
             conversation: None,
             idle_minutes: None,
             shell: Some(shell.clone()),

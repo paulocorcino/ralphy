@@ -170,6 +170,17 @@
                 </template>
                 <template x-if="sectionShown(sec.id, 'automatic-sleep')">
                   <div class="automatic-sleep" x-data="wbAutomaticSleep">
+                    <div class="set-row automatic-start" x-data="wbAutomaticStart">
+                      <div class="set-main" x-show="loaded">
+                        <label class="set-label" for="automatic-start-on">Start running agents again</label>
+                        <label class="switch">
+                          <input id="automatic-start-on" type="checkbox" :checked="on" :disabled="busy" @change="turn($event.target)" />
+                          <span class="switch-track"></span>
+                        </label>
+                      </div>
+                      <p class="set-help" x-show="loaded">After Ralphy restarts, agents continue where they stopped.</p>
+                      <p class="sec-note" x-show="note" x-text="note"></p>
+                    </div>
                     <div class="set-row" x-show="loaded">
                       <div class="set-main">
                         <label class="set-label" for="automatic-sleep-on">Put idle agents to sleep</label>

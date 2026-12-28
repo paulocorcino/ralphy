@@ -155,7 +155,7 @@ export const WB_SETTINGS: Section[] = [
   // No items: the section has its own body (wb-automatic-sleep.ts).
   {
     id: "automatic-sleep",
-    title: "Automatic sleep",
+    title: "Sleep and start",
     icon: "bi-moon",
     scope: "daemon",
     blurb: "An idle agent goes to sleep and frees memory. A click starts it again.",

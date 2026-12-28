@@ -28,7 +28,7 @@ import { createMessages } from "../assets/ui/wb-messages.ts";
 import { WBView } from "../assets/ui/wb-client-view.ts";
 import { WBDeskSink } from "../assets/ui/wb-desk-sink.ts";
 import { WBConsoleName } from "../assets/ui/wb-console-name.ts";
-import { withoutBroadcast } from "./harness-fakes.mjs";
+import { swapFetch, withoutBroadcast } from "./harness-fakes.mjs";
 import { MODULE_COMPONENTS } from "./harness-components.mjs";
 export {
   bindingNames,
@@ -426,4 +426,20 @@ export function fixture(name) {
 // helper that calls `readFileSync` as a reader of source text.
 function readData(path) {
   return readFileSync(path, "utf8");
+}
+
+// The settings component `name`, loaded, with a daemon that answers each command with the next
+// of `replies`. Returns its scope and the commands it sent.
+export async function openSetting(t, name, ...replies) {
+  const sent = [];
+  swapFetch(t, (url, init = {}) => {
+    if (url !== "/api/command") return Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) });
+    const { verb, payload } = JSON.parse(init.body);
+    sent.push([verb, payload]);
+    const body = replies.shift();
+    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
+  });
+  const { scope } = loadComponent(name);
+  await scope.load();
+  return { s: scope, sent };
 }

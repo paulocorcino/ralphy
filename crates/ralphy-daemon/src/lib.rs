@@ -42,6 +42,7 @@ mod attention;
 pub(crate) mod audit;
 pub mod auth;
 mod auto_sleep;
+pub mod automatic_start;
 pub mod autostart;
 pub mod checkout;
 pub mod child_env;

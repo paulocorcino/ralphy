@@ -249,6 +249,7 @@ impl SessionManager {
     /// active in the custody record (ADR-0083 amendment 2026-12-28).
     pub(crate) fn begin_stop(&self) {
         self.stopping.store(true, Ordering::SeqCst);
+        self.settle_start();
     }
 
     fn is_stopping(&self) -> bool {

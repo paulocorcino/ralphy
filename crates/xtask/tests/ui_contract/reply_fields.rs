@@ -73,6 +73,14 @@ const FLAT_REPLIES: &[(&str, &str)] = &[
         "crates/ralphy-daemon/src/routes/ws_command/automatic_sleep_verbs.rs",
     ),
     (
+        "consoles.automatic-start",
+        "crates/ralphy-daemon/src/routes/ws_command/automatic_start_verbs.rs",
+    ),
+    (
+        "consoles.automatic-start.status",
+        "crates/ralphy-daemon/src/routes/ws_command/automatic_start_verbs.rs",
+    ),
+    (
         "file.preview",
         "crates/ralphy-daemon/src/routes/ws_command/preview_verb.rs",
     ),

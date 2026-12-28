@@ -168,6 +168,7 @@ import "./wb-quota-setting.test.mjs";
 import "./wb-containers-setting.test.mjs";
 import "./wb-containers-rail.test.mjs";
 import "./wb-automatic-sleep.test.mjs";
+import "./wb-automatic-start.test.mjs";
 import "./wb-idle-agents.test.mjs";
 import "./wb-settings-dialog.test.mjs";
 import "./wb-settings.test.mjs";

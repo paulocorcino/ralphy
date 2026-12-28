@@ -184,7 +184,7 @@ const NOT_PEER_REPLIES: &[(&str, &str, &str)] = &[
 /// A `VaultUse` gains the optional `profile` and the verb `shell`: an older peer sends neither.
 /// A `Secret` gains the optional `profiles`: an older peer sends none, and shows "No profile".
 /// A `SecretField` gains the `variable`: an older peer sends none, and a command shows no name.
-/// `DaemonReplies` gains the automatic sleep verbs: they are never relayed to a peer.
+/// `DaemonReplies` gains the automatic sleep and automatic start verbs: no peer gets them.
 /// The types of `GET /api/containers` join the list at version 7: no older daemon has the route,
 /// and a field that a later daemon adds is optional. `containers.enable` is never relayed.
 /// An `EngineAnswer` gains the optional `code`: without one the page shows the text with no code.
@@ -216,7 +216,7 @@ const NOT_PEER_REPLIES: &[(&str, &str, &str)] = &[
 /// had the plan, so its reasons change with no raise. `alike_unchecked` of a removal, and
 /// `container` of a removal and of a read that failed, are optional: without them the page has no
 /// line about the volumes with a similar name, and names no container.
-const PEER_REPLY_PIN: (u32, u64) = (7, 0x6b33_8860_dc48_ced9);
+const PEER_REPLY_PIN: (u32, u64) = (7, 0x39d3_d4de_ee4a_016d);
 
 /// Where `PEER_PROTOCOL_VERSION` is, from the repo root.
 const PEER_RS: &str = "crates/ralphy-daemon/src/peer.rs";
