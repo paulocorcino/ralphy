@@ -1,6 +1,7 @@
 //! The directory reader: classify every document in a repo's snapshot dir
 //! (ADR-0047 §6/§7/§8).
 
+use std::io::Read;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -77,6 +78,23 @@ pub fn list_runs(repo_root: &Path, is_alive: impl Fn(u32) -> bool) -> RunListing
     listing
 }
 
+/// The most bytes of one document: it holds one plan, far below this.
+const MAX_DOCUMENT_BYTES: u64 = 8 * 1024 * 1024;
+
+/// The text of a document. A repo can ship a link to a device or a huge file under this name,
+/// so only a regular file within the cap is read (ADR-0072 D4).
+fn read_document(path: &Path) -> std::io::Result<String> {
+    if !std::fs::metadata(path)?.is_file() {
+        return Err(std::io::Error::other("not a regular file"));
+    }
+    let mut raw = String::new();
+    let mut file = std::fs::File::open(path)?.take(MAX_DOCUMENT_BYTES + 1);
+    if u64::try_from(file.read_to_string(&mut raw)?).unwrap_or(u64::MAX) > MAX_DOCUMENT_BYTES {
+        return Err(std::io::Error::other("over the size cap"));
+    }
+    Ok(raw)
+}
+
 /// Classify one `.json` document of the snapshot directory into `listing`.
 fn visit(repo_root: &Path, path: &Path, is_alive: &impl Fn(u32) -> bool, listing: &mut RunListing) {
     let name = path
@@ -84,7 +102,7 @@ fn visit(repo_root: &Path, path: &Path, is_alive: &impl Fn(u32) -> bool, listing
         .and_then(|s| s.to_str())
         .unwrap_or_default()
         .to_owned();
-    let raw = match std::fs::read_to_string(path) {
+    let raw = match read_document(path) {
         Ok(raw) => raw,
         // Listed, then gone: another reader's orphan sweep (the attention
         // tick runs this function too) or the run's own exit removed it.
@@ -125,7 +143,8 @@ fn visit(repo_root: &Path, path: &Path, is_alive: &impl Fn(u32) -> bool, listing
         // it would otherwise sit here forever. It is already inert (the next
         // run has a different runid), so this is hygiene, not correctness —
         // but the directory is the operator's, and it should stay readable.
-        remove_swept(&crate::stop_path(repo_root, &snap.runid));
+        // Named for the file, never for the `runid` the document claims.
+        remove_swept(&crate::stop_path(repo_root, &name));
     }
 }
 
@@ -165,7 +184,7 @@ fn parse(raw: &str) -> Result<RunSnapshot, &'static str> {
 /// [`list_runs`] applies to a live document. Its `pid` is the finished run's
 /// and says nothing about liveness.
 pub fn read_final(run_dir: &Path) -> Option<RunSnapshot> {
-    let raw = std::fs::read_to_string(crate::final_snapshot_path(run_dir)).ok()?;
+    let raw = read_document(&crate::final_snapshot_path(run_dir)).ok()?;
     parse(&raw).ok()
 }
 
@@ -192,6 +211,39 @@ mod tests {
         let dir = snapshot_dir(root);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join(name), body).unwrap();
+    }
+
+    #[test]
+    fn a_document_over_the_cap_is_unreadable() {
+        let dir = tempfile::tempdir().unwrap();
+        seed(dir.path(), "big", 1, "2026-01-01T00:00:00Z");
+        let path = snapshot_path(dir.path(), "big");
+        let mut body = std::fs::read(&path).unwrap();
+        body.resize(usize::try_from(MAX_DOCUMENT_BYTES).unwrap() + 1, b' ');
+        std::fs::write(&path, body).unwrap();
+        let listing = list_runs(dir.path(), |_| true);
+        assert_eq!(
+            listing.unreadable,
+            [UnreadableRun::new("big", "unreadable")]
+        );
+    }
+
+    /// A repo can ship a document whose `runid` is a path.
+    #[test]
+    fn the_sweep_removes_only_the_sentinel_named_for_the_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let outside = dir.path().join("keep.stop");
+        std::fs::write(&outside, "").unwrap();
+        let body = serde_json::to_string(&RunSnapshot {
+            runid: "../../keep".into(),
+            pid: 7,
+            ..RunSnapshot::default()
+        })
+        .unwrap();
+        seed_raw(dir.path(), "a.json", &body);
+        list_runs(dir.path(), |_| false);
+        assert!(!snapshot_dir(dir.path()).join("a.json").exists(), "swept");
+        assert!(outside.exists());
     }
 
     #[test]
