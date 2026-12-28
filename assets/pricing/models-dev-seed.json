@@ -459,6 +459,14 @@
           "cache_read": 0.2,
           "cache_write": 4.0
         }
+      },
+      "kimi-k3.2-flash": {
+        "cost": {
+          "input": 0.3,
+          "output": 1.2,
+          "cache_read": 0.006,
+          "cache_write": 0.3
+        }
       }
     }
   },
