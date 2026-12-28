@@ -1,0 +1,135 @@
+//! An engine as the containers view reads it.
+
+use serde::Serialize;
+
+use crate::place::Reached;
+use crate::state::Failure;
+use crate::{ContainerList, EngineContainer, EngineFacts, EngineKind};
+use crate::{EngineReason, EngineState, Place};
+
+/// An engine of this machine, or why there is none at its address.
+#[derive(Debug, Clone)]
+pub struct FoundEngine {
+    standing: Standing,
+}
+
+#[derive(Debug, Clone)]
+enum Standing {
+    Reached(Box<Reached>),
+    Failed(EngineAnswer),
+}
+
+/// One engine with its containers, or the reason they cannot be read.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct EngineAnswer {
+    /// `None` for an engine that did not say it.
+    pub id: Option<String>,
+    pub kind: EngineKind,
+    pub state: EngineState,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<EngineReason>,
+    /// The address that failed, when the operator's settings name it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub endpoint: Option<String>,
+    pub version: Option<String>,
+    pub cpus: Option<u32>,
+    /// In bytes.
+    pub memory: Option<u64>,
+    /// Nobody measured this kind of engine yet.
+    pub experimental: bool,
+    /// The load that the engine reports does not describe its containers.
+    pub limited: bool,
+    pub containers: Vec<EngineContainer>,
+    /// The containers over the limit of one answer.
+    pub more: usize,
+}
+
+impl FoundEngine {
+    pub(crate) fn reached(reached: Reached) -> Self {
+        Self {
+            standing: Standing::Reached(Box::new(reached)),
+        }
+    }
+
+    pub(crate) fn failed(place: &Place, failure: Failure) -> Self {
+        let endpoint = place.is_named().then(|| place.address().to_owned());
+        let answer = EngineAnswer {
+            endpoint,
+            ..EngineAnswer::without_facts(place.expected_kind(), failure)
+        };
+        Self {
+            standing: Standing::Failed(answer),
+        }
+    }
+
+    /// Whether both are one engine, or one failure.
+    pub(crate) fn is_same(&self, other: &Self) -> bool {
+        match (&self.standing, &other.standing) {
+            (Standing::Reached(one), Standing::Reached(two)) => {
+                one.facts.id.is_some() && one.facts.id == two.facts.id
+            }
+            (Standing::Failed(one), Standing::Failed(two)) => one.fails_as(two),
+            _ => false,
+        }
+    }
+
+    /// The engine and its containers now.
+    pub async fn read(&self) -> EngineAnswer {
+        match &self.standing {
+            Standing::Failed(answer) => answer.clone(),
+            Standing::Reached(reached) => match reached.engine.containers().await {
+                Ok(list) => EngineAnswer::ready(&reached.facts, list),
+                Err(error) => {
+                    let failure = error.after_the_search().into();
+                    EngineAnswer::unread(&reached.facts, failure)
+                }
+            },
+        }
+    }
+}
+
+impl EngineAnswer {
+    fn without_facts(kind: EngineKind, failure: Failure) -> Self {
+        Self {
+            id: None,
+            kind,
+            state: failure.state,
+            reason: failure.reason,
+            endpoint: None,
+            version: None,
+            cpus: None,
+            memory: None,
+            experimental: kind.is_experimental(),
+            limited: false,
+            containers: Vec::new(),
+            more: 0,
+        }
+    }
+
+    /// Whether both rows would say the same: only an address that is not
+    /// supported has nothing else to tell it from another one.
+    fn fails_as(&self, other: &Self) -> bool {
+        (self.kind, self.state, self.reason) == (other.kind, other.state, other.reason)
+            && (self.state != EngineState::NotSupported || self.endpoint == other.endpoint)
+    }
+
+    /// An engine that answered the search and not this read.
+    fn unread(facts: &EngineFacts, failure: Failure) -> Self {
+        Self {
+            id: facts.id.clone(),
+            version: facts.version.clone(),
+            cpus: facts.cpus,
+            memory: facts.memory,
+            limited: facts.limited,
+            ..Self::without_facts(facts.kind, failure)
+        }
+    }
+
+    fn ready(facts: &EngineFacts, list: ContainerList) -> Self {
+        Self {
+            containers: list.containers,
+            more: list.more,
+            ..Self::unread(facts, Failure::NONE)
+        }
+    }
+}

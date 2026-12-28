@@ -1,0 +1,41 @@
+[package]
+name = "ralphy-containers"
+version = "0.1.0-rc.51"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Leaf crate that owns the container engines of this machine: one Docker Engine API client over a local socket or an engine tunnel, and answers that hold only the fields that may be shown."
+
+[dependencies]
+bollard.workspace = true
+futures-util = "0.3"
+hyper = { version = "1", features = ["client", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio", "client-legacy", "http1"] }
+# `bollard` writes each whole answer to the `log` crate at debug level, secrets
+# included. These features remove those calls from every binary that links it,
+# in a debug and in a release build.
+log = { version = "0.4", features = [
+    "max_level_info",
+    "release_max_level_info",
+] }
+ralphy-proc-util.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# The folder name of a Docker context, and the ID of a Podman engine.
+sha2.workspace = true
+thiserror.workspace = true
+tokio = { version = "1", features = [
+    "io-util",
+    "process",
+    "rt",
+    "sync",
+    "time",
+] }
+tower-service = "0.3"
+
+[dev-dependencies]
+tempfile.workspace = true
+tokio = { version = "1", features = ["macros", "net", "rt"] }
+
+[lints]
+workspace = true

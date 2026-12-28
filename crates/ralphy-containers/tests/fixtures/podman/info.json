@@ -1,0 +1,12 @@
+{
+  "ID": "66666666-7777-4888-9999-{{call}}",
+  "CgroupDriver": "systemd",
+  "CgroupVersion": "2",
+  "OSType": "linux",
+  "Architecture": "amd64",
+  "NCPU": 8,
+  "MemTotal": 16700000000,
+  "DockerRootDir": "/home/forbidden-user/.local/share/containers/storage",
+  "Name": "forbidden-host",
+  "ServerVersion": "3.4.4"
+}

@@ -1,0 +1,165 @@
+/* 15-containers — the Containers tab: the engine row, the compose group row
+   and the container row (docs/design-system/container-row.md).
+
+   One partial of the workbench stylesheet, linked after 14-resources.css.
+   --------------------------------------------------------------------- */
+
+.containers-tab {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+.containers-bar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-6);
+  padding: var(--space-4) var(--space-6);
+  border-bottom: 1px solid var(--border);
+}
+.containers-bar .seg {
+  align-self: center;
+}
+.containers-search {
+  flex: 1;
+  min-width: 12rem;
+  max-width: 28rem;
+}
+.containers-off {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-8);
+  color: var(--text-muted);
+}
+.containers-off p {
+  margin: 0;
+}
+.containers-note {
+  margin: 0;
+  padding: var(--space-4) var(--space-6);
+  color: var(--text-muted);
+}
+.containers-list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* The head row and each container row share the columns. */
+.containers-head,
+.container-row {
+  display: grid;
+  grid-template-columns: minmax(8rem, 2fr) minmax(6rem, 1fr) minmax(8rem, 1fr);
+  gap: var(--space-6);
+  align-items: center;
+  padding: var(--space-2) var(--space-6);
+}
+.containers-head {
+  padding-left: calc(var(--space-6) + 4rem);
+  font-size: var(--fs-2xs);
+  text-transform: uppercase;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border);
+}
+.container-row {
+  grid-template-columns: auto minmax(8rem, 2fr) minmax(6rem, 1fr) minmax(8rem, 1fr);
+  padding-left: 3.5rem;
+  font-size: var(--fs-sm);
+}
+.container-row:hover {
+  background: var(--chrome);
+}
+.containers-count {
+  margin-left: auto;
+  color: var(--text-muted);
+  text-transform: none;
+}
+.containers-reason {
+  margin: 0;
+  padding: var(--space-2) var(--space-6) var(--space-2) 2.5rem;
+  font-size: var(--fs-sm);
+  color: var(--warn);
+}
+.container-engine,
+.container-group {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  width: 100%;
+  padding: var(--space-2) var(--space-6);
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.container-engine {
+  padding-left: var(--space-8);
+  color: var(--text-strong);
+}
+.container-group {
+  padding-left: 2.25rem;
+}
+.container-group-count {
+  color: var(--text-muted);
+}
+.container-dot {
+  width: 7px;
+  height: 7px;
+  border: 1px solid var(--text-muted);
+  border-radius: 50%;
+}
+.container-dot.running {
+  border-color: var(--live);
+  background: var(--live);
+}
+.container-dot.warn {
+  border-color: var(--warn);
+  background: var(--warn);
+}
+.container-dot.failed {
+  border-color: var(--danger);
+  background: var(--danger);
+}
+.container-name,
+.container-ports,
+.container-status {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.container-name {
+  color: var(--text-strong);
+}
+.container-ports,
+.container-status {
+  color: var(--text-muted);
+}
+.container-status.warn {
+  color: var(--warn);
+}
+.container-status.failed {
+  color: var(--danger);
+}
+
+/* A narrow window leaves the ports out. */
+@media (max-width: 560px) {
+  .containers-head,
+  .container-row {
+    grid-template-columns: minmax(6rem, 1fr) minmax(8rem, 1fr);
+  }
+  .container-row {
+    grid-template-columns: auto minmax(6rem, 1fr) minmax(8rem, 1fr);
+    padding-left: var(--space-8);
+  }
+  .containers-head span:nth-child(2),
+  .container-ports {
+    display: none;
+  }
+}

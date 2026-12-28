@@ -12,7 +12,7 @@ import { RESOURCES_TAB } from "./wb-machine-store.ts";
 import type { CanvasTab, Slot } from "./wb-shell-types.d.ts";
 
 /** The tabs with no viewer pane: the slot waits in state while one is up. */
-const PANELESS_TABS = ["consoles", "spend"];
+const PANELESS_TABS = ["consoles", "spend", "containers"];
 
 /** What the pane decision reads on the store `tabs`. */
 type PaneTabs = {

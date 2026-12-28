@@ -75,6 +75,7 @@ fn main_router(peer: &Peer, storage: Arc<dyn CloudStorage>) -> (tempfile::TempDi
         page_sockets: mux::Sockets::default(),
         neighbor_ports: None,
         quota_tick: false,
+        engines: ralphy_containers::EngineSearch::default(),
         cloud_storage: Some(storage),
     };
     let me = identity::Identity {

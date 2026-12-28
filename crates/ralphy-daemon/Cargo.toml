@@ -43,6 +43,8 @@ http-body-util = "0.1"
 # program cross-platform (ralphy-proc-util); neither pulls in ralphy-core.
 ralphy-pty.workspace = true
 ralphy-proc-util.workspace = true
+# The container engines of this machine (ADR-0105 D1): the one crate that calls one.
+ralphy-containers.workspace = true
 # CPU and memory of the whole machine (ADR-0107 D2): the machine module's reader.
 ralphy-machine.workspace = true
 ralphy-git-read.workspace = true

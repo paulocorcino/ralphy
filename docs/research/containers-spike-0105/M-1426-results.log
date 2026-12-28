@@ -1,0 +1,279 @@
+##### T6 tunnels after a kill, and the sweep (m1426 tunnels)
+before: dial-stdio=0 []
+## kill: daemon-only
+  holder id=dead-daemon-only pid=2868 job=false: READY opened=2 stream_open=true
+  held: dial-stdio=2 [" 6792     1 docker system dial-stdio", " 6807     1 docker system dial-stdio"]
+  1 s after the kill: dial-stdio=0 []
+  5 s after the kill: dial-stdio=0 []
+  30 s after the kill: dial-stdio=0 []
+RESULT tunnel-after-kill wslc kill=daemon-only held=2 after_1s=0 after_5s=0 after_30s=0
+## kill: daemon-and-its-children
+  holder id=dead-daemon-and-its-children pid=22896 job=true: READY opened=2 stream_open=true
+  held: dial-stdio=2 [" 6820     1 docker system dial-stdio", " 6836     1 docker system dial-stdio"]
+  1 s after the kill: dial-stdio=0 []
+  5 s after the kill: dial-stdio=0 []
+  30 s after the kill: dial-stdio=0 []
+RESULT tunnel-after-kill wslc kill=daemon-and-its-children held=2 after_1s=0 after_5s=0 after_30s=0
+## sweep
+  holder id=dead-sweep pid=17800 job=true: READY opened=2 stream_open=true
+  holder id=current pid=2928 job=false: READY opened=2 stream_open=true
+  sweep output: ""
+RESULT tunnel-sweep-after-kill wslc left=0 marked_before=0 current_kept=2 ms=323
+  holder of the current id still runs: true
+  after the sweep: dial-stdio=2 [" 6867     1 docker system dial-stdio", " 6883     1 docker system dial-stdio"]
+  end: dial-stdio=0 []
+##### T6 the sweep of tunnels that outlive their client (m1426 orphan)
+orphans made, their clients ended: dial-stdio=2 [" 9117     1 docker system dial-stdio", " 9129     1 docker system dial-stdio"]
+  sweep output: "ended 9117 orphan-dead"
+RESULT tunnel-sweep wslc left=0 marked_before=1 current_before=1 current_kept=1
+  end: dial-stdio=0 []
+##### T7 the idle timer (m1426 idle)
+idle=5s cap=2: opened=5 kept_after_500ms=2 closed=3
+  after the last tunnel closed: dial-stdio=0 []
+RESULT idle-timer wslc closed=yes idle_s=5 cap=2 kept=2 last_closed_ms=10010 in_session=0
+  idle=15s cap=2: opened=10 kept_after_500ms=2 closed=8
+  after the last tunnel closed: dial-stdio=0 []
+RESULT idle-timer wslc closed=yes idle_s=15 cap=2 kept=2 last_closed_ms=30021 in_session=0
+  idle=15s cap=1: opened=15 kept_after_500ms=1 closed=14
+  after the last tunnel closed: dial-stdio=0 []
+RESULT idle-timer wslc closed=yes idle_s=15 cap=1 kept=1 last_closed_ms=14990 in_session=0
+  idle=15s cap=0: opened=21 kept_after_500ms=0 closed=21
+  after the last tunnel closed: dial-stdio=0 []
+RESULT idle-timer wslc closed=yes idle_s=15 cap=0 kept=0 last_closed_ms=501 in_session=0
+RESULT idle-reuse wslc idle_s=5 period_s=5 requests=7 opened=7
+RESULT idle-reuse wslc idle_s=15 period_s=5 requests=7 opened=1
+##### D8 shell cleanup, Docker (m1426 shell docker)
+## docker busybox user-0
+  shell runs: ["3873 3694 Ss root sh", "3879 3873 S root sleep 888", "3880 3873 S+ root sleep 777"]
+  1 s after the client ended: ["3873 3694 Ss root sh", "3879 3873 S root sleep 888", "3880 3873 S+ root sleep 777"]
+  cleanup user=Some("0") privileged=false: exit=Some(0) ms=2329 output="HUP 13\nHUP 14\nHUP 7\nKILL 13\n"
+  after the cleanup: []
+RESULT shell-user-0 docker left=0 image=busybox after_client_end=3 zombies=0
+## docker busybox same-user
+  shell runs: ["3943 3694 Ss root sh", "3949 3943 S root sleep 888", "3950 3943 S+ root sleep 777"]
+  1 s after the client ended: ["3943 3694 Ss root sh", "3949 3943 S root sleep 888", "3950 3943 S+ root sleep 777"]
+  cleanup user=None privileged=false: exit=Some(0) ms=2458 output="HUP 30\nHUP 36\nKILL 36\n"
+  after the cleanup: []
+RESULT shell-same-user docker left=0 image=busybox after_client_end=3 zombies=0
+## docker busybox user-0-privileged
+  shell runs: ["4012 3694 Ss root sh", "4018 4012 S root sleep 888", "4019 4012 S+ root sleep 777"]
+  1 s after the client ended: ["4012 3694 Ss root sh", "4018 4012 S root sleep 888", "4019 4012 S+ root sleep 777"]
+  cleanup user=Some("0") privileged=true: exit=Some(0) ms=2555 output="HUP 56\nHUP 62\nKILL 62\n"
+  after the cleanup: []
+RESULT shell-user-0-privileged docker left=0 image=busybox after_client_end=3 zombies=0
+## docker debian user-0
+  shell runs: ["4094 3746 Ss root sh", "4100 4094 S root sleep 888", "4101 4094 S+ root sleep 777"]
+  1 s after the client ended: ["4094 3746 Ss root sh", "4100 4094 S root sleep 888", "4101 4094 S+ root sleep 777"]
+  cleanup user=Some("0") privileged=false: exit=Some(0) ms=2542 output="HUP 13\nHUP 14\nHUP 7\nKILL 13\n"
+  after the cleanup: []
+RESULT shell-user-0 docker left=0 image=debian after_client_end=3 zombies=0
+## docker debian same-user
+  shell runs: ["4162 3746 Ss root sh", "4169 4162 S root sleep 888", "4170 4162 S+ root sleep 777"]
+  1 s after the client ended: ["4162 3746 Ss root sh", "4169 4162 S root sleep 888", "4170 4162 S+ root sleep 777"]
+  cleanup user=None privileged=false: exit=Some(0) ms=2410 output="HUP 30\nHUP 37\nKILL 37\n"
+  after the cleanup: []
+RESULT shell-same-user docker left=0 image=debian after_client_end=3 zombies=0
+## docker debian user-0-privileged
+  shell runs: ["4234 3746 Ss root sh", "4240 4234 S root sleep 888", "4241 4234 S+ root sleep 777"]
+  1 s after the client ended: ["4234 3746 Ss root sh", "4240 4234 S root sleep 888", "4241 4234 S+ root sleep 777"]
+  cleanup user=Some("0") privileged=true: exit=Some(0) ms=2843 output="HUP 57\nHUP 63\nKILL 63\n"
+  after the cleanup: []
+RESULT shell-user-0-privileged docker left=0 image=debian after_client_end=3 zombies=0
+## docker debian-uid1000 user-0
+  shell runs: ["4316 3797 Ss 1000 sh", "4323 4316 S 1000 sleep 888", "4324 4316 S+ 1000 sleep 777"]
+  1 s after the client ended: ["4316 3797 Ss 1000 sh", "4323 4316 S 1000 sleep 888", "4324 4316 S+ 1000 sleep 777"]
+  cleanup user=Some("0") privileged=false: exit=Some(0) ms=2437 output=""
+  after the cleanup: ["4316 3797 Ss 1000 sh", "4323 4316 S 1000 sleep 888", "4324 4316 S+ 1000 sleep 777"]
+RESULT shell-user-0 docker left=3 image=debian-uid1000 after_client_end=3 zombies=0
+  cleanup user=Some("0") privileged=true: exit=Some(0) ms=2594 output="HUP 14\nHUP 15\nHUP 8\nKILL 14\n"
+  reset: []
+## docker debian-uid1000 same-user
+  shell runs: ["4423 3797 Ss 1000 sh", "4430 4423 S 1000 sleep 888", "4431 4423 S+ 1000 sleep 777"]
+  1 s after the client ended: ["4423 3797 Ss 1000 sh", "4430 4423 S 1000 sleep 888", "4431 4423 S+ 1000 sleep 777"]
+  cleanup user=None privileged=false: exit=Some(0) ms=2498 output="HUP 49\nHUP 55\nKILL 55\n"
+  after the cleanup: []
+RESULT shell-same-user docker left=0 image=debian-uid1000 after_client_end=3 zombies=0
+## docker debian-uid1000 user-0-privileged
+  shell runs: ["4495 3797 Ss 1000 sh", "4501 4495 S 1000 sleep 888", "4502 4495 S+ 1000 sleep 777"]
+  1 s after the client ended: ["4495 3797 Ss 1000 sh", "4501 4495 S 1000 sleep 888", "4502 4495 S+ 1000 sleep 777"]
+  cleanup user=Some("0") privileged=true: exit=Some(0) ms=2404 output="HUP 75\nHUP 81\nKILL 81\n"
+  after the cleanup: []
+RESULT shell-user-0-privileged docker left=0 image=debian-uid1000 after_client_end=3 zombies=0
+##### D8 shell cleanup, WSL containers (m1426 shell wslc)
+## wslc busybox user-0
+  shell runs: ["2801 2725 Ss root sh", "2807 2801 S root sleep 888", "2808 2801 S+ root sleep 777"]
+  1 s after the client ended: ["2801 2725 Ss root sh", "2807 2801 S root sleep 888", "2808 2801 S+ root sleep 777"]
+  cleanup user=Some("0") privileged=false: exit=Some(0) ms=2093 output="HUP 13\nHUP 14\nHUP 7\nKILL 13\n"
+  after the cleanup: []
+RESULT shell-user-0 wslc left=0 image=busybox after_client_end=3 zombies=0
+## wslc busybox same-user
+  shell runs: ["2878 2725 Ss root sh", "2884 2878 S root sleep 888", "2885 2878 S+ root sleep 777"]
+  1 s after the client ended: ["2878 2725 Ss root sh", "2884 2878 S root sleep 888", "2885 2878 S+ root sleep 777"]
+  cleanup user=None privileged=false: exit=Some(0) ms=2111 output="HUP 30\nHUP 36\nKILL 36\n"
+  after the cleanup: []
+RESULT shell-same-user wslc left=0 image=busybox after_client_end=3 zombies=0
+## wslc busybox user-0-privileged
+  shell runs: ["2960 2725 Ss root sh", "2967 2960 S root sleep 888", "2968 2960 S+ root sleep 777"]
+  1 s after the client ended: ["2960 2725 Ss root sh", "2967 2960 S root sleep 888", "2968 2960 S+ root sleep 777"]
+  cleanup user=Some("0") privileged=true: exit=Some(0) ms=2096 output="HUP 56\nHUP 62\nKILL 62\n"
+  after the cleanup: []
+RESULT shell-user-0-privileged wslc left=0 image=busybox after_client_end=3 zombies=0
+## wslc debian user-0
+  shell runs: ["3122 3044 Ss root sh", "3128 3122 S root sleep 888", "3129 3122 S+ root sleep 777"]
+  1 s after the client ended: ["3122 3044 Ss root sh", "3128 3122 S root sleep 888", "3129 3122 S+ root sleep 777"]
+  cleanup user=Some("0") privileged=false: exit=Some(0) ms=2107 output="HUP 13\nHUP 14\nHUP 7\nKILL 13\n"
+  after the cleanup: []
+RESULT shell-user-0 wslc left=0 image=debian after_client_end=3 zombies=0
+## wslc debian same-user
+  shell runs: ["3201 3044 Ss root sh", "3208 3201 S root sleep 888", "3209 3201 S+ root sleep 777"]
+  1 s after the client ended: ["3201 3044 Ss root sh", "3208 3201 S root sleep 888", "3209 3201 S+ root sleep 777"]
+  cleanup user=None privileged=false: exit=Some(0) ms=2098 output="HUP 30\nHUP 36\nKILL 36\n"
+  after the cleanup: []
+RESULT shell-same-user wslc left=0 image=debian after_client_end=3 zombies=0
+## wslc debian user-0-privileged
+  shell runs: ["3283 3044 Ss root sh", "3290 3283 S root sleep 888", "3291 3283 S+ root sleep 777"]
+  1 s after the client ended: ["3283 3044 Ss root sh", "3290 3283 S root sleep 888", "3291 3283 S+ root sleep 777"]
+  cleanup user=Some("0") privileged=true: exit=Some(0) ms=2109 output="HUP 56\nHUP 62\nKILL 62\n"
+  after the cleanup: []
+RESULT shell-user-0-privileged wslc left=0 image=debian after_client_end=3 zombies=0
+## wslc debian-uid1000 user-0
+  shell runs: ["3442 3367 Ss wslg sh", "3448 3442 S wslg sleep 888", "3449 3442 S+ wslg sleep 777"]
+  1 s after the client ended: ["3442 3367 Ss wslg sh", "3448 3442 S wslg sleep 888", "3449 3442 S+ wslg sleep 777"]
+  cleanup user=Some("0") privileged=false: exit=Some(0) ms=2103 output=""
+  after the cleanup: ["3442 3367 Ss wslg sh", "3448 3442 S wslg sleep 888", "3449 3442 S+ wslg sleep 777"]
+RESULT shell-user-0 wslc left=3 image=debian-uid1000 after_client_end=3 zombies=0
+  cleanup user=Some("0") privileged=true: exit=Some(0) ms=2101 output="HUP 13\nHUP 14\nHUP 7\nKILL 13\n"
+  reset: []
+## wslc debian-uid1000 same-user
+  shell runs: ["3564 3367 Ss wslg sh", "3570 3564 S wslg sleep 888", "3571 3564 S+ wslg sleep 777"]
+  1 s after the client ended: ["3564 3367 Ss wslg sh", "3570 3564 S wslg sleep 888", "3571 3564 S+ wslg sleep 777"]
+  cleanup user=None privileged=false: exit=Some(0) ms=2122 output="HUP 47\nHUP 53\nKILL 53\n"
+  after the cleanup: []
+RESULT shell-same-user wslc left=0 image=debian-uid1000 after_client_end=3 zombies=0
+## wslc debian-uid1000 user-0-privileged
+  shell runs: ["3647 3367 Ss wslg sh", "3654 3647 S wslg sleep 888", "3655 3647 S+ wslg sleep 777"]
+  1 s after the client ended: ["3647 3367 Ss wslg sh", "3654 3647 S wslg sleep 888", "3655 3647 S+ wslg sleep 777"]
+  cleanup user=Some("0") privileged=true: exit=Some(0) ms=2402 output="HUP 73\nHUP 79\nKILL 79\n"
+  after the cleanup: []
+RESULT shell-user-0-privileged wslc left=0 image=debian-uid1000 after_client_end=3 zombies=0
+##### D8 a child of a root shell that runs as user 1000
+## docker debian-child-1000 user-0
+  shell runs: ["4578 3746 Ss root sh", "4584 4578 S 1000 sleep 888", "4585 4578 S+ root sleep 777"]
+  1 s after the client ended: ["4578 3746 Ss root sh", "4584 4578 S 1000 sleep 888", "4585 4578 S+ root sleep 777"]
+  cleanup user=Some("0") privileged=false: exit=Some(0) ms=2326 output="HUP 87\n"
+  after the cleanup: ["4584 3767 S 1000 sleep 888"]
+RESULT shell-user-0 docker left=1 image=debian-child-1000 after_client_end=3 zombies=0
+  cleanup user=Some("0") privileged=true: exit=Some(0) ms=2339 output="HUP 93\nKILL 93\n"
+  reset: []
+## docker debian-child-1000 same-user
+  shell runs: ["4701 3746 Ss root sh", "4707 4701 S 1000 sleep 888", "4708 4701 S+ root sleep 777"]
+  1 s after the client ended: ["4701 3746 Ss root sh", "4707 4701 S 1000 sleep 888", "4708 4701 S+ root sleep 777"]
+  cleanup user=None privileged=false: exit=Some(0) ms=2446 output="HUP 146\n"
+  after the cleanup: ["4707 3767 S 1000 sleep 888"]
+RESULT shell-same-user docker left=1 image=debian-child-1000 after_client_end=3 zombies=0
+  cleanup user=Some("0") privileged=true: exit=Some(0) ms=2413 output="HUP 152\nKILL 152\n"
+  reset: []
+## docker debian-child-1000 user-0-privileged
+  shell runs: ["4832 3746 Ss root sh", "4840 4832 S 1000 sleep 888", "4841 4832 S+ root sleep 777"]
+  1 s after the client ended: ["4832 3746 Ss root sh", "4840 4832 S 1000 sleep 888", "4841 4832 S+ root sleep 777"]
+  cleanup user=Some("0") privileged=true: exit=Some(0) ms=2372 output="HUP 213\nHUP 219\nKILL 219\n"
+  after the cleanup: []
+RESULT shell-user-0-privileged docker left=0 image=debian-child-1000 after_client_end=3 zombies=0
+## wslc debian-child-1000 user-0
+  shell runs: ["6408 3044 Ss root sh", "6415 6408 S wslg sleep 888", "6416 6408 S+ root sleep 777"]
+  1 s after the client ended: ["6408 3044 Ss root sh", "6415 6408 S wslg sleep 888", "6416 6408 S+ root sleep 777"]
+  cleanup user=Some("0") privileged=false: exit=Some(0) ms=2713 output="HUP 86\n"
+  after the cleanup: ["6415 3068 S wslg sleep 888"]
+RESULT shell-user-0 wslc left=1 image=debian-child-1000 after_client_end=3 zombies=0
+  cleanup user=Some("0") privileged=true: exit=Some(0) ms=2642 output="HUP 92\nKILL 92\n"
+  reset: []
+## wslc debian-child-1000 same-user
+  shell runs: ["6555 3044 Ss root sh", "6561 6555 S wslg sleep 888", "6562 6555 S+ root sleep 777"]
+  1 s after the client ended: ["6555 3044 Ss root sh", "6561 6555 S wslg sleep 888", "6562 6555 S+ root sleep 777"]
+  cleanup user=None privileged=false: exit=Some(0) ms=2542 output="HUP 145\n"
+  after the cleanup: ["6561 3068 S wslg sleep 888"]
+RESULT shell-same-user wslc left=1 image=debian-child-1000 after_client_end=3 zombies=0
+  cleanup user=Some("0") privileged=true: exit=Some(0) ms=2665 output="HUP 151\nKILL 151\n"
+  reset: []
+## wslc debian-child-1000 user-0-privileged
+  shell runs: ["6706 3044 Ss root sh", "6712 6706 S wslg sleep 888", "6713 6706 S+ root sleep 777"]
+  1 s after the client ended: ["6706 3044 Ss root sh", "6712 6706 S wslg sleep 888", "6713 6706 S+ root sleep 777"]
+  cleanup user=Some("0") privileged=true: exit=Some(0) ms=2547 output="HUP 212\nHUP 218\nKILL 218\n"
+  after the cleanup: []
+RESULT shell-user-0-privileged wslc left=0 image=debian-child-1000 after_client_end=3 zombies=0
+##### D8 the ruled cleanup, Docker (m1426 ruled docker)
+## docker busybox ruled
+  before the shell: ["5056 5034 5056 Ss root sleep 86400", "5265 5034 5265 Ss root sleep 9999"]
+  shell runs: ["5290 5034 5290 Ss root sh", "5296 5290 5290 S root sleep 888", "5297 5290 5290 S+ root sleep 777"]
+  1 s after the client ended: ["5290 5034 5290 Ss root sh", "5296 5290 5290 S root sleep 888", "5297 5290 5290 S+ root sleep 777"]
+  cleanup user=None privileged=false: exit=Some(0) ms=3370 output="HUP 13\nHUP 19\nKILL 19\nsessions 13 13 \nleft 0\n"
+  after the cleanup: []
+RESULT shell-ruled docker left=0 image=busybox after_client_end=3 printed_left=0 without_token_kept=2/2
+## docker debian ruled
+  before the shell: ["5100 5077 5100 Ss root sleep 86400", "5378 5077 5378 Ss root sleep 9999"]
+  shell runs: ["5403 5077 5403 Ss root sh", "5409 5403 5403 S root sleep 888", "5410 5403 5403 S+ root sleep 777"]
+  1 s after the client ended: ["5403 5077 5403 Ss root sh", "5409 5403 5403 S root sleep 888", "5410 5403 5403 S+ root sleep 777"]
+  cleanup user=None privileged=false: exit=Some(0) ms=3366 output="HUP 13\nHUP 19\nKILL 19\nsessions 13 13 \nleft 0\n"
+  after the cleanup: []
+RESULT shell-ruled docker left=0 image=debian after_client_end=3 printed_left=0 without_token_kept=2/2
+## docker debian-uid1000 ruled
+  before the shell: ["5144 5122 5144 Ss 1000 sleep 86400", "5491 5122 5491 Ss 1000 sleep 9999"]
+  shell runs: ["5516 5122 5516 Ss 1000 sh", "5523 5516 5516 S 1000 sleep 888", "5524 5516 5516 S+ 1000 sleep 777"]
+  1 s after the client ended: ["5516 5122 5516 Ss 1000 sh", "5523 5516 5516 S 1000 sleep 888", "5524 5516 5516 S+ 1000 sleep 777"]
+  cleanup user=None privileged=false: exit=Some(0) ms=3369 output="HUP 13\nHUP 19\nKILL 19\nsessions 13 13 \nleft 0\n"
+  after the cleanup: []
+RESULT shell-ruled docker left=0 image=debian-uid1000 after_client_end=3 printed_left=0 without_token_kept=2/2
+## docker debian-child-1000 ruled
+  before the shell: ["5187 5165 5187 Ss root sleep 86400", "5604 5165 5604 Ss root sleep 9999"]
+  shell runs: ["5628 5165 5628 Ss root sh", "5634 5628 5628 S 1000 sleep 888", "5635 5628 5628 S+ root sleep 777"]
+  1 s after the client ended: ["5628 5165 5628 Ss root sh", "5634 5628 5628 S 1000 sleep 888", "5635 5628 5628 S+ root sleep 777"]
+  cleanup user=None privileged=false: exit=Some(0) ms=3357 output="HUP 13\nKILL 19\nsessions 13 \nleft 0\n"
+  after the cleanup: []
+RESULT shell-ruled docker left=0 image=debian-child-1000 after_client_end=3 printed_left=0 without_token_kept=2/2
+RESULT shell-cleanup docker left=0 cases=4 without_token_kept=yes
+##### D8 the ruled cleanup, Docker, the limit (m1426 limit docker)
+## docker debian-escaped ruled
+  before the shell: ["5231 5209 5231 Ss root sleep 86400", "5722 5209 5722 Ss root sleep 9999"]
+  shell runs: ["5747 5209 5747 Ss root sh", "5754 5747 5747 S+ root sleep 777", "5755 5231 5755 Ss 1000 sleep 888"]
+  1 s after the client ended: ["5747 5209 5747 Ss root sh", "5754 5747 5747 S+ root sleep 777", "5755 5231 5755 Ss 1000 sleep 888"]
+  cleanup user=None privileged=false: exit=Some(0) ms=3354 output="HUP 13\nsessions 13 \nleft 0\n"
+  after the cleanup: ["5755 5231 5755 Ss 1000 sleep 888"]
+RESULT shell-ruled docker left=1 image=debian-escaped after_client_end=3 printed_left=0 without_token_kept=2/2
+##### D8 the ruled cleanup, WSL containers (m1426 ruled wslc)
+## wslc busybox ruled
+  before the shell: ["405 382 405 Ss root sleep 86400", "689 382 689 Ss root sleep 9999"]
+  shell runs: ["717 382 717 Ss root sh", "723 717 717 S root sleep 888", "724 717 717 S+ root sleep 777"]
+  1 s after the client ended: ["717 382 717 Ss root sh", "723 717 717 S root sleep 888", "724 717 717 S+ root sleep 777"]
+  cleanup user=None privileged=false: exit=Some(0) ms=3109 output="HUP 13\nHUP 19\nKILL 19\nsessions 13 13 \nleft 0\n"
+  after the cleanup: []
+RESULT shell-ruled wslc left=0 image=busybox after_client_end=3 printed_left=0 without_token_kept=2/2
+## wslc debian ruled
+  before the shell: ["463 441 463 Ss root sleep 86400", "812 441 812 Ss root sleep 9999"]
+  shell runs: ["841 441 841 Ss root sh", "847 841 841 S root sleep 888", "848 841 841 S+ root sleep 777"]
+  1 s after the client ended: ["841 441 841 Ss root sh", "847 841 841 S root sleep 888", "848 841 841 S+ root sleep 777"]
+  cleanup user=None privileged=false: exit=Some(0) ms=3119 output="HUP 13\nHUP 19\nKILL 19\nsessions 13 13 \nleft 0\n"
+  after the cleanup: []
+RESULT shell-ruled wslc left=0 image=debian after_client_end=3 printed_left=0 without_token_kept=2/2
+## wslc debian-uid1000 ruled
+  before the shell: ["522 498 522 Ss wslg sleep 86400", "937 498 937 Ss wslg sleep 9999"]
+  shell runs: ["965 498 965 Ss wslg sh", "971 965 965 S wslg sleep 888", "972 965 965 S+ wslg sleep 777"]
+  1 s after the client ended: ["965 498 965 Ss wslg sh", "971 965 965 S wslg sleep 888", "972 965 965 S+ wslg sleep 777"]
+  cleanup user=None privileged=false: exit=Some(0) ms=3114 output="HUP 13\nHUP 19\nKILL 19\nsessions 13 13 \nleft 0\n"
+  after the cleanup: []
+RESULT shell-ruled wslc left=0 image=debian-uid1000 after_client_end=3 printed_left=0 without_token_kept=2/2
+## wslc debian-child-1000 ruled
+  before the shell: ["1060 556 1060 Ss root sleep 9999", "579 556 579 Ss root sleep 86400"]
+  shell runs: ["1090 556 1090 Ss root sh", "1096 1090 1090 S wslg sleep 888", "1097 1090 1090 S+ root sleep 777"]
+  1 s after the client ended: ["1090 556 1090 Ss root sh", "1096 1090 1090 S wslg sleep 888", "1097 1090 1090 S+ root sleep 777"]
+  cleanup user=None privileged=false: exit=Some(0) ms=3115 output="HUP 13\nKILL 19\nsessions 13 \nleft 0\n"
+  after the cleanup: []
+RESULT shell-ruled wslc left=0 image=debian-child-1000 after_client_end=3 printed_left=0 without_token_kept=2/2
+RESULT shell-cleanup wslc left=0 cases=4 without_token_kept=yes
+##### D8 the ruled cleanup, WSL containers, the limit (m1426 limit wslc)
+## wslc debian-escaped ruled
+  before the shell: ["1197 615 1197 Ss root sleep 9999", "638 615 638 Ss root sleep 86400"]
+  shell runs: ["1226 615 1226 Ss root sh", "1233 1226 1226 S+ root sleep 777", "1234 638 1234 Ss wslg sleep 888"]
+  1 s after the client ended: ["1226 615 1226 Ss root sh", "1233 1226 1226 S+ root sleep 777", "1234 638 1234 Ss wslg sleep 888"]
+  cleanup user=None privileged=false: exit=Some(0) ms=3103 output="HUP 13\nsessions 13 \nleft 0\n"
+  after the cleanup: ["1234 638 1234 Ss wslg sleep 888"]
+RESULT shell-ruled wslc left=1 image=debian-escaped after_client_end=3 printed_left=0 without_token_kept=2/2

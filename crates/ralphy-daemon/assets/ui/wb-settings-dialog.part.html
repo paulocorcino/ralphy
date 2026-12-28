@@ -1,5 +1,6 @@
     <div class="settings-dialog" x-data="wbSettingsDialog" @workbench:settings-open.window="openSettings()"
          @workbench:log-off.window="settingsOpen = false"
+         @workbench:settings-section.window="settingsSection = $event.detail.section"
          @workbench:panels-reread.window="settingsOpen && readSettings()">
     <div class="modal-scrim" x-cloak x-bind="$store.modals.scrim('settingsOpen', () => closeSettings())">
       <div class="modal settings-modal" role="dialog" aria-modal="true" aria-label="Settings">
@@ -192,6 +193,22 @@
                         <button class="btn" :disabled="busy" @click="sleep()">Sleep idle agents…</button>
                       </div>
                       <p class="set-help" x-text="line()"></p>
+                    </div>
+                    <p class="sec-note" x-show="note" x-text="note"></p>
+                  </div>
+                </template>
+                <template x-if="sectionShown(sec.id, 'containers')">
+                  <div class="containers-setting" x-data="wbContainersSetting">
+                    <p class="sec-note devices-error" x-show="error" x-text="error"></p>
+                    <div class="set-row" x-show="loaded">
+                      <div class="set-main">
+                        <label class="set-label" for="containers-on">Containers view</label>
+                        <label class="switch">
+                          <input id="containers-on" type="checkbox" :checked="enabled" :disabled="busy" @change="turn($event.target)" />
+                          <span class="switch-track"></span>
+                        </label>
+                      </div>
+                      <p class="set-help">When off, this daemon reads no container engine.</p>
                     </div>
                     <p class="sec-note" x-show="note" x-text="note"></p>
                   </div>

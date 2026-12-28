@@ -32,7 +32,8 @@
 //! its tool fails. The ignore list ratchet keeps the size of each list that
 //! hides files from a linter. The core dependency test keeps every vendor crate
 //! out of the manifest of `ralphy-core`. The machine reads ratchet keeps
-//! spawns and command lines out of `ralphy-machine`.
+//! spawns and command lines out of `ralphy-machine`. The engine programs ratchet
+//! keeps the names `docker`, `podman` and `wslc` in `ralphy-containers`.
 //!
 //! The value wordings ratchet counts the string literals in the terminal,
 //! Telegram and workbench sources that equal a status or outcome icon or
@@ -83,6 +84,7 @@ mod ast_grep_ignores;
 mod attribute_logic;
 mod complexity_exceptions;
 mod core_dependencies;
+mod engine_programs;
 mod failure_cause_rows;
 mod failure_cli_text_verbs;
 mod failure_free_text;

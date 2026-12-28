@@ -1,0 +1,25 @@
+{
+  "kinds": [
+    "docker-linux",
+    "docker-windows",
+    "podman",
+    "wsl-containers"
+  ],
+  "reasons": [
+    "timed-out",
+    "refused",
+    "bad-answer",
+    "no-connection",
+    "not-on-this-machine",
+    "not-on-this-system"
+  ],
+  "states": [
+    "ready",
+    "no-access",
+    "stopped",
+    "socket-off",
+    "not-installed",
+    "not-reachable",
+    "not-supported"
+  ]
+}

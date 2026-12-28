@@ -1,0 +1,224 @@
+//! The fields that may be shown (ADR-0105 D17). Every answer is built here,
+//! field by field, so a field that a new `bollard` adds stays out until a line
+//! of this module names it.
+
+use std::collections::{BTreeSet, HashMap};
+
+use bollard::models::{
+    ContainerSummary, ContainerSummaryStateEnum, PortSummary, PortSummaryTypeEnum, SystemInfo,
+    SystemInfoCgroupDriverEnum,
+};
+use serde::ser::SerializeStruct;
+use serde::{Serialize, Serializer};
+use sha2::{Digest, Sha256};
+
+use crate::EngineKind;
+
+const COMPOSE_PROJECT: &str = "com.docker.compose.project";
+const COMPOSE_SERVICE: &str = "com.docker.compose.service";
+
+/// A value that exists and may not be shown. It is written as
+/// `{"masked": true}`, which no real value of an answer can be.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Masked(());
+
+impl Masked {
+    /// Drops the value: the mark has no way back to it.
+    fn hide<T: ?Sized>(_value: &T) -> Self {
+        Self(())
+    }
+}
+
+impl Serialize for Masked {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut mark = serializer.serialize_struct("Masked", 1)?;
+        mark.serialize_field("masked", &true)?;
+        mark.end()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct EngineFacts {
+    /// The same on every endpoint that leads to this engine.
+    pub id: Option<String>,
+    pub kind: EngineKind,
+    pub version: Option<String>,
+    pub cpus: Option<u32>,
+    /// In bytes.
+    pub memory: Option<u64>,
+    /// The load that the engine reports does not describe its containers.
+    pub limited: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ContainerList {
+    pub containers: Vec<EngineContainer>,
+    /// The containers over the limit of one answer.
+    pub more: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct EngineContainer {
+    pub id: String,
+    pub name: Option<String>,
+    pub image: Option<String>,
+    pub command: Option<Command>,
+    pub state: ContainerState,
+    /// The state in the words of the engine, such as `Up 3 hours (healthy)`.
+    pub status: Option<String>,
+    /// In seconds since the Unix epoch.
+    pub created: Option<i64>,
+    pub ports: Vec<Port>,
+    pub networks: BTreeSet<String>,
+    pub compose: Option<ComposeProject>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Command {
+    pub program: String,
+    pub arguments: Option<Masked>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ComposeProject {
+    pub project: String,
+    pub service: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ContainerState {
+    Created,
+    Running,
+    Paused,
+    Restarting,
+    Exited,
+    Removing,
+    Dead,
+    Stopping,
+    Stopped,
+    Unknown,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Port {
+    pub private: u16,
+    /// The port of the host, when the port is published.
+    pub public: Option<u16>,
+    /// The address of the host it is published on.
+    pub ip: Option<String>,
+    pub protocol: Option<Protocol>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Protocol {
+    Tcp,
+    Udp,
+    Sctp,
+}
+
+pub(crate) fn facts(kind: EngineKind, info: SystemInfo) -> EngineFacts {
+    // The stats of Podman with this manager are not those of the container (D7).
+    let limited = kind == EngineKind::Podman
+        && info.cgroup_driver == Some(SystemInfoCgroupDriverEnum::CGROUPFS);
+    let id = match kind {
+        EngineKind::Podman => podman_id(&info),
+        EngineKind::DockerLinux | EngineKind::DockerWindows | EngineKind::WslContainers => info.id,
+    };
+    EngineFacts {
+        id,
+        kind,
+        version: info.server_version,
+        cpus: info.ncpu.and_then(|count| u32::try_from(count).ok()),
+        memory: info.mem_total.and_then(|bytes| u64::try_from(bytes).ok()),
+        limited,
+    }
+}
+
+/// Podman makes a new ID for each call (measured on 3.4.4), so its ID is a hash
+/// of the two facts that stay: the name of its machine and its data folder.
+fn podman_id(info: &SystemInfo) -> Option<String> {
+    let (name, folder) = (info.name.as_ref()?, info.docker_root_dir.as_ref()?);
+    let hash = Sha256::digest(format!("{name}\0{folder}"));
+    Some(format!("podman-{hash:x}"))
+}
+
+pub(crate) fn container(listed: ContainerSummary) -> EngineContainer {
+    let networks = listed
+        .network_settings
+        .and_then(|settings| settings.networks);
+    EngineContainer {
+        id: listed.id.unwrap_or_default(),
+        name: listed.names.and_then(|names| own_name(&names)),
+        image: listed.image,
+        command: listed.command.as_deref().and_then(command),
+        state: state(listed.state),
+        status: listed.status,
+        created: listed.created,
+        ports: listed
+            .ports
+            .unwrap_or_default()
+            .into_iter()
+            .map(port)
+            .collect(),
+        networks: networks.unwrap_or_default().into_keys().collect(),
+        compose: compose(&listed.labels.unwrap_or_default()),
+    }
+}
+
+/// The name without its first slash. A name with a second one is the alias that
+/// a link gave it in another container.
+fn own_name(names: &[String]) -> Option<String> {
+    let mut plain = names.iter().map(|name| name.trim_start_matches('/'));
+    plain.find(|name| !name.contains('/')).map(str::to_owned)
+}
+
+/// The engine joins the program and its arguments with spaces.
+fn command(line: &str) -> Option<Command> {
+    let mut words = line.split_whitespace();
+    let program = words.next()?.to_owned();
+    let arguments = words.next().map(Masked::hide);
+    Some(Command { program, arguments })
+}
+
+fn compose(labels: &HashMap<String, String>) -> Option<ComposeProject> {
+    Some(ComposeProject {
+        project: labels.get(COMPOSE_PROJECT)?.clone(),
+        service: labels.get(COMPOSE_SERVICE).cloned(),
+    })
+}
+
+fn port(listed: PortSummary) -> Port {
+    Port {
+        private: listed.private_port,
+        public: listed.public_port,
+        ip: listed.ip,
+        protocol: listed.typ.and_then(protocol),
+    }
+}
+
+fn protocol(reported: PortSummaryTypeEnum) -> Option<Protocol> {
+    match reported {
+        PortSummaryTypeEnum::EMPTY => None,
+        PortSummaryTypeEnum::TCP => Some(Protocol::Tcp),
+        PortSummaryTypeEnum::UDP => Some(Protocol::Udp),
+        PortSummaryTypeEnum::SCTP => Some(Protocol::Sctp),
+    }
+}
+
+fn state(reported: Option<ContainerSummaryStateEnum>) -> ContainerState {
+    use ContainerSummaryStateEnum as Reported;
+    match reported {
+        Some(Reported::CREATED) => ContainerState::Created,
+        Some(Reported::RUNNING) => ContainerState::Running,
+        Some(Reported::PAUSED) => ContainerState::Paused,
+        Some(Reported::RESTARTING) => ContainerState::Restarting,
+        Some(Reported::EXITED) => ContainerState::Exited,
+        Some(Reported::REMOVING) => ContainerState::Removing,
+        Some(Reported::DEAD) => ContainerState::Dead,
+        Some(Reported::STOPPING) => ContainerState::Stopping,
+        Some(Reported::STOPPED) => ContainerState::Stopped,
+        Some(Reported::EMPTY) | None => ContainerState::Unknown,
+    }
+}

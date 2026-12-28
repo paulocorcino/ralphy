@@ -1,0 +1,101 @@
+//! The public API against the fake engine `engine_test_child`, through the
+//! engine tunnel transport. No test here reaches a real engine.
+#![expect(
+    clippy::tests_outside_test_module,
+    reason = "an integration test crate is the test module"
+)]
+
+mod calls;
+mod list;
+mod log_lines;
+mod search;
+mod tunnels;
+
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use ralphy_containers::{Engine, EngineError, Limits, Place, Transport, TunnelCommand};
+
+/// How long a test waits for something that must happen.
+const PATIENCE: Duration = Duration::from_secs(20);
+
+/// One fake engine and the log that all its tunnels share.
+#[derive(Debug)]
+struct Fake {
+    temp: tempfile::TempDir,
+    arguments: Vec<OsString>,
+}
+
+impl Fake {
+    /// The engine whose answers are in `tests/fixtures/<name>`.
+    fn new(name: &str, api: &str) -> Self {
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+        Self::serving(&fixtures.join(name), api)
+    }
+
+    fn serving(fixtures: &Path, api: &str) -> Self {
+        let temp = tempfile::tempdir().expect("this test needs a temp dir");
+        let log = temp.path().join("calls.log");
+        let arguments = [
+            "--fixtures".into(),
+            fixtures.into(),
+            "--log".into(),
+            log.into(),
+            "--api".into(),
+            api.into(),
+        ];
+        Self {
+            temp,
+            arguments: arguments.into(),
+        }
+    }
+
+    fn with(mut self, flag: &str, value: &str) -> Self {
+        self.arguments.extend([flag.into(), value.into()]);
+        self
+    }
+
+    async fn connect(&self, limits: Limits) -> Result<Engine, EngineError> {
+        Engine::connect(Transport::EngineTunnel(self.command()), limits).await
+    }
+
+    fn command(&self) -> TunnelCommand {
+        let program = PathBuf::from(env!("CARGO_BIN_EXE_engine_test_child"));
+        TunnelCommand::new(program, self.arguments.clone())
+    }
+
+    /// This engine as an address of a search.
+    fn place(&self) -> Place {
+        Place::tunnel(self.command())
+    }
+
+    /// Every line of the log so far.
+    fn log(&self) -> Vec<String> {
+        let text = std::fs::read_to_string(self.temp.path().join("calls.log"));
+        text.unwrap_or_default()
+            .lines()
+            .map(str::to_owned)
+            .collect()
+    }
+
+    /// The requests of the log so far.
+    fn requests(&self) -> Vec<String> {
+        let mut lines = self.log();
+        lines.retain(|line| line.contains(" /"));
+        lines
+    }
+
+    fn count(&self, line: &str) -> usize {
+        self.log().iter().filter(|found| *found == line).count()
+    }
+
+    /// Waits until `line` is in the log `times` times.
+    async fn wait_for(&self, line: &str, times: usize) {
+        let until = Instant::now() + PATIENCE;
+        while self.count(line) < times {
+            assert!(Instant::now() < until, "no `{line}` in {:?}", self.log());
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    }
+}

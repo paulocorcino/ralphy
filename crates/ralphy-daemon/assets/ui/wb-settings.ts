@@ -161,6 +161,15 @@ export const WB_SETTINGS: Section[] = [
     blurb: "An idle agent goes to sleep and frees memory. A click starts it again.",
     items: [],
   },
+  // No items: the section has its own body (wb-containers-setting.ts).
+  {
+    id: "containers",
+    title: "Containers",
+    icon: "bi-box",
+    scope: "daemon",
+    blurb: "The list of the containers of this machine.",
+    items: [],
+  },
   {
     id: "events",
     title: "Events sink",

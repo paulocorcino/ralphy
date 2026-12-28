@@ -21,6 +21,10 @@ const FLAT_REPLIES: &[(&str, &str)] = &[
         "crates/ralphy-daemon/src/routes/ws_command/quota_verbs.rs",
     ),
     (
+        "containers.enable",
+        "crates/ralphy-daemon/src/routes/ws_command/containers_verbs.rs",
+    ),
+    (
         "consoles.survey",
         "crates/ralphy-daemon/src/routes/ws_command/survey_verbs.rs",
     ),
@@ -38,7 +42,7 @@ const FLAT_REPLIES: &[(&str, &str)] = &[
     ),
     (
         "file.preview",
-        "crates/ralphy-daemon/src/routes/ws_command.rs",
+        "crates/ralphy-daemon/src/routes/ws_command/preview_verb.rs",
     ),
     (
         "file.upload",

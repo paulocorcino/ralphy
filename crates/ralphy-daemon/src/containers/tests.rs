@@ -1,0 +1,54 @@
+//! The wire words of an engine, as a reply that the UI tests read.
+
+use std::iter::successors;
+
+use ralphy_containers::{EngineKind, EngineReason, EngineState};
+use serde_json::json;
+
+// Each match is exhaustive: a new variant does not compile until it has a place
+// in its chain, and so in the list.
+fn after_kind(kind: EngineKind) -> Option<EngineKind> {
+    match kind {
+        EngineKind::DockerLinux => Some(EngineKind::DockerWindows),
+        EngineKind::DockerWindows => Some(EngineKind::Podman),
+        EngineKind::Podman => Some(EngineKind::WslContainers),
+        EngineKind::WslContainers => None,
+    }
+}
+
+fn after_state(state: EngineState) -> Option<EngineState> {
+    match state {
+        EngineState::Ready => Some(EngineState::NoAccess),
+        EngineState::NoAccess => Some(EngineState::Stopped),
+        EngineState::Stopped => Some(EngineState::SocketOff),
+        EngineState::SocketOff => Some(EngineState::NotInstalled),
+        EngineState::NotInstalled => Some(EngineState::NotReachable),
+        EngineState::NotReachable => Some(EngineState::NotSupported),
+        EngineState::NotSupported => None,
+    }
+}
+
+fn after_reason(reason: EngineReason) -> Option<EngineReason> {
+    match reason {
+        EngineReason::TimedOut => Some(EngineReason::Refused),
+        EngineReason::Refused => Some(EngineReason::BadAnswer),
+        EngineReason::BadAnswer => Some(EngineReason::NoConnection),
+        EngineReason::NoConnection => Some(EngineReason::NotOnThisMachine),
+        EngineReason::NotOnThisMachine => Some(EngineReason::NotOnThisSystem),
+        EngineReason::NotOnThisSystem => None,
+    }
+}
+
+fn every<T: Copy>(first: T, after: fn(T) -> Option<T>) -> Vec<T> {
+    successors(Some(first), |one| after(*one)).collect()
+}
+
+#[test]
+fn the_wire_words_of_an_engine_are_shared_with_the_page() {
+    let words = json!({
+        "kinds": every(EngineKind::DockerLinux, after_kind),
+        "states": every(EngineState::Ready, after_state),
+        "reasons": every(EngineReason::TimedOut, after_reason),
+    });
+    crate::tests::golden::check("api-containers--words", words, &[]);
+}

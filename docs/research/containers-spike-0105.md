@@ -298,6 +298,132 @@ at the time of the spike; raw lines in `T1-bollard-tunnel.log` and
   VM spent 141 to 177 ms per load sample in each case, after the idle window
   is taken away.
 
+## M — Measured on 2026-12-26, before the code
+
+The same machine and versions. The probe (`m1426`) is kept out of the repo,
+as the others are. Raw output: `M-1426-results.log`. Every container had the
+label `ralphy.check=1426`; all of them, and the images pulled for them, are
+removed.
+
+**T6. Engine tunnels after the daemon is killed.** 🔬 The probe held an event
+stream and one idle connection, so two marked tunnels (`env
+RALPHY_ENGINE_TUNNEL=<id> docker system dial-stdio`).
+
+- **None was left.** 1, 5 and 30 s after the probe was killed, the session had
+  no `dial-stdio` process. The result is the same when the `wslc` clients are
+  killed with the probe (a job object that ends its tree). `dial-stdio`
+  probably ends because its input ends; the `curl` of W9 does not read its
+  input.
+- **The sweep works, but a kill gave it nothing to end.** To test it, the probe
+  made two `dial-stdio` processes whose input the session itself keeps open.
+  The sweep ended the one with another ID and kept the one with the current
+  ID. It takes about 0.3 s: one `session run sh -c` with a fixed script that
+  reads `/proc/<pid>/environ`, the current ID as its argument.
+- The ID must be new at each daemon start. With an ID that stays the same, the
+  sweep would keep the tunnels of the dead daemon. The sweep also ends the
+  tunnels of a second live daemon of the same account, which opens a new one
+  at its next call.
+
+**T7. The pool's idle timer.** 🔬 With `pool_timer(TokioTimer)`, the pool closes
+an idle tunnel with no later request, and no process is left in the session.
+Five calls at the same time opened five tunnels.
+
+| Idle time | Cap on idle connections | Kept after the calls | Last tunnel closed after |
+| --- | --- | --- | --- |
+| 5 s | 2 | 2 | 10.0 s |
+| 15 s | 2 | 2 | 30.0 s |
+| 15 s | 1 | 1 | 15.0 s |
+| 15 s | 0 | 0 | at once |
+
+- The timer looks once per idle time, so a tunnel closes between one and two
+  idle times after its last use.
+- The idle time must be longer than the 5 s between load samples. With 5 s,
+  seven calls 5 s apart opened seven tunnels; with 15 s, they opened one.
+- The values for the code: an idle time of 15 s and a cap of 2.
+
+**D8. The cleanup of a shell.** 🔬 `exec -it -e RALPHY_SHELL=<token> <id> sh` in a
+ConPTY, with `sleep 777` in the foreground and `nohup sleep 888` in the
+background. `wslc exec` accepts `-e`. After the client was killed, all three
+processes still ran. Then one API exec sent a hang-up to each process that
+holds the token, and a kill 2 s later. The table gives the processes left, as
+the engine's own `top` lists them. Docker and `wslc` gave the same numbers.
+
+| Container | Exec as user 0 (the first form of D15) | Exec as the container's user | Exec as user 0, `Privileged` |
+| --- | --- | --- | --- |
+| `busybox`, root | 0 | 0 | 0 |
+| `debian`, root | 0 | 0 | 0 |
+| `debian`, user 1000 | **3** | 0 | 0 |
+| `debian`, root, with a child that runs as user 1000 | **1** | **1** | 0 |
+
+- **User 0 alone is not enough.** It cannot read the environment of a process
+  of another user: `/proc/<pid>/environ` needs `CAP_SYS_PTRACE` for that, and
+  an engine does not give it by default. The exec found no process and
+  **ended with exit code 0**, so the failure is silent.
+- With `"Privileged": true` on that one exec, nothing was left in any case. It
+  is rejected: it runs the `sh` of an unknown image with full rights.
+- The hang-up ended the shell and the foreground job. Only the `nohup` job
+  needed the kill. No zombie process was left.
+- The exec took 2.1 to 2.9 s, the wait of 2 s included.
+- The probe had to start `docker.exe`: Docker Desktop puts a file named `docker`
+  (a shell script) beside it, and `ralphy-pty` picked that file for the name
+  `docker` (OS error 193).
+
+**D8, the ruled form.** 🔬 One exec with no `User` and no `Privileged`. It
+follows the sessions of the processes that hold the token. Each container
+also had two processes without the token: its PID 1 and a `sleep` from
+another exec, both of the user the exec runs as. Docker and `wslc` gave the
+same numbers.
+
+| Container | Left | Printed by the script | Processes without the token |
+| --- | --- | --- | --- |
+| `busybox`, root | 0 | 0 | 2 of 2 kept |
+| `debian`, root | 0 | 0 | 2 of 2 kept |
+| `debian`, user 1000 | 0 | 0 | 2 of 2 kept |
+| `debian`, root, with a child that runs as user 1000 | 0 | 0 | 2 of 2 kept |
+| `debian`, root, with a `setsid` child that runs as user 1000 | **1** | **0** | 2 of 2 kept |
+
+- The session finds the child of another user: root cannot read its
+  environment, but reads its session in `/proc/<pid>/stat` and can kill it.
+- The last row is the limit. The child left the session and changed its user,
+  so the script does not see it, and its count of 0 is wrong.
+- From the script, not measured: a process of another user also stays when no
+  process with a readable token is left in its session, for example after the
+  operator typed `exit`.
+- The exec took 3.1 to 3.4 s: the wait of 2 s, and 1 s before the count.
+
+The script, with the token as `$1`:
+
+```sh
+token=$1
+stat_of() { s=$(cat "$1/stat" 2>/dev/null); s=${s##*) }; set -- $s; state=$1; sid=$4; }
+holds() { grep -qF "RALPHY_SHELL=$token" "$1/environ" 2>/dev/null; }
+stat_of /proc/1; first=$sid; sids=" "
+matches() {
+  holds "$1" && return 0
+  case "$sids" in *" $sid "*) return 0 ;; esac
+  return 1
+}
+for p in /proc/[0-9]*; do
+  holds "$p" || continue
+  stat_of "$p"
+  case "$sid" in ""|0|"$first") ;; *) sids="$sids$sid " ;; esac
+  kill -HUP "${p#/proc/}" 2>/dev/null && echo "HUP ${p#/proc/}"
+done
+sleep 2
+for p in /proc/[0-9]*; do
+  stat_of "$p"
+  [ -n "$sid" ] && [ "$state" != Z ] && matches "$p" || continue
+  kill -KILL "${p#/proc/}" 2>/dev/null && echo "KILL ${p#/proc/}"
+done
+sleep 1
+left=0
+for p in /proc/[0-9]*; do
+  stat_of "$p"
+  [ -n "$sid" ] && [ "$state" != Z ] && matches "$p" && left=$((left+1))
+done
+echo "sessions$sids"; echo "left $left"
+```
+
 ## What the results mean for ADR-0105
 
 Confirmed:
@@ -343,6 +469,11 @@ To decide (an amendment of ADR-0105, in its own pull request):
 6. **D14, the CPU number** is time spent, and differs from Task Manager by a
    few points. The UI calls it "CPU" and does not claim to match Task
    Manager.
+
+7. **D15, the cleanup exec** (D8, 2026-12-26). Decided: one exec as the
+   shell's own user, with no extra privilege, that follows the sessions.
+8. **D4, the sweep** (T6, 2026-12-26). Decided: it stays, once per daemon
+   start, as a second protection, with a new marker ID at each start.
 
 Open for the operator: D3 (Windows containers), the first call after the
 session VM stops, and a current Podman release.

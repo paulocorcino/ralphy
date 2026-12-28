@@ -125,6 +125,7 @@ pub fn spawn_argv(verb: Verb, payload: &serde_json::Value) -> Result<Vec<String>
         | Verb::VaultCloudExclude
         | Verb::VaultCloudPick
         | Verb::QuotaEnable
+        | Verb::ContainersEnable
         | Verb::ConsolesSurvey
         | Verb::ConsolesSurveyStatus
         | Verb::ConsolesAutomaticSleep

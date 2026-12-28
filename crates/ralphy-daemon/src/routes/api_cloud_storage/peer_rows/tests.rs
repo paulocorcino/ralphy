@@ -38,6 +38,7 @@ fn daemon(dir: &Path, id: &str, storage: Option<Arc<dyn CloudStorage>>) -> axum:
         page_sockets: mux::Sockets::default(),
         neighbor_ports: None,
         quota_tick: false,
+        engines: ralphy_containers::EngineSearch::default(),
         cloud_storage: storage,
     };
     let me = identity::Identity {

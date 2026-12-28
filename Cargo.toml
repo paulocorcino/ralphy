@@ -14,6 +14,7 @@ members = [
     "crates/ralphy-adapter-support",
     "crates/ralphy-proc-util",
     "crates/ralphy-machine",
+    "crates/ralphy-containers",
     "crates/ralphy-git-read",
     "crates/ralphy-run-snapshot",
     "crates/ralphy-wording",
@@ -130,6 +131,8 @@ tempfile = "3"
 shlex = "2"
 os_info = { version = "3", default-features = false }
 winresource = "0.1"
+# An exact version: it is 0.x, and its `bollard-stubs` is a pre-release (ADR-0105 D1).
+bollard = "=0.22.0"
 
 ralphy-core = { path = "crates/ralphy-core" }
 ralphy-agent-antigravity = { path = "crates/ralphy-agent-antigravity" }
@@ -143,6 +146,7 @@ ralphy-pty = { path = "crates/ralphy-pty" }
 ralphy-adapter-support = { path = "crates/ralphy-adapter-support" }
 ralphy-proc-util = { path = "crates/ralphy-proc-util" }
 ralphy-machine = { path = "crates/ralphy-machine" }
+ralphy-containers = { path = "crates/ralphy-containers" }
 ralphy-git-read = { path = "crates/ralphy-git-read" }
 ralphy-run-snapshot = { path = "crates/ralphy-run-snapshot" }
 ralphy-wording = { path = "crates/ralphy-wording" }

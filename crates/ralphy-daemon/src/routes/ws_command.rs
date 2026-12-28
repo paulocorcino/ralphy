@@ -8,8 +8,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 mod automatic_sleep_verbs;
+mod containers_verbs;
 mod host;
 mod oneshot;
+mod preview_verb;
 mod quota_verbs;
 mod registry_verbs;
 mod stream;
@@ -78,6 +80,7 @@ pub(crate) async fn answer_one(ctx: &CommandCtx, cmd: &Command, who: &SocketAudi
         return Answer::Reply(reply);
     }
     let own = quota_verbs::answer(ctx, cmd, verb)
+        .or_else(|| containers_verbs::answer(ctx, cmd, verb))
         .or_else(|| survey_verbs::answer(ctx, cmd, verb))
         .or_else(|| automatic_sleep_verbs::answer(ctx, cmd, verb));
     if let Some(reply) = own {
@@ -103,7 +106,7 @@ pub(crate) async fn answer_one(ctx: &CommandCtx, cmd: &Command, who: &SocketAudi
         // The browser reaches only this daemon: the token is made here, and the
         // route reads the files from the peer (ADR-0089, amendment 2026-11-23).
         fleet::Route::Peer { peer, slug } if verb == dispatch::Verb::FilePreview => {
-            file_preview_on_peer(cmd, peer, slug)
+            preview_verb::on_peer(cmd, peer, slug)
         }
         fleet::Route::Peer { peer, slug } => relay_to_peer(peer, &for_peer(cmd, slug), &[]).await,
     };
@@ -124,7 +127,7 @@ async fn local_reply(
     };
     let daemon_id = ctx.daemon_id.as_deref();
     if verb == dispatch::Verb::FilePreview {
-        return file_preview(cmd, &path).await;
+        return preview_verb::here(cmd, &path).await;
     }
     // `None` only for the `Native` class, which is answered above.
     execute_oneshot(
@@ -136,47 +139,6 @@ async fn local_reply(
     )
     .await
     .unwrap_or_else(|| serde_json::json!({ "status": "error", "message": "unknown verb" }))
-}
-
-/// `file.preview` (ADR-0089 D3): with `revoke`, end that token; else make a
-/// token for the files of the repo, or of the checkout the payload names.
-async fn file_preview(cmd: &Command, repo_path: &Path) -> serde_json::Value {
-    if let Some(reply) = revoked(cmd) {
-        return reply;
-    }
-    let checkout = match checkout_of(cmd, repo_path).await {
-        Ok(checkout) => checkout,
-        Err(reply) => return reply,
-    };
-    let root = checkout.map_or_else(|| repo_path.to_path_buf(), |c| c.root().to_path_buf());
-    let token = crate::preview::PREVIEWS.open(root, std::time::Instant::now());
-    serde_json::json!({ "status": "ok", "token": token })
-}
-
-/// With `revoke`, end that token and answer; else `None`.
-fn revoked(cmd: &Command) -> Option<serde_json::Value> {
-    let token = cmd.payload.get("revoke").and_then(|v| v.as_str())?;
-    crate::preview::PREVIEWS.close(token);
-    Some(serde_json::json!({ "status": "ok" }))
-}
-
-/// `file.preview` for a repo of `peer`: the token lives on this daemon.
-fn file_preview_on_peer(
-    cmd: &Command,
-    peer: &peer::PeerDescriptor,
-    slug: &str,
-) -> serde_json::Value {
-    if let Some(reply) = revoked(cmd) {
-        return reply;
-    }
-    let checkout = cmd.payload.get("checkout").and_then(|v| v.as_str());
-    let scope = crate::preview::Scope::Peer {
-        peer: Box::new(peer.clone()),
-        slug: slug.to_owned(),
-        checkout: checkout.filter(|name| !name.is_empty()).map(str::to_owned),
-    };
-    let token = crate::preview::PREVIEWS.open(scope, std::time::Instant::now());
-    serde_json::json!({ "status": "ok", "token": token })
 }
 
 /// The checkout of the registered repo `slug`. `Err` is the one error reply.

@@ -15,13 +15,14 @@ use crate::mux::{ChannelSender, WriterClosed};
 use crate::process_registry::survey;
 use crate::protocol::{Command, Frame};
 use crate::StorePaths;
-use crate::{auth, fleet, identity, peer, protocol, rekey, session, watch};
+use crate::{fleet, identity, peer, protocol, rekey, session, watch};
 
 mod api_attention;
 mod api_audit;
 mod api_cloud_storage;
 mod api_command;
 mod api_consoles;
+mod api_containers;
 mod api_daemon;
 mod api_desk;
 mod api_file_bytes;
@@ -41,6 +42,7 @@ mod api_telegram;
 mod api_update;
 mod api_usage;
 mod audit_layer;
+mod dependencies;
 mod guard;
 mod headers;
 mod presence;
@@ -59,6 +61,7 @@ pub(crate) use api_audit::*;
 pub(crate) use api_cloud_storage::*;
 pub(crate) use api_command::*;
 pub(crate) use api_consoles::*;
+pub(crate) use api_containers::*;
 pub(crate) use api_daemon::*;
 pub(crate) use api_desk::*;
 pub(crate) use api_file_bytes::*;
@@ -77,6 +80,7 @@ pub(crate) use api_telegram::*;
 pub(crate) use api_update::*;
 pub(crate) use api_usage::*;
 pub(crate) use audit_layer::*;
+pub(crate) use dependencies::*;
 pub(crate) use guard::*;
 #[cfg(test)]
 pub(crate) use headers::{content_security_policy, inline_script_bodies};
@@ -95,106 +99,6 @@ pub(crate) use ws_tree::*;
 /// ahead — the browser's re-read is idempotent — so this bounds memory rather
 /// than correctness.
 pub(crate) const RUN_EXIT_CAP: usize = 32;
-
-pub(crate) type AgentLocator = Arc<dyn Fn(session::Agent) -> Option<PathBuf> + Send + Sync>;
-
-pub(crate) struct RouterDependencies {
-    pub(crate) auth: Arc<auth::AuthState>,
-    pub(crate) roster_locator: AgentLocator,
-    /// Tracks the page sockets, so the stop of `serve` can wait for them.
-    pub(crate) page_sockets: crate::mux::Sockets,
-    /// The ports the neighbor search asks; `None` is the range without this
-    /// daemon's own port. A test passes the ports of its own listeners.
-    pub(crate) neighbor_ports: Option<Vec<u16>>,
-    /// The daemon reads the plan quota on a tick; a router a test builds does not.
-    pub(crate) quota_tick: bool,
-    /// The storage provider of the vault copies, which the composition root chose.
-    pub(crate) cloud_storage: Option<Arc<dyn ralphy_cloud_storage::CloudStorage>>,
-}
-
-#[cfg(test)]
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the router's stores, clock, shutdown and dependencies; \
-         its callers are the daemon tests"
-)]
-pub(crate) fn router_with_roster(
-    identity: Option<identity::Identity>,
-    registry_path: PathBuf,
-    usage_dir: PathBuf,
-    stores: StorePaths,
-    start: Instant,
-    shutdown: tokio::sync::watch::Receiver<bool>,
-    dependencies: RouterDependencies,
-) -> Router {
-    router_ticking_every(
-        store_identity(identity, &registry_path),
-        registry_path,
-        (usage_dir, stores),
-        (start, crate::attention::tick::EVERY),
-        (shutdown, dependencies),
-    )
-}
-
-/// [`router_with_roster`], whose attention tick runs every `attention_every`.
-pub(crate) fn router_ticking_every(
-    identity: identity::LiveIdentity,
-    registry_path: PathBuf,
-    stores: (PathBuf, StorePaths),
-    timing: (Instant, Duration),
-    wiring: (tokio::sync::watch::Receiver<bool>, RouterDependencies),
-) -> Router {
-    router_with_pushes(identity, registry_path, stores, timing, wiring).0
-}
-
-/// [`router_ticking_every`] and the push bus its `/ws` relays, so a test can
-/// listen to it.
-pub(crate) fn router_with_pushes(
-    identity: identity::LiveIdentity,
-    registry_path: PathBuf,
-    stores: (PathBuf, StorePaths),
-    timing: (Instant, Duration),
-    wiring: (tokio::sync::watch::Receiver<bool>, RouterDependencies),
-) -> (Router, tokio::sync::broadcast::Sender<Push>) {
-    let (shutdown, dependencies) = wiring;
-    let wiring = (shutdown, dependencies, None);
-    let (router, pushes, _) = build_router(identity, registry_path, stores, timing, wiring);
-    (router, pushes)
-}
-
-/// [`router_ticking_every`] whose consoles start through the launcher, the
-/// last of `wiring`, in a container each; `None` starts them in none.
-pub(crate) fn router_hosting_consoles(
-    identity: identity::LiveIdentity,
-    registry_path: PathBuf,
-    stores: (PathBuf, StorePaths),
-    timing: (Instant, Duration),
-    wiring: Wiring,
-) -> Router {
-    build_router(identity, registry_path, stores, timing, wiring).0
-}
-
-/// The shutdown signal, the dependencies, and the console launcher of a router.
-pub(crate) type Wiring = (
-    tokio::sync::watch::Receiver<bool>,
-    RouterDependencies,
-    Option<PathBuf>,
-);
-
-/// [`router_ticking_every`] and the cloud claim on it, so a test can age the claim.
-#[cfg(test)]
-pub(crate) fn router_with_cloud_claim(
-    identity: identity::LiveIdentity,
-    registry_path: PathBuf,
-    stores: (PathBuf, StorePaths),
-    timing: (Instant, Duration),
-    wiring: (tokio::sync::watch::Receiver<bool>, RouterDependencies),
-) -> (Router, crate::main_claim::SharedClaim) {
-    let (shutdown, dependencies) = wiring;
-    let wiring = (shutdown, dependencies, None);
-    let (router, _, claim) = build_router(identity, registry_path, stores, timing, wiring);
-    (router, claim)
-}
 
 /// The search for daemons on the ports `ports`, or on the ports beside `bound_port`.
 fn neighbor_search(
@@ -252,6 +156,7 @@ fn build_router(
         neighbor_ports,
         quota_tick,
         cloud_storage,
+        engines,
     } = dependencies;
     let sessions = session_manager(&registry_path, console_launcher);
     let desk_path = open_desk(&registry_path, &sessions);
@@ -294,6 +199,7 @@ fn build_router(
     let sessions = sessions_saved_at_stop(sessions.with_audit(Arc::clone(&audit)));
     let push_bus = pushes.clone();
     let bound_port = auth.bound_port();
+    let containers = crate::containers::Containers::new(&store_dir(&peers_dir), engines);
     let shared = RouterShared {
         machine: start_machine(peers_dir.clone(), (bound_port, &identity), &sessions),
         daemon_id: identity.current().map(|i| i.id.to_string()),
@@ -338,20 +244,14 @@ fn build_router(
         repo_facts,
         cloud_storage,
         cloud_now: peer::cloud_sender::SendNow::default(),
+        containers,
     };
     survey::resume(&shared.sessions, &store_dir(&shared.peers_dir));
     crate::auto_sleep::resume(&shared.sessions, &store_dir(&shared.peers_dir));
     // Its cookie key lives in this process only (ADR-0102 D5); the setup
     // routes and the setup gate share it.
     let setup_key = SetupKey::mint();
-    let guard_state = GuardState {
-        auth: Arc::clone(&auth),
-        setup: setup_gate::SetupGate::new(
-            setup_store(&shared.registry_path),
-            setup_key.clone(),
-            shared.daemon_id.clone(),
-        ),
-    };
+    let guard_state = guard_state(&shared, &setup_key);
     spawn_start_always_on(&shared);
     let router = area_routes(&shared, setup_key, quota_tick)
         .fallback(ui_asset)
@@ -380,6 +280,18 @@ fn build_router(
     (router, push_bus, Arc::clone(&shared.cloud_claim))
 }
 
+/// What the auth guard reads on each request.
+fn guard_state(shared: &RouterShared, setup_key: &SetupKey) -> GuardState {
+    GuardState {
+        auth: Arc::clone(&shared.auth),
+        setup: setup_gate::SetupGate::new(
+            setup_store(&shared.registry_path),
+            setup_key.clone(),
+            shared.daemon_id.clone(),
+        ),
+    }
+}
+
 /// The routes of every area, merged.
 fn area_routes(shared: &RouterShared, setup_key: SetupKey, quota_tick: bool) -> Router {
     Router::new()
@@ -406,6 +318,7 @@ fn area_routes(shared: &RouterShared, setup_key: SetupKey, quota_tick: bool) -> 
         .merge(neighbor_routes(shared))
         .merge(quota_routes(shared, quota_tick))
         .merge(cloud_storage_routes(shared))
+        .merge(containers_routes(shared))
         .merge(daemon_routes())
 }
 
