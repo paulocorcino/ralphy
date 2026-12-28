@@ -103,10 +103,10 @@ test("Copy address gives the published address", async (t) => {
   assert.deepEqual(others, [], "a port that is not published has no row");
   assert.deepEqual([p.host, p.inside, p.protocol], ["127.0.0.1:15432", 5432, "tcp"]);
   const row = withLocals(page.networkTab, { p });
-  assert.equal(valueIn(row, binding(PANE, "containers-port-copy", "x-text")), "Copy address");
+  assert.equal(valueIn(row, binding(PANE, "containers-port-copy", ":title")), "Copy address");
   await valueIn(row, binding(PANE, "containers-port-copy", "@click"));
   assert.deepEqual(copied, ["127.0.0.1:15432"]);
-  assert.equal(valueIn(row, binding(PANE, "containers-port-copy", "x-text")), "Copied");
+  assert.equal(valueIn(row, binding(PANE, "containers-port-copy", ":title")), "Copied");
 });
 
 test("Network names the networks and what the container reaches on each", async (t) => {

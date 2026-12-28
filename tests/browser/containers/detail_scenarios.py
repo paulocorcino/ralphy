@@ -224,8 +224,17 @@ def scenario_detail(page, check, shots):
     page.locator(".containers-logs-all").click()
 
 
+def words_of(buttons):
+    """What each button says: an icon has its words in its label or its title."""
+    return buttons.evaluate_all("(all) => all.map((one) => one.ariaLabel || one.title || one.innerText.trim())")
+
+
+def offered(page):
+    return words_of(page.locator(".containers-detail-actions > :visible:not(.containers-more)"))
+
+
 def scenario_operations(page, check, shots):
-    names = lambda: page.locator(".containers-detail-actions .btn:visible").all_inner_texts()  # noqa: E731
+    names = lambda: offered(page)  # noqa: E731
     check("i a running one offers these", [n.strip() for n in names()] == ["Restart", "Stop", "Shell"], str(names()))
     page.locator(".containers-action", has_text="Stop").click()
     page.locator(".containers-action", has_text="Stopping").wait_for(state="visible", timeout=5000)

@@ -127,6 +127,9 @@ button.container-row {
   font-size: var(--fs-sm);
   color: var(--text-muted);
 }
+.container-versions {
+  padding-left: 2.5rem;
+}
 .containers-host-load {
   margin-left: var(--space-6);
   color: var(--text-muted);
@@ -393,18 +396,22 @@ button.container-row {
 }
 
 /* The "⋯" of a compose project is beside its row: a button cannot hold a button. */
+.container-engine-line,
 .container-group-line {
   display: flex;
   align-items: center;
 }
+.container-engine-line .container-engine,
 .container-group-line .container-group {
   flex: 1;
   min-width: 0;
 }
+.container-engine-info,
 .container-group-more,
 .containers-more {
   flex: none;
 }
+.container-engine-info,
 .container-group-more {
   margin-right: var(--space-6);
 }

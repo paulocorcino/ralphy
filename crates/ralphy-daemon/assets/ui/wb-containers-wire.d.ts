@@ -71,6 +71,8 @@ export type ShellOffer = { state: "ready" } | { state: "no-program"; program: st
 
 export type EngineAnswer = {
   id: string | null;
+  /** The version of `wslc`, for WSL containers. */
+  program_version?: string;
   kind: EngineKind;
   state: EngineState;
   reason?: EngineReason;

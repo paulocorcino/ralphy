@@ -41,6 +41,21 @@
   gap: var(--space-4);
   width: 100%;
 }
+/* While an operation runs its button says so in words. */
+.containers-action[aria-busy="true"] {
+  grid-auto-flow: column;
+  gap: var(--space-3);
+  width: auto;
+  padding: 0 var(--space-3);
+  font-size: var(--fs-sm);
+}
+.containers-detail .head-act:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.containers-detail .head-act:disabled:hover {
+  background: transparent;
+}
 .containers-detail-error {
   margin: 0;
   font-size: var(--fs-sm);

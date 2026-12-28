@@ -31,6 +31,7 @@
 //!   when a port of the container is in use.
 //! - `start <container>` after the options is that command of `wslc`, and `--start-says
 //!   <text>` makes it fail with that text.
+//! - `--version` prints the text of `--program-version`, as that command of `wslc`.
 //! - `--session <file>` answers the commands that a session of WSL containers
 //!   runs: `sh` prints the file, and `kill <pid> …` is a line of the log.
 //! - `--kill-fails <pid>,…` makes `kill` fail, and those processes are gone.
@@ -68,6 +69,9 @@ const PORT_IN_USE: &[u8] =
 
 pub(crate) fn main() -> ExitCode {
     let asked = Asked::read(std::env::args().skip(1));
+    if std::env::args().any(|word| word == "--version") {
+        return ended_as(&writeln!(io::stdout(), "{}", asked.program_version));
+    }
     let command = std::env::args().skip_while(|word| word != "run").skip(1);
     if let Some((object, id)) = &asked.removed {
         return ended_as(&world::by_program(&asked, object, id));
@@ -111,6 +115,7 @@ struct Asked {
     /// The container that `wslc` is asked to start.
     start: Option<String>,
     start_says: Option<String>,
+    program_version: String,
     world: Option<PathBuf>,
     /// The object that `wslc` is asked to remove: its kind and its ID.
     removed: Option<(String, String)>,
@@ -148,6 +153,7 @@ impl Asked {
                 "--runs" => asked.runs = Some(value),
                 "--port-busy" => asked.port_busy = path_and_number(&value),
                 "--start-says" => asked.start_says = Some(value),
+                "--program-version" => asked.program_version = value,
                 "--world" => asked.world = Some(value.into()),
                 "network" | "volume" => asked.removed = args.next().map(|id| (flag, id)),
                 "start" => asked.start = Some(value),

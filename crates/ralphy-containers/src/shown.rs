@@ -80,6 +80,8 @@ pub struct EngineFacts {
     pub id: Option<String>,
     pub kind: EngineKind,
     pub version: Option<String>,
+    /// The version of `wslc`, for WSL containers: the engine says only its own.
+    pub program_version: Option<String>,
     pub cpus: Option<u32>,
     /// In bytes.
     pub memory: Option<u64>,
@@ -174,6 +176,7 @@ pub(crate) fn facts(kind: EngineKind, info: SystemInfo) -> EngineFacts {
         id,
         kind,
         version: info.server_version,
+        program_version: None,
         cpus: info.ncpu.and_then(|count| u32::try_from(count).ok()),
         memory: info.mem_total.and_then(|bytes| u64::try_from(bytes).ok()),
         limited,

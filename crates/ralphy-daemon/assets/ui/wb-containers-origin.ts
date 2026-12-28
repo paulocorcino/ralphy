@@ -285,6 +285,9 @@ export function wbContainersOrigin() {
     copyLabel(this: Origin, what: string) {
       return this.copied === what ? "Copied" : "Copy";
     },
+    copyIcon(this: Origin, what: string) {
+      return this.copied === what ? "check" : "copy";
+    },
     async copyRun(this: Origin) {
       this.copied = (await copyText(this.origin?.run ?? "")) ? "run" : "";
     },

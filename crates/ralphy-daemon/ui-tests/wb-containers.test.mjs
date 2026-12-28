@@ -76,7 +76,7 @@ test("containers group by host, engine and compose project", async (t) => {
     [["Docker", "Linux"], ["WSL containers", "Linux"], ["Podman", "Linux"], ["WSL containers", "Linux"]],
   );
   const shop = host.engines[1];
-  assert.equal(shop.facts, "25.0.3 · 1 running · 12 CPUs · 15.6 GB");
+  assert.equal(shop.facts, "1 running · 12 CPUs · 15.6 GB");
   assert.deepEqual(
     shop.groups.map((g) => [g.name, g.compose, g.count, g.rows.map((c) => c.name)]),
     [["shop", true, "1 / 1 running", ["shop-db-1"]], ["Single containers", false, "1", ["scratch"]]],
@@ -84,6 +84,22 @@ test("containers group by host, engine and compose project", async (t) => {
   assert.equal(shop.groups[0].rows[0].ports, "15432→5432, 9000/udp");
   runIn(withLocals(tab, { g: shop.groups[0] }), binding("container-group", "@click"));
   assert.equal(valueIn(withLocals(tab, { g: shop.groups[0] }), binding("container-group", ":aria-expanded")), false);
+});
+
+test("the versions of an engine show behind its info button", async (t) => {
+  const { tab } = await tabWith(t);
+  const reply = fixture("api-containers");
+  reply.daemons[0].engines[1].program_version = "3.0.5.0";
+  tab.daemons = reply.daemons;
+  const [host] = valueIn(tab, "hosts()");
+  assert.deepEqual(
+    host.engines.map((e) => e.versions),
+    ["", "Docker engine 25.0.3 · wslc 3.0.5.0", "Podman 3.4.4", ""],
+  );
+  const shown = (e) => Boolean(valueIn(withLocals(tab, { e }), binding("container-versions", "x-show")));
+  assert.deepEqual(host.engines.map(shown), [false, false, false, false]);
+  for (const e of host.engines) runIn(withLocals(tab, { e }), binding("container-engine-info", "@click"));
+  assert.deepEqual(host.engines.map(shown), [false, true, true, false]);
 });
 
 test("an engine that cannot be read says why", async (t) => {
