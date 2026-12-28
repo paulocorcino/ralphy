@@ -769,7 +769,7 @@ Verify script: `docs/plans/containers-1426-f-verify-stage-2.py`
 must be the same list.
 <!-- STAGE 3: size -->
 **Size:** ~44k tokens (a floor: brief, listed files, `Read also`; ~24k of it is code the stages before this one write)
-**Depends on:** Stage 1
+**Depends on:** Stage 1, Stage 2
 <!-- STAGE 3: items -->
 **Items:** #1440, #1441
 <!-- STAGE 3: scope -->
