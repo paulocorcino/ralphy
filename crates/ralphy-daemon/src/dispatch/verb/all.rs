@@ -1,6 +1,9 @@
 //! The list of every verb in the registry.
 
+use ralphy_containers::ContainerOperation::{Restart, Start, Stop};
+
 use super::Verb;
+use crate::dispatch::{EngineAction, TargetKind};
 
 impl Verb {
     /// Every verb in the registry, for exhaustive round-trips.
@@ -96,10 +99,13 @@ impl Verb {
         Verb::VaultShow,
         Verb::VaultEnv,
         Verb::VaultSet,
-        Verb::EngineContainerStart,
-        Verb::EngineContainerStop,
-        Verb::EngineContainerRestart,
-        Verb::EngineContainerReveal,
-        Verb::EngineVolumeSize,
+        Verb::Engine(EngineAction::Operate(Start)),
+        Verb::Engine(EngineAction::Operate(Stop)),
+        Verb::Engine(EngineAction::Operate(Restart)),
+        Verb::Engine(EngineAction::Reveal),
+        Verb::Engine(EngineAction::VolumeSizes),
+        Verb::Engine(EngineAction::Remove(TargetKind::Container)),
+        Verb::Engine(EngineAction::Remove(TargetKind::Project)),
+        Verb::Engine(EngineAction::Remove(TargetKind::Image)),
     ];
 }

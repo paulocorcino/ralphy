@@ -40,6 +40,7 @@ mod registry;
 mod spawn;
 mod verb;
 
+pub use crate::containers::TargetKind;
 pub use antigravity::antigravity_root_argv;
 #[cfg(test)]
 pub(crate) use argv::LOCAL_ONLY_KEYS;
@@ -50,7 +51,8 @@ pub use argv::{
     worktree_list_argv, worktree_remove_argv, ArgvError,
 };
 pub use branch_mode::BranchMode;
-pub(crate) use engine::{EngineAction, EngineTarget, EngineTask};
+pub use engine::EngineAction;
+pub(crate) use engine::{EngineTarget, EngineTask};
 pub use host::{host_argv, host_password, refresh_token_argv, REPLACE_KEY_ARGV};
 pub use registry::{project_add_argv, valid_git_email, valid_git_name, GIT_IDENTITY_MISSING};
 #[cfg(test)]

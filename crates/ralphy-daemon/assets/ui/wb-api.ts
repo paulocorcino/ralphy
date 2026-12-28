@@ -24,6 +24,7 @@ import type { Desk, DeskReply } from "./wb-types.d.ts";
 import type { MissingUsage, SpendDoc, SpendRecord } from "./wb-spend-types.d.ts";
 import type { DeskVersion, VersionInfo } from "./wb-desk-history.ts";
 import type { AuditEvent, Device } from "./wb-devices.ts";
+import type { RemovalPlanReply } from "./wb-containers-removal-wire.d.ts";
 import type { ReleaseView } from "./wb-release.ts";
 import type { AttentionReply } from "./wb-attention.ts";
 import type { BotReply } from "./wb-telegram-setup.ts";
@@ -123,6 +124,7 @@ interface ApiRoutes {
   /** One container of this daemon: a query names the engine and the ID. */
   "GET /api/containers/detail?id": { ok: DetailReply };
   "GET /api/containers/origin?id": { ok: OriginReply };
+  "GET /api/containers/removal?target": { ok: RemovalPlanReply };
   /** The images, the volumes or the networks: a query names the `kind`. */
   "GET /api/containers?kind": { ok: ContainersReply };
   "GET /api/containers/detail?kind": { ok: ObjectDetailReply };

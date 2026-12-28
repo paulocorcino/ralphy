@@ -48,7 +48,7 @@ impl ObjectId {
     }
 
     /// A letter or a digit first, so that it is never a path or a flag.
-    fn volume_name(text: &str) -> Option<Self> {
+    pub(super) fn volume_name(text: &str) -> Option<Self> {
         let known = |byte: u8| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'.' | b'-');
         let fits = (1..=LONGEST_VOLUME_NAME).contains(&text.len());
         let starts = text

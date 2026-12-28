@@ -1,5 +1,5 @@
-//! The open of a console channel: four shapes (reattach, watch, agent
-//! launch, free-console launch), each local or relayed to the peer that owns
+//! The open of a console channel: five shapes (reattach, watch, agent
+//! launch, free-console launch, console of an engine), each local or relayed to the peer that owns
 //! the repo. The open is decided first, as an [`Opened`] value; only the
 //! channel turns that value into a bridge, a relay or a refusal.
 
@@ -20,7 +20,7 @@ use crate::{fleet, peer, registry, session};
 
 /// A console open, decided, and what answering it needs on the channel.
 ///
-/// The open payload of a `console` channel has four shapes:
+/// The open payload of a `console` channel has five shapes:
 ///
 /// - `{id}` with an optional `takeover: 1` — REATTACH to a daemon-owned
 ///   session. An unknown id is refused as `unknown session` and a busy one
@@ -35,6 +35,8 @@ use crate::{fleet, peer, registry, session};
 ///   unregistered slug before anything is spawned; an unknown or malformed
 ///   `checkout` is refused as `unknown checkout` before anything is written
 ///   or spawned (ADR-0063 §3); a spawn failure is refused too.
+/// - `{console: 1}` with `engine_shell` or `engine_pull` — a shell in a container, or
+///   the pull of an image (ADR-0105 D15).
 /// - `{console: 1}` with an optional `repo` and `command` — NEW free-console
 ///   launch (issue #167): the platform shell in the chosen repo's dir, or the
 ///   home dir when `repo` is absent. With `command`, the shell runs that
@@ -199,15 +201,12 @@ impl Open {
                 Err(refused) => Opened::from_refusal(refused),
             };
         }
-        let mut open = match self.relay_unowned().await {
+        let open = match self.relay_unowned().await {
             ControlFlow::Break(opened) => return opened,
             ControlFlow::Continue(open) => open,
         };
         if open.query.console == Some(1) {
-            if let Some(asked) = open.query.engine_shell.take() {
-                return open.container_shell(asked).await;
-            }
-            return open.console().await;
+            return Box::pin(open.new_console()).await;
         }
         open.agent().await
     }
@@ -359,7 +358,10 @@ impl Open {
                 hold(&att, self.tab.holder.as_deref(), self.query.attempt);
                 self.sessions.hand_start_permit(id, permit);
                 let record = launch_record(id, agent, repo, None, &self.tab);
-                if self.query.engine_shell.is_some() {
+                if let Some(pull) = &self.query.engine_pull {
+                    let target = (pull.engine.as_str(), pull.reference.as_str());
+                    self.who.image_pull(&record, target);
+                } else if self.query.engine_shell.is_some() {
                     self.who.container_shell(&record);
                 } else {
                     self.who.console(&record);

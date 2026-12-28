@@ -18,7 +18,7 @@ pub use detail::{
 };
 
 /// What an image with no tag has as its tag.
-const NO_TAG: &str = "<none>:<none>";
+pub(crate) const NO_TAG: &str = "<none>:<none>";
 
 /// A list of the view beside the one of the containers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

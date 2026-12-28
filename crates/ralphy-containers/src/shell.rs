@@ -88,7 +88,7 @@ impl FoundEngine {
 }
 
 /// The arguments that name the engine. `wslc` has one engine for each account.
-fn address(kind: EngineKind, transport: &Transport) -> Vec<&str> {
+pub(crate) fn address(kind: EngineKind, transport: &Transport) -> Vec<&str> {
     let Transport::Socket(endpoint) = transport else {
         return Vec::new();
     };

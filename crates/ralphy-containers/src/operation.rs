@@ -192,8 +192,26 @@ impl Engine {
         rest.min(stop.saturating_add(self.limits().after_stop))
     }
 
+    /// Stops the container `id`, which is removed next. The limit of the whole removal
+    /// ends it.
+    pub(crate) async fn stop_to_remove(
+        &self,
+        kind: EngineKind,
+        id: &str,
+        container: &ContainerInspectResponse,
+    ) -> Result<(), EngineError> {
+        let on = Operated {
+            kind,
+            program: None,
+            id,
+            until: Instant::now() + self.limits().longest_operation,
+            is_ending: &|| false,
+        };
+        self.stop(on, stop_time(kind, Some(container))).await
+    }
+
     /// The client's own limit is that of a read, so `limit` replaces it.
-    fn docker_within(&self, limit: Duration) -> bollard::Docker {
+    pub(crate) fn docker_within(&self, limit: Duration) -> bollard::Docker {
         let docker = self.docker().clone();
         docker.with_timeout(limit + Duration::from_secs(1))
     }

@@ -30,10 +30,13 @@ fn every_engine_verb_is_under_the_engine_name_space() {
         }
     }
     let wanted = [
+        "engine.compose.remove",
+        "engine.container.remove",
         "engine.container.restart",
         "engine.container.reveal",
         "engine.container.start",
         "engine.container.stop",
+        "engine.image.remove",
         "engine.volume.size",
     ];
     assert_eq!(engine, wanted);

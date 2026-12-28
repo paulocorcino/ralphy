@@ -76,6 +76,13 @@ const PEER_REPLY_TYPES: &[(&str, &str)] = &[
     ("wb-containers-wire.d.ts", "VolumeMount"),
     ("wb-containers-wire.d.ts", "VolumeSize"),
     ("wb-containers-wire.d.ts", "VolumeSizesReply"),
+    ("wb-containers-removal-wire.d.ts", "KeptItem"),
+    ("wb-containers-removal-wire.d.ts", "KeptWhy"),
+    ("wb-containers-removal-wire.d.ts", "RemovalItem"),
+    ("wb-containers-removal-wire.d.ts", "RemovalKind"),
+    ("wb-containers-removal-wire.d.ts", "RemovalPlanReply"),
+    ("wb-containers-removal-wire.d.ts", "RemovalReply"),
+    ("wb-containers-removal-wire.d.ts", "ReportedItem"),
     ("wb-console-frames.ts", "FramePayload"),
     ("wb-console-frames.ts", "SessionFrame"),
     ("wb-kanban.ts", "BoardLabel"),
@@ -200,7 +207,10 @@ const NOT_PEER_REPLIES: &[(&str, &str, &str)] = &[
 /// containers, and the page then asks for an update. `engine.volume.size` is refused by it.
 /// `ListCounts` has no `containers`: no release had the field, and `kind=counts` alone gives
 /// counts. A peer with none shows no number.
-const PEER_REPLY_PIN: (u32, u64) = (7, 0x0738_857c_ae22_a4f7);
+/// The types of `GET /api/containers/removal` and of the verbs that remove join the list at
+/// version 7: an older peer answers the route 404 and the verbs `unknown verb`, and removes
+/// nothing.
+const PEER_REPLY_PIN: (u32, u64) = (7, 0x5046_15bf_d7c1_bb84);
 
 /// Where `PEER_PROTOCOL_VERSION` is, from the repo root.
 const PEER_RS: &str = "crates/ralphy-daemon/src/peer.rs";

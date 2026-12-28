@@ -21,7 +21,10 @@ mod operation;
 mod origin;
 mod place;
 mod program;
+mod pull;
 mod raw;
+mod reference;
+mod removal;
 mod said;
 mod search;
 mod settings;
@@ -43,6 +46,12 @@ pub use logs::{LogLine, LogStream};
 pub use operation::{ContainerOperation, IsEnding};
 pub use place::Place;
 pub use program::Programs;
+pub use pull::PullRefused;
+pub use reference::ImageReference;
+pub use removal::{
+    ConfirmedItem, ItemKind, KeptItem, KeptWhy, RemovalItem, RemovalProgress, RemovalReport,
+    RemovalTarget, ReportedItem,
+};
 pub use said::EngineText;
 pub use search::{EngineSearch, Found, LateEngine, SearchFailed, TriedAddress};
 pub use shell::{ShellOffer, ShellRefused, ShellStays, ShellToken};

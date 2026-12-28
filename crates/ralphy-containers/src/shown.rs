@@ -33,7 +33,7 @@ pub(crate) use load::container_load;
 pub use load::{ContainerLoad, LoadSample};
 pub(crate) use objects::{
     built_images, image_detail, images, network_detail, networks, plain_id, volume_detail, volumes,
-    Used,
+    Used, NO_TAG,
 };
 pub use objects::{
     EngineImage, EngineNetwork, EngineVolume, ImageDetail, NamedImage, NetworkDetail,
@@ -48,7 +48,7 @@ pub(crate) use removal::is_removed_when_it_stops;
 pub(crate) use values::container_values;
 pub use values::{ContainerValues, RevealedLabel, RevealedMount, RevealedVariable, SecretText};
 
-const COMPOSE_PROJECT: &str = "com.docker.compose.project";
+pub(crate) const COMPOSE_PROJECT: &str = "com.docker.compose.project";
 const COMPOSE_SERVICE: &str = "com.docker.compose.service";
 /// What a text has in the place of a value that may not be shown.
 const MARK: &str = "•••";
@@ -217,7 +217,7 @@ pub(crate) fn container(kind: EngineKind, listed: ContainerSummary) -> EngineCon
 
 /// The name without its first slash. A name with a second one is the alias that
 /// a link gave it in another container.
-fn own_name(names: &[String]) -> Option<String> {
+pub(crate) fn own_name(names: &[String]) -> Option<String> {
     let mut plain = names.iter().map(|name| name.trim_start_matches('/'));
     plain.find(|name| !name.contains('/')).map(str::to_owned)
 }

@@ -11,7 +11,7 @@ use super::traffic::Tab;
 // The console channel of a peer's session logs the same traffic line.
 pub(crate) use super::traffic::{Traffic, SESSION_OPEN};
 use super::upgrade::Opened;
-use super::{EngineShell, PeerRelay, SessionQuery};
+use super::{PeerRelay, SessionQuery};
 use crate::mux::{Out, Permit, WriterClosed};
 use crate::peer;
 use crate::routes::audit_layer::{ConsoleRecord, SocketAudit};
@@ -29,8 +29,8 @@ pub(crate) fn peer_session_open(query: &SessionQuery, slug: &str) -> Value {
     let mut fields = Map::new();
     if let Some(id) = query.id {
         reattach_fields(&mut fields, query, id, slug);
-    } else if let (Some(1), Some(shell)) = (query.console, &query.engine_shell) {
-        shell_fields(&mut fields, query, shell);
+    } else if let Some((name, of_engine)) = of_an_engine(query) {
+        engine_fields(&mut fields, query, (name, of_engine));
     } else if query.console == Some(1) {
         // A free console on a peer with no distro (ADR-0067 §7): the peer
         // opens it in its own checkout of `slug`.
@@ -77,11 +77,28 @@ fn console_fields(fields: &mut Map<String, Value>, query: &SessionQuery, slug: &
     push_link(fields, query);
 }
 
-/// The fields of a shell in a container of the peer. It has no project and no record.
-fn shell_fields(fields: &mut Map<String, Value>, query: &SessionQuery, shell: &EngineShell) {
+/// The field of a console that is a shell in a container or the pull of an image.
+fn of_an_engine(query: &SessionQuery) -> Option<(&'static str, Value)> {
+    if query.console != Some(1) {
+        return None;
+    }
+    if let Some(shell) = &query.engine_shell {
+        let shell = json!({ "engine": shell.engine, "container": shell.container });
+        return Some(("engine_shell", shell));
+    }
+    let pull = query.engine_pull.as_ref()?;
+    let pull = json!({ "engine": pull.engine, "reference": pull.reference });
+    Some(("engine_pull", pull))
+}
+
+/// The fields of a console of an engine of the peer. It has no project and no record.
+fn engine_fields(
+    fields: &mut Map<String, Value>,
+    query: &SessionQuery,
+    (name, of_engine): (&str, Value),
+) {
     fields.insert("console".into(), json!(1));
-    let shell = json!({ "engine": shell.engine, "container": shell.container });
-    fields.insert("engine_shell".into(), shell);
+    fields.insert(name.into(), of_engine);
     push_holder(fields, query);
     push_gzip(fields, query);
     push_link(fields, query);

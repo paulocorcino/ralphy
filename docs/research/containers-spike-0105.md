@@ -571,6 +571,101 @@ name (`-v /data`). "Gone" is the container and that volume. Docker 28.1.1,
   of `wslc run --rm`. The label of F3 has `Flags` 1 for `--rm`, also with `-it`
   or `-p`, and 0 without it. `wslc inspect` says nothing of it.
 
+## G — Removal on real engines, measured on 2026-12-28
+
+Docker 28.1.1 (image store of containerd), `wslc` 3.0.5 (its engine is 25.0.3
+with `overlay2`) and Podman 3.4.4 (rootless). Every object had the label
+`ralphy.check=1426`. No call had `force` or `v=1`, and no prune was made. The
+exit code of a `wslc` command that failed was 1 each time.
+
+### G1 — What a removal by the API leaves in `wslc`
+
+| Object | Removed by the API | Removed by the `wslc` program |
+| --- | --- | --- |
+| Container | gone from `wslc list -a`; its name and its port can be used again | one that the API made cannot be removed: `WSL_E_INVALID_JSON` |
+| Container that runs | 409 | `WSLC_E_CONTAINER_IS_RUNNING` |
+| Network of `wslc` | gone from the list, but `wslc network create` with that name fails with `ERROR_ALREADY_EXISTS` until the session VM starts again | gone, and the name can be used again |
+| Network that the API made | gone | "not found", with no error code |
+| Network of a container that runs | 403 | `ERROR_SHARING_VIOLATION` |
+| Volume | gone, and the name can be used again; the `.vhdx` file of a `vhd` volume stays on Windows until the next volume command of `wslc` | gone with its file, also when the API made it |
+| Volume in use | 409 | `ERROR_SHARING_VIOLATION` |
+| Image | gone, also from `wslc image list` | the same; with more than one tag `ERROR_SHARING_VIOLATION` |
+| One that is not there | 404 | containers `WSLC_E_CONTAINER_NOT_FOUND`, images `WSLC_E_IMAGE_NOT_FOUND`, networks and volumes no error code |
+
+So containers and images of WSL are removed by the API, and networks and volumes
+by the program. The API removes a network only when the program ended with no
+error code.
+
+### G2 — The stop of a container made with `--rm`
+
+The same on the three engines:
+
+- The stop removes the container and the volume that the engine made for it. A
+  named volume stays. So does a volume of 64 hex digits that the operator made
+  and gave with `-v`.
+- The volume stays when another container mounts it, also one that never ran.
+- A container that never ran is not removed by a stop. A removal takes it, and
+  its volume with no name stays.
+
+### G3 — Images
+
+| Case, with no force | Docker | `wslc` | Podman |
+| --- | --- | --- | --- |
+| By ID, with more than one tag | 409 | 409 | 500 |
+| By a tag that is not the last | only the tag goes, also when a container uses the image | the same | the same |
+| Used by a container, also a stopped one | 409 | 409 | 500 |
+| Base of another image | the base goes, the other image stays | 409, after its tags can be gone | the base goes, the other image stays |
+| Parent with no tag, of an image that goes, `noprune=true` | stays | stays | **goes** |
+| The same without `noprune` | goes | goes | goes |
+
+Podman ignores `noprune`. The field `ParentId` names the parent for `commit` and
+the classic builder. Podman computes it for each image that was built on a local
+one. The field is empty in all 16 images of the operator on Docker.
+
+### G4 — A volume with no name
+
+- Docker and `wslc` give it the label `com.docker.volume.anonymous`, also after
+  `volume create` with no name. A volume whose name of 64 hex digits the operator
+  chose has no label.
+- A volume that the command of the container named is in `HostConfig.Binds` on
+  Docker and in `HostConfig.Mounts` on `wslc`. One that the engine made is not.
+- Podman has no label, and its `Binds` lists every volume. Only its own API says
+  it: `Anonymous` in `/libpod/volumes/<name>/json`.
+- A volume of a container that came by `--volumes-from` is not in `Binds`.
+- A volume that a container mounts, also a stopped one, is refused with 409 on
+  the three engines.
+
+### G5 — Pods and containers that need others
+
+- The infra container of a Podman pod is in the list of containers, with the
+  labels of the pod; `IsInfra` of Podman's own API marks it. Its members name it
+  in `NetworkMode`.
+- The removal of a member leaves the other members and the pod. The removal of
+  the infra container is refused with 500, but a **stop** of it works. So Ralphy
+  must know it before the stop.
+- A container that another one needs (`--network container:<id>`) is the same:
+  the stop works and the removal is refused with 500.
+
+### G6 — What no engine refuses
+
+- **A network that only stopped containers use.** The three engines remove it, and
+  the container cannot start after that (404 on Docker). Only the check of Ralphy
+  right before the removal prevents it.
+- **A tag that moved to another image** after the plan. A removal by a tag takes
+  what the tag names at that time.
+- Three removals of one container at the same time: one is 204, and the others
+  are 409 on Docker and 404 on Podman.
+
+### G7 — The verbs on the three engines
+
+A daemon with a scratch store ran the verbs on check objects of each engine: a
+container with a volume with no name, a named volume, a network and an image with
+two tags; a project beside one with a longer name; a container made with `--rm`;
+and the pull and the removal of `registry.k8s.io/pause:3.9`. After each verb, the
+lists of the engine had lost exactly what `removed` named. Podman 3.4.4 did not
+start a container on a new network ("CNI network not found"), so there the
+containers with a network were created and did not run.
+
 ## What the results mean for ADR-0105
 
 Confirmed:

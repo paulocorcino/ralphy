@@ -260,11 +260,21 @@
     },
     "containers-daemon-stops": {
       "cause": "Ralphy is stopping",
-      "note": "A start, a stop, a restart or a shell came while the daemon stops. It was not begun."
+      "note": "A start, a stop, a restart, a removal, a shell or a pull came while the daemon stops. It was not begun."
     },
     "containers-no-program": {
       "cause": "{program} is not installed on this computer",
-      "note": "A shell in a container was asked for. The command-line program of its engine (docker, podman or wslc) opens it, and it is not on the PATH of the daemon. No engine was asked."
+      "note": "A shell in a container or the pull of an image was asked for. The command-line program of its engine (docker, podman or wslc) opens it, and it is not on the PATH of the daemon. No engine was asked."
+    },
+    "containers-bad-image": {
+      "cause": "this is not the name of an image",
+      "remedy": "Write a name such as postgres:17 or ghcr.io/owner/app:1.0.",
+      "note": "A pull was asked for with a text that is not host/path:tag@digest. A name with a user and a password in it is refused too. No program was started, and the text is not in the log."
+    },
+    "containers-too-many-pulls": {
+      "cause": "too many images are being pulled",
+      "remedy": "Wait for one of them to end.",
+      "note": "Four pull consoles are open in the daemon of the engine. No program was started."
     },
     "containers-no-shell": {
       "cause": "this container has no shell",
@@ -273,12 +283,12 @@
     "containers-not-sent": {
       "cause": "nothing was sent to the container",
       "remedy": "{why}",
-      "note": "A start, a stop or a restart for a container of a connected computer. That computer did not answer before the operation was sent, or refused the request. The remedy is the state of the computer, in whole sentences."
+      "note": "A start, a stop, a restart, a removal or a pull for a connected computer. That computer did not answer before the operation was sent, or refused the request. The remedy is the state of the computer, in whole sentences."
     },
     "containers-result-unknown": {
       "cause": "the result is unknown, because {env} did not answer",
       "remedy": "It may still do it.",
-      "note": "A start, a stop or a restart was sent to a connected computer, and no reply came within 55 seconds, or the connection was lost. Ralphy does not send it again."
+      "note": "A start, a stop, a restart or a removal was sent to a connected computer, and no reply came within 55 seconds, or the connection was lost. Ralphy does not send it again."
     },
     "containers-setting-not-saved": {
       "cause": "Ralphy could not save the containers setting",

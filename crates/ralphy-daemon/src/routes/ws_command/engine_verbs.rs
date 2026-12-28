@@ -1,14 +1,15 @@
 //! The Engine verbs on the `spawn` channel and `POST /api/command` (ADR-0105
-//! D10, D12): start, stop or restart a container, show its values, or measure the
-//! volumes of an engine. The daemon calls its own engine itself, and no repo is involved.
+//! D10, D12): start, stop, restart or remove a container, show its values, or measure
+//! the volumes of an engine. The daemon calls its own engine itself, and no repo is involved.
 //! The verb for an engine of a peer is relayed to that peer, which never routes it again
 //! (D11).
 
+use ralphy_containers::{RemovalReport, RemovalTarget};
 use ralphy_wording::Failure;
 
 use super::CommandCtx;
 use crate::audit::Actor;
-use crate::containers::{with_engine_text, Containers, NotDone, Why};
+use crate::containers::{with_engine_text, Containers, NotDone, ObjectId, Why};
 use crate::dispatch::{EngineAction, EngineTarget, EngineTask};
 use crate::peer::client::{self, ForPage, NoReply, SelfRef};
 use crate::peer::read_peer_store;
@@ -49,7 +50,10 @@ pub(super) async fn answer(
 fn in_clear(action: EngineAction, secret_ok: bool) -> Option<DaemonFailure> {
     match action {
         EngineAction::Reveal if !secret_ok => Some(DaemonFailure::VaultSecretInClear),
-        EngineAction::Reveal | EngineAction::Operate(_) | EngineAction::VolumeSizes => None,
+        EngineAction::Reveal
+        | EngineAction::Operate(_)
+        | EngineAction::VolumeSizes
+        | EngineAction::Remove(_) => None,
     }
 }
 
@@ -76,13 +80,23 @@ pub(crate) async fn answer_a_relay(
 }
 
 /// What the audit line names in the engine: a container, by its name when the last
-/// list had it, or all its volumes.
+/// list had it, a compose project, an image, or all its volumes.
 fn audited(containers: &Containers, task: &EngineTask) -> String {
+    let named = |id: &ObjectId| {
+        let name = containers.name_of(id);
+        name.unwrap_or_else(|| id.as_str().to_owned())
+    };
     match task {
-        EngineTask::Operate(_, id) | EngineTask::Reveal(id) => {
-            let name = containers.name_of(id);
-            name.unwrap_or_else(|| id.as_str().to_owned())
-        }
+        EngineTask::Operate(_, id) | EngineTask::Reveal(id) => named(id),
+        EngineTask::Remove(target, items) => match target {
+            RemovalTarget::Container(id) => ObjectId::parse(id).map_or_default(|id| named(&id)),
+            RemovalTarget::Project(name) => name.clone(),
+            RemovalTarget::Image(id) => {
+                let own = items.iter().find(|item| item.id == *id);
+                let tag = own.and_then(|item| item.tags.first());
+                tag.unwrap_or(id).clone()
+            }
+        },
         EngineTask::VolumeSizes => "volumes".to_owned(),
     }
 }
@@ -106,6 +120,20 @@ async fn here(
         EngineTask::VolumeSizes => {
             let sizes = containers.volume_sizes(engine).await;
             sizes.map(|sizes| serde_json::json!({ "status": "ok", "sizes": sizes }))
+        }
+        EngineTask::Remove(target, items) => {
+            let report = containers.remove(engine, target, items).await;
+            report.map(
+                |RemovalReport {
+                     removed,
+                     kept,
+                     unknown,
+                 }| {
+                    serde_json::json!({
+                        "status": "ok", "removed": removed, "kept": kept, "unknown": unknown,
+                    })
+                },
+            )
         }
     };
     match done {

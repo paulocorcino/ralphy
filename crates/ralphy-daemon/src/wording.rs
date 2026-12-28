@@ -136,6 +136,10 @@ pub enum DaemonFailure {
     ContainersNoProgram,
     /// A shell was asked for in a container that has none.
     ContainersNoShell,
+    /// A pull was asked for with a text that is no image name.
+    ContainersBadImage,
+    /// A pull was asked for while the most pulls run.
+    ContainersTooManyPulls,
     /// An operation did not reach the peer of the container.
     ContainersNotSent,
     /// The peer got an operation, or may have, and gave no reply.
@@ -218,6 +222,8 @@ impl FailureSet for DaemonFailure {
             Self::ContainersDaemonStops,
             Self::ContainersNoProgram,
             Self::ContainersNoShell,
+            Self::ContainersBadImage,
+            Self::ContainersTooManyPulls,
             Self::ContainersNotSent,
             Self::ContainersResultUnknown,
             Self::SurveyBadOptions,
@@ -291,6 +297,8 @@ impl FailureSet for DaemonFailure {
             Self::ContainersDaemonStops => "containers-daemon-stops",
             Self::ContainersNoProgram => "containers-no-program",
             Self::ContainersNoShell => "containers-no-shell",
+            Self::ContainersBadImage => "containers-bad-image",
+            Self::ContainersTooManyPulls => "containers-too-many-pulls",
             Self::ContainersNotSent => "containers-not-sent",
             Self::ContainersResultUnknown => "containers-result-unknown",
             Self::SurveyBadOptions => "survey-bad-options",
@@ -362,6 +370,8 @@ impl FailureSet for DaemonFailure {
             | Self::ContainersRemovalUnknown
             | Self::ContainersDaemonStops
             | Self::ContainersNoShell
+            | Self::ContainersBadImage
+            | Self::ContainersTooManyPulls
             | Self::SurveyBadOptions
             | Self::SurveySettingNotSaved
             | Self::AutomaticSleepBadOptions

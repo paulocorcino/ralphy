@@ -11,6 +11,8 @@
 //! or of the peer that `daemon` names; with `kind`, one object of that kind.
 //! `GET /api/containers/origin`, with the same query, answers where a container
 //! comes from and what it reaches.
+//! `GET /api/containers/removal?daemon=&engine=&target=container|project|image&id=`
+//! answers what a removal of that target can take.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -23,13 +25,16 @@ use axum::{Extension, Json, Router};
 use ralphy_containers::ObjectKind;
 
 use super::{Caller, RouterShared};
-use crate::containers::{Containers, EngineKey, ListKind, ObjectId, OneRead, Search, View};
+use crate::containers::{
+    Containers, EngineKey, ListKind, ObjectId, OneRead, Search, TargetKind, View,
+};
 use crate::peer::client::RELAYED_DEVICE;
 use crate::peer::join::name_unanswered;
 use crate::wording::{failure_reply, DaemonFailure};
 
 mod hosts;
 mod on_peer;
+mod removal;
 
 use hosts::{under_owners, Host, HostState};
 use on_peer::Peers;
@@ -74,6 +79,8 @@ struct DetailQuery {
     id: String,
     /// What `id` is of, for a detail; `None` is a container.
     kind: Option<ObjectKind>,
+    /// What `id` is of, for a removal.
+    target: Option<TargetKind>,
 }
 
 /// What is read of one container.
@@ -283,6 +290,7 @@ pub(crate) fn containers_routes(s: &RouterShared) -> Router {
         .route("/api/containers", get(get_list))
         .route("/api/containers/detail", one(Part::Detail))
         .route("/api/containers/origin", one(Part::Origin))
+        .route("/api/containers/removal", get(removal::get_plan))
         .with_state(state)
 }
 
@@ -332,6 +340,9 @@ async fn get_part(
     if is_own {
         return own_part(part, &shared, query, (engine, id), &headers).await;
     }
-    let answer = shared.peers.part(part, &query, &device_of(caller)).await;
+    let answer = shared
+        .peers
+        .part(part.path(), &query, &device_of(caller))
+        .await;
     answer.unwrap_or_else(|| bad_target(StatusCode::NOT_FOUND))
 }

@@ -10,8 +10,8 @@ use serde::de::IgnoredAny;
 use tokio::time::Instant;
 
 use super::hosts::{Host, HostState};
-use super::{DetailQuery, Part};
-use crate::containers::ListKind;
+use super::DetailQuery;
+use crate::containers::{ListKind, TargetKind};
 use crate::peer::client::{self, PeerStatus, SelfRef};
 use crate::peer::{read_peer_store, PeerDescriptor};
 use crate::routes::encode_query_value;
@@ -96,20 +96,23 @@ impl Peers {
     /// such peer.
     pub(super) async fn part(
         &self,
-        part: Part,
+        path: &str,
         query: &DetailQuery,
         device: &str,
     ) -> Option<Response> {
         let daemon = query.daemon.as_deref()?;
         let (peers, _rejected) = read_peer_store(self.store.clone()).await;
         let peer = peers.iter().find(|peer| peer.daemon_id == daemon)?;
+        let target = query.target.map(TargetKind::as_str);
+        let target = target.map_or_else(String::new, |target| format!("&target={target}"));
         let path = format!(
-            "{}?daemon={}&engine={}&id={}{}",
-            part.path(),
+            "{}?daemon={}&engine={}&id={}{}{}",
+            path,
             encode_query_value(daemon),
             encode_query_value(&query.engine),
             encode_query_value(&query.id),
             kind_query(query.kind.map(ListKind::from)),
+            target,
         );
         Some(match self.ask(peer, &path, device).await {
             Ok((status, body)) => passed_on(status, body),

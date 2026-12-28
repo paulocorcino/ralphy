@@ -1,0 +1,47 @@
+{
+  "daemon": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+  "engine": "11111111-2222-4333-8444-555555555555",
+  "id": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "items": [
+    {
+      "id": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "kind": "container",
+      "name": "web",
+      "offered": true,
+      "selected": true
+    },
+    {
+      "id": "7777777777777777777777777777777777777777777777777777777777777777",
+      "kind": "network",
+      "name": "shop",
+      "offered": true,
+      "selected": false
+    },
+    {
+      "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "kind": "volume",
+      "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "offered": true,
+      "selected": true
+    },
+    {
+      "id": "shop_data",
+      "kind": "volume",
+      "name": "shop_data",
+      "offered": true,
+      "selected": false
+    },
+    {
+      "id": "1111111111111111111111111111111111111111111111111111111111111111",
+      "kind": "image",
+      "name": "app:1",
+      "offered": true,
+      "selected": false,
+      "size": 100,
+      "tags": [
+        "app:1"
+      ]
+    }
+  ],
+  "state": "ready"
+}

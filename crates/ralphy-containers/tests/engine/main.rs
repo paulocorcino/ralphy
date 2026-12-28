@@ -18,6 +18,7 @@ mod logs;
 mod objects;
 mod operations;
 mod origin;
+mod removal;
 mod restarts;
 mod search;
 mod shell;

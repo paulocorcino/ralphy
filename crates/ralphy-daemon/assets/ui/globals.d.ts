@@ -146,6 +146,10 @@ interface DaemonReplies {
   "engine.container.stop": import("./wb-containers-wire.d.ts").OperationReply;
   "engine.container.restart": import("./wb-containers-wire.d.ts").OperationReply;
   "engine.volume.size": import("./wb-containers-wire.d.ts").VolumeSizesReply;
+  /** What the operator confirmed, and what became of each item. */
+  "engine.container.remove": import("./wb-containers-removal-wire.d.ts").RemovalReply;
+  "engine.compose.remove": import("./wb-containers-removal-wire.d.ts").RemovalReply;
+  "engine.image.remove": import("./wb-containers-removal-wire.d.ts").RemovalReply;
   /** The values that the detail of a container marks; refused on a plain connection. */
   "engine.container.reveal": import("./wb-containers-wire.d.ts").RevealReply;
   /** The setting the daemon now keeps. */

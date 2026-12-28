@@ -15,22 +15,22 @@ use super::refuse::Refusal;
 use super::traffic::Tab;
 use super::upgrade::{launch_record, relayed_record, Open, Opened};
 use super::{dial_peer, peer_session_open, Opening, PeerDial};
-use super::{EngineShell, SessionLabels, SessionQuery};
+use super::{SessionLabels, SessionQuery};
 use crate::audit::Actor;
 use crate::routes::audit_layer::SocketAudit;
 use crate::{fleet, peer, session, DaemonFailure};
 
 impl Open {
-    /// Open the shell `asked` on the peer `daemon`, which writes its audit line. The line
-    /// here is that of a shell that the peer did not get. A relay to this daemon is
+    /// Open the shell or the pull of the query on the peer `daemon`, which writes its
+    /// audit line. The line here, with the engine and what `target` names in it, is that
+    /// of one that the peer did not get. A relay to this daemon is
     /// refused: a peer never relays.
-    pub(super) async fn shell_on_peer(mut self, daemon: &str, asked: EngineShell) -> Opened {
+    pub(super) async fn engine_on_peer(self, daemon: &str, target: (&str, &str)) -> Opened {
         let (peers, _rejected) = peer::read_peer_store(self.peers_dir.clone()).await;
         let peer = peers.iter().find(|peer| peer.daemon_id == daemon);
         let Some(peer) = peer.filter(|_| self.who.actor != Actor::Bearer) else {
             return failed(DaemonFailure::ContainersBadTarget);
         };
-        self.query.engine_shell = Some(asked.clone());
         let who = self.who.clone();
         let record = relayed_record(&self.query, "", daemon, &self.tab);
         let dial = PeerDial {
@@ -48,7 +48,7 @@ impl Open {
         };
         let opened = dial_peer(dial, opening).await;
         if let (Opened::Refused(_), Some(record)) = (&opened, record) {
-            who.shell_not_sent(&record, (&asked.engine, &asked.container));
+            who.engine_not_sent(&record, target);
         }
         opened
     }

@@ -33,7 +33,8 @@ D17 (build arguments, the reveal on a peer, the network facts) and D18 (the
 Dockerfile, for which there is no label); and with a container made with `--rm`:
 D10 (what a restart refuses, the time of its start, and the stop of the daemon),
 D4 (the end of `wslc start`), D17 (a later commit) and D19 (a port that Windows
-chose).
+chose). Revised 2026-12-28 with the measurements of a removal (part G of the
+spike): D4, D10, D15, D16 and D21.
 
 ## Context
 
@@ -177,6 +178,15 @@ with the operation when the daemon stops (D10). It reads the exit code
 and the error code: `WSAEADDRINUSE` is a port in use, and
 `WSLC_E_CONTAINER_NOT_FOUND` a container that is gone. The output is only in
 `engine_text` (D17).
+
+*Amendment of 2026-12-28: a WSL network and a WSL volume are removed by `wslc`.*
+After a removal by the API, the service of Windows keeps the name of a network in
+use until the session VM starts again, and it keeps the file of a `vhd` volume
+(part G). So the daemon runs `wslc network remove <full ID>` and
+`wslc volume remove <name>`. A name that is not `[a-zA-Z0-9][a-zA-Z0-9_.-]*` is
+never given to the program, and that volume is kept. The program does not know a
+network that the API made, and ends with no error code: only then the API removes
+it. Containers and images are removed by the API.
 
 The crate runs no `docker` or `podman` program on the host to read or to
 change an engine; it builds a `docker`, `podman` or `wslc` argv on the host
@@ -323,6 +333,18 @@ always names the time. Docker reads it from the container.
   cut: the log names its engine and its container, and its `wslc start` is
   ended. A restart that is cut can leave its container stopped.
 
+*Amendment of 2026-12-28: the verbs that remove.* The page sends the `target` (the
+ID of a container, the name of a project or the ID of an image) and the `items`
+that the operator confirmed: at most 500, each with its kind and its ID, and an
+image with the tags that the plan showed. An item twice, of an unknown kind, or
+with an ID of a wrong form is refused before any engine is asked. The reply has
+three lists: `removed`, `kept` with the reason of each, and `unknown`.
+
+- The removal goes on when the page goes away. When the daemon stops, no new step
+  begins. The step that runs has the 5 s of the other operations. An item whose
+  step has no answer is in `unknown`, never in the other two lists.
+- One line in the audit log names the engine and the target, for each verb.
+
 **D11. An Engine verb for a peer is relayed** on the peer link, through
 `/api/peer/command`, as the registry verbs are (ADR-0036 amendment of
 2026-09-30). The control is the peer's bearer token: a peer daemon is
@@ -414,6 +436,12 @@ process registry like any console (ADR-0088). Its argv comes from
 then `cmd` on Windows. The pull runs `<cli> pull <reference>`, so the
 engine's CLI uses the operator's own registry logins; the daemon never reads
 them. The reference is checked against the image reference grammar first.
+The page names the engine and the reference, and the daemon makes the argv. A
+reference with a user name and a password in it does not fit the grammar, and a
+reference that does not fit is written nowhere. At most four pulls run at the same
+time in one daemon. A pull leaves nothing behind, so its end has no cleanup; it
+ends with its page and with the daemon, as a shell does. On a peer the open is
+relayed (D11).
 When the engine's CLI is not on the `PATH`, the button is disabled and says
 why. `exec -it` asks the terminal for the cursor position before it starts
 the shell; the ADE's terminal answers, so no change is needed there.
@@ -482,6 +510,40 @@ it. `engine.compose.remove` removes the containers and the networks that
 carry the label of the compose project, so it works when the compose file is
 gone. An image that a container uses cannot be removed: the view names the
 containers, and offers no force.
+
+*Amendment of 2026-12-28, after the measurements of part G.* Nothing brings back
+what a removal takes. So in doubt an object is kept, and the reply says why.
+
+- **The plan** (`GET /api/containers/removal`) has every object that can go. Each
+  item says if it is offered, if it is selected, and why it is not offered. It is
+  a read, but a caller with a bearer is refused, as for the verbs.
+- **A volume that the engine made** has no name of its own. On Docker and `wslc` it
+  is one that the settings of the container do not name, and that has the label
+  `com.docker.volume.anonymous` or a name of 64 hex digits. On Podman, `Anonymous`
+  says it. A name of 64 hex digits alone is no proof: an operator can choose one.
+  Such a volume is selected only when no other container mounts it, also a stopped
+  one. With
+  `--volumes-from` nobody can tell for whom it was made, so it is not selected.
+- **A container made with `--rm`** loses such a volume at its stop. The volume is
+  in the plan as one that goes with the container, not as a choice. When it is not
+  confirmed, the container is kept and nothing is stopped.
+- **An image** goes with all its tags, and the plan shows each of them. It is not
+  offered when a container uses it, also a stopped one, or when another image is
+  built on it. Podman removes the parents with no tag together with an image: they
+  are in the plan, and when one is not confirmed the image is kept.
+- **A container that another one needs** (its network, its volumes), and the infra
+  container of a pod, are not offered: an engine stops them and only then refuses
+  the removal.
+- **A project** is matched by the exact value of its label. The networks that the
+  engine made for itself are in no plan.
+- **The removal** goes in the order containers, networks, volumes, images. Before
+  each step the daemon reads the state of the engine again, and keeps an item that
+  changed, that got a new user, or that was not confirmed. It never uses force,
+  `v=1` or a prune, and removes an image with `noprune=true`. An object that is
+  gone already counts as removed.
+- **What only that second read protects:** the engines remove a network that only
+  stopped containers use, and a tag that moved to another image. Between the read
+  and the removal there is a short time in which another program can change them.
 
 ### What the view shows
 
@@ -645,6 +707,9 @@ nor "Copy address".
 - a start and an exec have 20 s; a stop and a restart have the stop time of the
   container and 10 s more, and at most 50 s in all, below the 60 s in which the
   page gets a reply; a start that comes after a stop has at least 10 s of them;
+- a removal has 50 s for all its steps; an item whose step did not begin is kept.
+  It has at most 500 items, and an image at most 100 tags (D10);
+- at most four pulls run at the same time in a daemon (D15);
 - the stop of the daemon waits 5 s for the operations that run (D10);
 - the text of an error is at most 4 KiB (D17);
 - an engine tunnel must be healthy within 5 s (D2); an endpoint answers within 2 s
@@ -843,12 +908,18 @@ Measured on 2026-12-27 (spike results, B2):
 - D14, the budget: not checked by code; measured again with the `bench`
   probe of the spike (docs/research/containers-spike-0105.md, B1) when the
   transport of a read changes.
+- D16: checked through the fake of D23, whose objects can go:
+  `a_named_volume_is_never_selected`, `a_removal_takes_only_what_was_confirmed`
+  and `each_object_is_looked_at_again_before_it_goes`
+  (`crates/ralphy-containers/tests/engine/removal/`), and
+  `each_removal_writes_one_audit_line`
+  (`crates/ralphy-daemon/tests/containers/removal.rs`).
 - D21: not checked by code: each limit is a named constant, reviewed in the
   PR.
 - D3, D7: checked by tests through the fake of D23.
 - D23: checked by review: a test of `ralphy-containers` that reaches a real
   engine is an `#[ignore]` probe.
-- D5, D9, D11, D13, D14, D15, D16, D18, D19, D22: not checked by code:
+- D5, D9, D11, D13, D14, D15, D18, D19, D22: not checked by code:
   behavior, pinned by the tests of each slice.
 - D8, and the effect class of D10: not checked by code: manual, reviewed in
   the PR (the verb half of ADR-0036 §1 has no check yet,

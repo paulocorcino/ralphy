@@ -39,6 +39,8 @@
 //!   each time, and with `silent` there is no answer.
 //! - `--outlives <ms>` runs that long after the end of the input, and writes
 //!   `still` to the log all that time.
+//! - `--world <file>` is an engine whose objects can go: see `engine_test_child/world.rs`.
+//!   `network remove <id>` and `volume remove <name>` are those commands of `wslc`.
 //! - `--die-once <path>` ends at the first request of that path, with no answer.
 
 use std::fs::OpenOptions;
@@ -53,6 +55,8 @@ use std::time::Duration;
 mod exec;
 #[path = "engine_test_child/logs.rs"]
 mod logs;
+#[path = "engine_test_child/world.rs"]
+mod world;
 #[path = "engine_test_child/wslc.rs"]
 mod wslc;
 
@@ -65,11 +69,18 @@ const PORT_IN_USE: &[u8] =
 pub(crate) fn main() -> ExitCode {
     let asked = Asked::read(std::env::args().skip(1));
     let command = std::env::args().skip_while(|word| word != "run").skip(1);
+    if let Some((object, id)) = &asked.removed {
+        return ended_as(&world::by_program(&asked, object, id));
+    }
     let ended = match (&asked.start, &asked.session) {
         (Some(container), _) => wslc::start(&asked, container),
         (None, Some(session)) => in_session(&asked, session, &command.collect::<Vec<_>>()),
         (None, None) => serve(&asked),
     };
+    ended_as(&ended)
+}
+
+fn ended_as(ended: &io::Result<()>) -> ExitCode {
     match ended {
         Ok(()) => ExitCode::SUCCESS,
         Err(_unread) => ExitCode::FAILURE,
@@ -100,6 +111,9 @@ struct Asked {
     /// The container that `wslc` is asked to start.
     start: Option<String>,
     start_says: Option<String>,
+    world: Option<PathBuf>,
+    /// The object that `wslc` is asked to remove: its kind and its ID.
+    removed: Option<(String, String)>,
 }
 
 /// One request: `<METHOD> <target>` and its body.
@@ -134,6 +148,8 @@ impl Asked {
                 "--runs" => asked.runs = Some(value),
                 "--port-busy" => asked.port_busy = path_and_number(&value),
                 "--start-says" => asked.start_says = Some(value),
+                "--world" => asked.world = Some(value.into()),
+                "network" | "volume" => asked.removed = args.next().map(|id| (flag, id)),
                 "start" => asked.start = Some(value),
                 _ => {}
             }
@@ -244,7 +260,7 @@ fn serve(asked: &Asked) -> io::Result<()> {
             break;
         }
         exec::keep(asked, split_version(target).1, &request.body)?;
-        if !answer(asked, target, &requests)? {
+        if !answer(asked, &request.line, &requests)? {
             break;
         }
     }
@@ -253,9 +269,11 @@ fn serve(asked: &Asked) -> io::Result<()> {
 }
 
 /// Writes one answer. `false` when the client closed the pipes during the delay.
-fn answer(asked: &Asked, target: &str, requests: &Receiver<Request>) -> io::Result<bool> {
+fn answer(asked: &Asked, line: &str, requests: &Receiver<Request>) -> io::Result<bool> {
+    let target = line.split(' ').nth(1).unwrap_or("/");
     let (version, path) = split_version(target);
-    let (status, body) = body_of(asked, version, path);
+    let of_world = world::answer(asked, line);
+    let (status, body) = of_world.unwrap_or_else(|| body_of(asked, version, path));
     let mut out = io::stdout().lock();
     write!(
         out,
