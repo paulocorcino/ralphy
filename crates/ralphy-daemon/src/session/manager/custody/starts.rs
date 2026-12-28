@@ -58,7 +58,7 @@ impl Entry {
 
 impl Custody {
     /// Take the start mark off each entry that `of` picks.
-    fn drop_marks(&self, of: impl Fn(&Entry) -> bool) {
+    pub(super) fn drop_marks(&self, of: impl Fn(&Entry) -> bool) {
         let mut entries = self.entries();
         let mut changed = false;
         for entry in entries.iter_mut().filter(|e| e.to_start && of(e)) {

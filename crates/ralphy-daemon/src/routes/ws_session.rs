@@ -75,6 +75,9 @@ pub(crate) struct SessionQuery {
     /// while a live session serves it, the launch attaches to that session
     /// instead of starting another. Ignored on a reattach by `id`.
     pub(crate) record: Option<String>,
+    /// The daemon whose desk has `record`, on a launch it relays here: its
+    /// conversation outlives a restart of this daemon (ADR-0083 D6).
+    pub(crate) desk: Option<String>,
     /// `1`: a NEW agent launch starts a new conversation, where it would
     /// continue the one its record keeps (ADR-0083 D1). Ignored on every
     /// other path.
@@ -153,6 +156,11 @@ impl SessionQuery {
     /// The window record, when it is a well-formed one (the `holder` shape).
     pub(crate) fn record(&self) -> Option<&str> {
         self.record.as_deref().filter(|r| well_formed_key(r))
+    }
+
+    /// The daemon whose desk has the record, when it is a well-formed id.
+    pub(crate) fn desk(&self) -> Option<&str> {
+        self.desk.as_deref().filter(|d| well_formed_key(d))
     }
 
     /// The browser tab that opens the console, as this open names it.

@@ -77,6 +77,13 @@ fn console_fields(fields: &mut Map<String, Value>, query: &SessionQuery, slug: &
     push_link(fields, query);
 }
 
+/// A launch for a window record says that the desk of this daemon has it.
+fn name_desk(fields: &mut Value, daemon_id: &str) {
+    if let Some(fields) = fields.as_object_mut().filter(|f| f.contains_key("record")) {
+        fields.insert("desk".into(), json!(daemon_id));
+    }
+}
+
 /// The field of a console that is a shell in a container or the pull of an image.
 fn of_an_engine(query: &SessionQuery) -> Option<(&'static str, Value)> {
     if query.console != Some(1) {
@@ -213,7 +220,12 @@ pub(crate) struct PeerDial<'a> {
 /// peer keeps its own status and body. The peer refuses the open itself
 /// later, on the channel.
 pub(crate) async fn dial_peer(dial: PeerDial<'_>, opening: Opening) -> Opened {
-    let PeerDial { peer, fields, me } = dial;
+    let PeerDial {
+        peer,
+        mut fields,
+        me,
+    } = dial;
+    name_desk(&mut fields, me.daemon_id);
     // The peer reads them for a shell in a container only, and a reattach by ID does not
     // say here what its session is.
     let page = opening.who.for_page(me.daemon_id);

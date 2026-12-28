@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 pub mod askpass;
 pub mod client;
 pub(crate) mod cloud_sender;
+pub(crate) mod desk_records;
 mod environment;
 pub(crate) mod join;
 pub mod key;

@@ -15,6 +15,7 @@
 pub mod page;
 
 mod fleet_console;
+mod peer_desk;
 mod peer_diagnosis;
 mod peer_session;
 
@@ -280,14 +281,19 @@ async fn http_exchange(
     path: &str,
     bearer: Option<&str>,
 ) -> (u16, String, String) {
-    let mut stream = tokio::net::TcpStream::connect(("127.0.0.1", port))
-        .await
-        .expect("the test socket connects");
     let auth = bearer.map_or_default(|token| format!("Authorization: Bearer {token}\r\n"));
     let request = format!(
         "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n{auth}\
         Content-Length: 0\r\nConnection: close\r\n\r\n"
     );
+    exchange(port, &request).await
+}
+
+/// Send the whole `request`, and read the status, the header block and the body.
+async fn exchange(port: u16, request: &str) -> (u16, String, String) {
+    let mut stream = tokio::net::TcpStream::connect(("127.0.0.1", port))
+        .await
+        .expect("the test socket connects");
     stream
         .write_all(request.as_bytes())
         .await

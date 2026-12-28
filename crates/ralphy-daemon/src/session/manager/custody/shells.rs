@@ -22,6 +22,7 @@ impl Custody {
     ) {
         self.entries().push(Entry {
             record: None,
+            desk: None,
             session,
             repo: String::new(),
             agent: String::new(),

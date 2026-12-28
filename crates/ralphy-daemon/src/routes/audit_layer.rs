@@ -26,13 +26,15 @@ use verb_line::{command_event, upload_event};
 
 /// Mutating paths the layer does not record as an `action`: a peer polls the
 /// first every few seconds, so its lines would push every other line out; the
-/// next two write their own line. A stall report changes nothing and writes
-/// its line in `daemon.log`; a stalling page may send several. A command
-/// over HTTP writes its own `command` line, as on the command socket.
+/// next two write their own line. A daemon sends its desk records every
+/// minute. A stall report changes nothing and writes its line in
+/// `daemon.log`; a stalling page may send several. A command over HTTP writes
+/// its own `command` line, as on the command socket.
 const NOT_AN_ACTION: &[&str] = &[
     "/api/peer/tree/poll",
     "/api/device/facts",
     "/api/peer/command",
+    "/api/peer/desk-records",
     "/api/device/stall",
     "/api/command",
 ];
