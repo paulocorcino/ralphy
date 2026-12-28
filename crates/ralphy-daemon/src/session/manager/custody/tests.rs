@@ -79,6 +79,24 @@ async fn the_custody_record_follows_spawn_and_end() {
     assert!(entry.screen, "an end keeps the last screen");
 }
 
+/// The child ends by itself after the stop request, as in a shutdown.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_console_that_ends_during_a_stop_stays_active() {
+    let (_dir, ids) = store();
+    let manager = Arc::new(SessionManager::continuing(ids.clone()));
+    let id = spawn(&manager);
+    let sess = Arc::clone(&manager.sessions.lock().expect("sessions")[&id]);
+    wait_for("the first output", || *sess.started.borrow());
+    let (stop, _stopped) = tokio::sync::watch::channel(false);
+    crate::serve::announce_stop(Some(&manager), &stop);
+    sess.session.lock().expect("session").close();
+    drop(sess);
+    wait_for("the end", || manager.list().is_empty());
+    let entry = read_record(&ids).consoles.remove(0);
+    assert!(!entry.ended, "the stop ended it, not the operator");
+    assert!(entry.screen, "its last screen is kept");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn closing_a_console_forgets_its_custody_entry() {
     let (_dir, ids) = store();

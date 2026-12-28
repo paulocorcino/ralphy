@@ -27,9 +27,11 @@ pub(crate) use peers::announce_peer;
 pub(crate) use peers::announced_descriptor;
 use peers::{spawn_peer_tasks, spawn_reannounce};
 #[cfg(test)]
+pub(crate) use stop::announce_stop;
+#[cfg(test)]
 pub(crate) use stop::shutdown_signal;
 pub(crate) use stop::{request_stop, save_at_stop, CONTAINERS_WAIT};
-use stop::{spawn_shutdown_fanout, SAVED_AT_STOP};
+use stop::{sessions_of_the_stop, spawn_shutdown_fanout};
 
 pub(crate) async fn serve(
     config: DaemonConfig,
@@ -177,7 +179,7 @@ pub(crate) async fn serve(
         app,
         (stop, sockets, operations_left),
         // Held past the drain, which drops the router: the save needs the manager.
-        SAVED_AT_STOP.get().and_then(std::sync::Weak::upgrade),
+        sessions_of_the_stop(),
     )
     .await?;
     tracing::info!("daemon stopped");

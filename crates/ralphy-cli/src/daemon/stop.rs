@@ -129,6 +129,9 @@ pub(crate) fn stop_through_owner(store: &Path) -> Result<Stopped> {
         service::launchd_agent(),
         service::is_managed_store(store),
     );
+    if route == Route::Systemd {
+        service::refresh_unit();
+    }
     stop_by(
         route,
         &Effects {

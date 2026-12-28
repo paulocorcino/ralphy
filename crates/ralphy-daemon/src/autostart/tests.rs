@@ -202,6 +202,27 @@ fn systemd_unit_delegates_its_cgroup() {
     );
 }
 
+/// A unit of an earlier version gets the kill mode and keeps every other line.
+#[test]
+fn an_installed_unit_gets_the_kill_mode_once() {
+    let new = systemd_unit(&wsl_spec("Ubuntu-22.04"));
+    let old = new.replace("KillMode=mixed\n", "");
+    assert_ne!(old, new, "a new unit has the kill mode");
+
+    let updated = with_kill_mode(&old).expect("an old unit is updated");
+    let service = updated.split("[Service]\n").nth(1).expect("a [Service]");
+    assert!(service.starts_with("KillMode=mixed\n"), "{updated:?}");
+    assert_eq!(updated.replace("KillMode=mixed\n", ""), old);
+
+    assert_eq!(with_kill_mode(&updated), None);
+    let own = old.replace("[Service]\n", "[Service]\nKillMode=process\n");
+    assert_eq!(
+        with_kill_mode(&own),
+        None,
+        "the operator's own choice stays"
+    );
+}
+
 /// The unit pins the distro, because the daemon it starts cannot find it.
 ///
 /// `systemd --user` does not inherit WSL's login-session `WSL_DISTRO_NAME`,

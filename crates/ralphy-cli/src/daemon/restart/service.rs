@@ -21,6 +21,7 @@ pub(super) fn restarted_by_systemd(store: &Path) -> Result<bool> {
     if systemd_main_pid() != Some(pid) {
         return Ok(false);
     }
+    refresh_unit();
     let status = std::process::Command::new("systemctl")
         .args(["--user", "restart", UNIT_NAME])
         .status()
@@ -29,6 +30,14 @@ pub(super) fn restarted_by_systemd(store: &Path) -> Result<bool> {
         bail!("systemctl --user restart {UNIT_NAME} failed ({status})");
     }
     Ok(true)
+}
+
+/// Bring the unit up to date before systemd ends the daemon by it. A failure
+/// does not hold the stop back: the unit then works as it did.
+pub(in crate::daemon) fn refresh_unit() {
+    if let Err(e) = ralphy_daemon::autostart::refresh_unit() {
+        tracing::warn!("the systemd unit of the daemon was not updated: {e:#}");
+    }
 }
 
 /// Restart the daemon through launchd when the recorded pid is the one launchd
