@@ -1,6 +1,7 @@
 // The names a module reads on `window` or bare (ADR-0075 D9): the page instances
 // and the event bus, each with only what a module calls. Vendored types:
-// `globals-vendor.d.ts`. The gestures of `WB.emit`: `globals-actions.d.ts`.
+// `globals-vendor.d.ts`. The gestures of `WB.emit`: `globals-actions.d.ts`. The files
+// that a pane opens: `globals-files.d.ts`.
 
 /** A value JSON can carry. */
 type JsonValue =
@@ -245,29 +246,6 @@ interface Window {
     createElement(node: LucideNode): SVGElement;
   };
 }
-
-/** A file a pane can reopen anywhere, a tab or a detached popup, with its
- * current content (`descOf` in `wb-file-viewer.ts`). */
-type FileDescriptor = {
-  project: string;
-  label: string;
-  path: string;
-  ftype: string;
-  content: string;
-  checkout: string | null;
-  encoding?: string;
-  bom: boolean;
-};
-
-/** A repo file a rendered markdown link asks to open. `as: "bytes"`: the file
- * is not a note, and opens as a file. */
-type OpenRequest = {
-  project: string | null;
-  path: string;
-  checkout: string | null;
-  fragment?: string | undefined;
-  as?: "bytes";
-};
 
 // The `workbench:*` events (#633): every name a module or a page sends or hears,
 // with its `detail` (`null` for none). `src/tests/` fails on a name not listed here.
