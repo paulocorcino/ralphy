@@ -268,6 +268,8 @@ pub enum Verb {
     EngineContainerRestart,
     /// Show the values of a container that its detail has a mark for (Engine).
     EngineContainerReveal,
+    /// Measure the sizes of the volumes of an engine (Engine).
+    EngineVolumeSize,
 }
 
 impl Verb {
@@ -374,6 +376,7 @@ impl Verb {
             "engine.container.stop" => Some(Verb::EngineContainerStop),
             "engine.container.restart" => Some(Verb::EngineContainerRestart),
             "engine.container.reveal" => Some(Verb::EngineContainerReveal),
+            "engine.volume.size" => Some(Verb::EngineVolumeSize),
             _ => None,
         }
     }

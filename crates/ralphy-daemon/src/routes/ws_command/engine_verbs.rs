@@ -1,14 +1,15 @@
 //! The Engine verbs on the `spawn` channel and `POST /api/command` (ADR-0105
-//! D10, D12): start, stop or restart a container, or show its values. The daemon calls
-//! its own engine itself, and no repo is involved. The verb for a container of a peer is relayed to
-//! that peer, which never routes it again (D11).
+//! D10, D12): start, stop or restart a container, show its values, or measure the
+//! volumes of an engine. The daemon calls its own engine itself, and no repo is involved.
+//! The verb for an engine of a peer is relayed to that peer, which never routes it again
+//! (D11).
 
 use ralphy_wording::Failure;
 
 use super::CommandCtx;
 use crate::audit::Actor;
 use crate::containers::{with_engine_text, Containers, NotDone, Why};
-use crate::dispatch::{EngineAction, EngineTarget};
+use crate::dispatch::{EngineAction, EngineTarget, EngineTask};
 use crate::peer::client::{self, ForPage, NoReply, SelfRef};
 use crate::peer::read_peer_store;
 use crate::protocol::Command;
@@ -32,14 +33,14 @@ pub(super) async fn answer(
     if let Some(failure) = in_clear(action, ctx.secret_ok) {
         return not_served(cmd, who, failure);
     }
-    let Some(target) = EngineTarget::of(&cmd.payload) else {
+    let Some(target) = EngineTarget::of(action, &cmd.payload) else {
         return not_served(cmd, who, DaemonFailure::ContainersBadTarget);
     };
     match &target.daemon {
         Some(daemon) if Some(daemon) != ctx.daemon_id.as_ref() => {
             on_peer(ctx, cmd, (daemon, &target), who).await
         }
-        Some(_) | None => here(&ctx.containers, cmd, (&target, action), who).await,
+        Some(_) | None => here(&ctx.containers, cmd, &target, who).await,
     }
 }
 
@@ -48,7 +49,7 @@ pub(super) async fn answer(
 fn in_clear(action: EngineAction, secret_ok: bool) -> Option<DaemonFailure> {
     match action {
         EngineAction::Reveal if !secret_ok => Some(DaemonFailure::VaultSecretInClear),
-        EngineAction::Reveal | EngineAction::Operate(_) => None,
+        EngineAction::Reveal | EngineAction::Operate(_) | EngineAction::VolumeSizes => None,
     }
 }
 
@@ -66,31 +67,45 @@ pub(crate) async fn answer_a_relay(
     if let Some(failure) = in_clear(action, secret_ok) {
         return not_served(cmd, who, failure);
     }
-    let target = EngineTarget::of(&cmd.payload);
+    let target = EngineTarget::of(action, &cmd.payload);
     let target = target.filter(|target| target.daemon.is_none() || target.daemon.as_deref() == own);
     match target {
-        Some(target) => here(containers, cmd, (&target, action), who).await,
+        Some(target) => here(containers, cmd, &target, who).await,
         None => not_served(cmd, who, DaemonFailure::ContainersBadTarget),
+    }
+}
+
+/// What the audit line names in the engine: a container, by its name when the last
+/// list had it, or all its volumes.
+fn audited(containers: &Containers, task: &EngineTask) -> String {
+    match task {
+        EngineTask::Operate(_, id) | EngineTask::Reveal(id) => {
+            let name = containers.name_of(id);
+            name.unwrap_or_else(|| id.as_str().to_owned())
+        }
+        EngineTask::VolumeSizes => "volumes".to_owned(),
     }
 }
 
 async fn here(
     containers: &Containers,
     cmd: &Command,
-    (EngineTarget { engine, id, .. }, action): (&EngineTarget, EngineAction),
+    EngineTarget { engine, task, .. }: &EngineTarget,
     who: &SocketAudit,
 ) -> serde_json::Value {
-    let name = containers.name_of(id);
-    let container = name.as_deref().unwrap_or(id.as_str());
-    who.record_engine(cmd, Some((engine.as_str(), container)));
-    let done = match action {
-        EngineAction::Operate(operation) => {
-            let done = containers.operate(engine, id, operation).await;
+    who.record_engine(cmd, Some((engine.as_str(), &audited(containers, task))));
+    let done = match task {
+        EngineTask::Operate(operation, id) => {
+            let done = containers.operate(engine, id, *operation).await;
             done.map(|()| serde_json::json!({ "status": "ok" }))
         }
-        EngineAction::Reveal => {
+        EngineTask::Reveal(id) => {
             let values = containers.reveal(engine, id).await;
             values.map(|values| serde_json::json!({ "status": "ok", "values": values }))
+        }
+        EngineTask::VolumeSizes => {
+            let sizes = containers.volume_sizes(engine).await;
+            sizes.map(|sizes| serde_json::json!({ "status": "ok", "sizes": sizes }))
         }
     };
     match done {
@@ -138,7 +153,8 @@ async fn on_peer(
     match client::operate(peer, me, &relayed, &ForPage::new(who.device, own)).await {
         Ok(reply) => reply,
         Err(NoReply::NotSent(why)) => {
-            who.record_not_sent(cmd, (target.engine.as_str(), target.id.as_str()), daemon);
+            let named = audited(&ctx.containers, &target.task);
+            who.record_not_sent(cmd, (target.engine.as_str(), &named), daemon);
             failure_reply(&DaemonFailure::ContainersNotSent.failure(&[("why", &why)]))
         }
         Err(NoReply::Unknown) => {

@@ -1,0 +1,12 @@
+{
+  "Name": "shop_data",
+  "Driver": "local",
+  "Mountpoint": "/var/lib/docker/volumes/shop_data/_data",
+  "CreatedAt": "2026-11-02T10:00:00Z",
+  "Labels": {
+    "com.docker.compose.project": "shop",
+    "com.docker.compose.volume": "forbidden-label"
+  },
+  "Options": null,
+  "Scope": "local"
+}

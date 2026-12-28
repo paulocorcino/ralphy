@@ -133,7 +133,8 @@ pub fn spawn_argv(verb: Verb, payload: &serde_json::Value) -> Result<Vec<String>
         | Verb::EngineContainerStart
         | Verb::EngineContainerStop
         | Verb::EngineContainerRestart
-        | Verb::EngineContainerReveal => Err(ArgvError::BadParam("verb")),
+        | Verb::EngineContainerReveal
+        | Verb::EngineVolumeSize => Err(ArgvError::BadParam("verb")),
     }
 }
 

@@ -1,0 +1,27 @@
+{
+  "Id": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "Name": "/restore",
+  "Config": {
+    "Env": [
+      "PASSWORD=forbidden-env"
+    ]
+  },
+  "Mounts": [
+    {
+      "Type": "volume",
+      "Name": "shop_data",
+      "Source": "/var/lib/docker/volumes/shop_data/_data",
+      "Destination": "/restore",
+      "RW": false
+    }
+  ],
+  "NetworkSettings": {
+    "Networks": {
+      "shop_default": {
+        "NetworkID": "",
+        "IPAddress": "",
+        "Aliases": null
+      }
+    }
+  }
+}

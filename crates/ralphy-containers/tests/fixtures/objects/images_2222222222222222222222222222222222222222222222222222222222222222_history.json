@@ -1,0 +1,34 @@
+[
+  {
+    "Id": "<missing>",
+    "Created": 1798000000,
+    "CreatedBy": "CMD [\"node\" \"server.js\"]",
+    "Tags": null,
+    "Size": 0,
+    "Comment": "buildkit.dockerfile.v0"
+  },
+  {
+    "Id": "<missing>",
+    "Created": 1797999999,
+    "CreatedBy": "ENV API_TOKEN=forbidden-build",
+    "Tags": null,
+    "Size": 0,
+    "Comment": "buildkit.dockerfile.v0"
+  },
+  {
+    "Id": "<missing>",
+    "Created": 1795000000,
+    "CreatedBy": "CMD [\"node\"]",
+    "Tags": null,
+    "Size": 0,
+    "Comment": "buildkit.dockerfile.v0"
+  },
+  {
+    "Id": "<missing>",
+    "Created": 1794999999,
+    "CreatedBy": "ADD rootfs.tar.gz / # buildkit",
+    "Tags": null,
+    "Size": 193000000,
+    "Comment": "buildkit.dockerfile.v0"
+  }
+]

@@ -1,6 +1,6 @@
 //! The origin of one container: what made it, what it changed and what it reaches.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 use bollard::models::{ContainerInspectResponse, ContainerSummary};
 use bollard::models::{ImageConfig, ImageHistoryResponseItem, Network};
@@ -92,30 +92,13 @@ pub(crate) fn container_origin(read: Read, most: usize) -> (ContainerOrigin, Lab
     let image = read.image;
     let of_image = image.as_ref().map(|image| &image.config);
     let given = run::Given::of(read.kind, &config, &host, of_image);
-    let known = dockerfile::Known {
-        variables: names(config.env.as_ref()),
-        labels: config
-            .labels
-            .iter()
-            .flatten()
-            .map(|(key, _)| key.clone())
-            .collect(),
-        command: of_image
-            .and_then(|image| image.cmd.clone())
-            .unwrap_or_default(),
-        has_entrypoint: of_image
-            .and_then(|image| image.entrypoint.as_ref())
-            .is_some_and(|words| !words.is_empty()),
-    };
-    let rebuilt = image.as_ref();
-    let rebuilt =
-        rebuilt.and_then(|image| dockerfile::rebuilt(&image.history, image.base.as_ref(), &known));
-    let (layers, rebuilt) = rebuilt.unzip();
+    let labels = config.labels.as_ref();
+    let (layers, rebuilt) = history_of(image.as_ref(), config.env.as_ref(), labels);
     let changes = read.changes;
     let is_cut = detail.truncated || changes.as_ref().is_some_and(|(_, is_cut)| *is_cut);
     let origin = ContainerOrigin {
         compose: detail.compose.clone(),
-        layers: layers.unwrap_or_default(),
+        layers,
         rebuilt,
         run: run::run_command(read.kind, &detail, &given),
         run_shell: RunShell::of_this_host(),
@@ -128,7 +111,38 @@ pub(crate) fn container_origin(read: Read, most: usize) -> (ContainerOrigin, Lab
         ),
         truncated: is_cut,
     };
-    (cut(origin, most), label_paths(&config, of_image))
+    (
+        cut(origin, most),
+        label_paths(config.labels.as_ref(), of_image),
+    )
+}
+
+/// The layers of `image`, and the Dockerfile that its history gives. A container or
+/// an image has the `environment` and the `labels` that mark what a line may show.
+pub(crate) fn history_of(
+    image: Option<&Image>,
+    environment: Option<&Vec<String>>,
+    labels: Option<&HashMap<String, String>>,
+) -> (Vec<Layer>, Option<RebuiltDockerfile>) {
+    let of_image = image.map(|image| &image.config);
+    let known = dockerfile::Known {
+        variables: names(environment),
+        labels: labels
+            .into_iter()
+            .flatten()
+            .map(|(key, _)| key.clone())
+            .collect(),
+        command: of_image
+            .and_then(|image| image.cmd.clone())
+            .unwrap_or_default(),
+        has_entrypoint: of_image
+            .and_then(|image| image.entrypoint.as_ref())
+            .is_some_and(|words| !words.is_empty()),
+    };
+    let rebuilt =
+        image.and_then(|image| dockerfile::rebuilt(&image.history, image.base.as_ref(), &known));
+    let (layers, rebuilt) = rebuilt.unzip();
+    (layers.unwrap_or_default(), rebuilt)
 }
 
 fn names(environment: Option<&Vec<String>>) -> BTreeSet<String> {
@@ -141,11 +155,12 @@ fn names(environment: Option<&Vec<String>>) -> BTreeSet<String> {
     names.map(str::to_owned).collect()
 }
 
-fn label_paths(
-    config: &bollard::models::ContainerConfig,
+/// The paths that the `labels` of a container name, for one that runs `image`.
+pub(crate) fn label_paths(
+    labels: Option<&HashMap<String, String>>,
     image: Option<&ImageConfig>,
 ) -> LabelPaths {
-    let label = |key: &str| config.labels.as_ref()?.get(key).cloned();
+    let label = |key: &str| labels?.get(key).cloned();
     let files = label(COMPOSE_FILES).unwrap_or_default();
     // The container of any service has the label, but only an image that compose built.
     let built = image.and_then(|image| image.labels.as_ref()?.get(COMPOSE_SERVICE).cloned());

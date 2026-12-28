@@ -1,0 +1,139 @@
+[
+  {
+    "Id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "Names": [
+      "/shop-db-1"
+    ],
+    "Image": "shop-db-1",
+    "ImageID": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+    "Command": "serve --key=forbidden-argument",
+    "Created": 1798000000,
+    "State": "running",
+    "Status": "Up 2 hours",
+    "Ports": [
+      {
+        "IP": "127.0.0.1",
+        "PrivatePort": 5432,
+        "PublicPort": 15432,
+        "Type": "tcp"
+      }
+    ],
+    "Labels": {
+      "com.docker.compose.project": "shop",
+      "com.docker.compose.project.config_files": "/srv/shop/compose.yaml",
+      "com.docker.compose.project.working_dir": "/srv/shop",
+      "com.docker.compose.service": "db",
+      "token": "forbidden-label"
+    },
+    "NetworkSettings": {
+      "Networks": {
+        "shop_default": {
+          "NetworkID": "7777777777777777777777777777777777777777777777777777777777777777",
+          "IPAddress": "172.20.0.2",
+          "Aliases": null
+        }
+      }
+    },
+    "Mounts": [
+      {
+        "Type": "volume",
+        "Name": "shop_data",
+        "Source": "/var/lib/docker/volumes/shop_data/_data",
+        "Destination": "/var/lib/postgresql/data",
+        "RW": true
+      }
+    ]
+  },
+  {
+    "Id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "Names": [
+      "/shop-api-1"
+    ],
+    "Image": "shop-api-1",
+    "ImageID": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+    "Command": "serve --key=forbidden-argument",
+    "Created": 1798000000,
+    "State": "running",
+    "Status": "Up 2 hours",
+    "Ports": [],
+    "Labels": {
+      "com.docker.compose.project": "shop",
+      "com.docker.compose.project.config_files": "/srv/shop/compose.yaml",
+      "com.docker.compose.project.working_dir": "/srv/shop",
+      "com.docker.compose.service": "api"
+    },
+    "NetworkSettings": {
+      "Networks": {
+        "shop_default": {
+          "NetworkID": "7777777777777777777777777777777777777777777777777777777777777777",
+          "IPAddress": "172.20.0.3",
+          "Aliases": null
+        }
+      }
+    },
+    "Mounts": [
+      {
+        "Type": "bind",
+        "Source": "/forbidden-source",
+        "Destination": "/app",
+        "RW": true
+      }
+    ]
+  },
+  {
+    "Id": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "Names": [
+      "/restore"
+    ],
+    "Image": "restore",
+    "ImageID": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+    "Command": "serve --key=forbidden-argument",
+    "Created": 1798000000,
+    "State": "exited",
+    "Status": "Exited (0) 2 days ago",
+    "Ports": [],
+    "Labels": {},
+    "NetworkSettings": {
+      "Networks": {
+        "shop_default": {
+          "NetworkID": "",
+          "IPAddress": "",
+          "Aliases": null
+        }
+      }
+    },
+    "Mounts": [
+      {
+        "Type": "volume",
+        "Name": "shop_data",
+        "Source": "/var/lib/docker/volumes/shop_data/_data",
+        "Destination": "/restore",
+        "RW": false
+      }
+    ]
+  },
+  {
+    "Id": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "Names": [
+      "/keycloak"
+    ],
+    "Image": "keycloak",
+    "ImageID": "3333333333333333333333333333333333333333333333333333333333333333",
+    "Command": "serve --key=forbidden-argument",
+    "Created": 1798000000,
+    "State": "running",
+    "Status": "Up 2 hours",
+    "Ports": [],
+    "Labels": {},
+    "NetworkSettings": {
+      "Networks": {
+        "lab": {
+          "NetworkID": "lab",
+          "IPAddress": "10.89.0.2",
+          "Aliases": null
+        }
+      }
+    },
+    "Mounts": null
+  }
+]

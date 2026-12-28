@@ -3,7 +3,7 @@
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use ralphy_containers::{ContainerOperation, Engine, EngineAnswer};
+use ralphy_containers::{ContainerOperation, Engine, EngineAnswer, ObjectKind};
 use ralphy_containers::{EngineError, EngineKind, FoundEngine, IsEnding};
 
 use super::engines::Engines;
@@ -116,6 +116,14 @@ impl Row {
         match self.lost() {
             Some(failure) => failure,
             None => self.engine.read().await,
+        }
+    }
+
+    /// The engine and its objects now, as [`Row::read`].
+    pub(super) async fn read_objects(self, what: ObjectKind) -> EngineAnswer {
+        match self.lost() {
+            Some(failure) => failure,
+            None => self.engine.read_objects(what).await,
         }
     }
 

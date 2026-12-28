@@ -19,6 +19,7 @@ mod feed;
 mod fleet;
 mod followed;
 mod ids;
+mod objects;
 mod one;
 mod operate;
 mod origin;
@@ -194,13 +195,16 @@ impl Containers {
         if !self.enabled() {
             return Ok(View::Off([]));
         }
-        let found = self.found_by(which).await?;
-        let answers = followed::rows(&found, &self.followed())
-            .into_iter()
-            .map(followed::Row::read);
+        let answers = self.rows(which).await?.into_iter().map(followed::Row::read);
         let answers = join_all(answers).await;
         self.names.keep(&answers);
         Ok(View::On(answers))
+    }
+
+    /// The engines of one read.
+    async fn rows(&self, which: Search) -> anyhow::Result<Vec<followed::Row>> {
+        let found = self.found_by(which).await?;
+        Ok(followed::rows(&found, &self.followed()))
     }
 }
 

@@ -4,9 +4,12 @@
 //! asks for this daemon only. `fresh=1` asks for a new search, and `only=state` for
 //! the switch of this daemon alone, with no engine.
 //!
+//! `kind=images|volumes|networks` asks for those in place of the containers.
+//!
 //! `GET /api/containers/detail?daemon=&engine=&id=`: one container of this daemon,
-//! or of the peer that `daemon` names. `GET /api/containers/origin`, with the same
-//! query, answers where it comes from and what it reaches.
+//! or of the peer that `daemon` names; with `kind`, one object of that kind.
+//! `GET /api/containers/origin`, with the same query, answers where a container
+//! comes from and what it reaches.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -16,6 +19,7 @@ use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Extension, Json, Router};
+use ralphy_containers::ObjectKind;
 
 use super::{Caller, RouterShared};
 use crate::containers::{Containers, EngineKey, ObjectId, OneRead, Search, View};
@@ -34,6 +38,8 @@ struct ContainersQuery {
     local: Option<u32>,
     fresh: Option<u32>,
     only: Option<Only>,
+    /// The images, the volumes or the networks in place of the containers.
+    kind: Option<ObjectKind>,
 }
 
 /// The one part of the reply that a caller can ask alone.
@@ -65,6 +71,8 @@ struct DetailQuery {
     engine: String,
     #[serde(default)]
     id: String,
+    /// What `id` is of, for a detail; `None` is a container.
+    kind: Option<ObjectKind>,
 }
 
 /// What is read of one container.
@@ -125,7 +133,10 @@ async fn view(containers: &Containers, query: &ContainersQuery) -> anyhow::Resul
     };
     match query.only {
         Some(Only::State) => Ok(containers.switch()),
-        None => containers.read(search).await,
+        None => match query.kind {
+            Some(what) => containers.read_objects(search, what).await,
+            None => containers.read(search).await,
+        },
     }
 }
 
@@ -157,7 +168,7 @@ async fn joined(
     let peers = &shared.peers;
     let (own, others) = tokio::join!(
         own_row(shared, query, headers),
-        peers.hosts(query.fresh == Some(1), device)
+        peers.hosts((query.fresh == Some(1), query.kind), device)
     );
     let own = own.and_then(|row| Ok(serde_json::from_value(serde_json::to_value(row)?)?));
     // The rows of the peers are there also when this daemon could not read its own.
@@ -206,9 +217,18 @@ async fn own_part(
     (engine, id): (EngineKey, ObjectId),
     headers: &HeaderMap,
 ) -> Response {
+    let what = query.kind;
     let asked = (peers.daemon_id.clone(), query);
     match part {
-        Part::Detail => one_reply(containers.detail(&engine, &id).await, asked, headers),
+        Part::Detail => match what {
+            Some(what) => {
+                let detail = containers
+                    .object_detail(&engine, (what, &id), registry)
+                    .await;
+                one_reply(detail, asked, headers)
+            }
+            None => one_reply(containers.detail(&engine, &id).await, asked, headers),
+        },
         Part::Origin => {
             let origin = containers.origin(&engine, &id, registry).await;
             one_reply(origin, asked, headers)
@@ -296,7 +316,11 @@ async fn get_part(
     caller: Option<Extension<Caller>>,
     headers: HeaderMap,
 ) -> Response {
-    let ids = (EngineKey::parse(&query.engine), ObjectId::parse(&query.id));
+    let id = match (part, query.kind) {
+        (Part::Detail, Some(what)) => ObjectId::of_kind(what, &query.id),
+        (Part::Detail, None) | (Part::Origin, _) => ObjectId::parse(&query.id),
+    };
+    let ids = (EngineKey::parse(&query.engine), id);
     let is_own = query.daemon.is_none() || query.daemon == shared.peers.daemon_id;
     if !is_own && !is_operator(&headers) {
         return bad_target(StatusCode::NOT_FOUND);

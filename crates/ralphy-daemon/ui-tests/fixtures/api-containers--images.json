@@ -1,0 +1,206 @@
+{
+  "daemons": [
+    {
+      "daemon": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      "engines": [
+        {
+          "containers": [],
+          "cpus": 12,
+          "experimental": false,
+          "id": "11111111-2222-4333-8444-555555555555",
+          "images": [
+            {
+              "containers": [
+                {
+                  "id": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                  "name": "restore",
+                  "state": "exited",
+                  "status": "Exited (0) 2 days ago"
+                },
+                {
+                  "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "name": "shop-db-1",
+                  "state": "running",
+                  "status": "Up 2 hours"
+                }
+              ],
+              "created": 1797000000,
+              "id": "1111111111111111111111111111111111111111111111111111111111111111",
+              "images": [],
+              "size": 438000000,
+              "tags": [
+                "postgres:17"
+              ]
+            },
+            {
+              "containers": [
+                {
+                  "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                  "name": "shop-api-1",
+                  "state": "running",
+                  "status": "Up 2 hours"
+                }
+              ],
+              "created": 1798000000,
+              "id": "2222222222222222222222222222222222222222222222222222222222222222",
+              "images": [],
+              "size": 412000000,
+              "tags": [
+                "shop-api:dev"
+              ]
+            },
+            {
+              "containers": [
+                {
+                  "id": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+                  "name": "keycloak",
+                  "state": "running",
+                  "status": "Up 2 hours"
+                }
+              ],
+              "created": 1796500000,
+              "id": "3333333333333333333333333333333333333333333333333333333333333333",
+              "images": [],
+              "size": 454000000,
+              "tags": [
+                "keycloak:26"
+              ]
+            },
+            {
+              "containers": [],
+              "created": 1797900000,
+              "id": "4444444444444444444444444444444444444444444444444444444444444444",
+              "images": [],
+              "size": 1800000000,
+              "tags": []
+            },
+            {
+              "containers": [],
+              "created": 1795000000,
+              "id": "5555555555555555555555555555555555555555555555555555555555555555",
+              "images": [
+                {
+                  "id": "2222222222222222222222222222222222222222222222222222222222222222",
+                  "name": "shop-api:dev"
+                }
+              ],
+              "size": 193000000,
+              "tags": [
+                "node:22-slim"
+              ]
+            }
+          ],
+          "kind": "wsl-containers",
+          "limited": false,
+          "memory": 16729772032,
+          "more": 0,
+          "runs_here": true,
+          "state": "ready",
+          "version": "25.0.3"
+        }
+      ],
+      "state": "on"
+    },
+    {
+      "daemon": "01ARZ3NDEKTSV4RRFFQ69G5FB1",
+      "engines": [
+        {
+          "containers": [],
+          "cpus": 12,
+          "experimental": false,
+          "id": "11111111-2222-4333-8444-555555555555",
+          "images": [
+            {
+              "containers": [
+                {
+                  "id": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                  "name": "restore",
+                  "state": "exited",
+                  "status": "Exited (0) 2 days ago"
+                },
+                {
+                  "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "name": "shop-db-1",
+                  "state": "running",
+                  "status": "Up 2 hours"
+                }
+              ],
+              "created": 1797000000,
+              "id": "1111111111111111111111111111111111111111111111111111111111111111",
+              "images": [],
+              "size": 438000000,
+              "tags": [
+                "postgres:17"
+              ]
+            },
+            {
+              "containers": [
+                {
+                  "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                  "name": "shop-api-1",
+                  "state": "running",
+                  "status": "Up 2 hours"
+                }
+              ],
+              "created": 1798000000,
+              "id": "2222222222222222222222222222222222222222222222222222222222222222",
+              "images": [],
+              "size": 412000000,
+              "tags": [
+                "shop-api:dev"
+              ]
+            },
+            {
+              "containers": [
+                {
+                  "id": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+                  "name": "keycloak",
+                  "state": "running",
+                  "status": "Up 2 hours"
+                }
+              ],
+              "created": 1796500000,
+              "id": "3333333333333333333333333333333333333333333333333333333333333333",
+              "images": [],
+              "size": 454000000,
+              "tags": [
+                "keycloak:26"
+              ]
+            },
+            {
+              "containers": [],
+              "created": 1797900000,
+              "id": "4444444444444444444444444444444444444444444444444444444444444444",
+              "images": [],
+              "size": 1800000000,
+              "tags": []
+            },
+            {
+              "containers": [],
+              "created": 1795000000,
+              "id": "5555555555555555555555555555555555555555555555555555555555555555",
+              "images": [
+                {
+                  "id": "2222222222222222222222222222222222222222222222222222222222222222",
+                  "name": "shop-api:dev"
+                }
+              ],
+              "size": 193000000,
+              "tags": [
+                "node:22-slim"
+              ]
+            }
+          ],
+          "kind": "wsl-containers",
+          "limited": false,
+          "memory": 16729772032,
+          "more": 0,
+          "runs_here": true,
+          "state": "ready",
+          "version": "25.0.3"
+        }
+      ],
+      "state": "on"
+    }
+  ]
+}

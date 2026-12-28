@@ -1,0 +1,134 @@
+{
+  "daemons": [
+    {
+      "daemon": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      "engines": [
+        {
+          "containers": [],
+          "cpus": 12,
+          "experimental": false,
+          "id": "11111111-2222-4333-8444-555555555555",
+          "kind": "wsl-containers",
+          "limited": false,
+          "memory": 16729772032,
+          "more": 0,
+          "runs_here": true,
+          "state": "ready",
+          "version": "25.0.3",
+          "volumes": [
+            {
+              "containers": [
+                {
+                  "id": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                  "name": "restore",
+                  "state": "exited",
+                  "status": "Exited (0) 2 days ago"
+                },
+                {
+                  "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "name": "shop-db-1",
+                  "state": "running",
+                  "status": "Up 2 hours"
+                }
+              ],
+              "created": 1793613600,
+              "driver": "guest",
+              "name": "shop_data",
+              "project": "shop",
+              "size": null
+            },
+            {
+              "containers": [
+                {
+                  "id": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+                  "name": "keycloak",
+                  "state": "running",
+                  "status": "Up 2 hours"
+                }
+              ],
+              "created": 1793613600,
+              "driver": "guest",
+              "name": "kc-data",
+              "project": null,
+              "size": null
+            },
+            {
+              "containers": [],
+              "created": 1793613600,
+              "driver": "vhd",
+              "name": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+              "project": null,
+              "size": null
+            }
+          ]
+        }
+      ],
+      "state": "on"
+    },
+    {
+      "daemon": "01ARZ3NDEKTSV4RRFFQ69G5FB1",
+      "engines": [
+        {
+          "containers": [],
+          "cpus": 12,
+          "experimental": false,
+          "id": "11111111-2222-4333-8444-555555555555",
+          "kind": "wsl-containers",
+          "limited": false,
+          "memory": 16729772032,
+          "more": 0,
+          "runs_here": true,
+          "state": "ready",
+          "version": "25.0.3",
+          "volumes": [
+            {
+              "containers": [
+                {
+                  "id": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                  "name": "restore",
+                  "state": "exited",
+                  "status": "Exited (0) 2 days ago"
+                },
+                {
+                  "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "name": "shop-db-1",
+                  "state": "running",
+                  "status": "Up 2 hours"
+                }
+              ],
+              "created": 1793613600,
+              "driver": "guest",
+              "name": "shop_data",
+              "project": "shop",
+              "size": null
+            },
+            {
+              "containers": [
+                {
+                  "id": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+                  "name": "keycloak",
+                  "state": "running",
+                  "status": "Up 2 hours"
+                }
+              ],
+              "created": 1793613600,
+              "driver": "guest",
+              "name": "kc-data",
+              "project": null,
+              "size": null
+            },
+            {
+              "containers": [],
+              "created": 1793613600,
+              "driver": "vhd",
+              "name": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+              "project": null,
+              "size": null
+            }
+          ]
+        }
+      ],
+      "state": "on"
+    }
+  ]
+}

@@ -14,10 +14,12 @@ mod limits;
 mod list;
 mod live;
 mod logs;
+mod objects;
 mod operation;
 mod origin;
 mod place;
 mod program;
+mod raw;
 mod said;
 mod search;
 mod settings;
@@ -51,6 +53,11 @@ pub use shown::{
     Masked, Mount, Port, Protocol, ResourceLimits, Restart, RestartPolicy, Variable,
 };
 pub use shown::{ContainerValues, RevealedLabel, RevealedMount, RevealedVariable, SecretText};
+pub use shown::{
+    EngineImage, EngineNetwork, EngineVolume, ImageDetail, NamedImage, NetworkDetail,
+    NetworkMember, ObjectDetail, ObjectKind, Objects, UsingContainer, VolumeDetail, VolumeMount,
+    VolumeSize,
+};
 pub use state::{EngineReason, EngineState};
 pub use transport::Transport;
 pub use tunnel::{TunnelCommand, TunnelEnd};

@@ -100,5 +100,6 @@ impl Verb {
         Verb::EngineContainerStop,
         Verb::EngineContainerRestart,
         Verb::EngineContainerReveal,
+        Verb::EngineVolumeSize,
     ];
 }

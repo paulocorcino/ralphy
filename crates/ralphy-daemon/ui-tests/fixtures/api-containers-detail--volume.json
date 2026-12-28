@@ -1,0 +1,53 @@
+{
+  "daemon": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+  "engine": "11111111-2222-4333-8444-555555555555",
+  "id": "kc-data",
+  "state": "ready",
+  "volume": {
+    "compose": null,
+    "containers": [
+      {
+        "destination": "/opt/data",
+        "id": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "name": "keycloak",
+        "read_only": false,
+        "state": "running",
+        "status": "Up 2 hours"
+      }
+    ],
+    "created": 1793613600,
+    "driver": "guest",
+    "labels": [
+      {
+        "key": "owner",
+        "value": {
+          "masked": true
+        }
+      }
+    ],
+    "mount_point": "/var/lib/docker/volumes/kc-data/_data",
+    "name": "kc-data",
+    "options": [
+      {
+        "key": "device",
+        "value": {
+          "masked": true
+        }
+      },
+      {
+        "key": "o",
+        "value": {
+          "masked": true
+        }
+      },
+      {
+        "key": "type",
+        "value": {
+          "masked": true
+        }
+      }
+    ],
+    "scope": "local",
+    "truncated": false
+  }
+}

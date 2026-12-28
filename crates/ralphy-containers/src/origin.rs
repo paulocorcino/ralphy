@@ -59,7 +59,10 @@ impl Engine {
     }
 
     /// A part that the answer can go without: `None` when it fails or takes long.
-    async fn extra<T>(&self, part: impl Future<Output = Result<T, EngineError>>) -> Option<T> {
+    pub(crate) async fn extra<T>(
+        &self,
+        part: impl Future<Output = Result<T, EngineError>>,
+    ) -> Option<T> {
         match tokio::time::timeout(self.limits().extra, part).await {
             Ok(Ok(part)) => Some(part),
             Ok(Err(_)) | Err(_) => None,
@@ -67,7 +70,7 @@ impl Engine {
     }
 
     /// `None` when the engine has no image `id`.
-    async fn image(&self, id: &str) -> Result<Option<Image>, EngineError> {
+    pub(crate) async fn image(&self, id: &str) -> Result<Option<Image>, EngineError> {
         if id.is_empty() {
             return Ok(None);
         }
@@ -85,7 +88,10 @@ impl Engine {
         }))
     }
 
-    async fn history(&self, id: &str) -> Result<Vec<ImageHistoryResponseItem>, EngineError> {
+    pub(crate) async fn history(
+        &self,
+        id: &str,
+    ) -> Result<Vec<ImageHistoryResponseItem>, EngineError> {
         self.call(self.docker().image_history(id)).await
     }
 
@@ -122,7 +128,7 @@ impl Engine {
 }
 
 /// `None` for an answer that says that the engine has no such thing.
-fn if_there<T>(answer: Result<T, EngineError>) -> Result<Option<T>, EngineError> {
+pub(crate) fn if_there<T>(answer: Result<T, EngineError>) -> Result<Option<T>, EngineError> {
     match answer {
         Ok(answer) => Ok(Some(answer)),
         Err(error) if *error.cause() == EngineCause::Refused { status: 404 } => Ok(None),
@@ -131,7 +137,10 @@ fn if_there<T>(answer: Result<T, EngineError>) -> Result<Option<T>, EngineError>
 }
 
 /// Whether `base` is a history that `history` goes on from.
-fn is_older_end(base: &[ImageHistoryResponseItem], history: &[ImageHistoryResponseItem]) -> bool {
+pub(crate) fn is_older_end(
+    base: &[ImageHistoryResponseItem],
+    history: &[ImageHistoryResponseItem],
+) -> bool {
     let key = |entry: &ImageHistoryResponseItem| (entry.created, entry.created_by.clone());
     !base.is_empty()
         && base.len() < history.len()

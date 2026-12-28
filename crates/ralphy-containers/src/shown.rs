@@ -16,6 +16,7 @@ use crate::EngineKind;
 
 mod detail;
 mod load;
+mod objects;
 pub(crate) mod origin;
 mod removal;
 mod size;
@@ -30,6 +31,15 @@ pub use detail::{
 };
 pub(crate) use load::container_load;
 pub use load::{ContainerLoad, LoadSample};
+pub(crate) use objects::{
+    built_images, image_detail, images, network_detail, networks, plain_id, volume_detail, volumes,
+    Aliases, Used,
+};
+pub use objects::{
+    EngineImage, EngineNetwork, EngineVolume, ImageDetail, NamedImage, NetworkDetail,
+    NetworkMember, ObjectDetail, ObjectKind, Objects, UsingContainer, VolumeDetail, VolumeMount,
+    VolumeSize,
+};
 pub use origin::{
     Change, ChangeKind, ContainerNetwork, ContainerOrigin, LabelPaths, Layer, Neighbor,
     RebuiltDockerfile, RebuiltLine, RunShell,

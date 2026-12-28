@@ -15,6 +15,8 @@ pub(crate) enum OneRead<T> {
     Ready(T),
     /// The engine has no container with this ID.
     NoContainer,
+    /// The engine has no image, volume or network with this ID.
+    NoObject,
     /// This daemon has no engine with this ID.
     NoEngine,
     NotRead {

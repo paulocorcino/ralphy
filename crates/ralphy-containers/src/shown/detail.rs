@@ -191,7 +191,7 @@ fn program(path: Option<&str>, arguments: Option<&[String]>) -> Option<Command> 
 }
 
 /// `None` for the year 1, which is how the engine writes "never".
-fn seconds(time: &str) -> Option<i64> {
+pub(super) fn seconds(time: &str) -> Option<i64> {
     let time: jiff::Timestamp = time.parse().ok()?;
     Some(time.as_second()).filter(|at| *at > 0)
 }
@@ -314,7 +314,7 @@ fn environment(config: &ContainerConfig) -> Vec<Variable> {
     entries.map(variable).collect()
 }
 
-fn marked(labels: &HashMap<String, String>) -> Vec<Label> {
+pub(super) fn marked(labels: &HashMap<String, String>) -> Vec<Label> {
     let mut labels: Vec<Label> = labels
         .iter()
         .map(|(key, value)| Label {
@@ -326,7 +326,7 @@ fn marked(labels: &HashMap<String, String>) -> Vec<Label> {
     labels
 }
 
-fn sorted(names: impl Iterator<Item = String>) -> Vec<String> {
+pub(super) fn sorted(names: impl Iterator<Item = String>) -> Vec<String> {
     let mut names: Vec<String> = names.collect();
     names.sort();
     names

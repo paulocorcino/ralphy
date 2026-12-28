@@ -1,0 +1,67 @@
+[
+  {
+    "Id": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+    "ParentId": "",
+    "RepoTags": [
+      "postgres:17"
+    ],
+    "RepoDigests": [],
+    "Created": 1797000000,
+    "Size": 438000000,
+    "SharedSize": -1,
+    "Containers": -1,
+    "Labels": null
+  },
+  {
+    "Id": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+    "ParentId": "",
+    "RepoTags": [
+      "shop-api:dev"
+    ],
+    "RepoDigests": [],
+    "Created": 1798000000,
+    "Size": 412000000,
+    "SharedSize": -1,
+    "Containers": -1,
+    "Labels": null
+  },
+  {
+    "Id": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+    "ParentId": "",
+    "RepoTags": [
+      "keycloak:26"
+    ],
+    "RepoDigests": [],
+    "Created": 1796500000,
+    "Size": 454000000,
+    "SharedSize": -1,
+    "Containers": -1,
+    "Labels": null
+  },
+  {
+    "Id": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+    "ParentId": "",
+    "RepoTags": [
+      "<none>:<none>"
+    ],
+    "RepoDigests": [],
+    "Created": 1797900000,
+    "Size": 1800000000,
+    "SharedSize": -1,
+    "Containers": -1,
+    "Labels": null
+  },
+  {
+    "Id": "sha256:5555555555555555555555555555555555555555555555555555555555555555",
+    "ParentId": "",
+    "RepoTags": [
+      "node:22-slim"
+    ],
+    "RepoDigests": [],
+    "Created": 1795000000,
+    "Size": 193000000,
+    "SharedSize": -1,
+    "Containers": -1,
+    "Labels": null
+  }
+]

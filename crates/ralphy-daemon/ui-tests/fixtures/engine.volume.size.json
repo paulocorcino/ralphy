@@ -1,0 +1,13 @@
+{
+  "sizes": [
+    {
+      "name": "shop_data",
+      "size": 1400000000
+    },
+    {
+      "name": "kc-data",
+      "size": 310000000
+    }
+  ],
+  "status": "ok"
+}

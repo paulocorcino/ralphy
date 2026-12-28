@@ -11,6 +11,7 @@ mod ending;
 mod live;
 mod logs;
 mod lost;
+mod objects;
 mod operations;
 mod origin;
 mod peer_reads;

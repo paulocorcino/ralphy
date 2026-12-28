@@ -254,4 +254,5 @@ import "./wb-containers-hosts.test.mjs";
 import "./wb-containers-origin.test.mjs";
 import "./wb-containers-network.test.mjs";
 import "./wb-containers-stats.test.mjs";
+import "./wb-containers-objects.test.mjs";
 import "./wb-console-ephemeral.test.mjs";

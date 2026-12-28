@@ -13,6 +13,7 @@ mod list;
 mod live;
 mod log_lines;
 mod logs;
+mod objects;
 mod operations;
 mod origin;
 mod restarts;

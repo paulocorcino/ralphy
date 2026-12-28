@@ -101,7 +101,8 @@ impl Verb {
             Verb::EngineContainerStart
             | Verb::EngineContainerStop
             | Verb::EngineContainerRestart
-            | Verb::EngineContainerReveal => EffectClass::Engine,
+            | Verb::EngineContainerReveal
+            | Verb::EngineVolumeSize => EffectClass::Engine,
         }
     }
 
