@@ -8,10 +8,10 @@
 --------------------------------------------------------------------------- */
 import { setMarkup } from "./wb-html.ts";
 import { need, needInput, required } from "./wb-dom-need.ts";
-import { formatSize } from "./wb-properties-format.ts";
 import { WBView, WRAP_COLUMN_MAX, WRAP_COLUMN_MIN, isWrapMode } from "./wb-client-view.ts";
 import type { WrapMode } from "./wb-client-view.ts";
 import type { EditorOptions, MonacoDisposable, MonacoEditor } from "./wb-monaco.ts";
+import { count, fileSizeParts, shortCount } from "./wb-number.ts";
 
 export type WrapSetting = { mode: WrapMode; column: number };
 
@@ -41,18 +41,6 @@ export function estimateTokens(chars: number) {
   return Math.ceil(chars / CHARS_PER_TOKEN);
 }
 
-/** `950`, `2.4k`, `150k`, `1.3M`: a count short enough for the bar. */
-export function shortCount(n: number) {
-  if (n < 1000) return String(n);
-  if (n < 1_000_000) return `${scaled(n / 1000)}k`;
-  return `${scaled(n / 1_000_000)}M`;
-}
-
-// One decimal under 10, none from there: `2.4`, `150`.
-function scaled(v: number) {
-  return v < 10 ? v.toFixed(1) : String(Math.round(v));
-}
-
 /** Reads an agent needs for `tokens`, at about 25k tokens a read. */
 export function readsFor(tokens: number) {
   return Math.max(1, Math.ceil(tokens / TOKENS_PER_READ));
@@ -62,13 +50,13 @@ export function readsFor(tokens: number) {
 export type Pieces = string[];
 
 /** `61 ln ≈74@100`: the lines, then the lines if cut at `column`. */
-export function linesText(count: number, wrapped: number, column: number): Pieces {
-  return [String(count), " ln ≈", String(wrapped), "@", String(column)];
+export function linesText(lines: number, wrapped: number, column: number): Pieces {
+  return [count(lines), " ln ≈", count(wrapped), "@", String(column)];
 }
 
 /** `≈150k tok (6 rd)`: the token estimate and the reads it takes. */
 export function tokensText(tokens: number): Pieces {
-  return ["≈" + shortCount(tokens), " tok (", String(readsFor(tokens)), " rd)"];
+  return ["≈" + shortCount(tokens), " tok (", count(readsFor(tokens)), " rd)"];
 }
 
 /** `sel 412 ch ≈103 tok`: what a selection holds. */
@@ -79,7 +67,7 @@ export function selectionText(chars: number): Pieces {
 
 /** `10.0 KB`: the number is the value, the unit is not. */
 function sizeText(bytes: number): Pieces {
-  const [value = "", unit = ""] = formatSize(bytes).split(" ");
+  const [value, unit] = fileSizeParts(bytes);
   return [value, " " + unit];
 }
 
@@ -169,9 +157,8 @@ function paintCursor(parts: Parts, ed: MonacoEditor) {
 function paintCounts(parts: Parts, ed: MonacoEditor, column: number) {
   const model = ed.getModel();
   if (!model) return;
-  const count = model.getLineCount();
   const wrapped = estimateWrappedLines(model.getLinesContent(), column, model.getOptions().tabSize);
-  paint(parts.doc, parts.lines, linesText(count, wrapped, column));
+  paint(parts.doc, parts.lines, linesText(model.getLineCount(), wrapped, column));
   paint(parts.doc, parts.tokens, tokensText(estimateTokens(model.getValueLength())));
   paint(parts.doc, parts.size, sizeText(new TextEncoder().encode(model.getValue()).length));
   paint(parts.doc, parts.eol, ["", model.getEOL() === "\r\n" ? "CRLF" : "LF"]);

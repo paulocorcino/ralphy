@@ -1,8 +1,8 @@
 // The stat row of the Performance sub-tab: the numbers of the selected item under
 // the large chart (ADR-0107 D14). Pure functions of the frames the tab keeps.
-import { gigabytes, rateParts } from "./wb-machine-load.ts";
 import { DASH, reasonText } from "./wb-machine-reason.ts";
 import type { UnknownReason } from "./wb-machine-reason.ts";
+import { count, gigabytes, rateParts } from "./wb-number.ts";
 import { gpuAt, sharesMemory } from "./wb-resources-gpu.ts";
 import {
   diskOf,
@@ -36,7 +36,6 @@ export type Stat = {
 };
 
 const NO_VOLUME = "No volume of this disk is known";
-const count = (n: number) => n.toLocaleString("en-US");
 
 type Why = UnknownReason | undefined;
 

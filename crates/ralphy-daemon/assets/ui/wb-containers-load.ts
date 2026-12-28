@@ -3,8 +3,8 @@
    tiles of the Stats tab (ADR-0105 D14, D20). Pure: no Alpine and no page. */
 import type { ChartData } from "./wb-chart.ts";
 import type { ContainerLoad, ContainersLoad, DaemonContainers } from "./wb-containers-wire.d.ts";
-import { memorySize, rateParts } from "./wb-machine-load.ts";
 import { DASH } from "./wb-machine-reason.ts";
+import { count, decimal, memorySize, rateParts } from "./wb-number.ts";
 
 /** Five minutes at one load sample every 5 s. */
 export const KEPT = 60;
@@ -146,7 +146,7 @@ export const idleTiles = (points: Point[]): Tile[] =>
 export function tilesOf(points: Point[]): Tile[] {
   const load = points.at(-1)?.load;
   if (load === undefined) return [];
-  const cpu = load.cpu === null ? DASH : `${load.cpu.toFixed(1)} %`;
+  const cpu = load.cpu === null ? DASH : `${decimal(load.cpu)} %`;
   return [
     { key: "cpu", label: "CPU", value: cpu, note: "", bar: "" },
     memoryTile(load),
@@ -154,7 +154,7 @@ export function tilesOf(points: Point[]): Tile[] {
     {
       key: "processes",
       label: "Processes",
-      value: load.pids === null ? DASH : String(load.pids),
+      value: load.pids === null ? DASH : count(load.pids),
       note: "PIDs",
       bar: "",
     },

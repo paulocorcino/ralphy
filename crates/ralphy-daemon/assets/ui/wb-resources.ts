@@ -20,7 +20,7 @@
 import { component, emptyRecord } from "./wb-alpine.ts";
 import { liveChartDeps, sparkline, timeChart } from "./wb-chart.ts";
 import type { Chart, ChartData, ChartDeps, SeriesSpec } from "./wb-chart.ts";
-import { cpuPercent, gigabytes, memoryPercent } from "./wb-machine-load.ts";
+import { cpuPercent, memoryPercent } from "./wb-machine-load.ts";
 import type { MeterEntry } from "./wb-machine-load.ts";
 import { DASH, reasonText } from "./wb-machine-reason.ts";
 import { RESOURCES_TAB } from "./wb-machine-store.ts";
@@ -32,6 +32,7 @@ import type {
   PortsFrame,
   TopSort,
 } from "./wb-machine-wire.d.ts";
+import { gigabytes } from "./wb-number.ts";
 import {
   deviceRows,
   framesIn,

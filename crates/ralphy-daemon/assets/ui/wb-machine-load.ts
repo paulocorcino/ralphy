@@ -4,6 +4,7 @@
 import { DASH, reasonText } from "./wb-machine-reason.ts";
 import type { UnknownReason } from "./wb-machine-reason.ts";
 import type { DetailFrame, DetailInterface, DetailVolume } from "./wb-machine-wire.d.ts";
+import { gigabytes, rateParts } from "./wb-number.ts";
 import { gpuLines } from "./wb-resources-gpu.ts";
 import type { GpuLine } from "./wb-resources-gpu.ts";
 
@@ -63,9 +64,6 @@ const RESERVED_WARN_AT = 90;
 const RESERVED_HIGH_AT = 95;
 /** The disks the load summary shows before the operator asks for all. */
 const SHOWN_DISKS = 3;
-const GIB = 1024 ** 3;
-const MIB = 1024 ** 2;
-const RATE_UNITS = ["B/s", "KB/s", "MB/s", "GB/s"];
 
 /** The level of a bar for `percent`; `null` is a value that is not known. */
 export function barLevel(percent: number | null): BarLevel {
@@ -78,29 +76,6 @@ export function barLevel(percent: number | null): BarLevel {
 /** The whole percentage of `used` in `whole`, at most 100. */
 function percentOf(used: number, whole: number): number {
   return whole > 0 ? Math.min(100, Math.round((used / whole) * 100)) : 0;
-}
-
-/** Bytes as GB of 1024³ bytes, with one decimal. */
-export function gigabytes(bytes: number): string {
-  return (bytes / GIB).toFixed(1);
-}
-
-/** Bytes of memory as a table cell shows them: `212 MB`, `1.2 GB`. */
-export function memorySize(bytes: number): string {
-  if (bytes >= GIB) return `${gigabytes(bytes)} GB`;
-  if (bytes >= MIB) return `${Math.round(bytes / MIB)} MB`;
-  return `${Math.round(bytes / 1024)} KB`;
-}
-
-/** Bytes per second as a number with one decimal and its unit, in steps of 1024. */
-export function rateParts(bytes: number): [string, string] {
-  let value = bytes;
-  let step = 0;
-  while (value >= 1024 && step < RATE_UNITS.length - 1) {
-    value /= 1024;
-    step += 1;
-  }
-  return [value.toFixed(1), RATE_UNITS[step] ?? "B/s"];
 }
 
 // A rate with its unit, or "—".

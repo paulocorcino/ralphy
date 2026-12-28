@@ -17,6 +17,7 @@ import type { LogEndReason } from "./wb-containers-wire.d.ts";
 import type { Selection } from "./wb-containers.ts";
 import type { LogTarget } from "./wb-daemon-subscriptions.ts";
 import { sendWindow } from "./wb-events.ts";
+import { count } from "./wb-number.ts";
 import { exactTime } from "./wb-time.ts";
 
 const ENDS: Record<LogEndReason, string> = {
@@ -316,13 +317,15 @@ export function wbContainersLogs() {
     foundText() {
       if (this.query === "") return "";
       if (this.found === 0) return "No match";
-      return this.place === 0 ? `${this.found} found` : `${this.place} of ${this.found}`;
+      return this.place === 0
+        ? `${count(this.found)} found`
+        : `${count(this.place)} of ${count(this.found)}`;
     },
     earlierText() {
       return this.loading ? "Loading…" : "Load earlier lines";
     },
     countText() {
-      return this.count === 1 ? "1 line" : `${this.count} lines`;
+      return this.count === 1 ? "1 line" : `${count(this.count)} lines`;
     },
   });
 }

@@ -4,6 +4,7 @@
 // it does not list in `uses` (ADR-0073 D4).
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
+import { inLocale } from "./browser-locale.mjs";
 import { loadComponent, partMarkup } from "./harness.mjs";
 import { askUpload, conflictFor, limitMb, pickFiles, REST_MS, restTracker, treeDrop } from "../assets/ui/wb-files-upload.ts";
 import { treeMenu } from "../assets/ui/wb-files-menu.ts";
@@ -60,6 +61,8 @@ test("the dialog refuses a file over the limit and marks the names that exist", 
   );
   assert.equal(state.uploadHasExisting(), true);
   assert.equal(state.uploadRowText(state.upload.rows[1]), "Over the upload limit");
+  const row = { name: "b.bin", size: 1.5 * MB, tooBig: false, exists: false };
+  assert.equal(inLocale("pt-BR", () => state.uploadRowText(row)), "1,5 MB");
 });
 
 test("one choice applies to every name that exists; skip leaves them out", async () => {

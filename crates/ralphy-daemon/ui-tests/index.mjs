@@ -248,6 +248,7 @@ import "./wb-read-share.test.mjs";
 import "./wb-icon.test.mjs";
 import "./wb-console-veil.test.mjs";
 import "./wb-time.test.mjs";
+import "./wb-number.test.mjs";
 import "./wb-containers.test.mjs";
 import "./wb-containers-live.test.mjs";
 import "./wb-containers-detail.test.mjs";

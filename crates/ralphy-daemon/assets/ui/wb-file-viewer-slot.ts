@@ -46,6 +46,7 @@ export type ViewerSlotDeps = {
 };
 
 const ratioPct = (ratio: number | null) =>
+  // ast-grep-ignore: local-number-in-one-module -- a CSS value, not a text for a reader
   `${((typeof ratio === "number" && Number.isFinite(ratio) ? ratio : 0.5) * 100).toFixed(2)}%`;
 
 export function createViewerSlot(deps: ViewerSlotDeps) {

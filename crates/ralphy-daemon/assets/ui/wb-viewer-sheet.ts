@@ -7,6 +7,7 @@ import { setMarkup } from "./wb-html.ts";
 import { need, required } from "./wb-dom-need.ts";
 import { fileBytesUrl, readWholeFile } from "./wb-file-bytes.ts";
 import { devError } from "./wb-log.ts";
+import { count } from "./wb-number.ts";
 import { showLoading } from "./wb-viewer-loading.ts";
 import { guessSeparator, parseDelimited, SEPARATORS } from "./wb-sheet-csv.ts";
 import type { Separator } from "./wb-sheet-csv.ts";
@@ -185,12 +186,9 @@ function gridStyle(document: Document): Promise<void> {
 type SheetView = { bar: HTMLElement; holder: HTMLElement; show: (sheets: Sheet[]) => void };
 
 function rowsNote(sheet: Sheet) {
-  const count = sheet.rows.length;
-  if (count <= MAX_SHEET_ROWS) return "";
-  return (
-    `Showing the first ${MAX_SHEET_ROWS.toLocaleString("en")} of ` +
-    `${count.toLocaleString("en")} rows.`
-  );
+  const rows = sheet.rows.length;
+  if (rows <= MAX_SHEET_ROWS) return "";
+  return `Showing the first ${count(MAX_SHEET_ROWS)} of ${count(rows)} rows.`;
 }
 
 // A grid built in a hidden pane measures its columns as 0 wide; it measures

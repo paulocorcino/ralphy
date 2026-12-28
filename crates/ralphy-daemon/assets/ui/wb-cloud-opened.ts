@@ -6,8 +6,8 @@
    `wb-cloud-restore.ts` holds the state and calls these.
    --------------------------------------------------------------------------- */
 import { apiFetch } from "./wb-api.ts";
-import { formatSize } from "./wb-properties-format.ts";
 import type { RestoreTarget } from "./wb-cloud-restore.ts";
+import { formatSize } from "./wb-number.ts";
 import type { VaultEntry } from "./wb-vault-entries.ts";
 import { fullTime } from "./wb-time.ts";
 

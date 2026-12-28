@@ -7,6 +7,7 @@ import { WBFail } from "./wb-fail.ts";
 import { parentRel } from "./wb-file-paths.ts";
 import { sendWindow } from "./wb-events.ts";
 import type { Messages } from "./wb-messages.ts";
+import { count } from "./wb-number.ts";
 
 type DeleteAction = Extract<WorkbenchAction, { action: "delete" }>;
 type Entry = DeleteAction["entries"][number];
@@ -27,7 +28,7 @@ function question(entries: Entry[]): string {
       : `Delete “${nameOf(only)}”? This cannot be undone.`;
   }
   const folders = entries.some((e) => e.isFolder) ? " Each folder goes with its contents." : "";
-  return `Delete ${entries.length} items?${folders} This cannot be undone.`;
+  return `Delete ${count(entries.length)} items?${folders} This cannot be undone.`;
 }
 
 async function confirmed(messages: Messages, entries: Entry[]): Promise<boolean> {
@@ -63,11 +64,12 @@ function report(entries: Entry[], refusals: Refusal[]): string {
     const [only] = entries;
     return entries.length === 1 && only
       ? `${nameOf(only)} deleted.`
-      : `${entries.length} items deleted.`;
+      : `${count(entries.length)} items deleted.`;
   }
   if (entries.length === 1) return first.text;
   const done = entries.length - failed.length;
-  return `${done} of ${entries.length} items deleted. ${nameOf(first.entry)}: ${first.text}`;
+  const deleted = `${count(done)} of ${count(entries.length)} items deleted.`;
+  return `${deleted} ${nameOf(first.entry)}: ${first.text}`;
 }
 
 /** Ask once, delete each entry, and flash one line for the whole gesture. */

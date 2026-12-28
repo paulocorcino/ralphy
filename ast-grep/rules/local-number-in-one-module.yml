@@ -1,0 +1,18 @@
+# docs/design-system/numbers.md: wb-number.ts is the one module that writes a
+# number for a reader. A number in a template with no function is not seen here.
+id: local-number-in-one-module
+language: typescript
+severity: error
+message: "A number for a reader is written in wb-number.ts: call one of its functions, or add the form there."
+files:
+  - crates/ralphy-daemon/assets/ui/**/*.ts
+ignores:
+  - crates/ralphy-daemon/assets/ui/wb-number.ts
+rule:
+  any:
+    - pattern: $N.toFixed($$$)
+    - pattern: $N.toPrecision($$$)
+    - pattern: $N.toLocaleString($LOCALE)
+    - pattern: $N.toLocaleString($LOCALE, $$$)
+    - pattern: new Intl.NumberFormat($$$)
+    - pattern: Intl.NumberFormat($$$)

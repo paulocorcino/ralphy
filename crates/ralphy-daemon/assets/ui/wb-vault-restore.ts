@@ -10,7 +10,7 @@ import { component } from "./wb-alpine.ts";
 import { sendWindow } from "./wb-events.ts";
 import { WBFail } from "./wb-fail.ts";
 import { parentRel } from "./wb-file-paths.ts";
-import { formatBytes } from "./wb-properties-format.ts";
+import { formatBytes } from "./wb-number.ts";
 import { isRecord } from "./wb-vault-view.ts";
 
 /** What replaces what when a restore writes over a file. */

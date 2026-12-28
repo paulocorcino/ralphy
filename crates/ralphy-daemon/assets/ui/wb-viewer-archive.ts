@@ -2,9 +2,9 @@
 // read from the `file.entries` verb. Every name goes in through `textContent`.
 import { setMarkup } from "./wb-html.ts";
 import { need, required } from "./wb-dom-need.ts";
-import { formatSize } from "./wb-properties-format.ts";
 import type { ViewerReadOnlyDeps } from "./wb-file-viewer-read-only.ts";
 import type { BytesRecord } from "./wb-file-viewer-records.ts";
+import { exactBytes, formatSize } from "./wb-number.ts";
 
 const PARTIAL_NOTE = "This list is partial: the archive has more entries than are shown.";
 const FAILED_NOTE = "Could not list this archive.";
@@ -22,10 +22,7 @@ function row(document: Document, entry: Entry) {
   const { depth, name } = entryName(entry.path);
   const el = document.createElement("div");
   el.className = entry.folder ? "archive-row archive-folder" : "archive-row";
-  el.setAttribute(
-    "title",
-    entry.folder ? entry.path : `${entry.path}\n${entry.size.toLocaleString("en")} bytes`,
-  );
+  el.setAttribute("title", entry.folder ? entry.path : `${entry.path}\n${exactBytes(entry.size)}`);
   const label = document.createElement("span");
   label.className = "archive-path";
   label.style.paddingLeft = `${String(depth)}rem`;

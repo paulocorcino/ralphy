@@ -8,6 +8,7 @@
    through `files.tree()`, which keeps it out of Alpine's Proxy.
    --------------------------------------------------------------------------- */
 import { WBFleet } from "./wb-fleet.ts";
+import { count } from "./wb-number.ts";
 import { WBReadRetry } from "./wb-read-retry.ts";
 import { parentRel } from "./wb-file-paths.ts";
 import { deleteKey } from "./wb-files-delete.ts";
@@ -132,15 +133,15 @@ export function mountTree(files: MountFiles) {
     // The content-search badge: hit count beside the title; nothing once
     // the filter is gone (the map is empty by then).
     render: (e: WunderbaumRenderEvent) => {
-      const count = files._fileHits?.get(files.relPath(e.node));
+      const found = files._fileHits?.get(files.relPath(e.node));
       const old = e.nodeElem.querySelector(".wb-hits");
-      if (typeof count !== "number") {
+      if (typeof found !== "number") {
         old?.remove();
         return;
       }
       const badge = old ?? document.createElement("span");
       badge.className = "wb-hits";
-      badge.textContent = String(count);
+      badge.textContent = count(found);
       if (!old) e.nodeElem.querySelector(".wb-title")?.after(badge);
     },
     // The root level has settled: put the expanded folders back.

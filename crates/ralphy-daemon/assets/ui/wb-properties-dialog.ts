@@ -14,10 +14,10 @@
 import { component } from "./wb-alpine.ts";
 import { WBFail } from "./wb-fail.ts";
 import { fullPath } from "./wb-file-paths.ts";
+import { formatBytes } from "./wb-number.ts";
 import {
   folderContents,
   folderSize,
-  formatBytes,
   modifiedText,
   typeText,
   yesNo,
