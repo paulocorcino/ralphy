@@ -139,6 +139,28 @@ fn remove_registration(path: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Give an installed systemd unit of an earlier version the lines it lacks,
+/// and have systemd read it. No unit is installed when there is none.
+pub fn refresh_unit() -> Result<()> {
+    let path = unit_path()?;
+    if !path.is_file() {
+        return Ok(());
+    }
+    let unit =
+        std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
+    let Some(unit) = super::with_kill_mode(&unit) else {
+        return Ok(());
+    };
+    write_registration(&path, &unit)?;
+    run_argv(&daemon_reload_argv(), false)
+}
+
+fn daemon_reload_argv() -> Vec<String> {
+    ["systemctl", "--user", "daemon-reload"]
+        .map(str::to_owned)
+        .to_vec()
+}
+
 /// Write the Startup shortcut and delete the `Run` value of an earlier
 /// version, so an upgraded machine does not start the daemon twice.
 #[cfg(windows)]
@@ -380,14 +402,7 @@ pub fn install() -> Result<()> {
     // reloads when the unit is already enabled is not measured, and a
     // `daemon restart` right after a reinstall must start the new `ExecStart`
     // (ADR-0067 amendment D8), so the reload is explicit.
-    run_argv(
-        &[
-            "systemctl".to_owned(),
-            "--user".to_owned(),
-            "daemon-reload".to_owned(),
-        ],
-        false,
-    )?;
+    run_argv(&daemon_reload_argv(), false)?;
     run_argv(&render_install(Platform::Systemd, &spec), false)
 }
 

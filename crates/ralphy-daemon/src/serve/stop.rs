@@ -15,10 +15,22 @@ pub(crate) const CONTAINERS_WAIT: Duration = Duration::from_secs(5);
 pub(super) fn spawn_shutdown_fanout(shutdown_tx: tokio::sync::watch::Sender<bool>) {
     tokio::spawn(async move {
         shutdown_signal().await;
-        if let Err(e) = shutdown_tx.send(true) {
-            tracing::debug!(error = %e, "nothing was waiting for the shutdown");
-        }
+        announce_stop(sessions_of_the_stop().as_deref(), &shutdown_tx);
     });
+}
+
+/// Tell `sessions` first: a console that ends after the request is not ended
+/// by the operator.
+pub(crate) fn announce_stop(
+    sessions: Option<&SessionManager>,
+    shutdown_tx: &tokio::sync::watch::Sender<bool>,
+) {
+    if let Some(sessions) = sessions {
+        sessions.begin_stop();
+    }
+    if let Err(e) = shutdown_tx.send(true) {
+        tracing::debug!(error = %e, "nothing was waiting for the shutdown");
+    }
 }
 
 /// Resolves when the operator asks the foreground daemon to stop. Ctrl+C maps
@@ -54,7 +66,12 @@ async fn terminate() {
 
 /// The session manager whose screens a clean stop saves after the drain and
 /// before the trees end with this process (ADR-0083 D6).
-pub(super) static SAVED_AT_STOP: OnceLock<Weak<SessionManager>> = OnceLock::new();
+static SAVED_AT_STOP: OnceLock<Weak<SessionManager>> = OnceLock::new();
+
+/// The manager that [`save_at_stop`] registered, while it lives.
+pub(super) fn sessions_of_the_stop() -> Option<Arc<SessionManager>> {
+    SAVED_AT_STOP.get().and_then(Weak::upgrade)
+}
 
 /// Register `sessions` as the manager a clean stop saves. The first one wins:
 /// production builds one router.

@@ -39,7 +39,7 @@ mod tray_entries;
 
 pub use executor::{
     apply_login_plan, existing_login_entries, install, install_tray_menu, launchd_reload_needed,
-    login_system, status, uninstall, uninstall_tray, AutostartStatus,
+    login_system, refresh_unit, status, uninstall, uninstall_tray, AutostartStatus,
 };
 pub use login_plan::{login_plan, LoginEntry, LoginFacts, LoginPlan, LoginSystem};
 pub use tray_entries::{tray_shortcut, TRAY_LOG_NAME, TRAY_SHORTCUT_NAME};
@@ -297,6 +297,9 @@ fn render_launchctl(verb: LaunchctlVerb, spec: &AutostartSpec) -> Vec<String> {
 ///
 /// `Delegate=yes` gives the daemon its unit cgroup, where each console gets a
 /// leaf of its own (ADR-0088 D2).
+///
+/// `KillMode=mixed` sends the stop signal to the daemon only, so the daemon
+/// saves its consoles before they end (ADR-0083 amendment 2026-12-28).
 pub fn systemd_unit(spec: &AutostartSpec) -> String {
     let mut environment = String::new();
     if let Some(distro) = spec.wsl_distro.as_deref().filter(|d| unit_safe(d)) {
@@ -308,10 +311,26 @@ pub fn systemd_unit(spec: &AutostartSpec) -> String {
     }
     format!(
         "[Unit]\nDescription=Ralphy daemon\nAfter=default.target\n\n\
-         [Service]\nExecStart={} daemon\n{environment}Restart=on-failure\nDelegate=yes\n\n\
+         [Service]\nExecStart={} daemon\n{environment}\
+         Restart=on-failure\nDelegate=yes\n{KILL_MODE}\n\n\
          [Install]\nWantedBy=default.target\n",
         spec.program.display()
     )
+}
+
+const KILL_MODE: &str = "KillMode=mixed";
+
+/// `unit`, an installed unit file, with [`KILL_MODE`] in its `[Service]`
+/// section; `None` when it names a kill mode already or has no such section.
+/// Every other line stays: a new `PATH` would come from another terminal.
+pub(crate) fn with_kill_mode(unit: &str) -> Option<String> {
+    const SERVICE: &str = "[Service]\n";
+    let sets_one = |line: &str| line.trim_start().starts_with("KillMode");
+    if unit.lines().any(sets_one) {
+        return None;
+    }
+    let (before, after) = unit.split_once(SERVICE)?;
+    Some(format!("{before}{SERVICE}{KILL_MODE}\n{after}"))
 }
 
 /// Whether `value` can be written into a quoted systemd `Environment=` value
