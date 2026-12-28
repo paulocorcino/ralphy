@@ -538,7 +538,9 @@ The approved mockup is `resources/03-performance.png`.
   two lines of numbers in `--text-muted` at `--fs-xs` with tabular
   figures. CPU shows `37 %`; memory shows `38 %` and `6.0 of 16.0 GB`; a
   GPU is `GPU` (`GPU 1`, `GPU 2` for two) and shows `18 %` and the name of
-  the card; a disk shows its model and `25 % busy · 384.0 of 512.0 GB`, or
+  the card; a disk is `Disk C:`, or `Disk /, /home +2` with four volumes, and its
+  own name when no volume of it is known. It shows its own name and its model,
+  `Disk 0 · WD Blue`, and `25 % busy · 384.0 of 512.0 GB`, or
   `C: 384.0 of 512.0 GB, E: 502.0 of 512.0 GB` with two volumes, or the size
   of the disk when no volume of it is known; an interface shows
   `↑ 4.0 KB/s · ↓ 8.0 KB/s` (sent, then received) and its address, or
