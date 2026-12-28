@@ -13,8 +13,8 @@ import type {
   RevealedValues,
 } from "./wb-containers-wire.d.ts";
 import type { Selection } from "./wb-containers.ts";
-import { memorySize } from "./wb-machine-load.ts";
 import { DASH } from "./wb-machine-reason.ts";
+import { count, memorySize, plain } from "./wb-number.ts";
 import { fullTime } from "./wb-time.ts";
 
 export const MASK = "••••••••";
@@ -27,10 +27,7 @@ const SOON_S = 10;
 export type Fact = { label: string; text: string; logs: boolean };
 
 /** The size of a volume, an image or one of its layers, which can be of some bytes. */
-export const sizeText = (bytes: number | null) => {
-  if (bytes === null) return DASH;
-  return bytes < 1024 ? `${bytes} B` : memorySize(bytes);
-};
+export const sizeText = (bytes: number | null) => (bytes === null ? DASH : memorySize(bytes));
 
 export const word = (text: string) => text.slice(0, 1).toUpperCase() + text.slice(1);
 
@@ -73,10 +70,12 @@ export function endedSoon(detail: ContainerDetail): string {
 
 function restartText(restart: ContainerRestart | null): string {
   if (restart === null) return DASH;
-  const { policy, retries, count } = restart;
+  const { policy, retries, count: times } = restart;
   const most = retries === null ? "" : ` (at most ${retries})`;
-  const times = count === 1 ? "time" : "times";
-  return joined(`${policy}${most}`, count === null ? "" : `restarted ${count} ${times}`);
+  return joined(
+    `${policy}${most}`,
+    times === null ? "" : `restarted ${count(times)} ${times === 1 ? "time" : "times"}`,
+  );
 }
 
 function lastResult(last: ContainerHealth["last"]): string {
@@ -87,15 +86,15 @@ function lastResult(last: ContainerHealth["last"]): string {
 
 function healthText(health: ContainerHealth | null): string {
   if (health === null) return "No health check";
-  const every = health.interval_ms === null ? "" : `every ${health.interval_ms / 1000} s`;
+  const every = health.interval_ms === null ? "" : `every ${plain(health.interval_ms / 1000)} s`;
   return joined(every, lastResult(health.last)) || DASH;
 }
 
 function limitsText({ limits: { cpus, memory, pids } }: ContainerDetail): string {
   return joined(
-    `CPU ${cpus ?? "none"}`,
+    `CPU ${cpus === null ? "none" : plain(cpus)}`,
     `Memory ${memory === null ? "none" : memorySize(memory)}`,
-    `Processes ${pids ?? "none"}`,
+    `Processes ${pids === null ? "none" : count(pids)}`,
   );
 }
 

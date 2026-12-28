@@ -18,9 +18,10 @@ import { loadKey } from "./wb-containers-load.ts";
 import type { RowLine } from "./wb-containers-sparks.ts";
 import { WBFleet } from "./wb-fleet.ts";
 import type { Group } from "./wb-fleet.ts";
-import { cpuPercent, gigabytes, memorySize } from "./wb-machine-load.ts";
+import { cpuPercent } from "./wb-machine-load.ts";
 import type { MeterEntry } from "./wb-machine-load.ts";
 import { DASH } from "./wb-machine-reason.ts";
+import { decimal, gigabytes, memorySize } from "./wb-number.ts";
 import { fullTime } from "./wb-time.ts";
 
 /** Which containers the list shows. */
@@ -194,7 +195,7 @@ function loadCells(entry: ContainerEntry, source: Source) {
   const cpu = shown?.cpu ?? null;
   const memory = shown?.memory ?? null;
   return {
-    cpu: cpu === null ? DASH : `${cpu.toFixed(1)} %`,
+    cpu: cpu === null ? DASH : `${decimal(cpu)} %`,
     line: cpu === null || engine === null ? null : { key: loadKey(daemon, engine, entry.id), cpus },
     memory: memory === null ? DASH : memorySize(memory),
   };

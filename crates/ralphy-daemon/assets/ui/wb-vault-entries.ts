@@ -9,7 +9,7 @@
    section; the store `vault` (wb-vault-store.ts) keeps the fields it reads.
    --------------------------------------------------------------------------- */
 import { component } from "./wb-alpine.ts";
-import { formatSize } from "./wb-properties-format.ts";
+import { formatSize } from "./wb-number.ts";
 import { fullTime } from "./wb-time.ts";
 
 /** What the vault says of one file it keeps. */

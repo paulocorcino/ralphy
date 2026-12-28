@@ -3,8 +3,9 @@
 // (ADR-0107 D7, D14). Pure functions of the `machine.detail`
 // frames the tab keeps; `wb-resources.ts` holds the frames and the choices.
 import type { ChartData, SeriesSpec, TimeSpec } from "./wb-chart.ts";
-import { gigabytes, upDownText } from "./wb-machine-load.ts";
+import { upDownText } from "./wb-machine-load.ts";
 import { DASH, reasonText } from "./wb-machine-reason.ts";
+import { gigabytes } from "./wb-number.ts";
 import { processorText } from "./wb-resources-cores.ts";
 import { gpuAt, gpuLabel, gpuModel, gpusOf } from "./wb-resources-gpu.ts";
 import { addressText, inUse, moreText } from "./wb-resources-network.ts";

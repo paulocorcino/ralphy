@@ -115,7 +115,7 @@ test("network and disk show a rate", async (t) => {
   assert.equal(page.tile("network").value, "— / —", "one total gives no rate");
   await page.give(frame(5, { net_in: 11_240, net_out: 500, disk_read: 5120, disk_write: 1024 }));
   assert.equal(page.tile("network").value, "2.0 KB/s / 0.0 B/s");
-  assert.equal(page.tile("network").note, "11 KB / 0 KB since start");
+  assert.equal(page.tile("network").note, "11 KB / 500 B since start");
   // The write total fell: the container counts from zero again.
   assert.equal(page.tile("disk").value, "1.0 KB/s / —");
 });

@@ -17,6 +17,7 @@ import type { AlpineMagics } from "./wb-alpine.ts";
 import { WBFail } from "./wb-fail.ts";
 import { sendWindow } from "./wb-events.ts";
 import { underGitDir } from "./wb-file-paths.ts";
+import { formatSize } from "./wb-number.ts";
 import type { OnConflict } from "./wb-uploads-store.ts";
 
 /** `files.upload_max_mb` of the daemon when the settings name none. */
@@ -67,13 +68,6 @@ let pending: (Blob & { name: string })[] = [];
 export function limitMb(value: unknown): number {
   if (typeof value !== "number" || !Number.isInteger(value) || value < 1) return DEFAULT_MAX_MB;
   return Math.min(value, CEILING_MB);
-}
-
-/** The size of a file in words. */
-export function sizeText(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 /** What the last part of a file does, by the dialog's choice; `null` skips it. */
@@ -133,7 +127,7 @@ export function wbUploadDialog() {
     // What a row says beside its name.
     uploadRowText(row: UploadRow) {
       if (row.tooBig) return "Over the upload limit";
-      return row.exists ? "Exists" : sizeText(row.size);
+      return row.exists ? "Exists" : formatSize(row.size);
     },
 
     // Whether any file to send has a name that exists in the folder.

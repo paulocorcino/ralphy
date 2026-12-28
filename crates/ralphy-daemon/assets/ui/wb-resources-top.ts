@@ -14,11 +14,11 @@
 import { component } from "./wb-alpine.ts";
 import type { AlpineMagics } from "./wb-alpine.ts";
 import { showConsoleWindow } from "./wb-console-place.ts";
-import { memorySize, rateParts } from "./wb-machine-load.ts";
 import type { MeterEntry } from "./wb-machine-load.ts";
 import { DASH, reasonText } from "./wb-machine-reason.ts";
 import type { UnknownReason } from "./wb-machine-reason.ts";
 import type { NotPortsFrame, TopBelongs, TopRow, TopSort, Unknown } from "./wb-machine-wire.d.ts";
+import { decimal, memorySize, rateParts } from "./wb-number.ts";
 
 /** What the tab gives this component, through the scope it nests in. */
 type TopHost = {
@@ -107,7 +107,7 @@ type Usage = {
 /** The CPU, memory and I/O cells of a process. */
 export function usageCells({ cpu, memory, io, unknown }: Usage) {
   return {
-    cpu: cell(cpu, (known) => `${known.toFixed(1)} %`, unknown.cpu),
+    cpu: cell(cpu, (known) => `${decimal(known)} %`, unknown.cpu),
     memory: cell(memory, memorySize, unknown.memory),
     io: cell(io, (known) => rateParts(known).join(" "), unknown.io),
   };
@@ -133,7 +133,7 @@ export function hasGpu(rows: TopRow[]): boolean {
 // The GPU cell: a dash with its reason when this row has no share but others do.
 function gpuCell(row: TopRow, shown: boolean): TopRowView["gpu"] {
   const value = row.gpu === undefined ? null : row.gpu;
-  return { ...cell(value, (gpu) => `${gpu.toFixed(1)} %`, row.unknown.gpu), shown };
+  return { ...cell(value, (gpu) => `${decimal(gpu)} %`, row.unknown.gpu), shown };
 }
 
 /** The row of a process, as the table shows it; `withGpu` adds the GPU cell. */

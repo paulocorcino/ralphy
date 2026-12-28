@@ -1,5 +1,5 @@
 # ADR-0096 D8: wb-time.ts is the one module that shows an instant as a local
-# time. `toLocaleString` with no argument is a date; a number names its locale.
+# time. `toLocaleString` with no argument is a date; a number goes to wb-number.ts.
 id: local-time-in-one-module
 language: typescript
 severity: error

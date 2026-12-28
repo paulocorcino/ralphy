@@ -12,7 +12,7 @@
    --------------------------------------------------------------------------- */
 import { component } from "./wb-alpine.ts";
 import { WBFail } from "./wb-fail.ts";
-import { formatSize } from "./wb-properties-format.ts";
+import { formatSize } from "./wb-number.ts";
 import { isRecord } from "./wb-vault-view.ts";
 import { momentTime } from "./wb-time.ts";
 

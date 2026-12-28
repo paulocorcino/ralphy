@@ -164,7 +164,7 @@ test("the log keeps its last 5000 lines", () => {
   assert.equal(drawn.length, 5000);
   assert.equal(drawn[0], "line 10");
   assert.equal(drawn.at(-1), "line 5009");
-  assert.equal(valueIn(page.logs, binding("containers-logs-count", "x-text")), "5000 lines");
+  assert.equal(valueIn(page.logs, binding("containers-logs-count", "x-text")), "5,000 lines");
 });
 
 test("the log keeps at most 8 MiB of text", () => {

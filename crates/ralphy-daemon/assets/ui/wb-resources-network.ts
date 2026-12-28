@@ -1,6 +1,7 @@
 // The network interfaces of the Performance sub-tab: which rows the list shows,
 // and the facts of the selected one (ADR-0107 D14). Pure functions of a frame.
 import type { DetailInterface } from "./wb-machine-wire.d.ts";
+import { count, plain } from "./wb-number.ts";
 
 /** One line of the fact list under the numbers. */
 export type Fact = { label: string; value: string };
@@ -33,7 +34,7 @@ export function addressText(i: DetailInterface): string {
 // 585000000 as "585 Mb/s", 2500000000 as "2.5 Gb/s"; a link speed counts in thousands.
 function speedText(bits: number): string {
   const mega = bits / 1_000_000;
-  return mega < 1000 ? `${Math.round(mega)} Mb/s` : `${Math.round(mega / 100) / 10} Gb/s`;
+  return mega < 1000 ? `${count(mega)} Mb/s` : `${plain(Math.round(mega / 100) / 10)} Gb/s`;
 }
 
 /** The facts of an interface that are known, in the order a person looks for them. */

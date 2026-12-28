@@ -12,8 +12,8 @@ import { component } from "./wb-alpine.ts";
 import { devError } from "./wb-log.ts";
 import { WBMonaco } from "./wb-monaco.ts";
 import type { MonacoDiffEditor, MonacoEditor } from "./wb-monaco.ts";
+import { formatBytes } from "./wb-number.ts";
 import type { VaultStore } from "./wb-vault-store.ts";
-import { formatBytes } from "./wb-properties-format.ts";
 import { fullTime } from "./wb-time.ts";
 
 /** One saved version of an entry. */

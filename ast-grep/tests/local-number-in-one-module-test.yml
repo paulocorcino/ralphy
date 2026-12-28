@@ -1,0 +1,12 @@
+id: local-number-in-one-module
+valid:
+  - 'const text = count(total);'
+  - 'const text = `${decimal(cpu)} %`;'
+  - 'const text = String(port);'
+invalid:
+  - 'const text = value.toFixed(1);'
+  - 'const text = value.toPrecision(3);'
+  - 'const text = total.toLocaleString("en-US");'
+  - 'const text = total.toLocaleString("en-US", { maximumFractionDigits: 1 });'
+  - 'const format = new Intl.NumberFormat("en-US");'
+  - 'const format = Intl.NumberFormat();'

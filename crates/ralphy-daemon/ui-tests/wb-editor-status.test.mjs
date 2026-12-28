@@ -2,6 +2,7 @@
 // status bar, as pure functions.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import "./browser-locale.mjs";
 import {
   clampColumn,
   estimateTokens,
@@ -9,7 +10,6 @@ import {
   linesText,
   readsFor,
   selectionText,
-  shortCount,
   typedColumn,
   tokensText,
   wrapOptions,
@@ -32,13 +32,6 @@ test("a token estimate is a quarter of the characters, rounded up", () => {
   assert.equal(estimateTokens(0), 0);
   assert.equal(estimateTokens(1), 1);
   assert.equal(estimateTokens(9892), 2473);
-});
-
-test("a count reads short in the bar", () => {
-  assert.equal(shortCount(950), "950");
-  assert.equal(shortCount(2473), "2.5k");
-  assert.equal(shortCount(150_000), "150k");
-  assert.equal(shortCount(1_250_000), "1.3M");
 });
 
 test("an agent needs one read per 25k tokens, and at least one", () => {

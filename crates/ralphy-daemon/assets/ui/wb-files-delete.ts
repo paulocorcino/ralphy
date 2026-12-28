@@ -1,6 +1,7 @@
 /** The shared delete action of the file tree's menu and keys. */
 import { IS_MAC } from "./wb-commands.ts";
 import { underProtectedDir } from "./wb-file-paths.ts";
+import { count } from "./wb-number.ts";
 import type { MenuItem } from "./wb-shell-types.d.ts";
 
 type Rows = {
@@ -33,7 +34,7 @@ function deleteNodes(rows: Rows, node: WunderbaumNode): boolean {
 export function deleteRow(rows: Rows, node: WunderbaumNode): MenuItem {
   const targets = deleteTargets(node);
   return {
-    label: targets.length > 1 ? `Delete ${targets.length} items` : "Delete",
+    label: targets.length > 1 ? `Delete ${count(targets.length)} items` : "Delete",
     icon: "bi-trash",
     danger: true,
     run: () => {

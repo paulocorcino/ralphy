@@ -5,6 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { UPLOT_PATH, sparkline, timeChart } from "../assets/ui/wb-chart.ts";
+import { inLocale } from "./browser-locale.mjs";
 import { axisTimes } from "../assets/ui/wb-time.ts";
 import { VENDOR_FAILURE_TEXT } from "../assets/ui/wb-vendor-load.ts";
 
@@ -199,6 +200,8 @@ test("a time chart takes a second scale on the right", async () => {
   assert.deepEqual([axes[2].scale, axes[2].side], ["right", 1]);
   assert.deepEqual(axes[1].values(null, [0, 10]), ["0%", "10%"]);
   assert.deepEqual(axes[2].values(null, [200]), ["200 MB"]);
+  const portuguese = inLocale("pt-BR", () => axes[2].values(null, [2.5, 1500]));
+  assert.deepEqual(portuguese, ["2,5 MB", "1.500 MB"]);
   assert.equal(scales.right.range(null, null, 400)[0], 0, "both scales start at 0");
   assert.equal(scales.y.range(null, null, 20)[0], 0);
 });

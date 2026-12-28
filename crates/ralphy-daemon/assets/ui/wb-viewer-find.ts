@@ -1,6 +1,7 @@
 // The viewer's find: the find bar of a rendered pane, and the find a code
 // editor opens seeded with a term (a content-search open).
 import { inPane, needInput, required } from "./wb-dom-need.ts";
+import { count } from "./wb-number.ts";
 import { prepareFind } from "./wb-viewer-render.ts";
 import type { ViewerRecord } from "./wb-file-viewer.ts";
 import { codeEditor } from "./wb-file-viewer-records.ts";
@@ -35,7 +36,7 @@ function mdSearchStep(rec: ViewerRecord, dir: number) {
   if (!mk) return;
   mk.classList.add("current");
   mk.scrollIntoView({ block: "center", behavior: "smooth" });
-  inPane(rec, ".md-find-count").textContent = `${idx + 1}/${hits.length}`;
+  inPane(rec, ".md-find-count").textContent = `${count(idx + 1)}/${count(hits.length)}`;
 }
 
 export function createViewerFind(deps: ViewerFindDeps) {
@@ -105,11 +106,11 @@ export function createViewerFind(deps: ViewerFindDeps) {
 
   function mdSearch(rec: ViewerRecord, term: string) {
     clearHits(rec);
-    const count = inPane(rec, ".md-find-count");
+    const place = inPane(rec, ".md-find-count");
     const article = inPane(rec, ".md-body");
     prepareFind(rec.kind, article, term);
     if (!term) {
-      count.textContent = "";
+      place.textContent = "";
       return;
     }
     const walker = document.createTreeWalker(article, NodeFilter.SHOW_TEXT, {
@@ -143,7 +144,7 @@ export function createViewerFind(deps: ViewerFindDeps) {
     }
     rec.hits = hits;
     rec.hitIdx = -1;
-    count.textContent = hits.length > 0 ? `0/${hits.length}` : "No matches";
+    place.textContent = hits.length > 0 ? `0/${count(hits.length)}` : "No matches";
     if (hits.length > 0) mdSearchStep(rec, 1);
   }
 

@@ -144,7 +144,7 @@ test("Measure sizes ends when the operator goes to another list or tab", async (
 test("a small volume has its bytes", async (t) => {
   const page = await objectsPage(t, "volumes");
   const [, name] = listed(page.objects.volumes, "volumes").map((volume) => volume.name);
-  for (const [size, text] of [[0, "0 B"], [1023, "1023 B"], [1024, "1 KB"]]) {
+  for (const [size, text] of [[0, "0 B"], [1023, "1,023 B"], [1024, "1 KB"]]) {
     page.command = () => ({ status: "ok", sizes: [{ name, size }] });
     runIn(page.lists, binding(OBJECTS, "containers-measure-sizes", "@click"));
     await flush();

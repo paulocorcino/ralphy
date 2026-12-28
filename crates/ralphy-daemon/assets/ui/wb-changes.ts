@@ -2,6 +2,7 @@
 // reply (`reply.changes.changes` — the CLI's `{changes:[…]}` nested under the
 // verb's reply field). Pure: no DOM, no fetch — unit-tested in
 // ui-tests/wb-changes.test.mjs.
+import { count } from "./wb-number.ts";
 import type { Run } from "./wb-runs.ts";
 
 // Closed marker vocabulary for the producer's six-value status enum
@@ -261,12 +262,12 @@ function projectBadge(
   counts: Record<string, number | null | undefined> | null | undefined,
   slug: string,
 ) {
-  const count = counts?.[slug];
+  const changed = counts?.[slug];
   // `text` is empty rather than absent: Alpine's `x-text` assigns whatever it
   // gets straight to `textContent`, so `undefined` here would put the literal
   // word "undefined" inside every hidden badge.
-  if (typeof count !== "number" || count === 0) return { show: false, text: "", title: "" };
-  return { show: true, text: String(count), title: count + " changed" };
+  if (typeof changed !== "number" || changed === 0) return { show: false, text: "", title: "" };
+  return { show: true, text: count(changed), title: count(changed) + " changed" };
 }
 
 // A group action's path list (#318). The expansion is over entries the daemon

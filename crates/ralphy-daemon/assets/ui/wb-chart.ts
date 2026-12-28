@@ -3,6 +3,7 @@
 // is made (ADR-0091 D8). A chart reads its colors from the design tokens when
 // it is made, draws nothing while it is hidden (ADR-0107 D4), and has no
 // timer: its owner calls `update` when new data comes.
+import { plain } from "./wb-number.ts";
 import { axisTimes } from "./wb-time.ts";
 import { loadVendor } from "./wb-vendor-load.ts";
 import type { VendorLoad } from "./wb-vendor-load.ts";
@@ -227,7 +228,7 @@ function timeAxisOf(color: Colors): AxisOptions {
 const fromZero = (_plot: unknown, _min: null, max: number | null) => [0, (max ?? 0) * 1.25 || 1];
 
 const withUnit = (unit: string) => (_plot: unknown, splits: number[]) =>
-  splits.map((value) => `${value}${unit}`);
+  splits.map((value) => `${plain(value)}${unit}`);
 
 type Sides = Pick<PlotOptions, "scales" | "axes" | "padding">;
 
