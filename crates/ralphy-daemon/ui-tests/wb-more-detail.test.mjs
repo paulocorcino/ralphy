@@ -67,11 +67,15 @@ function words(markup, scope) {
   });
 }
 
+// The boxes of the pane itself: its operation, its read and its values. The read of Origin and
+// Network has its own.
+const OWN = PANE.split('class="containers-read"')[0];
+
 test("each error of the Containers tab has the words of its engine", async (t) => {
   const page = await openPage(t);
   fakeDocument(t);
   await page.select("shop-db-1");
-  assert.deepEqual(words(PANE, page.pane), ["", ""]);
+  assert.deepEqual(words(OWN, page.pane), ["", "", ""]);
 
   const reply = fixture("engine.container.start--port-in-use");
   page.command = () => reply;
@@ -81,14 +85,14 @@ test("each error of the Containers tab has the words of its engine", async (t) =
     valueIn(page.pane, "failure"),
     "Could not restart the container: a port of this container is already in use.",
   );
-  assert.deepEqual(words(PANE, page.pane), [reply.engine_text, ""]);
+  assert.deepEqual(words(OWN, page.pane), [reply.engine_text, "", ""]);
 
   page.detail = { ...page.detail, state: "not-read", failure: { state: "stopped", engine_text: WORDS } };
   runIn(page.pane, "reread()");
   await flush();
-  assert.deepEqual(words(PANE, page.pane), [reply.engine_text, WORDS]);
+  assert.deepEqual(words(OWN, page.pane), [reply.engine_text, WORDS, ""]);
   await page.select("cache");
-  assert.deepEqual(words(PANE, page.pane), ["", WORDS], "another container has no failed operation");
+  assert.deepEqual(words(OWN, page.pane), ["", WORDS, ""], "another container has no failed operation");
 
   const daemons = structuredClone(fixture("api-containers").daemons);
   const stopped = daemons[0].engines.find((one) => one.state === "stopped");

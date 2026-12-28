@@ -69,13 +69,63 @@ async fn a_clean_stop_saves_the_screen_of_each_console() {
         #[cfg(unix)]
         None,
         axum::Router::new(),
-        (stop, drain),
+        (stop, drain, mux::tracked().1),
         Some(std::sync::Arc::clone(&sessions)),
     )
     .await;
     served.unwrap();
     let saved = sessions.saved_screen_text("rec-1").unwrap_or_default();
     assert!(saved.contains(marker), "the saved screen: {saved:?}");
+}
+
+/// Serves `app` until a stop that comes at once, and says how long that took.
+async fn time_of_a_stop(app: axum::Router, listener: tokio::net::TcpListener) -> Duration {
+    let (stop, stopped) = tokio::sync::watch::channel(false);
+    let (operations, left) = mux::tracked();
+    let running = operations.hold();
+    let ends = async {
+        // The request below is asked by now.
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let began = Instant::now();
+        stop.send_replace(true);
+        tokio::time::sleep(Duration::from_secs(4)).await;
+        drop(running);
+        began
+    };
+    let served = serve_then_save(
+        Some(listener),
+        #[cfg(unix)]
+        None,
+        app,
+        (stopped, mux::tracked().1, left),
+        None,
+    );
+    let (served, began) = tokio::join!(async { (served.await, Instant::now()) }, ends);
+    served.0.unwrap();
+    served.1.duration_since(began)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_stop_waits_for_an_operation_and_not_for_ever_for_a_request() {
+    let bind = || tokio::net::TcpListener::bind("127.0.0.1:0");
+    let took = time_of_a_stop(axum::Router::new(), bind().await.unwrap()).await;
+    assert!(took >= Duration::from_secs(4), "it waits: {took:?}");
+
+    let never = axum::routing::get(std::future::pending::<()>);
+    let app = axum::Router::new().route("/never", never);
+    let listener = bind().await.unwrap();
+    let mut page = tokio::net::TcpStream::connect(listener.local_addr().unwrap())
+        .await
+        .unwrap();
+    let request = b"GET /never HTTP/1.1\r\nHost: x\r\n\r\n";
+    tokio::io::AsyncWriteExt::write_all(&mut page, request)
+        .await
+        .unwrap();
+    let served = time_of_a_stop(app, listener);
+    let took = tokio::time::timeout(Duration::from_secs(20), served).await;
+    let took = took.expect("the stop ends");
+    // `ralphy daemon stop` ends the process after 10 s.
+    assert!(took < Duration::from_secs(9), "{took:?}");
 }
 
 /// The stop of the real process: the listeners stop, and `run` drops the
@@ -201,8 +251,8 @@ fn spawn_daemon(
                 #[cfg(unix)]
                 None,
                 app,
-                stop,
-                drain,
+                (stop, drain),
+                std::future::ready(()),
             )
             .await
         });

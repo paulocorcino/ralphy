@@ -79,6 +79,43 @@ test("an operation shows its progress and its error", async (t) => {
   assert.equal(failure(page), "", "another selection takes it away too");
 });
 
+test("a restart that did not start the container again says that it is stopped", async (t) => {
+  const page = await openPage(t);
+  await page.select("shop-db-1");
+  page.command = () => fixture("engine.container.restart--left-stopped");
+  click(page, "Restart");
+  await flush();
+  const shown = "The container is stopped and did not start again: a port of this container is already in use.";
+  assert.equal(failure(page), shown);
+});
+
+test("a Stop that removes the container is no error", async (t) => {
+  const gone = {
+    status: "error",
+    failure: { domain: "daemon", code: "containers-no-container", text: { cause: "it is gone" } },
+  };
+  for (const answer of [REPLIES["engine.container.stop"], gone]) {
+    const page = await openPage(t);
+    await page.select("shop-db-1");
+    page.command = () => {
+      page.detail = { ...page.detail, state: "no-container", container: undefined };
+      return answer;
+    };
+    click(page, "Stop");
+    await flush();
+    assert.equal(failure(page), "");
+    const note = valueIn(page.pane, binding(PANE, "containers-detail-note", "x-text"));
+    assert.equal(note, "This container was removed.");
+  }
+  // A restart of a container that is gone did not do what was asked.
+  const page = await openPage(t);
+  await page.select("shop-db-1");
+  page.command = () => gone;
+  click(page, "Restart");
+  await flush();
+  assert.equal(failure(page), "Could not restart the container: it is gone.");
+});
+
 test("the buttons follow the state of the container", async (t) => {
   const page = await openPage(t);
   const held = holdCommands(page);

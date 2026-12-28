@@ -14,6 +14,8 @@ import type {
 } from "./wb-containers-wire.d.ts";
 import { elsewhere, hasNoEngine, hostKey, lastListText, placed } from "./wb-containers-hosts.ts";
 import type { Elsewhere, Heard, Placed } from "./wb-containers-hosts.ts";
+import { loadKey } from "./wb-containers-load.ts";
+import type { RowLine } from "./wb-containers-sparks.ts";
 import { WBFleet } from "./wb-fleet.ts";
 import type { Group } from "./wb-fleet.ts";
 import { cpuPercent, gigabytes, memorySize } from "./wb-machine-load.ts";
@@ -29,8 +31,8 @@ export type RowView = {
   name: string;
   title: string;
   cpu: string;
-  /** The `:style` of the CPU bar, or "" when there is no number. */
-  cpuFill: string;
+  /** The CPU line of the row, or `null` when there is no number. */
+  line: RowLine | null;
   memory: string;
   ports: string;
   status: string;
@@ -179,25 +181,30 @@ function statusTitle({ status, created }: ContainerEntry): string {
 
 type Loads = Map<string, ContainerLoad>;
 
+/** What the rows of an engine take their load from. */
+type Source = { daemon: string; engine: string | null; cpus: number; loads: Loads };
+
 /** The load cells of a row; a container that does not run has none. */
-function loadCells(entry: ContainerEntry, load: ContainerLoad | undefined) {
+function loadCells(entry: ContainerEntry, source: Source) {
+  const { daemon, engine, cpus } = source;
+  const load = source.loads.get(entry.id);
   const shown = entry.state === "running" ? load : undefined;
   const cpu = shown?.cpu ?? null;
   const memory = shown?.memory ?? null;
   return {
     cpu: cpu === null ? DASH : `${cpu.toFixed(1)} %`,
-    cpuFill: cpu === null ? "" : `width: ${Math.min(100, cpu)}%`,
+    line: cpu === null || engine === null ? null : { key: loadKey(daemon, engine, entry.id), cpus },
     memory: memory === null ? DASH : memorySize(memory),
   };
 }
 
-function rowOf(entry: ContainerEntry, load: ContainerLoad | undefined): RowView {
+function rowOf(entry: ContainerEntry, source: Source): RowView {
   const dot = markOf(entry);
   return {
     key: entry.id,
     name: entry.name ?? entry.id.slice(0, 12),
     title: entry.image ?? "",
-    ...loadCells(entry, load),
+    ...loadCells(entry, source),
     ports: portsText(entry.ports),
     status: statusText(entry),
     statusTitle: statusTitle(entry),
@@ -239,10 +246,10 @@ function byProject(entries: ContainerEntry[]): [string, ContainerEntry[]][] {
   return single ? [...named, ["", single]] : named;
 }
 
-type Grouped = { engine: string; shown: Shown; loads: Loads };
+type Grouped = { engine: string; shown: Shown; source: Source };
 
 function groupOf(project: string, all: ContainerEntry[], from: Grouped): GroupView {
-  const { engine, shown, loads } = from;
+  const { engine, shown, source } = from;
   const compose = project !== "";
   return {
     key: `${engine}/${project}`,
@@ -250,7 +257,7 @@ function groupOf(project: string, all: ContainerEntry[], from: Grouped): GroupVi
     compose,
     icon: compose ? "bi-stack" : "bi-box",
     count: compose ? `${runningOf(all)} / ${all.length} running` : String(all.length),
-    rows: all.filter((e) => shown(e)).map((e) => rowOf(e, loads.get(e.id))),
+    rows: all.filter((e) => shown(e)).map((e) => rowOf(e, source)),
   };
 }
 
@@ -275,9 +282,10 @@ function reasonOf(engine: EngineAnswer, groups: GroupView[], query: string): str
 }
 
 /** The load of each container of `engine` in the last frame of its daemon. */
-function loadsOf(engine: EngineAnswer, frame: ContainersLoad | undefined): Loads {
+function sourceOf(daemon: string, engine: EngineAnswer, frame?: ContainersLoad): Source {
   const sampled = frame?.engines.find((one) => one.id === engine.id)?.containers ?? [];
-  return new Map(sampled.map((load) => [load.id, load]));
+  const loads = new Map(sampled.map((load) => [load.id, load]));
+  return { daemon, engine: engine.id, cpus: engine.cpus ?? 1, loads };
 }
 
 function engineOf(engine: EngineAnswer, from: Grouped, query: string): EngineView {
@@ -369,7 +377,8 @@ function hostOf(at: Placed, { shown, query, all, facts }: Listing): HostView {
     running: row.state === "on" ? `${running} running` : "",
     elsewhere: elsewhere(at, all).map((one) => elsewhereText(one)),
     engines: row.engines.map((engine, n) => {
-      const from = { engine: keys[n] ?? key, shown, loads: loadsOf(engine, facts.loads[key]) };
+      const source = sourceOf(key, engine, facts.loads[key]);
+      const from = { engine: keys[n] ?? key, shown, source };
       return engineOf(engine, from, query);
     }),
   };

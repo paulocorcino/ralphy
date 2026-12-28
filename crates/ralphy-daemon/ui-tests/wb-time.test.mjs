@@ -35,6 +35,12 @@ test("a time of day has two digits for the minutes, and midnight is 00 in 24 hou
   assert.equal(clockTime(at(2026, 0, 5, 0, 5)), "00:05");
 });
 
+test("a chart with a short span shows each time once", () => {
+  const start = at(2026, 0, 5, 15, 44, 0);
+  const half = [0, 500, 1000, 1500, 2000].map((after) => start + after);
+  assert.deepEqual(axisTimes(half, 500), ["15:44:00", "", "15:44:01", "", "15:44:02"]);
+});
+
 test("a moment leaves out the parts that are the same as now", () => {
   assert.equal(momentTime(at(2026, 0, 5, 0, 0), NOW), "00:00");
   assert.equal(momentTime(at(2026, 0, 4, 23, 59), NOW), "04/01, 23:59");
@@ -143,5 +149,8 @@ test("the ticks of an axis have seconds only when they differ by them, and midni
   const afternoon = at(2026, 0, 5, 14, 2, 47);
   assert.deepEqual(axisTimes([afternoon], 5000), ["14:02:47"]);
   assert.deepEqual(axisTimes([afternoon], 60_000), ["14:02"]);
-  assert.deepEqual(axisTimes([at(2026, 0, 4, 18, 0), at(2026, 0, 5, 0, 0)], 21_600_000), ["18:00", "05/01"]);
+  assert.deepEqual(axisTimes([at(2026, 0, 4, 18, 0), at(2026, 0, 5, 0, 0)], 21_600_000), [
+    "18:00",
+    "05/01",
+  ]);
 });

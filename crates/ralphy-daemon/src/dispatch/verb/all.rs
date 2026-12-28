@@ -99,5 +99,6 @@ impl Verb {
         Verb::EngineContainerStart,
         Verb::EngineContainerStop,
         Verb::EngineContainerRestart,
+        Verb::EngineContainerReveal,
     ];
 }

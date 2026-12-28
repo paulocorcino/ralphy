@@ -1,0 +1,158 @@
+{
+  "Id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "Created": "2026-12-20T09:02:37Z",
+  "Path": "docker-entrypoint.sh",
+  "Args": [
+    "node",
+    "dist/server.js",
+    "--token=forbidden-argument"
+  ],
+  "State": {
+    "Status": "running",
+    "ExitCode": 0,
+    "StartedAt": "2026-12-20T09:02:38Z",
+    "FinishedAt": "0001-01-01T00:00:00Z",
+    "Health": {
+      "Status": "healthy",
+      "FailingStreak": 0,
+      "Log": [
+        {
+          "End": "2026-12-20T12:00:01Z",
+          "ExitCode": 0,
+          "Output": "forbidden-health-output"
+        }
+      ]
+    }
+  },
+  "Image": "sha256:0a91",
+  "Name": "/shop-api-1",
+  "RestartCount": 0,
+  "HostConfig": {
+    "NetworkMode": "shop_default",
+    "PortBindings": {
+      "80/tcp": [
+        {
+          "HostIp": "",
+          "HostPort": "8080"
+        }
+      ],
+      "9229/tcp": [
+        {
+          "HostIp": "127.0.0.1",
+          "HostPort": "0"
+        }
+      ]
+    },
+    "RestartPolicy": {
+      "Name": "unless-stopped",
+      "MaximumRetryCount": 0
+    },
+    "NanoCpus": 1500000000,
+    "Memory": 1073741824,
+    "PidsLimit": null,
+    "Binds": [
+      "/forbidden/spec:/x"
+    ]
+  },
+  "Mounts": [
+    {
+      "Type": "bind",
+      "Source": "/forbidden/bind source",
+      "Destination": "/app/src",
+      "RW": false
+    },
+    {
+      "Type": "volume",
+      "Name": "shop_cache",
+      "Source": "/forbidden/volume",
+      "Destination": "/cache",
+      "RW": true
+    }
+  ],
+  "Config": {
+    "Env": [
+      "DATABASE_URL=postgres://sa:forbidden=env@db/shop",
+      "EMPTY=",
+      "PATH=/usr/bin",
+      "GREETING=forbidden words"
+    ],
+    "Cmd": [
+      "node",
+      "dist/server.js",
+      "--token=forbidden-argument"
+    ],
+    "Healthcheck": {
+      "Test": [
+        "CMD-SHELL",
+        "curl forbidden-check"
+      ],
+      "Interval": 10000000000
+    },
+    "Image": "shop-api:dev",
+    "Entrypoint": [
+      "docker-entrypoint.sh"
+    ],
+    "Labels": {
+      "com.docker.compose.project": "shop",
+      "com.docker.compose.service": "api",
+      "com.docker.compose.project.working_dir": "/forbidden/shop",
+      "com.docker.compose.project.config_files": "/forbidden/shop/compose.yaml",
+      "com.microsoft.wsl.container.metadata": "{\"V1\":{\"Flags\":0,\"Image\":\"forbidden-image-of-the-label\",\"Ports\":[{\"BindingAddress\":\"127.0.0.1\",\"ContainerPort\":80,\"Family\":2,\"HostPort\":8080,\"Protocol\":6,\"VmPort\":8080}]}}",
+      "example.token": "forbidden-label-value"
+    }
+  },
+  "NetworkSettings": {
+    "Ports": {
+      "80/tcp": [
+        {
+          "HostIp": "0.0.0.0",
+          "HostPort": "8080"
+        }
+      ],
+      "9229/tcp": [
+        {
+          "HostIp": "127.0.0.1",
+          "HostPort": "50123"
+        }
+      ]
+    },
+    "Networks": {
+      "shop_default": {
+        "IPAMConfig": null,
+        "Links": null,
+        "Aliases": [
+          "shop-api-1",
+          "api",
+          "api"
+        ],
+        "MacAddress": "forbidden-mac",
+        "NetworkID": "net-shop",
+        "EndpointID": "forbidden-endpoint",
+        "Gateway": "172.19.0.1",
+        "IPAddress": "172.19.0.4",
+        "IPPrefixLen": 16,
+        "IPv6Gateway": "",
+        "GlobalIPv6Address": "",
+        "DNSNames": [
+          "forbidden-dns-name"
+        ]
+      },
+      "shop_admin": {
+        "IPAMConfig": null,
+        "Links": null,
+        "Aliases": null,
+        "MacAddress": "forbidden-mac",
+        "NetworkID": "net-admin",
+        "EndpointID": "forbidden-endpoint",
+        "Gateway": "172.20.0.1",
+        "IPAddress": "172.20.0.2",
+        "IPPrefixLen": 16,
+        "IPv6Gateway": "",
+        "GlobalIPv6Address": "",
+        "DNSNames": [
+          "forbidden-dns-name"
+        ]
+      }
+    }
+  }
+}

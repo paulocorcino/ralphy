@@ -1,5 +1,5 @@
 {
-  "engine_text": "rootlessport listen tcp 127.0.0.1:59208: bind: address already in use",
+  "engine_text": "The port 59208 is taken.\nError code: WSAEADDRINUSE",
   "failure": {
     "code": "containers-port-in-use",
     "details": {},

@@ -1,21 +1,23 @@
 //! The Engine verbs: start, stop and restart a container.
 
+use std::path::Path;
+
 use axum::http::StatusCode;
 use ralphy_daemon::auth::{AuthPolicy, AuthState};
 use ralphy_daemon::epoch::SessionEpoch;
 use serde_json::{json, Value};
 
 use crate::detail::database;
-use crate::live::DOCKER;
+use crate::live::{wait_until, DOCKER};
 use crate::{Daemon, Fake, DAEMON_ID};
 
-const VERBS: [&str; 3] = [
+pub(crate) const VERBS: [&str; 3] = [
     "engine.container.start",
     "engine.container.stop",
     "engine.container.restart",
 ];
 
-fn target() -> Value {
+pub(crate) fn target() -> Value {
     json!({ "daemon": DAEMON_ID, "engine": DOCKER, "id": database() })
 }
 
@@ -45,18 +47,72 @@ pub(crate) fn lines_of(daemon: &Daemon, event: &str) -> Vec<Value> {
 #[tokio::test]
 async fn an_operation_of_the_page_is_done() {
     let engine = Fake::new("docker", "1.44");
-    let daemon = Daemon::new([engine.place()], AuthState::localhost());
+    let daemon = Daemon::of(&engine, AuthState::localhost());
     for verb in VERBS {
         let (status, reply) = daemon.command(verb, target(), None).await;
         assert_eq!(status, StatusCode::OK, "{reply}");
         crate::golden::check(verb, reply, &[]);
-        let (_, word) = verb.rsplit_once('.').expect("a verb has parts");
-        assert_eq!(
-            engine.asked(&format!("/containers/{}/{word}", database())),
-            1
-        );
     }
-    assert_eq!(operations(&engine), 3);
+    let start = format!("wslc start {}", database());
+    let stop = format!("POST /v1.44/containers/{}/stop", database());
+    let log = engine.log();
+    let done = log
+        .lines()
+        .filter(|line| [&start, &stop].contains(&&(*line).to_owned()));
+    // The start, the stop, and the two parts of the restart.
+    assert_eq!(done.collect::<Vec<_>>(), [&start, &stop, &stop, &start]);
+}
+
+#[tokio::test]
+async fn a_restart_that_leaves_the_container_stopped_says_so() {
+    let words = "The port 8080 is taken.\nError code: WSAEADDRINUSE";
+    let engine = Fake::new("docker", "1.44").with("--start-says", words);
+    let daemon = Daemon::of(&engine, AuthState::localhost());
+    let (_, reply) = daemon.command(VERBS[2], target(), None).await;
+    crate::golden::check("engine.container.restart--left-stopped", reply, &[]);
+    let (_, reply) = daemon.command(VERBS[0], target(), None).await;
+    assert_eq!(reply["failure"]["code"], "containers-port-in-use");
+    assert_eq!(reply.get("left_stopped"), None, "a start stops nothing");
+}
+
+#[tokio::test]
+async fn a_restart_that_would_lose_the_container_is_refused() {
+    let id = database();
+    let fixtures = tempfile::tempdir().expect("this test needs a temp dir");
+    let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../ralphy-containers/tests/fixtures");
+    for file in std::fs::read_dir(from.join("docker")).expect("the fixtures are there") {
+        let file = file.expect("a fixture reads");
+        let copied = std::fs::copy(file.path(), fixtures.path().join(file.file_name()));
+        copied.expect("a fixture is copied");
+    }
+    let removed = json!({ "Id": id, "HostConfig": { "AutoRemove": true } }).to_string();
+    let inspected = fixtures.path().join(format!("containers_{id}_json.json"));
+    std::fs::write(inspected, removed).expect("a fixture is written");
+    let fixtures = fixtures.path().to_str().expect("a temp path is text");
+    let engine = Fake::new("docker", "1.44").with("--fixtures", fixtures);
+    let daemon = Daemon::of(&engine, AuthState::localhost());
+    let (_, reply) = daemon.command(VERBS[2], target(), None).await;
+    assert_eq!(
+        reply["failure"]["code"], "containers-removed-at-stop",
+        "{reply}"
+    );
+    assert_eq!(operations(&engine), 0, "it is not stopped");
+}
+
+#[tokio::test]
+async fn a_restart_goes_on_when_the_page_goes_away() {
+    let engine = Fake::new("docker", "1.44");
+    let slow = format!("/containers/{}/json=1000", database());
+    let engine = engine.with("--delay", &slow);
+    let daemon = Daemon::of(&engine, AuthState::localhost());
+    let asked = format!("GET /v1.44/containers/{}/json", database());
+    tokio::select! {
+        (_, reply) = daemon.command(VERBS[2], target(), None) => panic!("too early: {reply}"),
+        () = wait_until("the restart began", || engine.count(&asked) == 1) => {}
+    }
+    let start = format!("wslc start {}", database());
+    assert_eq!(engine.count(&start), 0);
+    wait_until("the container started again", || engine.count(&start) == 1).await;
 }
 
 #[tokio::test]
@@ -111,7 +167,7 @@ async fn a_bearer_is_refused_every_engine_verb() {
     }
     assert_eq!(engine.log(), "", "no engine is asked");
 
-    let own = Daemon::new([engine.place()], AuthState::localhost());
+    let own = Daemon::of(&engine, AuthState::localhost());
     for verb in VERBS {
         let (_, reply) = own.command(verb, target(), None).await;
         assert_eq!(reply["status"], "ok", "an operator is not refused: {verb}");

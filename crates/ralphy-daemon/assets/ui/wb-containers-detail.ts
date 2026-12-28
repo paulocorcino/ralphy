@@ -7,8 +7,10 @@
    or the list changes: the daemon tells a change of the list, and the detail has
    no frame of its own. It has the buttons that start, stop and restart the
    container (`wb-containers-actions.ts`), and the one that opens a shell in it.
-   It tells the Logs tab which log to follow. A value that may not be shown is one
-   mark, whatever its length.
+   It tells the Logs tab which log to follow, and the Stats, Origin and Network
+   tabs which container they show. A value that may not be shown is one mark, whatever
+   its length, until the operator asks for the values. Those are kept here only:
+   they go when the container, the tab, the page's visibility or the pane changes.
 
    `main.ts` registers it as `wbContainersDetail` (ADR-0075 D5).
    --------------------------------------------------------------------------- */
@@ -16,154 +18,46 @@ import { component, emptyRecord } from "./wb-alpine.ts";
 import { apiFetch } from "./wb-api.ts";
 import { actionsOf, operate, shellOf } from "./wb-containers-actions.ts";
 import type { NotDone, Operation } from "./wb-containers-actions.ts";
-import { stateText } from "./wb-containers-view.ts";
+import {
+  dotOf,
+  endedSoon,
+  factsOf,
+  joined,
+  keyOf,
+  mountOf,
+  noticeOf,
+  queryOf,
+  READING,
+  sameContainer,
+  UNREAD,
+  variablesOf,
+  word,
+} from "./wb-containers-facts.ts";
+import { publishedPorts } from "./wb-containers-network.ts";
+import { revealValues } from "./wb-containers-reveal.ts";
 import type {
   ContainerDetail,
-  ContainerHealth,
-  ContainerMount,
-  ContainerRestart,
-  ContainerState,
   DaemonContainers,
   DetailReply,
+  RevealedValues,
 } from "./wb-containers-wire.d.ts";
 import type { Selection } from "./wb-containers.ts";
 import { sendWindow } from "./wb-events.ts";
-import { memorySize } from "./wb-machine-load.ts";
-import { DASH } from "./wb-machine-reason.ts";
 import { drawMoreDetail } from "./wb-more-detail.ts";
-import { fullTime } from "./wb-time.ts";
 
-export const MASK = "••••••••";
-const UNREAD = "Could not read this container.";
 const SHORT_ID = 12;
-/** A container that ends this soon after its start did not work. */
-const SOON_S = 10;
 
-export type DetailView = "overview" | "logs";
+export type DetailView = "overview" | "logs" | "stats" | "origin" | "network";
 
-/** `logs`: the row has a button that opens the log. */
-export type Fact = { label: string; text: string; logs: boolean };
-
-const word = (text: string) => text.slice(0, 1).toUpperCase() + text.slice(1);
-
-const when = (seconds: number | null) => (seconds === null ? "" : fullTime(seconds * 1000));
-
-const joined = (...parts: string[]) => parts.filter((part) => part !== "").join(" · ");
-
-function commandText({ command }: ContainerDetail): string {
-  if (command === null) return DASH;
-  return command.arguments === null ? command.program : `${command.program} ${MASK}`;
-}
-
-function endedText({ exit_code: code, finished }: ContainerDetail): string {
-  return code === null ? "" : joined(`Exit code ${code}`, when(finished));
-}
-
-/** Whether the container ended, and not with code 0. */
-const badEnd = ({ state, exit_code: code }: ContainerDetail) =>
-  state !== "running" && code !== null && code !== 0;
-
-/** What a container that ended soon after its start says, or "". Both times are of the clock of
- * the engine. */
-function endedSoon(detail: ContainerDetail): string {
-  const { started, finished, exit_code: code } = detail;
-  if (!badEnd(detail) || started === null || finished === null) return "";
-  return finished - started <= SOON_S ? `The container stopped with code ${code}.` : "";
-}
-
-function restartText(restart: ContainerRestart | null): string {
-  if (restart === null) return DASH;
-  const { policy, retries, count } = restart;
-  const most = retries === null ? "" : ` (at most ${retries})`;
-  const times = count === 1 ? "time" : "times";
-  return joined(`${policy}${most}`, count === null ? "" : `restarted ${count} ${times}`);
-}
-
-function lastResult(last: ContainerHealth["last"]): string {
-  if (last === null) return "";
-  const result = last.exit_code === 0 ? "last OK" : `last failed (${last.exit_code ?? DASH})`;
-  return joined(`${result} ${when(last.ended)}`.trim());
-}
-
-function healthText(health: ContainerHealth | null): string {
-  if (health === null) return "No health check";
-  const every = health.interval_ms === null ? "" : `every ${health.interval_ms / 1000} s`;
-  return joined(every, lastResult(health.last)) || DASH;
-}
-
-function limitsText({ limits: { cpus, memory, pids } }: ContainerDetail): string {
-  return joined(
-    `CPU ${cpus ?? "none"}`,
-    `Memory ${memory === null ? "none" : memorySize(memory)}`,
-    `Processes ${pids ?? "none"}`,
-  );
-}
-
-/** The properties of the container, in the order of Overview; an empty one is left out. */
-export function factsOf(detail: ContainerDetail): Fact[] {
-  const facts = [
-    { label: "Image", text: detail.image ?? DASH },
-    { label: "Command", text: commandText(detail) },
-    { label: "Created", text: when(detail.created) },
-    { label: "Started", text: detail.state === "running" ? when(detail.started) : "" },
-    { label: "Ended", text: endedText(detail) },
-    { label: "Restart", text: restartText(detail.restart) },
-    { label: "Health", text: healthText(detail.health) },
-    { label: "Limits", text: limitsText(detail) },
-  ];
-  const logs = badEnd(detail);
-  return facts
-    .filter((fact) => fact.text !== "")
-    .map((fact) => ({ ...fact, logs: logs && fact.label === "Ended" }));
-}
-
-function mountOf({ kind, name, source, destination, read_only }: ContainerMount) {
-  return {
-    source: name ?? (source === null ? DASH : MASK),
-    destination: destination ?? DASH,
-    mode: `${kind ?? "mount"} · ${read_only ? "ro" : "rw"}`,
-  };
-}
-
-/** What the pane says instead of a container, or "". */
-function noticeOf(reply: DetailReply): string {
-  switch (reply.state) {
-    case "ready":
-      return "";
-    case "no-container":
-      return "This container was removed.";
-    case "no-engine":
-      return "This engine is no longer here.";
-    case "off":
-      return "The containers view is off.";
-    case "not-read":
-      return stateText(reply.failure);
-    default: {
-      const unknown: never = reply;
-      return String(unknown);
-    }
-  }
-}
-
-function dotOf(state: ContainerState, health: string, code: number | null) {
-  if (state === "running") return health === "Unhealthy" ? "warn" : "running";
-  return code !== null && code !== 0 ? "failed" : "idle";
-}
-
-const sameContainer = (a: Selection | null, b: Selection | null) =>
-  a?.daemon === b?.daemon && a?.engine === b?.engine && a?.id === b?.id;
-
-const keyOf = ({ daemon, engine, id }: Selection) => `${daemon ?? ""}/${engine}/${id}`;
-
-function queryOf({ daemon, engine, id }: Selection): Record<string, string> {
-  return daemon === null ? { engine, id } : { daemon, engine, id };
-}
+const firstView = (): DetailView => "overview";
 
 export function wbContainersDetail() {
   // Only the last read that was asked is shown.
   let asked = 0;
+  // A reveal that answers after its values had to go is dropped.
+  let revealed = 0;
   return component([], {
-    view: "overview",
+    view: firstView(),
     target: null as Selection | null,
     detail: null as ContainerDetail | null,
     notice: "",
@@ -183,17 +77,24 @@ export function wbContainersDetail() {
     ended: "",
     /** The last list, which says whether an engine can open a shell. */
     daemons: [] as DaemonContainers[],
+    /** The values that the operator asked to see, in no store and no storage. */
+    values: null as RevealedValues | null,
+    revealing: false,
+    /** Why the values are not shown, and what the engine said about it. */
+    revealFailure: "",
+    revealText: "",
 
     select({ selected, holding }: { selected: Selection | null; holding: boolean }) {
       this.holding = holding;
       const same = sameContainer(this.target, selected);
       this.target = selected;
+      if (!same || !holding) this.hideValues();
       if (!same) {
         this.detail = null;
         this.running = false;
         this.told(null);
         this.noticeText = "";
-        this.notice = selected === null ? "" : "Reading the container…";
+        this.notice = selected === null ? "" : READING;
       }
       this.tell();
       this.reread();
@@ -208,6 +109,7 @@ export function wbContainersDetail() {
     },
     hold({ on }: { on: boolean }) {
       this.holding = on;
+      if (!on) this.hideValues();
       this.tell();
     },
     async read(target: Selection) {
@@ -227,6 +129,7 @@ export function wbContainersDetail() {
     take(reply: DetailReply) {
       this.detail = reply.state === "ready" ? reply.container : null;
       this.running = this.detail?.state === "running";
+      if (this.detail === null) this.hideValues();
       this.notice = noticeOf(reply);
       this.noticeText = "failure" in reply ? (reply.failure.engine_text ?? "") : "";
       this.ended = this.startedHere() && this.detail !== null ? endedSoon(this.detail) : "";
@@ -248,10 +151,58 @@ export function wbContainersDetail() {
       this.running = false;
       this.reread();
     },
-    // The Logs tab follows a log only while it shows.
+    // The Logs tab follows a log only while it shows; so do Origin and Network with their read,
+    // and Stats with its charts.
     tell() {
-      const target = this.holding && this.view === "logs" ? this.target : null;
-      sendWindow(window, "workbench:containers-tail", { target, running: this.running });
+      const shown = this.holding ? this.target : null;
+      const tail = this.view === "logs" ? shown : null;
+      sendWindow(window, "workbench:containers-tail", { target: tail, running: this.running });
+      const { view, detail } = this;
+      const local = this.onPageDaemon();
+      sendWindow(window, "workbench:containers-view", { target: shown, view, detail, local });
+    },
+    // The first row of the list is that of the daemon of the page.
+    onPageDaemon() {
+      return this.target !== null && this.daemons[0]?.daemon === this.target.daemon;
+    },
+    hideValues() {
+      revealed += 1;
+      this.values = null;
+      this.revealing = false;
+      this.revealFailure = "";
+      this.revealText = "";
+    },
+    visibility() {
+      if (document.visibilityState === "hidden") this.hideValues();
+    },
+    canShowValues() {
+      return this.detail !== null && this.values === null;
+    },
+    async showValues() {
+      const { target } = this;
+      if (target === null || this.revealing) return;
+      this.hideValues();
+      const turn = revealed;
+      this.revealing = true;
+      const answer = await revealValues(target);
+      if (turn !== revealed) return;
+      this.revealing = false;
+      this.values = answer.values;
+      this.revealFailure = answer.failure;
+      this.revealText = answer.engineText;
+    },
+    /** The first published port that a browser on this page can open, or "". */
+    openHref() {
+      return this.openPort()?.href ?? "";
+    },
+    openLabel() {
+      return `Open :${this.openPort()?.port ?? ""}`;
+    },
+    openPort() {
+      if (this.target === null || this.detail === null) return null;
+      const here = this.onPageDaemon();
+      const ports = publishedPorts(this.detail, window.location.hostname, here);
+      return ports.find((port) => port.open) ?? null;
     },
     /** The operation that runs on the container of the pane. */
     current() {
@@ -294,6 +245,7 @@ export function wbContainersDetail() {
       sendWindow(window, "workbench:containers-deselect");
     },
     showTab(view: DetailView) {
+      if (view !== this.view) this.hideValues();
       this.view = view;
       this.tell();
     },
@@ -324,19 +276,20 @@ export function wbContainersDetail() {
       return joined(host, engineName, project, id.slice(0, SHORT_ID));
     },
     facts() {
-      return this.detail === null ? [] : factsOf(this.detail);
+      return this.detail === null ? [] : factsOf(this.detail, this.values);
     },
     mounts() {
-      return (this.detail?.mounts ?? []).map((mount) => mountOf(mount));
+      return (this.detail?.mounts ?? []).map((mount) => mountOf(mount, this.values));
     },
     environment() {
-      return (this.detail?.environment ?? []).map(({ name, value }) => ({
-        name,
-        value: value === null ? DASH : MASK,
-      }));
+      return this.detail === null ? [] : variablesOf(this.detail, this.values);
+    },
+    // Overview lists the labels only with their values.
+    labels() {
+      return this.values?.labels ?? [];
     },
     leftOut() {
-      return this.detail?.truncated === true;
+      return this.detail?.truncated === true || this.values?.truncated === true;
     },
   });
 }

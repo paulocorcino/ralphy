@@ -1,5 +1,6 @@
 //! An engine that stops, moves or starts while a page shows the engines.
 
+use std::cell::Cell;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -338,6 +339,12 @@ impl std::io::Write for Lines {
     }
 }
 
+thread_local! {
+    /// Held as long as the thread, whose capture ends with it.
+    static LOG_OF_THREAD: Cell<Option<tracing::subscriber::DefaultGuard>> =
+        const { Cell::new(None) };
+}
+
 impl Lines {
     /// Everything that this thread logs from now on, down to `level`.
     pub(crate) fn of(level: tracing::Level) -> (Self, tracing::subscriber::DefaultGuard) {
@@ -350,6 +357,19 @@ impl Lines {
             .with_writer(move || writer.clone())
             .finish();
         (lines, tracing::subscriber::set_default(subscriber))
+    }
+
+    /// Runs `test` with everything that is logged, also on the threads for blocking work.
+    pub(crate) fn of_every_thread(level: tracing::Level, test: impl AsyncFnOnce(Self)) {
+        let (lines, _log) = Self::of(level);
+        let log = tracing::dispatcher::get_default(Clone::clone);
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .on_thread_start(move || {
+                LOG_OF_THREAD.set(Some(tracing::dispatcher::set_default(&log)));
+            })
+            .build();
+        runtime.expect("a runtime starts").block_on(test(lines));
     }
 
     pub(crate) fn text(&self) -> String {

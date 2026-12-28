@@ -55,9 +55,8 @@ impl Containers {
         engine: &EngineKey,
         id: &ObjectId,
     ) -> Result<(ContainerShell, TunnelCommand), NoShell> {
-        if !self.enabled() {
-            return Err(NoShell::NotDone(Why::Off.into()));
-        }
+        let begins = self.may_begin();
+        begins.map_err(|why| NoShell::NotDone(why.into()))?;
         let (row, _) = self.reached(engine).await.map_err(NoShell::NotDone)?;
         let token = new_token().map_err(|error| {
             tracing::error!(error = format!("{error:#}"), "no shell was opened");

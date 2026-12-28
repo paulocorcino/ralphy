@@ -14,9 +14,12 @@ mod live;
 mod log_lines;
 mod logs;
 mod operations;
+mod origin;
+mod restarts;
 mod search;
 mod shell;
 mod tunnels;
+mod windows_ports;
 mod wsl;
 
 use std::ffi::OsString;

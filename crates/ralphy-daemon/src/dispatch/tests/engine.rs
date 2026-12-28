@@ -24,13 +24,14 @@ fn every_engine_verb_is_under_the_engine_name_space() {
         let verb = Verb::from_query(name).expect("the name is of a verb");
         let is_engine = verb.effect_class() == EffectClass::Engine;
         assert_eq!(is_engine, name.starts_with("engine."), "{name}");
-        assert_eq!(is_engine, verb.container_operation().is_some(), "{name}");
+        assert_eq!(is_engine, verb.engine_action().is_some(), "{name}");
         if is_engine {
             engine.push(name);
         }
     }
     let wanted = [
         "engine.container.restart",
+        "engine.container.reveal",
         "engine.container.start",
         "engine.container.stop",
     ];

@@ -458,6 +458,119 @@ done
 echo "sessions$sids"; echo "left $left"
 ```
 
+## E — The texts of an image history, measured on 2026-12-27
+
+Docker Engine 28.1.1 on Docker Desktop, with the containerd image store. The
+images were built from `alpine` with both builders, and the containers were
+committed with `docker commit`; all values were made up. Every object had the
+label `ralphy.check=1426` and is removed.
+
+**E1. What a commit writes.** 🔬 `CreatedBy` is the `Cmd` of the container,
+joined with spaces. The entrypoint is not in it.
+
+| The container ran                                    | `CreatedBy`                          | `Cmd` of the new image                 |
+| ---------------------------------------------------- | ------------------------------------ | -------------------------------------- |
+| `echo --password=made-up`                            | `echo --password=made-up`            | the same words                         |
+| `--entrypoint /bin/echo`, then `--password=made-up`  | `--password=made-up`                 | the same words, with the entrypoint    |
+| `/bin/sh -c 'echo --password=made-up'`               | `/bin/sh -c echo --password=made-up` | the same three words                   |
+| `sh -c 'echo --password=made-up'`                    | `sh -c echo --password=made-up`      | the same three words                   |
+| nothing of its own                                   | `/bin/sh`, the `Cmd` of the image    | the same word                          |
+
+The base was a BuildKit image or a classic one: the text was the same.
+
+**E2. Can a commit be told from a `RUN` of the classic builder?** 🔬 Both
+write `/bin/sh -c <command>`.
+
+- The comment is empty for both. `docker commit -m` fills it, and nobody has to.
+- The author is empty for both, unless `-a` is given.
+- The size is 0 for a commit of a container that wrote nothing, and for a
+  `RUN` that wrote nothing.
+- The position says nothing: a build can go on from a committed image.
+- **The `Cmd` of the image says it.** It is the text of a commit, until a later
+  `CMD` or commit replaces it. `docker commit --change` can set another at once.
+  A `RUN` never changes it. When the `Cmd` is another one, nothing in the
+  history tells the two apart.
+
+**E3. What the builders write.** 🔬
+
+- BuildKit: every entry has the comment `buildkit.dockerfile.v0`. `ENV`, `ARG`
+  and the others are in capitals with one space, also when the Dockerfile has
+  `env` or a tab.
+- The classic builder: every line but a `RUN` has `#(nop)` after the shell. The
+  shell is that of the last `SHELL` line, and the `SHELL` line itself has the new
+  one: `/bin/ash -e -c #(nop)  SHELL [/bin/ash -e -c]`.
+- An entrypoint in the shell form is `ENTRYPOINT ["/bin/sh" "-c" "…"]` with both.
+- `WORKDIR /srv/$W` and `USER $W` have the value of `W`.
+- `COPY <<EOF /f` has the name of the text and not the text.
+- Another tool writes what it wants: the first entry of `debian` is
+  `# debian.sh --arch 'amd64' out/ …`.
+
+## F — Start, stop and ports on real engines, measured on 2026-12-27
+
+An end-to-end check on the three engines found what no fake engine showed. One
+container answered on a published port (`nc`), and each row asked its port, its
+engine and its own program. `wslc` 3.0.5, Podman 3.4.4.
+
+**F1. Who tells the service of Windows.** 🔬 "Port" is a real connection from
+Windows, "exec" is `wslc exec`, and "list" is `wslc list -a`.
+
+| After | Port | exec | list | Engine |
+| --- | --- | --- | --- | --- |
+| `wslc run` | answers | works | Up, with the port | running |
+| `wslc stop` | closed | refused | Exited | exited |
+| `wslc start` | answers | works | Up, with the port | running |
+| API stop | closed | refused | Exited | exited |
+| API stop, then `wslc start` (24 of 24) | answers | works | Up, with the port | running |
+| API restart, or API start | **closed** | **refused** | Up, with no port | running |
+| then `wslc stop` (exit code 0) | closed | refused | Up | **running** |
+| then `wslc start` | closed | refused | Up | exit code 1, `E_FAIL` |
+
+- `wslc stop` keeps the container's own stop time, as the API does: 3.2 s for a
+  program that ignores TERM, with `--stop-timeout 3`.
+- 20 times, `wslc start` came right after the API stop of a program that ends
+  at once: no start was lost.
+- `wslc start` of a container that runs, and `wslc stop` of one that does not,
+  end with exit code 0.
+- A container that its restart policy starts again keeps its port and its exec.
+
+**F2. The codes of `wslc start`.** 🔬 `WSAEADDRINUSE` for a port that a
+container or a Windows program has; `WSLC_E_CONTAINER_NOT_FOUND`;
+`E_INVALIDARG` for a program that is not in the image. All end with exit code 1,
+and the text is UTF-8 in the language of Windows. The start takes about 0.25 s.
+
+**F3. The label with the ports.** 🔬 `wslc run -p 127.0.0.1:50675:8080` gives
+the engine the binding `0.0.0.0:20002`, and writes the label
+`com.microsoft.wsl.container.metadata`:
+`{"V1":{"Flags":0,"Image":"…","Ports":[{"BindingAddress":"127.0.0.1","ContainerPort":8080,"Family":2,"HostPort":50675,"Protocol":6,"VmPort":20002}],…}}`.
+`Family` is 2 for IPv4 and 23 for IPv6, and `Protocol` is 6 for TCP and 17 for
+UDP. `-p 8080` has `HostPort` 0, also while it runs, although `wslc list` shows
+the port that Windows chose. `-p 50675:8080` binds `127.0.0.1`.
+
+**F4. Restart of Podman.** 🔬 With a published port, `POST …/restart?t=10`
+answered 500 with `rootlessport listen tcp 127.0.0.1:23417: bind: address
+already in use` 8 of 8 times, and left the container stopped. A stop and then a
+start worked 12 of 12 times.
+
+**F5. A container made with `--rm`.** 🔬 Each one ran with a volume that has no
+name (`-v /data`). "Gone" is the container and that volume. Docker 28.1.1,
+`wslc` 3.0.5, Podman 3.4.4.
+
+| Call | Docker | WSL containers | Podman |
+| --- | --- | --- | --- |
+| stop | gone | gone, by the API and by `wslc stop` | gone |
+| kill | gone | gone | gone |
+| restart of the engine | kept, running, with its volume | kept, by the API (its port is then dead, F1) | **gone**, 500 `container has already been removed` |
+| stop, then start | not measured | **gone**, `WSLC_E_CONTAINER_NOT_FOUND` | not measured |
+| restart whose start fails | **gone** | not measured | not measured |
+| first start, on a port in use | **gone** | not measured | not measured |
+
+- The container is gone at most 60 ms after the answer of the stop on Docker,
+  and 10 ms on Podman, so a read after a stop finds no container.
+- `HostConfig.AutoRemove` of the inspect answer says it on Docker and Podman,
+  also as `false`. The engine of WSL containers says `false` for every container
+  of `wslc run --rm`. The label of F3 has `Flags` 1 for `--rm`, also with `-it`
+  or `-p`, and 0 without it. `wslc inspect` says nothing of it.
+
 ## What the results mean for ADR-0105
 
 Confirmed:

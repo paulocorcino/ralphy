@@ -85,9 +85,10 @@ pub(crate) async fn peer_command_route(
     if let Some(reply) = vault_reply {
         return Json(reply).into_response();
     }
-    if let Some(operation) = verb.container_operation() {
+    if let Some(action) = verb.engine_action() {
         let own = (&*paths.containers, daemon_id.as_deref());
-        let reply = super::answer_a_relay(own, &cmd, operation, &who).await;
+        let secret_ok = super::request_may_carry_a_secret(&headers);
+        let reply = super::answer_a_relay(own, &cmd, action, (&who, secret_ok)).await;
         return Json(reply).into_response();
     }
     if verb.is_host() {

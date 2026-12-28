@@ -28,7 +28,7 @@ pub(crate) use peers::announced_descriptor;
 use peers::{spawn_peer_tasks, spawn_reannounce};
 #[cfg(test)]
 pub(crate) use stop::shutdown_signal;
-pub(crate) use stop::{request_stop, save_at_stop};
+pub(crate) use stop::{request_stop, save_at_stop, CONTAINERS_WAIT};
 use stop::{spawn_shutdown_fanout, SAVED_AT_STOP};
 
 pub(crate) async fn serve(
@@ -152,13 +152,14 @@ pub(crate) async fn serve(
     let usage_dir = usage::usage_dir_path()?;
     let stores = usage_stores()?;
     let stop = shutdown_rx.clone();
-    let (page_sockets, drain) = mux::tracked();
+    let ((page_sockets, sockets), (operations, operations_left)) = (mux::tracked(), mux::tracked());
     // Only the daemon reads the plan quota on a tick (ADR-0098 D4).
     let dependencies = RouterDependencies {
         page_sockets,
         quota_tick: true,
         cloud_storage: config.cloud_storage,
         engines: crate::containers::of_this_machine(),
+        operations,
         ..RouterDependencies::of(auth_state)
     };
     let app = router_hosting_consoles(
@@ -174,7 +175,7 @@ pub(crate) async fn serve(
         #[cfg(unix)]
         socket,
         app,
-        (stop, drain),
+        (stop, sockets, operations_left),
         // Held past the drain, which drops the router: the save needs the manager.
         SAVED_AT_STOP.get().and_then(std::sync::Weak::upgrade),
     )
@@ -261,27 +262,35 @@ fn seal_store(store: &Path, in_settings: &[sealed::TokenInSettings]) {
     }
 }
 
-/// Serve until the stop, then end each shell in a container and save the screen of
-/// each console of `sessions`:
-/// after the drain, before the trees end with this process (ADR-0083 D6).
+/// Serve until the stop, wait for the operations on containers and the shells in them, then
+/// save the screen of each console of `sessions`: after the drain, before the trees end
+/// with this process (ADR-0083 D6).
 async fn serve_then_save(
     tcp: Option<tokio::net::TcpListener>,
     #[cfg(unix)] socket: Option<socket::BoundSocket>,
     app: axum::Router,
-    (stop, drain): (tokio::sync::watch::Receiver<bool>, mux::Drain),
+    (stop, sockets, operations): (tokio::sync::watch::Receiver<bool>, mux::Drain, mux::Drain),
     sessions: Option<std::sync::Arc<session::SessionManager>>,
 ) -> Result<()> {
+    let in_containers = async {
+        let shells = async {
+            if let Some(sessions) = &sessions {
+                sessions.end_shells().await;
+            }
+        };
+        // An operation ends in this time by itself, and logs that it was cut.
+        tokio::join!(shells, operations.wait(CONTAINERS_WAIT));
+    };
     serve_until_stopped(
         tcp,
         #[cfg(unix)]
         socket,
         app,
-        stop,
-        drain,
+        (stop, sockets),
+        in_containers,
     )
     .await?;
     if let Some(sessions) = sessions {
-        sessions.end_shells().await;
         sessions.save_screens();
         tracing::info!("saved the screen of every console");
     }

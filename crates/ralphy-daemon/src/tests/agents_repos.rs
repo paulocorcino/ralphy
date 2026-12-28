@@ -78,16 +78,11 @@ async fn api_agents_uses_the_owning_daemons_locator() {
         Instant::now(),
         peer_rx,
         RouterDependencies {
-            auth: auth::AuthState::fixed(
+            roster_locator: Arc::new(|_| Some(PathBuf::from("/usr/local/bin/vendor"))),
+            ..RouterDependencies::of(auth::AuthState::fixed(
                 auth::AuthPolicy::Bearer("peer-token".to_owned()),
                 epoch::SessionEpoch::in_memory_detached(),
-            ),
-            roster_locator: Arc::new(|_| Some(PathBuf::from("/usr/local/bin/vendor"))),
-            page_sockets: mux::Sockets::default(),
-            neighbor_ports: None,
-            quota_tick: false,
-            engines: ralphy_containers::EngineSearch::default(),
-            cloud_storage: None,
+            ))
         },
     );
     let peer_task = tokio::spawn(async move {
@@ -125,13 +120,8 @@ async fn api_agents_uses_the_owning_daemons_locator() {
         Instant::now(),
         idle_shutdown(),
         RouterDependencies {
-            auth: auth::AuthState::localhost(),
             roster_locator: Arc::new(|_| None),
-            page_sockets: mux::Sockets::default(),
-            neighbor_ports: None,
-            quota_tick: false,
-            engines: ralphy_containers::EngineSearch::default(),
-            cloud_storage: None,
+            ..RouterDependencies::of(auth::AuthState::localhost())
         },
     );
 

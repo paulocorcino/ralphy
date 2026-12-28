@@ -14,6 +14,8 @@ use crate::{EngineText, TunnelEnd};
 pub struct EngineError {
     cause: EngineCause,
     text: Option<EngineText>,
+    /// A restart stopped the container, and did not start it again.
+    left_stopped: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -41,11 +43,27 @@ pub enum EngineCause {
     /// The program of the engine tunnel failed.
     #[error("the engine tunnel failed: {0}")]
     TunnelFailed(TunnelEnd),
+    /// The program of the engine did not do an operation.
+    #[error("the program of the engine failed: {0}")]
+    ProgramFailed(TunnelEnd),
+    /// A restart would have to stop a container that is then removed.
+    #[error("the container is removed when it stops")]
+    RemovedAtStop,
+    /// A restart would have to stop a container, and nothing says whether it is removed then.
+    #[error("nothing says whether a stop removes the container")]
+    RemovalUnknown,
+    /// The process that asks ends, so it begins nothing more.
+    #[error("this program is stopping")]
+    Ending,
 }
 
 impl From<EngineCause> for EngineError {
     fn from(cause: EngineCause) -> Self {
-        Self { cause, text: None }
+        Self {
+            cause,
+            text: None,
+            left_stopped: false,
+        }
     }
 }
 
@@ -54,6 +72,16 @@ impl EngineError {
         Self {
             cause: EngineCause::of(error),
             text: text_of(error),
+            left_stopped: false,
+        }
+    }
+
+    /// The failure of a program that does an operation, by its code.
+    pub(crate) fn of_program(ProgramFailed { end, text }: ProgramFailed) -> Self {
+        let cause = EngineCause::of_program(end);
+        Self {
+            text,
+            ..cause.into()
         }
     }
 
@@ -64,6 +92,19 @@ impl EngineError {
     /// The words of the engine, of its program or of the connection.
     pub fn text(&self) -> Option<&EngineText> {
         self.text.as_ref()
+    }
+
+    /// Whether a restart stopped the container and did not start it again.
+    pub fn is_left_stopped(&self) -> bool {
+        self.left_stopped
+    }
+
+    /// The same error, of a start that came after a stop.
+    pub(crate) fn after_a_stop(self) -> Self {
+        Self {
+            left_stopped: true,
+            ..self
+        }
     }
 
     /// The error of an engine that a search reached: its socket or pipe that is
@@ -141,6 +182,18 @@ fn said_by<'a>(causes: impl Iterator<Item = &'a (dyn StdError + 'static)>) -> St
 }
 
 impl EngineCause {
+    /// `wslc` 3.0.5 writes these codes when another program has a port of the container,
+    /// and for a container that it does not know (measured).
+    fn of_program(end: TunnelEnd) -> Self {
+        match &end {
+            TunnelEnd::Code(code) if code == "WSAEADDRINUSE" => Self::PortInUse,
+            TunnelEnd::Code(code) if code == "WSLC_E_CONTAINER_NOT_FOUND" => {
+                Self::Refused { status: 404 }
+            }
+            TunnelEnd::Code(_) | TunnelEnd::Exit(_) => Self::ProgramFailed(end),
+        }
+    }
+
     fn of(error: &ClientError) -> Self {
         if let ClientError::DockerResponseServerError {
             status_code,
@@ -204,7 +257,7 @@ fn program_failed(error: &ClientError) -> Option<&ProgramFailed> {
     io_causes(error).find_map(|io| io.get_ref()?.downcast_ref())
 }
 
-fn of_io(error: &io::Error) -> EngineCause {
+pub(crate) fn of_io(error: &io::Error) -> EngineCause {
     let known = [
         (io::ErrorKind::NotFound, EngineCause::NotInstalled),
         (io::ErrorKind::PermissionDenied, EngineCause::NoAccess),

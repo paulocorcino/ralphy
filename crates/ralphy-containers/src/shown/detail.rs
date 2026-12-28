@@ -9,11 +9,14 @@ use bollard::models::{
 };
 use serde::Serialize;
 
+use super::removal::is_removed_when_it_stops;
+use super::size::Room;
+use super::windows_ports::on_the_host;
 use super::{command, compose, state, Command, ComposeProject, ContainerState, Masked};
 use super::{Port, Protocol};
+use crate::EngineKind;
 
 mod health;
-mod size;
 
 pub use health::{ContainerHealth, HealthResult, HealthStatus};
 
@@ -34,6 +37,8 @@ pub struct ContainerDetail {
     /// `None` for a container with no health check.
     pub health: Option<ContainerHealth>,
     pub restart: Option<Restart>,
+    /// The container is gone once it stops.
+    pub auto_remove: bool,
     pub limits: ResourceLimits,
     pub compose: Option<ComposeProject>,
     pub ports: Vec<Port>,
@@ -97,9 +102,11 @@ pub struct Label {
 
 /// The detail in `inspected`, in at most `most` bytes of JSON.
 pub(crate) fn container_detail(
+    kind: EngineKind,
     inspected: ContainerInspectResponse,
     most: usize,
 ) -> ContainerDetail {
+    let auto_remove = is_removed_when_it_stops(kind, &inspected) == Some(true);
     let config = inspected.config.unwrap_or_default();
     let host = inspected.host_config.unwrap_or_default();
     let network = inspected.network_settings.unwrap_or_default();
@@ -121,9 +128,10 @@ pub(crate) fn container_detail(
         finished: reported.finished_at.as_deref().and_then(seconds),
         health: health::health(config.healthcheck.as_ref(), reported.health.as_ref()),
         restart: restart(&host, inspected.restart_count),
+        auto_remove,
         limits: limits(&host),
         compose: compose(&labels),
-        ports: ports(network.ports, host.port_bindings),
+        ports: on_the_host(kind, ports(network.ports, host.port_bindings), &labels),
         networks: sorted(network.networks.unwrap_or_default().into_keys()),
         mounts: inspected
             .mounts
@@ -136,7 +144,27 @@ pub(crate) fn container_detail(
         image: config.image,
         truncated: false,
     };
-    size::cut(detail, most)
+    cut(detail, most)
+}
+
+/// `detail` in at most `most` bytes of JSON. Whole items leave the ends of the
+/// lists; the longest lists come last, so they lose the most.
+fn cut(mut detail: ContainerDetail, most: usize) -> ContainerDetail {
+    let lists = (
+        std::mem::take(&mut detail.ports),
+        std::mem::take(&mut detail.networks),
+        std::mem::take(&mut detail.mounts),
+        std::mem::take(&mut detail.environment),
+        std::mem::take(&mut detail.labels),
+    );
+    let mut room = Room::around(&detail, most);
+    detail.ports = room.keep(lists.0);
+    detail.networks = room.keep(lists.1);
+    detail.mounts = room.keep(lists.2);
+    detail.environment = room.keep(lists.3);
+    detail.labels = room.keep(lists.4);
+    detail.truncated = room.is_cut();
+    detail
 }
 
 /// The engine writes a slash before the name.
@@ -208,7 +236,7 @@ fn cpus(host: &HostConfig) -> Option<f64> {
 }
 
 /// The ports now, or for a container that does not run the ones it will publish.
-fn ports(now: Option<PortMap>, configured: Option<PortMap>) -> Vec<Port> {
+pub(super) fn ports(now: Option<PortMap>, configured: Option<PortMap>) -> Vec<Port> {
     let now = now.filter(|ports| !ports.is_empty());
     let map = now.or(configured).unwrap_or_default();
     let mut ports: Vec<Port> = map
@@ -236,6 +264,7 @@ fn published(key: &str, bindings: &[PortBinding]) -> Option<Vec<Port>> {
         private: number.parse().ok()?,
         public: None,
         ip: None,
+        chosen_by_windows: false,
         protocol: match protocol {
             "tcp" => Some(Protocol::Tcp),
             "udp" => Some(Protocol::Udp),

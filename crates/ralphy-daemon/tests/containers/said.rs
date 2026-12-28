@@ -16,6 +16,8 @@ use crate::{Daemon, Fake, DAEMON_ID};
 
 pub(crate) const WORDS: &str =
     "rootlessport listen tcp 127.0.0.1:59208: bind: address already in use";
+/// The words of `wslc` for the same.
+const WSLC: &str = "The port 59208 is taken.\nError code: WSAEADDRINUSE";
 const LIST: &str = "/api/containers?local=1";
 
 /// An engine that answers `path` with an error in its own words.
@@ -51,12 +53,15 @@ pub(crate) fn stored(folder: &Path) -> String {
     files.map(read).collect()
 }
 
-#[tokio::test]
-async fn the_words_of_an_engine_are_in_the_reply_and_in_no_log() {
-    let (lines, _log) = Lines::of(tracing::Level::TRACE);
+#[test]
+fn the_words_of_an_engine_are_in_the_reply_and_in_no_log() {
+    Lines::of_every_thread(tracing::Level::TRACE, words_in_the_reply_only);
+}
+
+async fn words_in_the_reply_only(lines: Lines) {
     let start = json!({ "daemon": DAEMON_ID, "engine": DOCKER, "id": database() });
-    let engine = failing("/containers/{id}/start");
-    let done = daemon(&engine, AuthState::localhost());
+    let engine = Fake::new("docker", "1.44").with("--start-says", WSLC);
+    let done = Daemon::of(&engine, AuthState::localhost());
     let (_, reply) = done
         .command("engine.container.start", start.clone(), None)
         .await;
@@ -88,8 +93,8 @@ async fn the_words_of_an_engine_are_in_the_reply_and_in_no_log() {
     let mut page = page::console(port, open).await;
     let end = next(&mut page, "session-end", PATIENCE).await;
     let end = end.expect("a refused launch is told why");
-    assert_eq!(end["reason"], "refused", "{end}");
-    assert_eq!(end["engine_text"], WORDS, "{end}");
+    assert_eq!(end.get("reason"), Some(&json!("refused")), "{end}");
+    assert_eq!(end.get("engine_text"), Some(&json!(WORDS)), "{end}");
     kept += &stored(daemon.store.path());
 
     let log = lines.text();
@@ -97,7 +102,7 @@ async fn the_words_of_an_engine_are_in_the_reply_and_in_no_log() {
         log.contains("the engine refused it with error 500"),
         "{log}"
     );
-    for said in ["rootlessport", "59208"] {
+    for said in ["rootlessport", "59208", "WSAE"] {
         assert!(!log.contains(said), "{said} in the log: {log}");
         assert!(!kept.contains(said), "{said} in the store: {kept}");
     }

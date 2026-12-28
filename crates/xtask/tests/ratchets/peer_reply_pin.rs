@@ -26,6 +26,7 @@ const PEER_REPLY_TYPES: &[(&str, &str)] = &[
     ("wb-branch-order.ts", "BranchListing"),
     ("wb-changes.ts", "ChangeRow"),
     ("wb-changes.ts", "SyncBody"),
+    ("wb-containers-wire.d.ts", "ComposeOrigin"),
     ("wb-containers-wire.d.ts", "ComposeProject"),
     ("wb-containers-wire.d.ts", "ContainerCommand"),
     ("wb-containers-wire.d.ts", "ContainerDetail"),
@@ -34,6 +35,7 @@ const PEER_REPLY_TYPES: &[(&str, &str)] = &[
     ("wb-containers-wire.d.ts", "ContainerLabel"),
     ("wb-containers-wire.d.ts", "ContainerLimits"),
     ("wb-containers-wire.d.ts", "ContainerMount"),
+    ("wb-containers-wire.d.ts", "ContainerNetwork"),
     ("wb-containers-wire.d.ts", "ContainerPort"),
     ("wb-containers-wire.d.ts", "ContainerRestart"),
     ("wb-containers-wire.d.ts", "ContainerState"),
@@ -45,9 +47,18 @@ const PEER_REPLY_TYPES: &[(&str, &str)] = &[
     ("wb-containers-wire.d.ts", "EngineKind"),
     ("wb-containers-wire.d.ts", "EngineReason"),
     ("wb-containers-wire.d.ts", "EngineState"),
+    ("wb-containers-wire.d.ts", "FileChange"),
+    ("wb-containers-wire.d.ts", "ImageLayer"),
     ("wb-containers-wire.d.ts", "Masked"),
+    ("wb-containers-wire.d.ts", "Neighbor"),
     ("wb-containers-wire.d.ts", "OperationReply"),
+    ("wb-containers-wire.d.ts", "OriginFacts"),
+    ("wb-containers-wire.d.ts", "OriginReply"),
+    ("wb-containers-wire.d.ts", "ProjectFile"),
     ("wb-containers-wire.d.ts", "ReadFailure"),
+    ("wb-containers-wire.d.ts", "RebuiltLine"),
+    ("wb-containers-wire.d.ts", "RevealReply"),
+    ("wb-containers-wire.d.ts", "RevealedValues"),
     ("wb-containers-wire.d.ts", "ShellOffer"),
     ("wb-console-frames.ts", "FramePayload"),
     ("wb-console-frames.ts", "SessionFrame"),
@@ -162,7 +173,13 @@ const NOT_PEER_REPLIES: &[(&str, &str, &str)] = &[
 /// `runs_here` of an engine and `also_here` of a row are optional. The row states `no-answer`,
 /// `needs-update`, `newer` and `token-refused` are written by the daemon of the page, never by a
 /// peer: it gives its own row only, which is `on` or `off`.
-const PEER_REPLY_PIN: (u32, u64) = (7, 0xf580_9ef9_6b82_81d9);
+/// The types of `GET /api/containers/origin` and of `engine.container.reveal` join the list at
+/// version 7: an older peer answers the route 404 and the verb `unknown verb`, and the page shows
+/// that it could not read. `run_shell` is optional: without it the page names no shell.
+/// `left_stopped` of an operation is optional: without it the page says that the restart failed.
+/// `auto_remove` of a container and `chosen_by_windows` of a port are optional: without them the
+/// page shows no line and no row for them.
+const PEER_REPLY_PIN: (u32, u64) = (7, 0x2611_f19f_517a_597d);
 
 /// Where `PEER_PROTOCOL_VERSION` is, from the repo root.
 const PEER_RS: &str = "crates/ralphy-daemon/src/peer.rs";

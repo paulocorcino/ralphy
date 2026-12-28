@@ -1,0 +1,34 @@
+[
+  {
+    "Id": "<missing>",
+    "Created": 1797000060,
+    "CreatedBy": "CMD [\"other\"]",
+    "Tags": null,
+    "Size": 0,
+    "Comment": "buildkit.dockerfile.v0"
+  },
+  {
+    "Id": "<missing>",
+    "Created": 1797000060,
+    "CreatedBy": "ENTRYPOINT [\"docker-entrypoint.sh\"]",
+    "Tags": null,
+    "Size": 0,
+    "Comment": "buildkit.dockerfile.v0"
+  },
+  {
+    "Id": "<missing>",
+    "Created": 1797000050,
+    "CreatedBy": "COPY docker-entrypoint.sh /usr/local/bin/ # buildkit",
+    "Tags": null,
+    "Size": 388,
+    "Comment": "buildkit.dockerfile.v0"
+  },
+  {
+    "Id": "<missing>",
+    "Created": 1797000000,
+    "CreatedBy": "ADD rootfs.tar.gz / # buildkit",
+    "Tags": null,
+    "Size": 9000000,
+    "Comment": "buildkit.dockerfile.v0"
+  }
+]

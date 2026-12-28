@@ -1,5 +1,6 @@
 {
   "container": {
+    "auto_remove": false,
     "command": {
       "arguments": {
         "masked": true
@@ -69,6 +70,12 @@
       },
       {
         "key": "com.docker.compose.service",
+        "value": {
+          "masked": true
+        }
+      },
+      {
+        "key": "com.microsoft.wsl.container.metadata",
         "value": {
           "masked": true
         }

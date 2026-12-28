@@ -9,8 +9,10 @@ import { quotaSetting } from "../assets/ui/wb-quota-setting.ts";
 import { wbContainers } from "../assets/ui/wb-containers.ts";
 import { wbContainersDetail } from "../assets/ui/wb-containers-detail.ts";
 import { wbContainersLogs } from "../assets/ui/wb-containers-logs.ts";
+import { wbContainersOrigin } from "../assets/ui/wb-containers-origin.ts";
 import { containersRail } from "../assets/ui/wb-containers-rail.ts";
 import { containersSetting } from "../assets/ui/wb-containers-setting.ts";
+import { wbContainersStats } from "../assets/ui/wb-containers-stats.ts";
 import { automaticSleep } from "../assets/ui/wb-automatic-sleep.ts";
 import { idleAgents } from "../assets/ui/wb-idle-agents.ts";
 import { securityDialog } from "../assets/ui/wb-security-dialog.ts";
@@ -63,8 +65,10 @@ export const MODULE_COMPONENTS = {
   wbContainers,
   wbContainersDetail,
   wbContainersLogs,
+  wbContainersOrigin,
   wbContainersRail: containersRail,
   wbContainersSetting: containersSetting,
+  wbContainersStats,
   wbAutomaticSleep: automaticSleep,
   wbIdleAgents: idleAgents,
   wbSecurityDialog: securityDialog,

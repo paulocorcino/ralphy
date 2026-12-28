@@ -12,6 +12,8 @@ pub struct Limits {
     pub after_stop: Duration,
     /// Any operation on a container. A page waits 60 s for its reply.
     pub longest_operation: Duration,
+    /// What of that time a restart keeps for its start, when it is a stop and then a start.
+    pub start_after_stop: Duration,
     /// The negotiation and the `ping` of a new client on an engine tunnel.
     pub tunnel_health: Duration,
     /// The same on a socket or a pipe.
@@ -24,6 +26,11 @@ pub struct Limits {
     pub sampled: usize,
     /// The bytes of one detail answer.
     pub detail: usize,
+    /// A part of an origin answer that the answer can go without, as the files that a
+    /// container changed.
+    pub extra: Duration,
+    /// The bytes that are read of the answer about the files that a container changed.
+    pub changes: usize,
     /// The lines that a log follow starts with.
     pub log_tail: usize,
     /// How long an unused engine tunnel stays open. The pool looks once per
@@ -71,12 +78,15 @@ impl Default for Limits {
             operation: Duration::from_secs(20),
             after_stop: Duration::from_secs(10),
             longest_operation: Duration::from_secs(50),
+            start_after_stop: Duration::from_secs(10),
             tunnel_health: Duration::from_secs(5),
             socket_health: Duration::from_secs(2),
             search: Duration::from_secs(3),
             containers: 2_000,
             sampled: 50,
             detail: 1024 * 1024,
+            extra: Duration::from_secs(5),
+            changes: 16 * 1024 * 1024,
             log_tail: 500,
             idle: Duration::from_secs(15),
             idle_tunnels: 2,

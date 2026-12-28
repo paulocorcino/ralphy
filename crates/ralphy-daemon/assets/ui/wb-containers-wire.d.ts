@@ -39,6 +39,8 @@ export type ContainerPort = {
   public: number | null;
   ip: string | null;
   protocol: "tcp" | "udp" | "sctp" | null;
+  /** Windows chose the port of the host, and no one says which one it is. */
+  chosen_by_windows?: boolean;
 };
 
 export type ContainerCommand = {
@@ -185,6 +187,8 @@ export type ContainerDetail = {
   finished: number | null;
   health: ContainerHealth | null;
   restart: ContainerRestart | null;
+  /** The container is gone once it stops. */
+  auto_remove?: boolean;
   limits: ContainerLimits;
   compose: ComposeProject | null;
   ports: ContainerPort[];
@@ -211,8 +215,73 @@ export type DetailReply = { daemon: string | null; engine: string; id: string } 
   | { state: "not-read"; failure: ReadFailure }
 );
 
-/** The reply of an Engine verb: `engine_text` is what the engine said about a failure. */
-export type OperationReply = DaemonReply & { engine_text?: string };
+/** The reply of an Engine verb: `engine_text` is what the engine said about a failure, and
+ * `left_stopped` says that a restart stopped the container and did not start it again. */
+export type OperationReply = DaemonReply & { engine_text?: string; left_stopped?: boolean };
+
+/* The reply of `GET /api/containers/origin` (ADR-0105 D17, D18). */
+
+/** A file as a project of the host that answers, and a path inside it. */
+export type ProjectFile = { repo: string; path: string };
+
+export type ComposeOrigin = { project: string; service: string | null; file?: ProjectFile };
+
+/** `size` is in bytes, and 0 for an instruction that adds no file. */
+export type ImageLayer = { text: string; size: number | null };
+
+/** `lost`: an image does not keep all that this line had. */
+export type RebuiltLine = { text: string; lost: boolean };
+
+export type FileChange = { kind: "changed" | "added" | "deleted"; path: string };
+
+export type Neighbor = { id: string; name: string | null; address: string; aliases: string[] };
+
+export type ContainerNetwork = {
+  name: string;
+  driver: string | null;
+  /** `null` for a container that does not run. */
+  address: string | null;
+  gateway: string | null;
+  aliases: string[];
+  neighbors: Neighbor[];
+};
+
+export type OriginFacts = {
+  compose?: ComposeOrigin;
+  dockerfile?: ProjectFile;
+  /** The newest first. */
+  layers: ImageLayer[];
+  /** Never with `dockerfile`. */
+  rebuilt?: { lines: RebuiltLine[] };
+  run: string;
+  /** Whose quotes `run` has. */
+  run_shell?: "powershell" | "posix";
+  /** `null` when the engine did not say them in time. */
+  changes: FileChange[] | null;
+  networks: ContainerNetwork[];
+  truncated: boolean;
+};
+
+export type OriginReply = { daemon: string | null; engine: string; id: string } & (
+  | ({ state: "ready" } & OriginFacts)
+  | { state: "no-container" | "no-engine" | "off" }
+  | { state: "not-read"; failure: ReadFailure }
+);
+
+/* The reply of `engine.container.reveal` (ADR-0105 D17): the values that the detail marks. */
+
+export type RevealedValues = {
+  environment: { name: string; value: string | null }[];
+  /** The words after the program. */
+  arguments: string[];
+  check: string[];
+  check_output: string | null;
+  labels: { key: string; value: string }[];
+  mounts: { destination: string | null; source: string }[];
+  truncated: boolean;
+};
+
+export type RevealReply = OperationReply & { values?: RevealedValues };
 
 /* The frames of the `logs` level of the `containers` channel (ADR-0105 D13). */
 

@@ -208,6 +208,18 @@ impl RegistryStore {
             .collect()
     }
 
+    /// The slug and the canonical root of the project that holds the canonical path
+    /// `file`; the nearest one, when a project is inside another.
+    pub fn holder_of(&self, file: &Path) -> Option<(&str, PathBuf)> {
+        let roots = self.repos.iter().filter_map(|(slug, entry)| {
+            let root = std::fs::canonicalize(&entry.path).ok()?;
+            Some((slug.as_str(), root))
+        });
+        roots
+            .filter(|(_, root)| file.starts_with(root))
+            .max_by_key(|(_, root)| root.components().count())
+    }
+
     /// Remove every entry's retired `former_slugs` and return them as a map
     /// of former key → current key. A former key that is a current key too
     /// is left out: the current entry wins.

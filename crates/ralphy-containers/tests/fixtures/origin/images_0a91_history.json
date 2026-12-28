@@ -1,0 +1,114 @@
+[
+  {
+    "Id": "<missing>",
+    "Created": 1797700009,
+    "CreatedBy": "CMD [\"node\" \"dist/server.js\" \"--token=forbidden\"]",
+    "Tags": null,
+    "Size": 0,
+    "Comment": "buildkit.dockerfile.v0"
+  },
+  {
+    "Id": "<missing>",
+    "Created": 1797700008,
+    "CreatedBy": "HEALTHCHECK &{[\"CMD-SHELL\" \"curl forbidden\"] \"0s\" \"0s\" \"0s\" \"0s\" '\\x00'}",
+    "Tags": null,
+    "Size": 0,
+    "Comment": "buildkit.dockerfile.v0"
+  },
+  {
+    "Id": "<missing>",
+    "Created": 1797700007,
+    "CreatedBy": "EXPOSE map[80/tcp:{}]",
+    "Tags": null,
+    "Size": 0,
+    "Comment": "buildkit.dockerfile.v0"
+  },
+  {
+    "Id": "<missing>",
+    "Created": 1797700006,
+    "CreatedBy": "RUN |2 NPM_TOKEN=forbidden two words MODE= /bin/sh -c npm ci --omit=dev # buildkit",
+    "Tags": null,
+    "Size": 201000000,
+    "Comment": "buildkit.dockerfile.v0"
+  },
+  {
+    "Id": "<missing>",
+    "Created": 1797700005,
+    "CreatedBy": "COPY package.json ./ # buildkit",
+    "Tags": null,
+    "Size": 2048,
+    "Comment": "buildkit.dockerfile.v0"
+  },
+  {
+    "Id": "<missing>",
+    "Created": 1797700004,
+    "CreatedBy": "WORKDIR /app",
+    "Tags": null,
+    "Size": 0,
+    "Comment": "buildkit.dockerfile.v0"
+  },
+  {
+    "Id": "<missing>",
+    "Created": 1797700003,
+    "CreatedBy": "ENV DATABASE_URL=postgres://forbidden abcd== GREETING=forbidden words",
+    "Tags": null,
+    "Size": 0,
+    "Comment": "buildkit.dockerfile.v0"
+  },
+  {
+    "Id": "<missing>",
+    "Created": 1797700002,
+    "CreatedBy": "LABEL example.token=forbidden label",
+    "Tags": null,
+    "Size": 0,
+    "Comment": "buildkit.dockerfile.v0"
+  },
+  {
+    "Id": "<missing>",
+    "Created": 1797700001,
+    "CreatedBy": "ARG MODE=",
+    "Tags": null,
+    "Size": 0,
+    "Comment": "buildkit.dockerfile.v0"
+  },
+  {
+    "Id": "<missing>",
+    "Created": 1797700000,
+    "CreatedBy": "ARG NPM_TOKEN=forbidden two words",
+    "Tags": null,
+    "Size": 0,
+    "Comment": "buildkit.dockerfile.v0"
+  },
+  {
+    "Id": "<missing>",
+    "Created": 1797000060,
+    "CreatedBy": "CMD [\"node\"]",
+    "Tags": null,
+    "Size": 0,
+    "Comment": "buildkit.dockerfile.v0"
+  },
+  {
+    "Id": "<missing>",
+    "Created": 1797000060,
+    "CreatedBy": "ENTRYPOINT [\"docker-entrypoint.sh\"]",
+    "Tags": null,
+    "Size": 0,
+    "Comment": "buildkit.dockerfile.v0"
+  },
+  {
+    "Id": "<missing>",
+    "Created": 1797000050,
+    "CreatedBy": "COPY docker-entrypoint.sh /usr/local/bin/ # buildkit",
+    "Tags": null,
+    "Size": 388,
+    "Comment": "buildkit.dockerfile.v0"
+  },
+  {
+    "Id": "<missing>",
+    "Created": 1797000000,
+    "CreatedBy": "ADD rootfs.tar.gz / # buildkit",
+    "Tags": null,
+    "Size": 9000000,
+    "Comment": "buildkit.dockerfile.v0"
+  }
+]

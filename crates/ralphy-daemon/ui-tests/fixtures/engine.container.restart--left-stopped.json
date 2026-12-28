@@ -1,0 +1,14 @@
+{
+  "engine_text": "The port 8080 is taken.\nError code: WSAEADDRINUSE",
+  "failure": {
+    "code": "containers-port-in-use",
+    "details": {},
+    "domain": "daemon",
+    "text": {
+      "cause": "a port of this container is already in use"
+    }
+  },
+  "left_stopped": true,
+  "message": "a port of this container is already in use",
+  "status": "error"
+}

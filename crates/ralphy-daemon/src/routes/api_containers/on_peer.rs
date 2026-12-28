@@ -10,7 +10,7 @@ use serde::de::IgnoredAny;
 use tokio::time::Instant;
 
 use super::hosts::{Host, HostState};
-use super::DetailQuery;
+use super::{DetailQuery, Part};
 use crate::peer::client::{self, PeerStatus, SelfRef};
 use crate::peer::{read_peer_store, PeerDescriptor};
 use crate::routes::encode_query_value;
@@ -92,12 +92,18 @@ impl Peers {
 
     /// The answer of the peer that `query` names; `None` when the store has no
     /// such peer.
-    pub(super) async fn detail(&self, query: &DetailQuery, device: &str) -> Option<Response> {
+    pub(super) async fn part(
+        &self,
+        part: Part,
+        query: &DetailQuery,
+        device: &str,
+    ) -> Option<Response> {
         let daemon = query.daemon.as_deref()?;
         let (peers, _rejected) = read_peer_store(self.store.clone()).await;
         let peer = peers.iter().find(|peer| peer.daemon_id == daemon)?;
         let path = format!(
-            "/api/containers/detail?daemon={}&engine={}&id={}",
+            "{}?daemon={}&engine={}&id={}",
+            part.path(),
             encode_query_value(daemon),
             encode_query_value(&query.engine),
             encode_query_value(&query.id),

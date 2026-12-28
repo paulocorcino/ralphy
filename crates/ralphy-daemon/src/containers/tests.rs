@@ -6,7 +6,8 @@ use std::iter::successors;
 use ralphy_containers::{EngineKind, EngineReason, EngineState};
 use serde_json::json;
 
-use super::LogEnd;
+use super::{Containers, Ending, EngineKey, LogEnd, NoShell, ObjectId, Why};
+use crate::mux::Sockets;
 
 // Each match is exhaustive: a new variant does not compile until it has a place
 // in its chain, and so in the list.
@@ -70,4 +71,17 @@ fn the_wire_words_of_an_engine_are_shared_with_the_page() {
 fn the_end_reasons_of_a_log_are_shared_with_the_page() {
     let words = json!({ "reasons": every(LogEnd::Ended, after_log_end) });
     crate::tests::golden::check("containers-log-end--words", words, &[]);
+}
+
+#[tokio::test]
+async fn a_daemon_that_stops_opens_no_shell() {
+    let store = tempfile::tempdir().expect("this test needs a temp dir");
+    let search = ralphy_containers::EngineSearch::default();
+    let stop = tokio::sync::watch::Sender::new(true);
+    let ending = Ending::new(stop.subscribe(), Sockets::default());
+    let containers = Containers::with_peers(store.path(), search, None, ending);
+    let engine = EngineKey::parse("engine-1").expect("a good key");
+    let id = ObjectId::parse(&"a".repeat(64)).expect("a good ID");
+    let refused = containers.shell(&engine, &id).await.map(drop);
+    assert_eq!(refused, Err(NoShell::NotDone(Why::Ending.into())));
 }

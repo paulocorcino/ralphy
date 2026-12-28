@@ -80,7 +80,7 @@
                                 <span class="container-name" x-text="c.name" :title="c.title"></span>
                                 <span class="container-cpu">
                                   <span class="container-cpu-value" x-text="c.cpu"></span>
-                                  <span class="container-cpu-bar" x-show="c.cpuFill" aria-hidden="true"><span class="container-cpu-fill" :style="c.cpuFill"></span></span>
+                                  <span class="container-cpu-spark" x-show="c.line" x-effect="drawSpark($el, c)" aria-hidden="true"></span>
                                 </span>
                                 <span class="container-memory" x-text="c.memory"></span>
                                 <span class="container-ports" x-text="c.ports" :title="c.ports"></span>

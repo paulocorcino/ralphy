@@ -13,17 +13,25 @@ const UPLOT_CSS_PATH = "vendor/uplot/uPlot.min.css";
 /** The times of the readings in seconds, then one array per series; `null` is a gap. */
 export type ChartData = [number[], ...(number | null)[][]];
 
-/** The design tokens of one line: its color and the color under it. */
-export type SeriesSpec = { label?: string; stroke: string; fill: string };
+/** The design tokens of one line, its color and the color under it, and its scale. */
+export type SeriesSpec = { label?: string; stroke: string; fill?: string; side?: "right" };
 
-/** A large chart: its series, and the range of its y axis when fixed. */
-export type TimeSpec = { series: SeriesSpec[]; range?: [number, number] };
+/** A large chart: its series, and the range of its y axis when fixed. With `units` it has a
+ * second scale on the right for the series of that `side`, and both scales start at 0. */
+export type TimeSpec = {
+  series: SeriesSpec[];
+  range?: [number, number];
+  units?: { left: string; right: string };
+};
 
 /** What uPlot gives `values`: the ticks and their step are in the unit of the scale. */
 type TickArgs = [plot: unknown, ticks: number[], axis: number, space: number, step: number];
-
+type ScaleRange = [number, number] | ((plot: unknown, min: null, max: number | null) => number[]);
 type AxisOptions = {
   show: boolean;
+  scale?: "right";
+  /** The side of the box: 1 is the right one. */
+  side?: 1;
   stroke?: string;
   font?: string;
   grid?: { stroke: string; width: number };
@@ -41,6 +49,7 @@ type SeriesOptions = {
   fill?: string;
   width?: number;
   points?: { show: boolean };
+  scale?: "right";
 };
 type PlotOptions = {
   width: number;
@@ -48,7 +57,7 @@ type PlotOptions = {
   legend: { show: boolean };
   cursor: { show: boolean; points?: { show: boolean }; y?: boolean };
   select: { show: boolean; left: number; top: number; width: number; height: number };
-  scales: { x: { time: boolean }; y: { range?: [number, number] } };
+  scales: { x: { time: boolean }; y: { range?: ScaleRange }; right?: { range: ScaleRange } };
   axes: AxisOptions[];
   /** Top, right, bottom, left in px; `null` is uPlot's own. */
   padding?: (number | null)[];
@@ -113,6 +122,25 @@ function watchShown(holder: HTMLElement, fn: () => void): () => void {
   };
 }
 
+// Whether any part of `holder` is inside the window.
+function onScreen(holder: HTMLElement): boolean {
+  if (holder.getClientRects().length === 0) return false;
+  const { top, bottom } = holder.getBoundingClientRect();
+  return bottom > 0 && top < window.innerHeight;
+}
+
+// Also when a scroll or an unfolded group brings the holder on screen.
+function watchOnScreen(holder: HTMLElement, fn: () => void): () => void {
+  if (typeof IntersectionObserver === "undefined") return () => {};
+  const observer = new IntersectionObserver((entries) => {
+    if (entries.some((entry) => entry.isIntersecting)) fn();
+  });
+  observer.observe(holder);
+  return () => {
+    observer.disconnect();
+  };
+}
+
 export const liveChartDeps: ChartDeps = {
   load: loadVendor,
   style: () => {
@@ -121,6 +149,13 @@ export const liveChartDeps: ChartDeps = {
   computed: () => getComputedStyle(document.documentElement),
   shown: (holder) => holder.getClientRects().length > 0,
   onShown: watchShown,
+};
+
+/** For one of many small charts in a long list: it draws only while it is on screen. */
+export const onScreenChartDeps: ChartDeps = {
+  ...liveChartDeps,
+  shown: onScreen,
+  onShown: watchOnScreen,
 };
 
 type Colors = (token: string) => string;
@@ -133,11 +168,12 @@ function colorsOf(deps: ChartDeps): Colors {
 function lineOf(spec: SeriesSpec, color: Colors): SeriesOptions {
   const line: SeriesOptions = {
     stroke: color(spec.stroke),
-    fill: color(spec.fill),
     width: 1,
     points: { show: false },
   };
   if (spec.label !== undefined) line.label = spec.label;
+  if (spec.fill !== undefined) line.fill = color(spec.fill);
+  if (spec.side !== undefined) line.scale = spec.side;
   return line;
 }
 
@@ -153,7 +189,8 @@ function sparkOptions(holder: HTMLElement, spec: SeriesSpec, color: Colors): Plo
     legend: { show: false },
     cursor: { show: false },
     select: NO_SELECT,
-    scales: { x: { time: false }, y: { range: [0, 100] } },
+    // Room at both ends: a line at 0 or at 100 is not cut at the edge of the canvas.
+    scales: { x: { time: false }, y: { range: [-8, 108] } },
     axes: [{ show: false }, { show: false }],
     series: [{}, lineOf(spec, color)],
   };
@@ -186,17 +223,44 @@ function timeAxisOf(color: Colors): AxisOptions {
   };
 }
 
+// From 0 to a little over the highest value, so that two lines compare.
+const fromZero = (_plot: unknown, _min: null, max: number | null) => [0, (max ?? 0) * 1.25 || 1];
+
+const withUnit = (unit: string) => (_plot: unknown, splits: number[]) =>
+  splits.map((value) => `${value}${unit}`);
+
+type Sides = Pick<PlotOptions, "scales" | "axes" | "padding">;
+
+function sidesOf(spec: TimeSpec, color: Colors): Sides {
+  const { units, range } = spec;
+  const x = { time: true };
+  if (units === undefined) {
+    const y = range === undefined ? {} : { range };
+    // Half a time at the right edge, where the newest tick is.
+    const padding = [null, TIME_WIDTH / 2, null, null];
+    return { scales: { x, y }, axes: [timeAxisOf(color), axisOf(color)], padding };
+  }
+  const left = { ...axisOf(color), values: withUnit(units.left) };
+  const right: AxisOptions = {
+    ...axisOf(color),
+    scale: "right",
+    side: 1,
+    size: 64,
+    values: withUnit(units.right),
+    // One grid: that of the left scale.
+    grid: { stroke: color("--border"), width: 0 },
+  };
+  const scales = { x, y: { range: fromZero }, right: { range: fromZero } };
+  return { scales, axes: [timeAxisOf(color), left, right] };
+}
+
 function timeOptions(holder: HTMLElement, spec: TimeSpec, color: Colors): PlotOptions {
-  const y = spec.range === undefined ? {} : { range: spec.range };
   return {
     ...sizeOf(holder),
     legend: { show: false },
     cursor: { show: true, points: { show: false }, y: false },
     select: NO_SELECT,
-    scales: { x: { time: true }, y },
-    axes: [timeAxisOf(color), axisOf(color)],
-    // Half a time at the right edge, where the newest tick is.
-    padding: [null, TIME_WIDTH / 2, null, null],
+    ...sidesOf(spec, color),
     series: [{}, ...spec.series.map((s) => lineOf(s, color))],
   };
 }

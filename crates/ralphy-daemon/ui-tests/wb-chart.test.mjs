@@ -107,7 +107,11 @@ test("a chart update replaces its data and makes no new chart", async () => {
   assert.deepEqual(uplot.made[0].sets, [next]);
   assert.equal(uplot.made[0].opts.axes[0].stroke, "#a49c91", "the axis text is a token too");
   const ticks = uplot.made[0].opts.axes[0].values(null, [60, 120], 0, 90, 60);
-  assert.deepEqual(ticks, axisTimes([60_000, 120_000], 60_000), "the times are those of wb-time.ts");
+  assert.deepEqual(
+    ticks,
+    axisTimes([60_000, 120_000], 60_000),
+    "the times are those of wb-time.ts",
+  );
 });
 
 test("a chart follows the size of its holder", async () => {
@@ -126,7 +130,9 @@ test("a chart follows the size of its holder", async () => {
 
 test("a hidden chart draws nothing until it shows", async () => {
   const uplot = fakeUplot();
-  const { deps, screen, show } = chartDeps(() => Promise.resolve({ ok: true, module: uplot.module }));
+  const { deps, screen, show } = chartDeps(() =>
+    Promise.resolve({ ok: true, module: uplot.module }),
+  );
   screen.shown = false;
   const chart = sparkline(holder(), { stroke: "--console-text", fill: "--console-bg" }, deps);
   chart.update(DATA);
@@ -152,4 +158,47 @@ test("a chart whose library fails to load shows the failure text", async () => {
   chart.update(DATA);
   await settle();
   assert.equal(at.textContent, VENDOR_FAILURE_TEXT);
+});
+
+test("the times under a chart are those of the page", async () => {
+  const ticks = [1_800_000_000, 1_800_000_030];
+  const one = [{ stroke: "--console-text" }];
+  for (const spec of [{ series: one }, { series: one, units: { left: "%", right: " MB" } }]) {
+    const uplot = fakeUplot();
+    const { deps } = chartDeps(() => Promise.resolve({ ok: true, module: uplot.module }));
+    timeChart(holder(), spec, deps).update(DATA);
+    await settle();
+    const shown = uplot.made[0].opts.axes[0].values(null, ticks, 0, 90, 30);
+    assert.deepEqual(
+      shown,
+      axisTimes(
+        ticks.map((at) => at * 1000),
+        30_000,
+      ),
+    );
+  }
+});
+
+test("a time chart takes a second scale on the right", async () => {
+  const uplot = fakeUplot();
+  const { deps } = chartDeps(() => Promise.resolve({ ok: true, module: uplot.module }));
+  const spec = {
+    series: [
+      { stroke: "--console-text", fill: "--console-bg" },
+      { stroke: "--border-focus", side: "right" },
+    ],
+    units: { left: "%", right: " MB" },
+  };
+  timeChart(holder(), spec, deps).update(DATA);
+  await settle();
+  const { series, axes, scales } = uplot.made[0].opts;
+  assert.equal(series[1].scale, undefined);
+  assert.equal(series[2].scale, "right");
+  assert.equal(series[2].fill, undefined, "a line with no fill token has no color under it");
+  assert.equal(axes.length, 3);
+  assert.deepEqual([axes[2].scale, axes[2].side], ["right", 1]);
+  assert.deepEqual(axes[1].values(null, [0, 10]), ["0%", "10%"]);
+  assert.deepEqual(axes[2].values(null, [200]), ["200 MB"]);
+  assert.equal(scales.right.range(null, null, 400)[0], 0, "both scales start at 0");
+  assert.equal(scales.y.range(null, null, 20)[0], 0);
 });

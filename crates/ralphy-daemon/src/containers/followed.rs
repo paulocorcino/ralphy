@@ -4,7 +4,7 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use ralphy_containers::{ContainerOperation, Engine, EngineAnswer};
-use ralphy_containers::{EngineCause, EngineError, FoundEngine};
+use ralphy_containers::{EngineError, EngineKind, FoundEngine, IsEnding};
 
 use super::engines::Engines;
 use super::ObjectId;
@@ -130,15 +130,19 @@ impl Row {
         })
     }
 
+    /// The kind of the engine; `None` for one that did not answer the search.
+    pub(super) fn kind(&self) -> Option<EngineKind> {
+        self.engine.answered().map(|(_, facts)| facts.kind)
+    }
+
     pub(super) async fn operate(
         &self,
         id: &ObjectId,
         operation: ContainerOperation,
+        is_ending: IsEnding<'_>,
     ) -> Result<(), EngineError> {
-        let Some((engine, facts)) = self.engine.answered() else {
-            return Err(EngineCause::NotReachable.into());
-        };
-        engine.operate(facts.kind, id.as_str(), operation).await
+        let done = self.engine.operate(id.as_str(), operation, is_ending);
+        done.await
     }
 
     /// The engine did not answer the call.

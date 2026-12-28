@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use ralphy_containers::{ContainerDetail, Limits};
+use ralphy_containers::{ContainerDetail, EngineKind, Limits};
 use serde_json::{json, Value};
 
 use crate::Fake;
@@ -16,7 +16,9 @@ const MIB: usize = 1024 * 1024;
 
 async fn detail_of(fake: &Fake, letter: &str) -> ContainerDetail {
     let engine = fake.connect(&Limits::default()).await.expect("it connects");
-    let detail = engine.detail(&letter.repeat(64)).await;
+    let detail = engine
+        .detail(EngineKind::DockerLinux, &letter.repeat(64))
+        .await;
     detail.expect("the fake has the container")
 }
 
@@ -49,6 +51,7 @@ async fn a_detail_answer_masks_every_value_outside_the_list() {
             "last": { "ended": 1_797_768_011, "exit_code": 0, "output": masked },
         },
         "restart": { "policy": "on-failure", "retries": 5, "count": 2 },
+        "auto_remove": false,
         "limits": { "cpus": 1.5, "memory": 536_870_912, "pids": 200 },
         "compose": { "project": "shop", "service": "db" },
         "ports": [
@@ -82,6 +85,7 @@ async fn a_detail_answer_masks_every_value_outside_the_list() {
             label("com.docker.compose.project"),
             label("com.docker.compose.project.working_dir"),
             label("com.docker.compose.service"),
+            label("com.microsoft.wsl.container.metadata"),
             label("example.token"),
         ],
         "truncated": false,
@@ -101,6 +105,13 @@ async fn the_detail_of_podman_3_4_is_read() {
     assert_eq!(detail["ports"][0]["public"], 16379);
     assert_eq!(detail["ports"][0]["ip"], Value::Null);
     assert_eq!(detail["mounts"][0]["name"], Value::Null);
+}
+
+#[tokio::test]
+async fn the_detail_says_that_a_stop_removes_the_container() {
+    let mut inspected: Value = serde_json::from_str(INSPECTED).expect("the fixture is JSON");
+    inspected["HostConfig"]["AutoRemove"] = json!(true);
+    assert!(detail_of_inspected(&inspected).await.auto_remove);
 }
 
 #[tokio::test]

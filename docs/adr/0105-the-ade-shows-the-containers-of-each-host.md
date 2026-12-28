@@ -28,7 +28,12 @@ and, as a decision of the operator, D17 (the text of an error); and after a
 second review: D5 (the time that grows), D10 (the usual stop time), D15 (a
 container with no shell) and D21 (a log that is followed again); and after the
 review of the peers: D9 (a peer that gave no list), D11 (what counts as not
-sent) and D13 (a peer that is read again).
+sent) and D13 (a peer that is read again); and with the origin of a container:
+D17 (build arguments, the reveal on a peer, the network facts) and D18 (the
+Dockerfile, for which there is no label); and with a container made with `--rm`:
+D10 (what a restart refuses, the time of its start, and the stop of the daemon),
+D4 (the end of `wslc start`), D17 (a later commit) and D19 (a port that Windows
+chose).
 
 ## Context
 
@@ -143,8 +148,8 @@ refuses it with HTTP 400 even for `ping`, and answers at most 1.49. Podman
 comes from `/version`, never from a ping that succeeded.
 
 **D4. The crate runs `wslc` only as a fixed argv,** never a shell line: the
-engine tunnel of D2 and the ephemeral console of D15. A failure to start a tunnel
-is read from the exit code and the error code of `wslc` (`WSLC_E_*`,
+engine tunnel of D2, the ephemeral console of D15 and the start of a WSL
+container (D10). A failure of `wslc` is read from the exit code and the error code of `wslc` (`WSLC_E_*`,
 `ERROR_*`), never from its text: the text follows the language of Windows.
 A tunnel ends when the backend closes its pipes; none was left in the
 session in the spike. A process that `session run` started and that the
@@ -159,6 +164,19 @@ another marker ID. The marker ID is new at each daemon start: an ID that
 stays the same would keep the tunnels of the dead daemon. The sweep can end
 a tunnel of a second live daemon of the same account; that daemon opens a
 new one at its next call.
+
+*Amendment of 2026-12-27: a WSL container is started by `wslc start <full ID>`.*
+A service of Windows holds the ports of Windows and serves `wslc exec`. It sees
+that a container stopped, also when the engine API stopped it, but it does not
+see a start by the API: the container then runs with a dead port, `wslc exec`
+refuses it, `wslc stop` ends well and stops nothing, and `wslc start` fails with
+`E_FAIL` (measured with 3.0.5, docs/research/containers-spike-0105.md, part F).
+The daemon passes only an ID of 64 hex digits, gives the program the time that
+is left of the operation, at most 20 s, and then ends it; the program also ends
+with the operation when the daemon stops (D10). It reads the exit code
+and the error code: `WSAEADDRINUSE` is a port in use, and
+`WSLC_E_CONTAINER_NOT_FOUND` a container that is gone. The output is only in
+`engine_text` (D17).
 
 The crate runs no `docker` or `podman` program on the host to read or to
 change an engine; it builds a `docker`, `podman` or `wslc` argv on the host
@@ -260,6 +278,50 @@ A stop and a restart give the program of the container its own stop time
 engine: 30 s for Windows containers, and 10 s for the others. Podman 3.4.4 restarts with a time of 0 when the
 call names none, and so kills at once (measured), so a restart on Podman
 always names the time. Docker reads it from the container.
+
+*Amendment of 2026-12-27: a restart can be a stop and then a start.*
+
+- **WSL containers.** Stop is the call of the engine API, with the container's
+  own stop time, and start is `wslc start` (D4). A restart is both. Stop does
+  not use `wslc stop`: it keeps the stop time too, but it does nothing to a
+  container that runs and that the service of Windows believes to be stopped,
+  as one that an older Ralphy started. After the stop of the API, `wslc start`
+  repairs such a container.
+- **Podman.** The restart of 3.4.4 takes the published port before its old
+  helper lets it go, and leaves the container stopped (8 of 8 with a published
+  port); a stop and then a start worked 12 of 12 times. So a restart is these
+  two calls, and the call that names the time is not used. When the start says
+  that the port is in use, the daemon waits 500 ms and tries again, at most 3
+  times.
+- When that start fails, the reply says that the container is stopped
+  (`left_stopped`), with the cause. The operation goes on when the page that
+  asked for it goes away.
+- **Limit.** The 50 s of D21 hold for the two parts together, and the last 10 s
+  of them are for the start. So the stop has at most 40 s. A container whose stop
+  takes longer is stopped by its engine and is not started again; the reply says
+  that the engine did not answer in time. A start that is late after a good stop
+  says `left_stopped`, as one that fails.
+- **A container made with `--rm`** is removed by its engine when it stops, with
+  its volumes that have no name (measured on the three engines, part F of the
+  spike). A restart that is a stop and then a start would lose it, so it is
+  refused before the stop: "This container is removed when it stops." It is
+  refused too when nothing says whether a stop removes the container. Docker and
+  Podman say it in `HostConfig.AutoRemove`. The engine of WSL containers says
+  `false` for `wslc run --rm`, because the service of Windows removes that
+  container: the first bit of `Flags` in the label of `wslc` (D19) says it.
+  Overview has the line "Removed when it stops". Stop does what the engine does,
+  and the pane then says that the container was removed. Podman loses such a
+  container in its own restart too.
+- **What Ralphy does not prevent.** The restart of Docker keeps a container made
+  with `--rm` when its start works. When that start fails, Docker removes the
+  container. Docker removes it also when its first start fails. Both are one call
+  of the engine, and nothing tells before the call that the start will fail.
+- **The stop of the daemon.** Once it began, no operation and no shell begins,
+  and a restart that has not begun its stop is refused. The operations that run
+  have 5 s to end, as the cleanup of the shells has, because
+  `ralphy daemon stop` ends the process after 10 s. One that still runs then is
+  cut: the log names its engine and its container, and its `wslc start` is
+  ended. A restart that is cut can leave its container stopped.
 
 **D11. An Engine verb for a peer is relayed** on the peer link, through
 `/api/peer/command`, as the registry verbs are (ADR-0036 amendment of
@@ -467,6 +529,46 @@ limits:
   daemon. The places are the list, the detail, the reply of an Engine verb and
   the `session-end` of a shell.
 
+*Amendment of 2026-12-27: the origin and the values of a container.*
+
+- **Build arguments in a `RUN` line.** An image history keeps the values of the
+  build arguments in front of each command: `|2 TOKEN=abc MODE=x /bin/sh -c …`
+  from the classic builder, `RUN |2 TOKEN=abc MODE=x /bin/sh -c …` from
+  BuildKit (measured with Docker 28.1.1). Those values are marked, also when
+  they hold spaces. When the names cannot be known surely, the whole part in
+  front of the command is marked, and when the start of the command cannot be
+  known, the whole line. The command itself stays as it was written: a secret
+  that a person typed in it is shown. One case is not told apart: the classic
+  builder, a `RUN` with no shell, and an argument whose value holds the text
+  of a shell call. The end of that value is then shown as the command.
+- **A committed container in an image history.** `docker commit` writes the
+  whole `Cmd` of the container as the text of the new layer, with no sign that
+  it is one: `mysqld --password=secret`. So a text of a layer is shown only when
+  a builder surely wrote it: it has the mark of the classic builder (`#(nop)`),
+  the comment of BuildKit, an instruction in capitals, or it is a `RUN` in a
+  known form (build arguments, or a known shell). Any other text is
+  `RUN •••`. The new image has the same `Cmd`, so a text that is equal to it is
+  a commit, also with a shell: that line has the program and a mark, or only a
+  mark when the image has an entrypoint, whose arguments the words are then. One
+  case is not told apart: a commit of `/bin/sh -c <command>` whose image got
+  another `Cmd`, from `--change`, from a later build or from a later commit. Its
+  text is that of a `RUN` of the classic builder, and is shown as one (docs/research/containers-spike-0105.md, part E).
+- **The other lines of a rebuilt Dockerfile** show names, paths, ports, a
+  user, a signal and a maintainer, as this list allows. The builders write a
+  variable in such a line as its value (`WORKDIR /srv/$X`), so a person who
+  used a secret as a folder or a user name sees it there.
+- **The networks of a container** show the name, the driver, the address, the
+  gateway and the aliases, and the name, the address and the aliases of each
+  other container of this host on the same network.
+- **The reveal on a peer.** `engine.container.reveal` goes to a peer as each
+  Engine verb does. Each daemon checks its own request: the daemon of the page
+  sends nothing to the peer when the page is on a connection where a secret may
+  not go, and the peer refuses a relayed request that came on one. The audit
+  line is on the peer, and is written before the values are read. A caller with
+  a bearer gets no values; a relay gets them only with the header
+  `x-ralphy-relayed-device`. The values are in no log line, no audit line, no
+  stored file and no error of either daemon.
+
 **D18. The origin of a container is read in this order:**
 
 1. When the labels of the compose project or of the image build name a path
@@ -479,6 +581,16 @@ limits:
 3. It also shows the `run` command rebuilt from the container, and the
    files the container changed since it started (the container diff).
 
+*Amendment of 2026-12-27:* no known label names the Dockerfile. So the real one
+is named only when compose built the image (the image itself has the label of the
+service) and exactly one of `<working folder>/<service>/Dockerfile` and
+`<working folder>/Dockerfile` is in a project. Then there is no rebuilt one. A
+path of a label is not looked up when it is relative, longer than 4096 bytes, or
+may be on another computer (`\\server\share`). A path in no project is not
+in the answer. The container diff has at most 500 entries.
+The run command says whose quotes it has, those of PowerShell on Windows and of a
+POSIX shell elsewhere.
+
 **D19. A published port offers "Copy address" always, and "Open"** only when
 the page's own address is a loopback name and the container is on the
 daemon the page talks to: then "Open" opens `http://localhost:<port>`. A
@@ -487,6 +599,24 @@ no "Open". When
 ADR-0090 is built, "Open" calls its `port.preview` verb with the port the
 view already knows; a port of a peer waits for the later decision that
 ADR-0090 D12 names.
+
+*Amendment of 2026-12-27.* The Network tab has "Copy address" on each row with a
+port of the host, and "Open" beside it where the rule above allows it. The Ports
+tab of Resources keeps one action for each row (ADR-0107 D16).
+
+The engine of WSL containers knows only the port inside its virtual machine
+(`0.0.0.0:20002`), which nobody can use. The port of Windows is in the label
+`com.microsoft.wsl.container.metadata` that `wslc` writes: JSON, with
+`BindingAddress`, `HostPort`, `VmPort`, `ContainerPort`, `Protocol` and `Family`
+for each port under `V1`. The list, the detail, Network, "Open", "Copy address"
+and the rebuilt `run` command all show that port. Whoever makes a container can
+write the label, so at most 64 KiB of it are read, and an entry counts only when
+its address, ports and protocol are valid and it names a binding that the engine
+reports. Without such an entry the container shows no port of the host, and
+never the one of the virtual machine. The value of the label itself stays hidden
+(D17). For a port that Windows chose (`-p 8080`), the label has 0, so Network
+shows the port of the container with "Windows chose the port", and neither "Open"
+nor "Copy address".
 
 **D20. The load lines are drawn by the chart module of ADR-0106.**
 
@@ -501,11 +631,16 @@ ADR-0090 D12 names.
   least 2 s between two such follows. The lines on the page stay, and only the
   new ones are added, so a reader who scrolled up is not moved;
 - a history or a detail answer is cut at 1 MiB;
+- of the container diff, at most 16 MiB are read, and then the answer says that
+  some items are left out;
+- the files of a container are looked for in the projects for at most 3 s, and
+  then the answer names none;
 - an API call has a timeout of 10 s (the `bollard` default of 120 s is not
   used); a stream has none, and D13 checks it;
 - a start and an exec have 20 s; a stop and a restart have the stop time of the
   container and 10 s more, and at most 50 s in all, below the 60 s in which the
-  page gets a reply;
+  page gets a reply; a start that comes after a stop has at least 10 s of them;
+- the stop of the daemon waits 5 s for the operations that run (D10);
 - the text of an error is at most 4 KiB (D17);
 - an engine tunnel must be healthy within 5 s (D2); an endpoint answers within 2 s
   and the search ends within 3 s (D5);

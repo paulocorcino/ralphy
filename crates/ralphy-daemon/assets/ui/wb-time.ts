@@ -104,9 +104,11 @@ function tickParts(at: number, step: number): Intl.DateTimeFormatOptions {
   return step < MINUTE_MS ? { ...clock(), ...SECOND } : clock();
 }
 
-/** `20:21:05`, `20:21`, or `5/1` at midnight: the ticks of a time axis, `step` ms apart. */
+/** `20:21:05`, `20:21`, or `5/1` at midnight: the ticks of a time axis, `step` ms apart. A
+ * time that the tick before has already is "": ticks can be closer than a second. */
 export function axisTimes(ticks: number[], step: number): string[] {
-  return ticks.map((at) => show(at, tickParts(at, step)));
+  const times = ticks.map((at) => show(at, tickParts(at, step)));
+  return times.map((time, i) => (time === times[i - 1] ? "" : time));
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");

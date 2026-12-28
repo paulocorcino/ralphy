@@ -142,17 +142,13 @@ button.container-row {
   justify-content: space-between;
   gap: var(--space-4);
 }
-.container-cpu-bar {
+/* The canvas of the line is made to the size of this box. */
+.container-cpu-spark {
+  display: block;
   flex: none;
   width: 2.25rem;
-  height: 4px;
+  height: 1rem;
   overflow: hidden;
-  background: var(--border);
-}
-.container-cpu-fill {
-  display: block;
-  height: 100%;
-  background: var(--text-muted);
 }
 .containers-reason {
   margin: 0;

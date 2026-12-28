@@ -180,3 +180,203 @@
     display: none;
   }
 }
+.containers-open {
+  text-decoration: none;
+}
+.containers-reveal {
+  display: flex;
+  justify-content: flex-end;
+}
+/* Only the text itself keeps its line breaks, not the markup around it. */
+.containers-kv dd > span,
+.containers-env-value,
+.containers-label-value {
+  white-space: pre-wrap;
+}
+
+/* Origin and Network. Their wrapper takes no place of its own in the pane. */
+.containers-read {
+  display: contents;
+}
+.containers-origin,
+.containers-network {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+.containers-network h3 {
+  margin: var(--space-6) 0 var(--space-4);
+  font-size: var(--fs-2xs);
+  font-weight: normal;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.containers-origin .sec-card-head {
+  flex-wrap: wrap;
+}
+.containers-card-count,
+.containers-copy,
+.containers-in-project {
+  margin-left: auto;
+}
+.containers-card-count,
+.containers-run-shell,
+.containers-image-name {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.containers-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+}
+.containers-code {
+  margin: var(--space-4) 0 0;
+  padding: var(--space-4) var(--space-6);
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--window-bg);
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+  list-style: none;
+}
+pre.containers-code,
+.containers-code li > span {
+  white-space: pre-wrap;
+}
+.containers-lost {
+  color: var(--warn);
+  text-decoration: underline dotted;
+}
+.containers-layers,
+.containers-changed {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-sm);
+}
+.containers-layers li,
+.containers-changed li {
+  display: grid;
+  grid-template-columns: 5rem minmax(0, 1fr);
+  gap: var(--space-6);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.containers-changed .badge {
+  justify-self: start;
+}
+.containers-port-open {
+  text-decoration: none;
+}
+/* On a phone a table of the Network tab scrolls sideways: a word is never cut. */
+@container containers (max-width: 480px) {
+  .containers-network .containers-mounts {
+    display: block;
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+  .containers-network .containers-mounts :is(th, td) {
+    padding-inline: var(--space-2);
+  }
+}
+.containers-layer-size {
+  text-align: right;
+  color: var(--text-muted);
+}
+.containers-port-action {
+  text-align: right;
+}
+.containers-neighbors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Stats: the tiles of the last load sample, then the last five minutes. */
+.containers-stats {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+.containers-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
+  gap: var(--space-6);
+}
+.containers-tile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-6);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.containers-tile-label,
+.containers-tile-note {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+.containers-tile-value {
+  font-size: var(--fs-xl);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+/* Two rates in one value. */
+.containers-tile.network .containers-tile-value,
+.containers-tile.disk .containers-tile-value {
+  font-size: var(--fs-lg);
+}
+.containers-tile-bar {
+  height: 4px;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--border);
+}
+.containers-tile-fill {
+  display: block;
+  height: 100%;
+  background: var(--text-muted);
+}
+.containers-tile-spark {
+  display: block;
+  height: 24px;
+  margin-top: auto;
+  overflow: hidden;
+}
+.containers-legend {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+.containers-legend::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 2px;
+  margin-right: var(--space-2);
+  vertical-align: middle;
+}
+.containers-legend-cpu {
+  margin-left: auto;
+}
+.containers-legend-cpu::before {
+  background: var(--console-text);
+}
+.containers-legend-memory::before {
+  background: var(--info);
+}
+.containers-load-chart {
+  height: 220px;
+  overflow: hidden;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}

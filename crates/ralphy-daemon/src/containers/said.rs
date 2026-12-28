@@ -5,7 +5,7 @@
 use ralphy_containers::EngineText;
 use serde_json::Value;
 
-use super::{Detail, View};
+use super::{OneRead, View};
 
 /// `reply` with `text` beside its failure.
 pub(crate) fn with_engine_text(mut reply: Value, text: Option<&EngineText>) -> Value {
@@ -27,8 +27,8 @@ impl View {
     }
 }
 
-impl Detail {
-    /// The same detail for a caller that gets no such text.
+impl<T> OneRead<T> {
+    /// The same read for a caller that gets no such text.
     pub(crate) fn without_engine_text(mut self) -> Self {
         if let Self::NotRead { failure } = &mut self {
             failure.engine_text = None;

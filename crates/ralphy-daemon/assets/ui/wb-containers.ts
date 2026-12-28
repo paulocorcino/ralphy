@@ -22,6 +22,7 @@ import type { AlpineMagics } from "./wb-alpine.ts";
 import { apiFetch } from "./wb-api.ts";
 import { heardAt, noEngineAnywhere } from "./wb-containers-hosts.ts";
 import type { Heard } from "./wb-containers-hosts.ts";
+import { loadHistory } from "./wb-containers-sparks.ts";
 import { allOff, counts, hostLoadText, hostsView } from "./wb-containers-view.ts";
 import type { EngineView, Filter, HostView, RowView } from "./wb-containers-view.ts";
 import type { ContainersLoad, DaemonContainers } from "./wb-containers-wire.d.ts";
@@ -47,7 +48,7 @@ export type Selection = {
   engineName: string;
 };
 
-export function wbContainers() {
+export function wbContainers(history = loadHistory()) {
   let channel: { close: () => void } | null = null;
   let hidden: ReturnType<typeof setTimeout> | undefined;
   let clock: number | undefined;
@@ -71,6 +72,8 @@ export function wbContainers() {
     selected: null as Selection | null,
     /** The last load frame of each daemon. */
     loads: emptyRecord<ContainersLoad>(),
+    /** Counts the load frames: the rows draw their lines again after each. */
+    beat: 0,
     /** When each host last gave its list. */
     heard: emptyRecord<number>(),
     /** The time of the last read or tick, from which the ages are counted. */
@@ -110,7 +113,7 @@ export function wbContainers() {
           void this.load();
         },
         onLoad: (frame) => {
-          this.loads = { ...this.loads, [frame.daemon ?? "local"]: frame };
+          this.sample(frame);
         },
         // No frame tells what changed before the channel was open.
         onOpen: () => {
@@ -121,6 +124,15 @@ export function wbContainers() {
           this.lost();
         },
       });
+    },
+    sample(frame: ContainersLoad) {
+      history.take(frame);
+      this.loads = { ...this.loads, [frame.daemon ?? "local"]: frame };
+      this.beat += 1;
+      sendWindow(window, "workbench:containers-load", { ring: history.ring });
+    },
+    drawSpark(holder: HTMLElement, row: RowView) {
+      if (this.beat > 0 && row.line !== null) history.draw(holder, row.line);
     },
     lost() {
       this.live = false;
@@ -171,10 +183,11 @@ export function wbContainers() {
         this.daemons = daemons;
         this.now = Date.now();
         this.heard = heardAt(this.heard, daemons, this.now);
+        history.listed(daemons);
         // The rail and the setting speak of the switch of this daemon, the first row.
         sendWindow(window, "workbench:containers-state", { on: daemons[0]?.state !== "off" });
         // The pane reads its container again with each new list.
-        sendWindow(window, "workbench:containers-listed", { daemons });
+        sendWindow(window, "workbench:containers-listed", { daemons, fresh });
       } catch {
         this.error = UNREAD;
       }

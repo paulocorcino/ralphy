@@ -23,6 +23,7 @@ fn pending_router(
         neighbor_ports: None,
         quota_tick: false,
         engines: ralphy_containers::EngineSearch::default(),
+        operations: mux::Sockets::default(),
         cloud_storage: None,
     };
     let (app, pushes) = router_with_pushes(

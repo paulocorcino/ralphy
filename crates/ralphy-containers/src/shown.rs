@@ -16,6 +16,12 @@ use crate::EngineKind;
 
 mod detail;
 mod load;
+pub(crate) mod origin;
+mod removal;
+mod size;
+mod values;
+mod windows_ports;
+mod wsl_label;
 
 pub(crate) use detail::container_detail;
 pub use detail::{
@@ -24,9 +30,18 @@ pub use detail::{
 };
 pub(crate) use load::container_load;
 pub use load::{ContainerLoad, LoadSample};
+pub use origin::{
+    Change, ChangeKind, ContainerNetwork, ContainerOrigin, LabelPaths, Layer, Neighbor,
+    RebuiltDockerfile, RebuiltLine, RunShell,
+};
+pub(crate) use removal::is_removed_when_it_stops;
+pub(crate) use values::container_values;
+pub use values::{ContainerValues, RevealedLabel, RevealedMount, RevealedVariable, SecretText};
 
 const COMPOSE_PROJECT: &str = "com.docker.compose.project";
 const COMPOSE_SERVICE: &str = "com.docker.compose.service";
+/// What a text has in the place of a value that may not be shown.
+const MARK: &str = "•••";
 
 /// A value that exists and may not be shown. It is written as
 /// `{"masked": true}`, which no real value of an answer can be.
@@ -117,11 +132,14 @@ pub enum ContainerState {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Port {
     pub private: u16,
-    /// The port of the host, when the port is published.
+    /// The port of the host, when the port is published and the port is known.
     pub public: Option<u16>,
     /// The address of the host it is published on.
     pub ip: Option<String>,
     pub protocol: Option<Protocol>,
+    /// Windows chose the port of the host, and no one says which one it is.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub chosen_by_windows: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -167,10 +185,12 @@ fn podman_id(info: &SystemInfo) -> Option<String> {
     Some(format!("podman-{hash:x}"))
 }
 
-pub(crate) fn container(listed: ContainerSummary) -> EngineContainer {
+pub(crate) fn container(kind: EngineKind, listed: ContainerSummary) -> EngineContainer {
     let networks = listed
         .network_settings
         .and_then(|settings| settings.networks);
+    let labels = listed.labels.unwrap_or_default();
+    let ports = listed.ports.unwrap_or_default().into_iter().map(port);
     EngineContainer {
         id: listed.id.unwrap_or_default(),
         name: listed.names.and_then(|names| own_name(&names)),
@@ -179,14 +199,9 @@ pub(crate) fn container(listed: ContainerSummary) -> EngineContainer {
         state: state(listed.state),
         status: listed.status,
         created: listed.created,
-        ports: listed
-            .ports
-            .unwrap_or_default()
-            .into_iter()
-            .map(port)
-            .collect(),
+        ports: windows_ports::on_the_host(kind, ports.collect(), &labels),
         networks: networks.unwrap_or_default().into_keys().collect(),
-        compose: compose(&listed.labels.unwrap_or_default()),
+        compose: compose(&labels),
     }
 }
 
@@ -199,10 +214,19 @@ fn own_name(names: &[String]) -> Option<String> {
 
 /// The engine joins the program and its arguments with spaces.
 fn command(line: &str) -> Option<Command> {
-    let mut words = line.split_whitespace();
-    let program = words.next()?.to_owned();
-    let arguments = words.next().map(Masked::hide);
-    Some(Command { program, arguments })
+    let (program, rest) = first_program(line)?;
+    let arguments = Some(rest).filter(|rest| !rest.is_empty());
+    Some(Command {
+        program: program.to_owned(),
+        arguments: arguments.map(Masked::hide),
+    })
+}
+
+/// The program of a command line, and the rest of the line.
+fn first_program(line: &str) -> Option<(&str, &str)> {
+    let line = line.trim();
+    let (program, rest) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
+    (!program.is_empty()).then(|| (program, rest.trim_start()))
 }
 
 fn compose(labels: &HashMap<String, String>) -> Option<ComposeProject> {
@@ -218,6 +242,7 @@ fn port(listed: PortSummary) -> Port {
         public: listed.public_port,
         ip: listed.ip,
         protocol: listed.typ.and_then(protocol),
+        chosen_by_windows: false,
     }
 }
 
@@ -230,7 +255,7 @@ fn protocol(reported: PortSummaryTypeEnum) -> Option<Protocol> {
     }
 }
 
-fn state(reported: Option<ContainerSummaryStateEnum>) -> ContainerState {
+pub(crate) fn state(reported: Option<ContainerSummaryStateEnum>) -> ContainerState {
     use ContainerSummaryStateEnum as Reported;
     match reported {
         Some(Reported::CREATED) => ContainerState::Created,

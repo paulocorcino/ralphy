@@ -27,7 +27,7 @@ From `wb-containers.part.html`:
   <span class="container-name" x-text="c.name"></span>
   <span class="container-cpu">
     <span class="container-cpu-value" x-text="c.cpu"></span>
-    <span class="container-cpu-bar" x-show="c.cpuFill"><span class="container-cpu-fill" :style="c.cpuFill"></span></span>
+    <span class="container-cpu-spark" x-show="c.line" x-effect="drawSpark($el, c)" aria-hidden="true"></span>
   </span>
   <span class="container-memory" x-text="c.memory"></span>
   <span class="container-ports" x-text="c.ports"></span>
@@ -74,11 +74,14 @@ when the page had one. It never says that the host has no container.
 ## The load
 
 - **CPU:** a percent of one core with one decimal (`150.0 %` is one core and a
-  half), and a bar of 2.25rem in `--text-muted` on `--border`. The bar stops
-  at 100 %. It has no warning color: the number is not a share of the machine.
+  half), and a [Sparkline](../DESIGN-SYSTEM.md#sparkline) `.container-cpu-spark`
+  of 2.25 × 1rem, `--text-muted` on `--border`, over the last five minutes.
+  Its top is all the CPUs of the engine, so a container that uses 4 cores of
+  8 is at half. It has no warning color: the number is not a share of the
+  machine. A row off screen draws its line when it comes on screen.
 - **Memory:** the amount, such as `212 MB` or `1.2 GB`.
 - A container that does not run, or has no load sample yet, shows `—` and no
-  bar.
+  line. So does each container of an engine that gives no load.
 - **Host header:** `.containers-host-load`, the load of the machine as the
   header meter reads it (`CPU 18 % · Mem 3.1/31.9 GB`), never a sum of the
   containers. On a WSL host its title says `WSL virtual machine`.

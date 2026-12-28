@@ -55,10 +55,11 @@ impl Engine {
         let listed = self
             .call(self.docker().list_containers(only_running))
             .await?;
-        let containers = listed.into_iter().map(shown::container);
-        Ok(containers
-            .filter(|container| container.state == ContainerState::Running)
-            .map(|container| container.id)
+        let running = listed
+            .into_iter()
+            .filter(|container| shown::state(container.state) == ContainerState::Running);
+        Ok(running
+            .filter_map(|container| container.id)
             .take(self.limits().sampled)
             .collect())
     }

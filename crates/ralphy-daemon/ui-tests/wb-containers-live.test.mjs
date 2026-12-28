@@ -77,7 +77,7 @@ const cells = (page, name) => {
   const scope = withLocals(page.tab, { c });
   return [
     valueIn(scope, binding("container-cpu-value", "x-text")),
-    valueIn(scope, binding("container-cpu-fill", ":style")),
+    Boolean(valueIn(scope, binding("container-cpu-spark", "x-show"))),
     valueIn(scope, binding("container-memory", "x-text")),
   ];
 };
@@ -134,14 +134,14 @@ test("a dirty frame reads the list again", async (t) => {
 
 test("a row shows the CPU and memory of the last frame", async (t) => {
   const page = await livePage(t);
-  assert.deepEqual(cells(page, "shop-db-1"), ["—", "", "—"]);
+  assert.deepEqual(cells(page, "shop-db-1"), ["—", false, "—"]);
   page.send("containers.load", "containers-load");
-  assert.deepEqual(cells(page, "shop-db-1"), ["150.0 %", "width: 100%", "64 MB"]);
-  assert.deepEqual(cells(page, "scratch"), ["—", "", "—"]);
+  assert.deepEqual(cells(page, "shop-db-1"), ["150.0 %", true, "64 MB"]);
+  assert.deepEqual(cells(page, "scratch"), ["—", false, "—"]);
   const next = fixture("containers-load");
   next.engines[0].containers = [{ ...next.engines[0].containers[1], cpu: 3.21, memory: 1288490189 }];
   page.withFakes(() => pushFrame(page.ws, "containers", "containers.load", next));
-  assert.deepEqual(cells(page, "shop-db-1"), ["3.2 %", "width: 3.21%", "1.2 GB"]);
+  assert.deepEqual(cells(page, "shop-db-1"), ["3.2 %", true, "1.2 GB"]);
 });
 
 test("the host header shows the load of the machine, not a sum", async (t) => {

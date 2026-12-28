@@ -27,6 +27,10 @@
 //!   not even the headers, before the first line.
 //! - `--ends-with <text>` writes that text to standard error and fails, as `wslc`
 //!   does. A line `fail <text>` of the events does it while they are open.
+//! - `--port-busy <path>=<n>` answers the first `n` requests of that path as Podman does
+//!   when a port of the container is in use.
+//! - `start <container>` after the options is that command of `wslc`, and `--start-says
+//!   <text>` makes it fail with that text.
 //! - `--session <file>` answers the commands that a session of WSL containers
 //!   runs: `sh` prints the file, and `kill <pid> …` is a line of the log.
 //! - `--kill-fails <pid>,…` makes `kill` fail, and those processes are gone.
@@ -47,13 +51,24 @@ use std::time::Duration;
 // The binary of the daemon includes this file, so the folder is named.
 #[path = "engine_test_child/exec.rs"]
 mod exec;
+#[path = "engine_test_child/logs.rs"]
+mod logs;
+#[path = "engine_test_child/wslc.rs"]
+mod wslc;
+
+use logs::log_frame;
+
+/// The words of Podman 3.4.4.
+const PORT_IN_USE: &[u8] =
+    br#"{"message":"rootlessport listen tcp 127.0.0.1:8080: bind: address already in use"}"#;
 
 pub(crate) fn main() -> ExitCode {
     let asked = Asked::read(std::env::args().skip(1));
     let command = std::env::args().skip_while(|word| word != "run").skip(1);
-    let ended = match &asked.session {
-        Some(session) => in_session(&asked, session, &command.collect::<Vec<_>>()),
-        None => serve(&asked),
+    let ended = match (&asked.start, &asked.session) {
+        (Some(container), _) => wslc::start(&asked, container),
+        (None, Some(session)) => in_session(&asked, session, &command.collect::<Vec<_>>()),
+        (None, None) => serve(&asked),
     };
     match ended {
         Ok(()) => ExitCode::SUCCESS,
@@ -81,6 +96,10 @@ struct Asked {
     shells: Option<String>,
     leaves: u32,
     runs: Option<String>,
+    port_busy: Option<(String, usize)>,
+    /// The container that `wslc` is asked to start.
+    start: Option<String>,
+    start_says: Option<String>,
 }
 
 /// One request: `<METHOD> <target>` and its body.
@@ -113,6 +132,9 @@ impl Asked {
                 "--shells" => asked.shells = Some(value),
                 "--leaves" => asked.leaves = value.parse().unwrap_or(0),
                 "--runs" => asked.runs = Some(value),
+                "--port-busy" => asked.port_busy = path_and_number(&value),
+                "--start-says" => asked.start_says = Some(value),
+                "start" => asked.start = Some(value),
                 _ => {}
             }
         }
@@ -213,8 +235,8 @@ fn serve(asked: &Asked) -> io::Result<()> {
             stream(&asked.log, events, &requests)?;
             break;
         }
-        if let Some(logs) = asked.logs.as_ref().filter(|_| is_logs(asked, target)) {
-            follow(asked, logs, target, &requests)?;
+        if let Some(logs) = asked.logs.as_ref().filter(|_| logs::is_logs(asked, target)) {
+            logs::follow(asked, logs, target, &requests)?;
             break;
         }
         if exec::is_start(target) && !asked.refuses(target) {
@@ -298,13 +320,6 @@ fn write_chunk(out: &mut impl Write, chunk: &[u8]) -> io::Result<()> {
     out.write_all(b"\r\n")
 }
 
-/// Whether `target` is the logs of a container that the fixtures have.
-fn is_logs(asked: &Asked, target: &str) -> bool {
-    let (_, path) = split_version(target);
-    let container = path.strip_suffix("/logs");
-    container.is_some_and(|container| has_container(asked, container))
-}
-
 /// The container that `path` starts, stops or restarts.
 fn operated(path: &str) -> Option<&str> {
     let (container, operation) = path.rsplit_once('/')?;
@@ -315,69 +330,6 @@ fn operated(path: &str) -> Option<&str> {
 
 fn has_container(asked: &Asked, container: &str) -> bool {
     body_of(asked, None, &format!("{container}/json")).0 == 200
-}
-
-/// Sends the last lines of `logs` and those it gets later, until the line `end` or
-/// until the client closes the pipes.
-fn follow(
-    asked: &Asked,
-    logs: &Path,
-    target: &str,
-    requests: &Receiver<Request>,
-) -> io::Result<()> {
-    let query = target.split('?').nth(1).unwrap_or_default();
-    let field = |name: &str| {
-        let mut fields = query.split('&').filter_map(|field| field.split_once('='));
-        fields.find(|(key, _)| *key == name).map(|(_, value)| value)
-    };
-    let tail = field("tail").and_then(|tail| tail.parse::<usize>().ok());
-    let time = match field("timestamps") {
-        Some("true") => "2026-12-20T10:00:00.123456789Z ",
-        _ => "",
-    };
-    let is_podman = minor(&asked.api) < 42;
-    let mut out = io::stdout().lock();
-    if !is_podman {
-        write_stream_head(&mut out, "application/vnd.docker.multiplexed-stream")?;
-    }
-    note(&asked.log, "following")?;
-    let mut sent = None;
-    while requests.recv_timeout(Duration::from_millis(10)) != Err(RecvTimeoutError::Disconnected) {
-        let text = std::fs::read(logs).unwrap_or_default();
-        // What comes after the last end of a line is still being written.
-        let mut lines: Vec<&[u8]> = text.split(|byte| *byte == b'\n').collect();
-        lines.pop();
-        let all = lines.len();
-        let old = sent.unwrap_or_else(|| all.saturating_sub(tail.unwrap_or(all)));
-        if is_podman && sent.is_none() {
-            if all == 0 {
-                continue;
-            }
-            write_stream_head(&mut out, "application/octet-stream")?;
-        }
-        for line in lines.into_iter().skip(old) {
-            if line == b"end" {
-                out.write_all(b"0\r\n\r\n")?;
-                return out.flush();
-            }
-            write_chunk(&mut out, &log_frame(line, time.as_bytes()))?;
-        }
-        out.flush()?;
-        sent = Some(all);
-    }
-    Ok(())
-}
-
-/// One line as an engine sends it: the stream, the length and the text.
-fn log_frame(line: &[u8], time: &[u8]) -> Vec<u8> {
-    let at = line.iter().position(|byte| *byte == b' ');
-    let (kind, text) = line.split_at(at.unwrap_or(line.len()));
-    let text = text.get(1..).unwrap_or_default();
-    let end: &[u8] = if kind == b"part" { b"" } else { b"\n" };
-    let text = [time, text, end].concat();
-    let length = u32::try_from(text.len()).unwrap_or(0).to_be_bytes();
-    let stream = [if kind == b"err" { 2 } else { 1 }, 0, 0, 0];
-    [&stream[..], &length, &text].concat()
 }
 
 fn body_of(asked: &Asked, version: Option<&str>, path: &str) -> (u16, Vec<u8>) {
@@ -396,6 +348,10 @@ fn body_of(asked: &Asked, version: Option<&str>, path: &str) -> (u16, Vec<u8>) {
     }
     if path == "/_ping" {
         return (200, b"OK".to_vec());
+    }
+    let busy = asked.port_busy.as_ref().filter(|(at, _)| at == path);
+    if busy.is_some_and(|(_, times)| requests_of(&asked.log, path) <= *times) {
+        return (500, PORT_IN_USE.to_vec());
     }
     if operated(path).is_some_and(|container| has_container(asked, container)) {
         return (204, Vec::new());

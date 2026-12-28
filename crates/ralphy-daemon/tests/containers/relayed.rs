@@ -28,9 +28,9 @@ use crate::shell::{self, refused, with_bearer};
 use crate::{later, Daemon, Fake, DAEMON_ID};
 
 const STOP: &str = "engine.container.stop";
-const DEVICE: &str = "0123456789abcdef0123456789abcdef";
+pub(crate) const DEVICE: &str = "0123456789abcdef0123456789abcdef";
 
-fn on(daemon: &str) -> Value {
+pub(crate) fn on(daemon: &str) -> Value {
     json!({ "daemon": daemon, "engine": DOCKER, "id": database() })
 }
 
@@ -74,7 +74,7 @@ impl Link {
 }
 
 /// The device cookie that `daemon` gives a new browser, and the device in it.
-async fn browser(daemon: &Daemon) -> (String, String) {
+pub(crate) async fn browser(daemon: &Daemon) -> (String, String) {
     let first = Request::get("/api/session").header(header::HOST, "127.0.0.1");
     let first = first.body(Body::empty()).expect("a request");
     let reply = daemon.router.clone().oneshot(first).await;
@@ -89,7 +89,17 @@ async fn browser(daemon: &Daemon) -> (String, String) {
 
 /// Sends the stop `payload` to `path` with `headers`.
 async fn stop(daemon: &Daemon, path: &str, payload: Value, headers: &[(&str, &str)]) -> Value {
-    let command = json!({ "id": 1, "verb": STOP, "payload": payload });
+    ask(daemon, path, (STOP, payload), headers).await
+}
+
+/// The reply of `path` to an Engine verb with `headers`.
+pub(crate) async fn ask(
+    daemon: &Daemon,
+    path: &str,
+    (verb, payload): (&str, Value),
+    headers: &[(&str, &str)],
+) -> Value {
+    let command = json!({ "id": 1, "verb": verb, "payload": payload });
     let mut request = Request::post(path)
         .header(header::HOST, "127.0.0.1")
         .header(header::CONTENT_TYPE, "application/json");
