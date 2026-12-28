@@ -279,3 +279,51 @@ fn restore_to_another_path_writes_there() {
     assert!(!parent.join("outside.env").exists());
     assert!(!scene.file(".git").exists());
 }
+
+/// The path of an entry can come from a vault that another host wrote.
+#[test]
+fn an_entry_never_goes_back_into_git() {
+    let checkout = tempfile::tempdir().expect("a temp checkout");
+    std::fs::create_dir_all(checkout.path().join(".git/hooks")).expect("a git folder");
+    let said = crate::vault::restore::Confirmed {
+        restore: true,
+        overwrite: true,
+    };
+    for target in [".git/hooks/x", ".GIT/hooks/x", ".git./hooks/x", "a/../../x"] {
+        let done = crate::vault::restore::restore(checkout.path(), target, (b"x", true), said);
+        assert!(done.is_err(), "{target}");
+    }
+    let hooks = std::fs::read_dir(checkout.path().join(".git/hooks")).expect("the hooks");
+    assert_eq!(hooks.count(), 0);
+}
+
+#[cfg(unix)]
+#[test]
+fn an_entry_never_goes_back_into_git_through_a_link() {
+    let checkout = tempfile::tempdir().expect("a temp checkout");
+    std::fs::create_dir_all(checkout.path().join(".git/hooks")).expect("a git folder");
+    std::os::unix::fs::symlink(".git/hooks", checkout.path().join("tools")).expect("a link");
+    let said = crate::vault::restore::Confirmed {
+        restore: true,
+        overwrite: true,
+    };
+    let done = crate::vault::restore::restore(checkout.path(), "tools/x", (b"x", true), said);
+    assert!(done.is_err());
+    assert!(!checkout.path().join(".git/hooks/x").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn ignore_adds_no_line_to_a_file_outside_the_checkout() {
+    let scene = Scene::new("correct-horse-vault-v3-ignore-link");
+    let outside = tempfile::tempdir().expect("another folder");
+    let theirs = outside.path().join("profile");
+    std::fs::write(&theirs, b"theirs\n").expect("a file");
+    std::os::unix::fs::symlink(&theirs, scene.file(".gitignore")).expect("a link");
+    let reply = scene.run(
+        VaultVerb::Ignore,
+        &json!({ "repo": "demo", "path": ".env" }),
+    );
+    assert_failure(&reply, "vault-bad-path");
+    assert_eq!(bytes_of(&theirs), b"theirs\n");
+}

@@ -92,7 +92,7 @@ pub(super) fn remove(checkout: &Path, keys: &KeyStore, payload: &Value) -> Reply
 pub(super) fn ignore(checkout: &Path, payload: &Value) -> Reply {
     let path = checkout_path(raw_path(payload)?)
         .ok_or_else(|| DaemonFailure::VaultBadPath.failure(&[]))?;
-    let file = checkout.join(".gitignore");
+    let file = own_gitignore(checkout)?;
     let old = read_optional(&file)
         .map_err(|e| failed("reading .gitignore", &e))?
         .unwrap_or_default();
@@ -108,6 +108,17 @@ pub(super) fn ignore(checkout: &Path, payload: &Value) -> Reply {
         ralphy_git_read::is_tracked(checkout, Path::new(&path)),
     );
     Ok(json!({ "status": "ok", "ignored": path, "tracked": tracked }))
+}
+
+/// The `.gitignore` of the checkout. A repo can ship it as a link: one that leaves the checkout
+/// is refused, so no line lands in a file outside it.
+fn own_gitignore(checkout: &Path) -> Result<std::path::PathBuf, Refusal> {
+    let file = checkout.join(".gitignore");
+    if std::fs::symlink_metadata(&file).is_err() {
+        return Ok(file);
+    }
+    crate::confine::confine(checkout, ".gitignore")
+        .map_err(|_outside| DaemonFailure::VaultBadPath.failure(&[]))
 }
 
 /// The answer of a git read; a read that failed is logged and is no warning.
@@ -171,7 +182,7 @@ fn raw_path(payload: &Value) -> Result<&str, Refusal> {
 
 /// `raw` relative to the checkout and joined with `/`, or `None` for a path that leaves the
 /// checkout, names the vault file, has a control character, or has a `.git` folder in it.
-pub(super) fn checkout_path(raw: &str) -> Option<String> {
+pub(in crate::vault) fn checkout_path(raw: &str) -> Option<String> {
     let parts: Vec<&str> = raw
         .split(['/', '\\'])
         .filter(|part| !part.is_empty() && *part != ".")

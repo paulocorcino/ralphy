@@ -24,7 +24,7 @@ mod password;
 mod restore;
 mod secrets;
 
-pub(super) use entries::opens_as;
+pub(super) use entries::{checkout_path, opens_as};
 pub(super) use open::{read_optional, write_new, Written};
 
 /// A registry verb that acts on the vault of a checkout.

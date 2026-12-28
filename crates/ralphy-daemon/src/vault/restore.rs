@@ -12,7 +12,9 @@ use super::capture::read_capped;
 use super::entries::{hash_of, ENTRY_LIMIT};
 use super::keystore::KeyStore;
 use super::outside;
-use crate::confine::{confine, confine_write, ConfineError};
+use super::verbs::checkout_path;
+use crate::confine::{confine, ConfineError};
+use crate::fswrite::confine_upload_target;
 use crate::owner_only::{write_owner_only, write_owner_only_executable};
 
 /// What the operator said yes to.
@@ -65,8 +67,9 @@ pub(crate) enum RestoreError {
     Disk(anyhow::Error),
 }
 
-/// A version whose bytes are `content` goes to the checkout file `target`, a path the entry
-/// rule accepted, when the operator `said` yes to each step.
+/// A version whose bytes are `content` goes to the checkout file `target`, when the operator
+/// `said` yes to each step. A target in `.git`, as spelled or as it resolves, is refused: the
+/// path can come from a vault that another host wrote.
 pub(crate) fn restore(
     checkout: &Path,
     target: &str,
@@ -76,8 +79,12 @@ pub(crate) fn restore(
     if !said.restore {
         return Ok(Restored::AskFirst);
     }
-    make_folders(checkout, target)?;
-    let file = confine_write(checkout, target)?;
+    let target = checkout_path(target).ok_or(RestoreError::BadTarget)?;
+    make_folders(checkout, &target)?;
+    let file = confine_upload_target(checkout, &target).map_err(|e| {
+        tracing::debug!(error = %e, "a restore target was refused");
+        RestoreError::BadTarget
+    })?;
     write_confirmed(&file, content, said)
 }
 
