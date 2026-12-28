@@ -24,7 +24,7 @@ Second pass: `fail`. Every item above is gone. New:
 
 The first runs found four defects that no fake engine showed. A start through the engine's API broke a `wslc` container, a port in
 use was not told there, its ports were those of the VM, and a Podman restart raced on its own port. After the fixes two runs in a row
-pass whole on the three engines (309/309 each), with `--rm` in them. The operator's `sqlserver_dev` was read only: its password is
+pass whole on the three engines (309/309 each), with `--rm` in them. A real database of the operator was read only: its password is
 in no answer, log, audit line or stored file, and Show values gives it.
 
 ## Arbiter classification

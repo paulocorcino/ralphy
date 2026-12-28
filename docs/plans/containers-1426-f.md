@@ -314,7 +314,7 @@ Rulings of the parent after phases C to E (2026-12-27), where they changed what 
 - **The whole cycle:** `tests/browser/containers/cycle_scenarios.py` gets the removal of the container and of its image from the
   page, in the place `step_removal` marks, on Docker, `wslc` and Podman. It is the operator's request.
 - **Real engines hold objects of the operator,** anonymous volumes among them. A check makes named objects with the check label,
-  removes only what has the name and the label, by ID, and compares the lists before and after. `sqlserver_dev` is read only.
+  removes only what has the name and the label, by ID, and compares the lists before and after. A database of the operator is read only.
 
 Rulings after Stage 1 (measurements: `containers-1426-f-stage-1-report.md`):
 - **The four counts** come from the lists that the read of Stage 1 gives, never from `/system/df`. A count that an engine did not
@@ -632,6 +632,21 @@ list it for a person.
 ## End-to-end summary (parent fills after final stage)
 | Stage | Title | Tier | Effort | Model used | Checks proven | Commit SHA | Status | Report |
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
+| 1 | The images, volumes and networks of an engine | standard | standard | sonnet | 6/6 | `a7eb0ba51` | integrated | stage-1-report |
+| 2 | The Images, Volumes and Networks lists | standard | standard | sonnet | 5/5 | `92c709bea` | integrated | stage-2-report |
+| 3 | Removal verbs and the pull console | critical | extended | opus | 9/9 | `3b9d39c7f` | integrated | stage-3-report |
+| 4 | The removal and pull dialogs | standard | standard | sonnet | 6/6 | `04614da0a` | integrated | stage-4-report |
+
+Review: `reports/containers-1426-f_reviewer_001.md`, `pass-with-fixes` after a first `fail`; fixes in `c0ac7cf44`, `d693690c3`,
+`e32cae5d4` and `ff22b815b`. At `6fdd37013` the Final gates (suite 5945), the doctests, `verify-all` and the browser check (216/216)
+are green.
+
+The whole life of a container, with removal and pull, on Docker, `wslc` and Podman 3.4.4: 436/436, two runs in a row. A real Podman
+showed that it removes a volume by the start of its name; on the operator's word (2026-12-28) the exact name is looked at right before
+and after the call.
+
+Not measured: Windows containers, and Apple container (issue #1574).
+
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
 
