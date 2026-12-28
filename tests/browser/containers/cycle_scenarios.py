@@ -153,7 +153,7 @@ def fact(page, label):
 
 
 def buttons(page):
-    return [n.strip() for n in page.locator(".containers-detail-actions .btn:visible").all_inner_texts()]
+    return detail.offered(page)
 
 
 def log_lines(page):
@@ -383,9 +383,9 @@ def step_network(case):
         case.check("Open and Copy address were tried", True, False)
         return
     here = case.want["page_daemon"]
-    action = of(web).locator(".containers-port-action > :visible").all_inner_texts()
+    action = detail.words_of(of(web).locator(".containers-port-action > :visible"))
     wanted = ["Open", "Copy address"] if here else ["Copy address"]
-    case.check("the actions of the web port", wanted, [a.strip() for a in action])
+    case.check("the actions of the web port", wanted, action)
     if here:
         case.check("Open goes to it", f"http://localhost:{web}", of(web).locator("a").get_attribute("href"))
     of(base).locator(".containers-port-copy").click()

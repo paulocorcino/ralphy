@@ -44,7 +44,7 @@ async fn a_log_follow_starts_at_the_last_500_lines() {
     }
     fake.print(printed.as_bytes());
     let engine = connect(&fake).await;
-    let mut follow = engine.follow_logs(&"a".repeat(64), false);
+    let mut follow = engine.follow_logs(&"a".repeat(64), false, None);
     let old = lines(&mut follow, 500).await;
     assert_eq!(old.len(), 500);
     assert_eq!(old[0].text, "line 101");
@@ -59,11 +59,23 @@ async fn a_log_follow_starts_at_the_last_500_lines() {
 }
 
 #[tokio::test]
+async fn a_log_follow_starts_at_5000_lines_at_most() {
+    let fake = Fake::new("docker", "1.44").with_logs();
+    let printed: Vec<String> = (1..=5_100).map(|n| format!("out line {n}\n")).collect();
+    fake.print(printed.concat().as_bytes());
+    let engine = connect(&fake).await;
+    for (asked, first) in [(2_000, "line 3101"), (1_000_000, "line 101")] {
+        let mut follow = engine.follow_logs(&"a".repeat(64), false, Some(asked));
+        assert_eq!(lines(&mut follow, 1).await[0].text, first, "{asked}");
+    }
+}
+
+#[tokio::test]
 async fn a_log_line_has_its_time_when_it_is_asked() {
     let fake = Fake::new("docker", "1.44").with_logs();
     fake.print(b"part one \nout two\nend\n");
     let engine = connect(&fake).await;
-    let mut follow = engine.follow_logs(&"a".repeat(64), true);
+    let mut follow = engine.follow_logs(&"a".repeat(64), true, None);
     let line = LogLine {
         stream: LogStream::Stdout,
         at: Some("2026-12-20T10:00:00.123456789Z".to_owned()),
@@ -78,7 +90,7 @@ async fn a_log_line_has_its_time_when_it_is_asked() {
 async fn a_quiet_container_of_podman_is_followed() {
     let fake = Fake::new("podman", "1.40").with_logs();
     let engine = connect(&fake).await;
-    let mut follow = engine.follow_logs(&"c".repeat(64), false);
+    let mut follow = engine.follow_logs(&"c".repeat(64), false, None);
     // The client gives up a call with no headers after 2 s, by the limit here.
     let quiet = tokio::time::timeout(Duration::from_millis(2_500), follow.next()).await;
     assert!(quiet.is_err(), "nothing is printed yet: {quiet:?}");

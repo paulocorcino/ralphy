@@ -5,13 +5,12 @@
    One partial of the workbench stylesheet, linked after 13-notes.css.
    --------------------------------------------------------------------- */
 
-/* The meter: two bars at the right edge of a machine header. */
+/* The meter: two bars at the right of a machine header. */
 .env-group .machine-meter {
   display: inline-flex;
   flex: none;
   align-items: flex-end;
   gap: 2px;
-  margin-left: auto;
   padding: var(--space-1) var(--space-2);
   border: 0;
   border-radius: var(--radius-sm);
@@ -29,7 +28,6 @@
 }
 .env-group .machine-meter-off {
   flex: none;
-  margin-left: auto;
   padding: var(--space-1) var(--space-2);
   color: var(--text-muted);
   font-size: var(--fs-xs);

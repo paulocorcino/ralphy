@@ -39,8 +39,10 @@ From `wb-containers.part.html`:
 
 - **Engine row:** a chevron, the icon and name of the engine, the chip of its
   containers (`Linux` or `Windows`), the badges `experimental` and `limited`
-  when they apply, and on the right its version, running count, CPUs and
-  memory. A click folds the engine.
+  when they apply, and on the right its running count, CPUs and
+  memory. A click folds the engine. Beside it, `.container-engine-info` is an
+  `info` icon button: its title, and after a click a muted line under the row,
+  give the versions: `Docker engine 25.0.3 · wslc 3.0.5.0`.
 - **Reason line:** `.containers-reason` in `--warn`, under an engine that
   cannot be read or has no row to show. One short line, never an empty list.
   [More detail](./more-detail.md) beside it has the text of the engine.

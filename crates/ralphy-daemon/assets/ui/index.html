@@ -115,6 +115,8 @@
               </span>
               <span class="env-label"><span class="env-host" x-text="$store.projects.groupHostPrefix(g)"></span><span class="env-os" x-text="$store.projects.groupLabel(g)"></span></span>
               <span class="env-daemon" x-show="g.showName" x-text="g.name"></span>
+              <span class="env-marks">
+              <!-- part: wb-machine-meter.part.html -->
               <button
                 class="peer-state wake"
                 x-show="$store.projects.peerWakeable(g)"
@@ -143,7 +145,7 @@
                 <span class="glyph" x-show="$store.projects.peerIcon(g) === 'plugged'"><svg aria-hidden="true"><use href="#plugged"></use></svg></span>
                 <span class="glyph" x-show="$store.projects.peerIcon(g) === 'unplug'"><svg x-icon="'unplug'"></svg></span>
               </span>
-              <!-- part: wb-machine-meter.part.html -->
+              </span>
             </div>
             <!-- part: wb-machine-summary.part.html -->
             <template x-for="p in g.rows" :key="p.key || p.slug">

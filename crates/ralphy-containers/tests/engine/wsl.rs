@@ -46,6 +46,17 @@ async fn an_unhealthy_tunnel_is_engine_api_not_reachable() {
 }
 
 #[tokio::test]
+async fn wsl_containers_say_the_version_of_wslc() {
+    let rows = [("wslc 3.0.5.0", Some("3.0.5.0")), ("no number", None)];
+    for (printed, version) in rows {
+        let fake = Fake::new("docker", "1.44").with("--program-version", printed);
+        let engine = answer(&fake, PATIENCE).await;
+        assert_eq!(engine.state, EngineState::Ready);
+        assert_eq!(engine.program_version.as_deref(), version, "{printed}");
+    }
+}
+
+#[tokio::test]
 async fn a_wslc_failure_is_read_by_its_code() {
     let rows = [
         (GERMAN, "WSLC_E_SESSION_NOT_FOUND"),

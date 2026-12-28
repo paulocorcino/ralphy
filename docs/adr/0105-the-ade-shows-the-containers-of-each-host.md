@@ -154,6 +154,8 @@ comes from `/version`, never from a ping that succeeded.
 engine tunnel of D2, the ephemeral console of D15 and the start of a WSL
 container (D10). A failure of `wslc` is read from the exit code and the error code of `wslc` (`WSLC_E_*`,
 `ERROR_*`), never from its text: the text follows the language of Windows.
+Its `--version` is read too, once for each search *(amendment of 2026-12-28)*: the
+engine in the session gives only its own version, and D17 may show both.
 A tunnel ends when the backend closes its pipes; none was left in the
 session in the spike. A process that `session run` started and that the
 backend killed instead keeps running in the session (spike W6, W9), so the
@@ -771,6 +773,9 @@ nor "Copy address".
   has the 5 s of an extra read, and a page asks at most once every 5 s;
 - a log follow starts at the last 500 lines, and a frame holds at most
   64 KiB; the page keeps the last 5,000 lines, and at most 8 MiB of text;
+- *amendment of 2026-12-28:* a page can ask a log follow to start with more lines,
+  `tail`, at most 5,000: "Load earlier lines". A peer of an older version sends 500.
+  The search in a log looks only in the lines that the page has;
 - the page follows a log again by itself when its container runs again, with at
   least 2 s between two such follows. The lines on the page stay, and only the
   new ones are added, so a reader who scrolled up is not moved;

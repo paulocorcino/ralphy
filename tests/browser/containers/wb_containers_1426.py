@@ -202,6 +202,12 @@ def scenario_wslc(page, made):
     comes(page, "g and gets its load", "ralphy-check-wsl-late", has_load)
     head = page.locator(".container-engine", has_text="WSL containers")
     head.scroll_into_view_if_needed()
+    line = page.locator(".container-engine-line", has=head)
+    line.locator(".container-engine-info").click()
+    page.locator(".container-versions:visible").first.wait_for(timeout=5000)
+    versions = page.locator(".container-versions:visible").all_inner_texts()
+    said = [text for text in versions if re.fullmatch(r"Docker engine [\d.]+ · wslc [\d.]+", text)]
+    check("g its info button shows the versions", len(said) == 1, str(versions))
     page.screenshot(path=str(SHOTS / "containers-wslc.png"))
 
 

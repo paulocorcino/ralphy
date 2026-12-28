@@ -66,14 +66,20 @@
                 </template>
                 <template x-for="e in h.engines" :key="e.key">
                   <div>
-                    <button class="container-engine" :aria-expanded="opened(e.key)" @click="toggle(e.key)">
-                      <i class="bi" :class="foldIcon(e.key)"></i>
-                      <i class="bi" :class="e.icon"></i>
-                      <span x-text="e.name"></span>
-                      <span class="chip" x-text="e.system"></span>
-                      <template x-for="tag in e.tags" :key="tag"><span class="badge" x-text="tag"></span></template>
-                      <span class="containers-count" x-text="e.facts"></span>
-                    </button>
+                    <div class="container-engine-line">
+                      <button class="container-engine" :aria-expanded="opened(e.key)" @click="toggle(e.key)">
+                        <i class="bi" :class="foldIcon(e.key)"></i>
+                        <i class="bi" :class="e.icon"></i>
+                        <span x-text="e.name"></span>
+                        <span class="chip" x-text="e.system"></span>
+                        <template x-for="tag in e.tags" :key="tag"><span class="badge" x-text="tag"></span></template>
+                        <span class="containers-count" x-text="e.facts"></span>
+                      </button>
+                      <button type="button" class="head-act container-engine-info" x-show="e.versions" :title="e.versions"
+                              aria-label="Versions" :aria-expanded="versionsShown(e)"
+                              @click="toggleVersions(e)"><svg x-icon="'info'"></svg></button>
+                    </div>
+                    <p class="containers-elsewhere container-versions" x-show="versionsShown(e)" x-text="e.versions"></p>
                     <div x-show="opened(e.key)">
                       <div class="more-line engine-said" x-show="e.reason">
                         <p class="containers-reason engine-reason" x-text="e.reason"></p>

@@ -19,11 +19,16 @@ pub struct LateEngine {
 impl LateEngine {
     pub(super) fn ask(wsl: &WslContainers, programs: Programs, limits: &Limits) -> Self {
         let place = Place::tunnel(wsl.tunnel());
+        let wsl = wsl.clone();
         let until = Instant::now() + limits.tunnel_health;
         let limits = *limits;
         let mut asked = JoinSet::new();
         asked.spawn(async move {
-            let answer = place.reach(&limits, until).await;
+            let reached = place.reach(&limits, until);
+            let (mut answer, version) = tokio::join!(reached, wsl.version(limits.socket_health));
+            if let Ok(reached) = &mut answer {
+                reached.facts.program_version = version;
+            }
             (place, answer)
         });
         Self { asked, programs }

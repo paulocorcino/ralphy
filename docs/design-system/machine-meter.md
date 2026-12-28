@@ -21,7 +21,8 @@ channel of the page, the entries by daemon and the open summaries),
 
 ## The meter
 
-- Place: the last item of the machine header, at its right edge. A header
+- Place: at the right of the machine header, before the state glyph of a
+  peer, in `.env-marks`. A header
   whose daemon sends no reading shows no meter: a peer that is not
   connected has none.
 - One button `.machine-meter` holds two bars, CPU then memory. The bars

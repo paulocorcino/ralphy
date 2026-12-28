@@ -218,10 +218,10 @@ test("selecting an item shows its large chart and numbers", async () => {
         delete f.volumes[0].disks;
       }),
     );
-    clickItem(page, "Disk 0");
+    clickItem(page, "Disk C:");
     const head = (cls) => valueIn(page.tab, binding(page.markup, cls, "x-text"));
-    assert.equal(head("resources-title"), "Disk 0");
-    assert.equal(head("resources-model"), "Disk model");
+    assert.equal(head("resources-title"), "Disk C:");
+    assert.equal(head("resources-model"), "Disk 0 · Disk model");
 
     const chart = await drawLarge(page);
     assert.deepEqual(chart.opts.series.slice(1).map((s) => s.label), ["Read", "Write"]);
@@ -247,7 +247,7 @@ test("the range buttons offer 1 h and 24 h only for CPU and memory", async () =>
   try {
     page.push(detailWith());
     const names = () => itemRows(page).map((r) => r.name);
-    const inUse = ["CPU", "Memory", "GPU", "Ethernet", "Disk 0", "Disk 1"];
+    const inUse = ["CPU", "Memory", "GPU", "Ethernet", "Disk 0", "Disk C:"];
     assert.deepEqual(names(), inUse, "every GPU and disk, and the interface with an address");
     assert.equal(moreButton(page).text, "+1 interface with no address");
     moreButton(page).click();
@@ -262,7 +262,7 @@ test("the range buttons offer 1 h and 24 h only for CPU and memory", async () =>
 
     clickItem(page, "CPU");
     clickRange(page, "24 h");
-    clickItem(page, "Disk 1");
+    clickItem(page, "Disk C:");
     const on = valueIn(page.tab, listOf(page.markup, "r")).filter((r) => r.on).map((r) => r.label);
     assert.deepEqual(on, ["60 s"], "a disk falls back to 60 s");
   } finally {
@@ -295,14 +295,14 @@ test("an unknown value shows a dash with its reason as tooltip", async () => {
     page.push(detailWith());
     moreButton(page).click();
     const rows = itemRows(page);
-    const disk1 = rows.find((r) => r.name === "Disk 1");
-    assert.equal(disk1.title, "Waiting for the second reading");
-    assert.match(disk1.detail, /^— busy/u);
+    const disk = rows.find((r) => r.name === "Disk C:");
+    assert.equal(disk.title, "Waiting for the second reading");
+    assert.match(disk.detail, /^— busy/u);
     const wifi = rows.find((r) => r.name === "Wi-Fi");
     assert.equal(wifi.value, "↑ 4.0 KB/s · ↓ —");
     assert.equal(wifi.title, "Waiting for the second reading");
 
-    clickItem(page, "Disk 1");
+    clickItem(page, "Disk C:");
     let stats = statRow(page);
     assert.deepEqual(stats.Busy, ["—", "", "Waiting for the second reading", ""]);
 

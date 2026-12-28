@@ -311,6 +311,10 @@ open disk image on macOS and a card reader with no card do not show. The disks
 of a Btrfs volume come from `/sys/fs/btrfs`, because its device number names no
 device.
 
+*Amendment (2026-12-28).* The title of a disk is the volumes on it, `Disk C:`, as
+in the load summary, and its own name (`sdd`, `Disk 0`) comes before its model. A
+disk with no known volume keeps its own name as the title.
+
 *Amendment (2026-12-27).* An interface shows its address, mask, gateway, IPv6
 address, MAC address and link speed. They come from the `netdev` crate, one
 list each 10 s (about 5 ms on Windows 11): it reads the three systems, and one

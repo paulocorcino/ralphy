@@ -538,7 +538,9 @@ The approved mockup is `resources/03-performance.png`.
   two lines of numbers in `--text-muted` at `--fs-xs` with tabular
   figures. CPU shows `37 %`; memory shows `38 %` and `6.0 of 16.0 GB`; a
   GPU is `GPU` (`GPU 1`, `GPU 2` for two) and shows `18 %` and the name of
-  the card; a disk shows its model and `25 % busy · 384.0 of 512.0 GB`, or
+  the card; a disk is `Disk C:`, or `Disk /, /home +2` with four volumes, and its
+  own name when no volume of it is known. It shows its own name and its model,
+  `Disk 0 · WD Blue`, and `25 % busy · 384.0 of 512.0 GB`, or
   `C: 384.0 of 512.0 GB, E: 502.0 of 512.0 GB` with two volumes, or the size
   of the disk when no volume of it is known; an interface shows
   `↑ 4.0 KB/s · ↓ 8.0 KB/s` (sent, then received) and its address, or
@@ -833,6 +835,7 @@ A terminal asks the list before it gives a chord to the page. The
 | Apply the diagram; cancel                                                              | Ctrl+Enter (Cmd+Enter); Escape         | Diagram editor in a note    | `crates/ralphy-daemon/vendor-build/crepe/entry.js:666` |
 | Save the file                                                                          | Ctrl+S (Cmd+S)                         | Code editor                 | `wb-file-viewer-code.ts:77`                            |
 | Next match; the match before; close                                                    | Enter; Shift+Enter; Escape             | Markdown search             | `wb-viewer-markdown.ts:229`                            |
+| Next match; the match before; clear the field                                          | Enter; Shift+Enter; Escape             | Container log search        | `wb-containers-detail.part.html`                       |
 | Zoom in; zoom out; fit; close; keep the focus inside                                   | `+` or `=`; `-`; `0`; Escape; Tab      | Zoom overlay                | `wb-zoom-overlay.ts:183`                               |
 | Zoom in; zoom out; fit, in a pane that zooms an image                                  | `+` or `=`; `-`; `0`                   | Zoom bar                    | `wb-zoom-bar.ts:118`                                   |
 | Delete the selected rows                                                               | Delete (Cmd+Backspace on macOS)        | Files tree                  | `wb-files-delete.ts`                                   |

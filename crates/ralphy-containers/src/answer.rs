@@ -44,6 +44,9 @@ pub struct EngineAnswer {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub endpoint: Option<String>,
     pub version: Option<String>,
+    /// The version of `wslc`, for WSL containers.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub program_version: Option<String>,
     pub cpus: Option<u32>,
     /// In bytes.
     pub memory: Option<u64>,
@@ -234,6 +237,7 @@ impl EngineAnswer {
             engine_text: failure.text,
             endpoint: None,
             version: None,
+            program_version: None,
             cpus: None,
             memory: None,
             experimental: kind.is_experimental(),
@@ -261,6 +265,7 @@ impl EngineAnswer {
         Self {
             id: facts.id.clone(),
             version: facts.version.clone(),
+            program_version: facts.program_version.clone(),
             cpus: facts.cpus,
             memory: facts.memory,
             limited: facts.limited,

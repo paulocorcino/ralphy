@@ -216,7 +216,7 @@ const NOT_PEER_REPLIES: &[(&str, &str, &str)] = &[
 /// had the plan, so its reasons change with no raise. `alike_unchecked` of a removal, and
 /// `container` of a removal and of a read that failed, are optional: without them the page has no
 /// line about the volumes with a similar name, and names no container.
-const PEER_REPLY_PIN: (u32, u64) = (7, 0x34c3_cd3f_0420_861f);
+const PEER_REPLY_PIN: (u32, u64) = (7, 0x6b33_8860_dc48_ced9);
 
 /// Where `PEER_PROTOCOL_VERSION` is, from the repo root.
 const PEER_RS: &str = "crates/ralphy-daemon/src/peer.rs";

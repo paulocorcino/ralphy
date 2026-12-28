@@ -37,6 +37,8 @@ function fakeBox() {
     clientHeight: 100,
     replaceChildren: () => box.children.splice(0),
     append: (node) => {
+      // Each line is 20 high.
+      Object.defineProperty(node, "offsetTop", { get: () => box.children.indexOf(node) * 20 });
       node.remove = () => box.children.splice(box.children.indexOf(node), 1);
       box.children.push(node);
     },
@@ -45,6 +47,12 @@ function fakeBox() {
         children: [],
         className: "",
         textContent: "",
+        classList: {
+          toggle(cls, on) {
+            this.on ??= new Set();
+            this.on[on ? "add" : "delete"](cls);
+          },
+        },
         append(...nodes) {
           this.children.push(...nodes);
         },
@@ -312,4 +320,99 @@ test("the log follows its end until the operator scrolls up", () => {
   assert.equal(page.box.scrollTop, 100);
   scroll(400);
   assert.equal(valueIn(page.logs, binding("containers-logs-follow", ":checked")), true);
+});
+
+const press = (page, key, more = {}) =>
+  runIn(
+    withLocals(page.logs, { $event: { target: { value: "" }, ...more } }),
+    binding("containers-logs-search", `@keydown.${key}.*?`),
+  );
+
+const searchFor = (page, value) =>
+  runIn(withLocals(page.logs, { $event: { target: { value } } }), binding("containers-logs-search", "@input"));
+
+const currentLine = (page) => {
+  page.draw();
+  return page.box.children.filter((node) => node.classList.on?.has("current")).map((node) => textOf(node));
+};
+
+const foundText = (page) => valueIn(page.logs, binding("containers-logs-found", "x-text"));
+
+test("the search goes from match to match in the lines that show", () => {
+  const page = logsPage();
+  page.send("containers.log", texts("GET /a 200", "error (a.b)", "GET /b 200", "ERROR (A.B)", "error (axb)"));
+  page.draw();
+  searchFor(page, "(a.b)");
+  const seen = () => [currentLine(page).join("|"), foundText(page)];
+  assert.deepEqual(seen(), ["error (a.b)", "1 of 2"], "the text itself, in any case");
+  assert.equal(page.box.scrollTop, 20 - 50, "the line is in the middle of the box");
+  assert.equal(valueIn(page.logs, binding("containers-logs-follow", ":checked")), false);
+  press(page, "enter");
+  assert.deepEqual(seen(), ["ERROR (A.B)", "2 of 2"]);
+  press(page, "enter");
+  assert.deepEqual(seen(), ["error (a.b)", "1 of 2"], "past the end it starts again");
+  press(page, "enter", { shiftKey: true });
+  assert.deepEqual(seen(), ["ERROR (A.B)", "2 of 2"], "and before the start it goes to the end");
+  page.send("containers.log", texts("error (a.b) again"));
+  assert.deepEqual(seen(), ["ERROR (A.B)", "2 of 3"], "a new line does not move the reader");
+
+  searchFor(page, "GET");
+  assert.equal(foundText(page), "1 of 2");
+  runIn(page.logs, binding("containers-logs-errors", "@click"));
+  assert.deepEqual(seen(), ["", "No match"], "a line that does not show is no match");
+  press(page, "escape");
+  assert.deepEqual([valueIn(page.logs, "query"), foundText(page)], ["", ""]);
+
+  searchFor(page, "error");
+  page.tail({ ...SELECTED, id: "b".repeat(64) });
+  assert.equal(valueIn(page.logs, "query"), "", "another container starts with no search");
+});
+
+test("the earlier lines come in one step, and the reader stays at the same line", () => {
+  const page = logsPage();
+  const offered = () => Boolean(valueIn(page.logs, binding("containers-logs-earlier", "x-show")));
+  const load = () => page.withFakes(() => runIn(page.logs, binding("containers-logs-earlier", "@click")));
+  page.send("containers.log", batch(4500, 4999));
+  assert.equal(offered(), false, "a log of 499 lines has no earlier ones");
+  page.send("containers.log", batch(4999, 5000));
+  assert.equal(offered(), true);
+  page.draw();
+  scrollUp(page);
+  const first = page.channel();
+  load();
+  assert.deepEqual(page.closes(), [first]);
+  assert.equal(page.opens().at(-1).tail, 5000);
+  assert.equal(valueIn(page.logs, binding("containers-logs-earlier", ":disabled")), true);
+  page.send("containers.log", batch(0, 3000));
+  assert.equal(page.draw().length, 500, "the old lines stay until all have come");
+  page.send("containers.log", batch(3000, 5000));
+  // The box is 90 000 higher once the lines are drawn.
+  const append = page.box.append;
+  page.box.append = (node) => {
+    append(node);
+    page.box.scrollHeight = 90_500;
+  };
+  const drawn = page.draw();
+  assert.deepEqual([drawn.length, drawn[0], drawn.at(-1)], [5000, "line 0", "line 4999"]);
+  assert.equal(page.box.scrollTop, 90_100);
+  assert.equal(offered(), false);
+  page.send("containers.log", batch(5000, 5001));
+  assert.equal(page.draw().at(-1), "line 5000", "the log goes on");
+});
+
+test("the earlier lines of a short log show after a quiet time, or at its end", () => {
+  for (const done of [
+    (page) => page.withFakes(() => page.timers.findLast(({ ms }) => ms === 400).fn()),
+    (page) => page.withFakes(() => page.timers.findLast(({ ms }) => ms === 3000).fn()),
+    (page) => page.send("containers.log.end", fixture("containers-log-end")),
+  ]) {
+    const page = logsPage();
+    page.send("containers.log", batch(100, 600));
+    page.withFakes(() => runIn(page.logs, binding("containers-logs-earlier", "@click")));
+    page.send("containers.log", batch(0, 600));
+    assert.equal(page.draw().length, 500);
+    done(page);
+    assert.equal(page.draw().length, 600);
+    assert.equal(valueIn(page.logs, "loading"), false);
+  }
 });

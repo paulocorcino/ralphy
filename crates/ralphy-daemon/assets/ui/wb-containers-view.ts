@@ -59,6 +59,8 @@ export type EngineView = {
   icon: string;
   tags: string[];
   facts: string;
+  /** The versions of the engine and of its program, or "". */
+  versions: string;
   reason: string;
   /** What the engine said about its failure, or "". */
   engineText: string;
@@ -261,9 +263,17 @@ function groupOf(project: string, all: ContainerEntry[], from: Grouped): GroupVi
   };
 }
 
-function factsOf({ state, version, cpus, memory, containers }: EngineAnswer): string {
+const versionOf = (name: string, number: string | null) =>
+  number === null ? [] : [`${name} ${number}`];
+
+/** WSL containers run a Docker engine, whose version is not that of `wslc`. */
+function versionsOf({ kind, version, program_version: program }: EngineAnswer): string {
+  const engine = kind === "podman" ? "Podman" : "Docker engine";
+  return [...versionOf(engine, version), ...versionOf("wslc", program ?? null)].join(" · ");
+}
+
+function factsOf({ state, cpus, memory, containers }: EngineAnswer): string {
   const facts = [
-    version ?? "",
     state === "ready" ? `${runningOf(containers)} running` : "",
     cpus === null ? "" : `${cpus} CPUs`,
     memory === null ? "" : `${gigabytes(memory)} GB`,
@@ -301,6 +311,7 @@ function engineOf(engine: EngineAnswer, from: Grouped, query: string): EngineVie
       (tag) => tag !== "",
     ),
     facts: factsOf(engine),
+    versions: versionsOf(engine),
     reason: reasonOf(engine, groups, query),
     engineText: engine.engine_text ?? "",
     groups,

@@ -113,6 +113,8 @@ export function wbContainers(history = loadHistory()) {
     numbers: emptyRecord<ListCounts>(),
     /** The engines and groups that are folded, by key. */
     folded: emptyRecord<boolean>(),
+    /** The engines whose versions show, by key. */
+    told: emptyRecord<boolean>(),
 
     // Run by `x-effect`: read each time the tab comes to the front.
     follow() {
@@ -321,6 +323,12 @@ export function wbContainers(history = loadHistory()) {
     },
     toggle(key: string) {
       this.folded[key] = this.folded[key] !== true;
+    },
+    versionsShown({ key, versions }: EngineView) {
+      return versions !== "" && this.told[key] === true;
+    },
+    toggleVersions({ key }: EngineView) {
+      this.told[key] = this.told[key] !== true;
     },
     foldIcon(key: string) {
       return this.query.trim() !== "" || this.folded[key] !== true

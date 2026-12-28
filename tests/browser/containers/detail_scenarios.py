@@ -1,7 +1,8 @@
 """The scenarios of the detail pane, for `wb_containers_1426.py`.
 
 Scenario h  the pane shows a container of the check, masks its values, and
-            follows its log; "Errors" and "Time" change the log
+            follows its log; "Errors" and "Time" change the log; the search finds a
+            line, and the earlier lines come above it
 Scenario i  Stop and Start in the pane change the container, and say so
 Scenario j  Shell opens a tab with a shell in the container; a reload keeps the
             shell and the desk has no record of it; closing the tab leaves no
@@ -24,6 +25,7 @@ PORT = "ralphy-check-port"
 FAILS = "ralphy-check-fails"
 NO_SHELL = "ralphy-check-no-shell"
 LOGS = """
+seq 1 900 | sed 's,.*,GET /start/& 200,'
 echo "[web] listening on :80"
 i=0
 while :; do
@@ -126,6 +128,77 @@ def check_list(page, check, where):
     check(f"{where} no column of the list is cut", not cut)
 
 
+def check_log_box(page, check, shots):
+    """The log scrolls in its own box, at its end, and the pane expands over the list."""
+    page.wait_for_timeout(300)
+    scrolls, at_end, pane_scrolls = page.evaluate(
+        """() => {
+          const log = document.querySelector(".containers-log");
+          const pane = document.querySelector(".containers-detail");
+          const left = log.scrollHeight - log.scrollTop - log.clientHeight;
+          return [log.scrollHeight > log.clientHeight, left <= 4, pane.scrollHeight > pane.clientHeight];
+        }"""
+    )
+    check("h the log scrolls in its own box", scrolls and not pane_scrolls, f"{scrolls} {pane_scrolls}")
+    check("h Follow keeps the log at its end", at_end)
+    widths = lambda: page.evaluate(  # noqa: E731
+        "() => ['.containers-detail', '.containers-view'].map((s) => document.querySelector(s).clientWidth)"
+    )
+    page.locator(".containers-detail-wide").click()
+    pane, tab = widths()
+    check("h the pane expands over the list", pane == tab, f"{pane} {tab}")
+    page.screenshot(path=str(shots / "containers-logs-wide.png"))
+    page.locator(".containers-detail-wide").click()
+    pane, tab = widths()
+    check("h and the list comes back", pane < tab, f"{pane} {tab}")
+    page.wait_for_timeout(300)
+    left = page.evaluate(
+        """() => {
+          const log = document.querySelector(".containers-log");
+          return log.scrollHeight - log.scrollTop - log.clientHeight;
+        }"""
+    )
+    check("h and the log is still at its end", left <= 4, str(left))
+
+
+def check_log_search(page, check, shots):
+    """The search marks its words and goes to a match; the earlier lines come above."""
+    count = page.locator(".containers-logs-count")
+    check("h a long log starts at 500 lines", until(page, lambda: "500" <= count.inner_text() < "60"), count.inner_text())
+    field = page.locator(".containers-logs-search")
+    field.fill("/start/650 ")
+    found = page.locator(".containers-logs-found")
+    check("h the search finds the line", found.inner_text() == "1 of 1", found.inner_text())
+    seen = lambda: page.evaluate(  # noqa: E731
+        """() => {
+          const box = document.querySelector(".containers-log").getBoundingClientRect();
+          const line = document.querySelector(".containers-log-line.current")?.getBoundingClientRect();
+          const words = [...(CSS.highlights.get("containers-log-match") ?? [])].map(String);
+          return [line !== undefined && line.top >= box.top && line.bottom <= box.bottom, words, line?.top];
+        }"""
+    )
+    shows, words, top = seen()
+    check("h and it shows, with its words marked", shows and words == ["/start/650 "], f"{shows} {words}")
+    page.screenshot(path=str(shots / "containers-logs-search.png"))
+    page.locator(".containers-logs-earlier").click()
+    log = page.locator(".containers-log")
+    earlier = until(page, lambda: "GET /start/1 200" in log.inner_text())
+    check("h the earlier lines come", earlier, count.inner_text())
+    check("h and the button goes", not page.locator(".containers-logs-earlier").is_visible())
+    page.wait_for_timeout(300)
+    # A line that the container printed meanwhile moves the text by its own height.
+    moved = page.evaluate(
+        """(top) => {
+          const line = [...document.querySelectorAll(".containers-log-line")].find((l) => l.textContent.includes("/start/650 "));
+          return Math.abs(line.getBoundingClientRect().top - top);
+        }""", top
+    )
+    check("h and the reader stays at the line", moved < 80, str(moved))
+    field.press("Escape")
+    check("h Escape clears the search", field.input_value() == "" and found.inner_text() == "")
+    page.locator(".containers-logs-follow").check()
+
+
 def scenario_detail(page, check, shots):
     select(page, WEB)
     check_list(page, check, "h")
@@ -139,6 +212,8 @@ def scenario_detail(page, check, shots):
     log = page.locator(".containers-log")
     grown = until(page, lambda: "ERROR duplicate" in log.inner_text() and "GET /health" in log.inner_text())
     check("h the log has both streams", grown, log.inner_text()[-200:])
+    check_log_box(page, check, shots)
+    check_log_search(page, check, shots)
     page.locator(".containers-logs-times").check()
     until(page, lambda: page.locator(".containers-log-time").count() > 0)
     check("h Time adds the time", page.locator(".containers-log-time").count() > 0)
@@ -149,8 +224,17 @@ def scenario_detail(page, check, shots):
     page.locator(".containers-logs-all").click()
 
 
+def words_of(buttons):
+    """What each button says: an icon has its words in its label or its title."""
+    return buttons.evaluate_all("(all) => all.map((one) => one.ariaLabel || one.title || one.innerText.trim())")
+
+
+def offered(page):
+    return words_of(page.locator(".containers-detail-actions > :visible:not(.containers-more)"))
+
+
 def scenario_operations(page, check, shots):
-    names = lambda: page.locator(".containers-detail-actions .btn:visible").all_inner_texts()  # noqa: E731
+    names = lambda: offered(page)  # noqa: E731
     check("i a running one offers these", [n.strip() for n in names()] == ["Restart", "Stop", "Shell"], str(names()))
     page.locator(".containers-action", has_text="Stop").click()
     page.locator(".containers-action", has_text="Stopping").wait_for(state="visible", timeout=5000)

@@ -157,6 +157,26 @@ export function volumesOf(frame: DetailFrame, disk: DetailDisk): DetailVolume[] 
   });
 }
 
+/** The volumes that a title names; the rest is counted. */
+const NAMED_VOLUMES = 2;
+
+/** A disk by its volumes, `Disk C:` or `Disk /, /home +2`; by its own name when none is known. */
+function diskTitle(name: string, volumes: DetailVolume[]): string {
+  if (volumes.length === 0) return name;
+  const named = volumes.slice(0, NAMED_VOLUMES).map((v) => v.mount);
+  const rest = volumes.length - named.length;
+  return `Disk ${named.join(", ")}${rest > 0 ? ` +${rest}` : ""}`;
+}
+
+/** The title of a disk, and under it its model, after its own name when the title is not that. */
+function diskNames(frame: DetailFrame | undefined, name: string) {
+  const disk = diskOf(frame, name);
+  const volumes = frame === undefined || disk === undefined ? [] : volumesOf(frame, disk);
+  const title = diskTitle(name, volumes);
+  const model = [title === name ? "" : name, disk?.model ?? ""].filter(Boolean).join(" · ");
+  return { title, model };
+}
+
 /** The space in use and the whole space of `v`, or null when one is not known. */
 export function spaceOf(v: DetailVolume): { used: number; total: number } | null {
   return v.free === null || v.total === null ? null : { used: v.total - v.free, total: v.total };
@@ -191,10 +211,11 @@ const times = (frames: DetailFrame[]) => frames.map((f) => (f.at ?? 0) / 1000);
 
 function diskRow(frame: DetailFrame, disk: DetailDisk, frames: DetailFrame[]): DeviceRow {
   const busy = disk.busy === null ? DASH : `${Math.round(disk.busy)} %`;
+  const { title, model } = diskNames(frame, disk.name);
   return {
     key: `disk:${disk.name}`,
-    label: disk.name,
-    value: disk.model ?? "",
+    label: title,
+    value: model,
     detail: `${busy} busy${spaceText(disk, volumesOf(frame, disk))}`,
     why: disk.busy === null ? reasonText(disk.unknown.busy) : "",
     spark: GOLD,
@@ -265,8 +286,7 @@ export function headOf(item: ItemKey, frame?: DetailFrame) {
   if (item === "memory") return { title: "Memory", model: "", unit: "% of the memory in use" };
   const name = nameOf(item);
   if (item.startsWith("disk:")) {
-    const model = diskOf(frame, name)?.model ?? "";
-    return { title: name, model, unit: "Read and write, KB/s" };
+    return { ...diskNames(frame, name), unit: "Read and write, KB/s" };
   }
   if (item.startsWith("gpu:")) {
     const index = gpuIndex(item);

@@ -64,6 +64,18 @@ impl WslContainers {
         self.in_session(["env", &marker, "docker", "system", "dial-stdio"])
     }
 
+    /// The version of the program, which starts no session. `None` when it does not say it.
+    pub(crate) async fn version(&self, limit: Duration) -> Option<String> {
+        let asked = self.program.clone().and(["--version"]);
+        match output_of(&asked, limit).await {
+            Ok(output) => version_in(&String::from_utf8_lossy(&output.stdout)),
+            Err(error) => {
+                log::warn!("the version of WSL containers: the program {error}");
+                None
+            }
+        }
+    }
+
     /// A command that the session runs, in its virtual machine.
     fn in_session<'a>(&self, command: impl IntoIterator<Item = &'a str>) -> TunnelCommand {
         let run = ["system", "session", "run"];
@@ -92,6 +104,19 @@ impl WslContainers {
     async fn list(&self) -> Result<String, SweepFailed> {
         run(&self.in_session(["sh", "-c", LIST_TUNNELS])).await
     }
+}
+
+/// The version in `printed`, such as `wslc 3.0.5.0`.
+fn version_in(printed: &str) -> Option<String> {
+    let is_version = |word: &&str| {
+        word.starts_with(|first: char| first.is_ascii_digit())
+            && word.contains('.')
+            && word.len() <= 32
+    };
+    printed
+        .split_whitespace()
+        .find(is_version)
+        .map(str::to_owned)
 }
 
 /// The process IDs in `listed` whose marker is not `current`.

@@ -1,10 +1,14 @@
-        <aside class="containers-detail" x-data="wbContainersDetail" x-show="target" x-cloak aria-label="Container detail"
+        <aside class="containers-detail" :class="{ wide }" x-data="wbContainersDetail" x-show="target" x-cloak aria-label="Container detail"
                @workbench:containers-select.window="select($event.detail)"
                @workbench:containers-listed.window="listed($event.detail)"
                @workbench:containers-holding.window="hold($event.detail)"
                @workbench:containers-log-ended.window="logEnded()"
                @visibilitychange.document="visibility()">
           <header class="containers-detail-head">
+            <button type="button" class="containers-detail-wide" @click="toggleWide()"
+                    :title="wideLabel()" :aria-label="wideLabel()">
+              <i class="bi" :class="wideIcon()" aria-hidden="true"></i>
+            </button>
             <button type="button" class="containers-detail-close" @click="back()" title="Close" aria-label="Close">
               <i class="bi bi-arrow-left" aria-hidden="true"></i>
               <i class="bi bi-x-lg" aria-hidden="true"></i>
@@ -16,8 +20,9 @@
             <p class="containers-detail-place" x-text="place()"></p>
             <div class="containers-detail-actions" x-show="canRemove()">
               <template x-for="a in actions()" :key="a.operation">
-                <button type="button" class="btn containers-action" :disabled="working()" :aria-busy="a.doing"
-                        @click="operate(a.operation)"><svg x-icon="a.icon" aria-hidden="true"></svg> <span x-text="a.label"></span></button>
+                <button type="button" class="head-act containers-action" :disabled="working()" :aria-busy="a.doing"
+                        :title="a.label" :aria-label="a.label"
+                        @click="operate(a.operation)"><svg x-icon="a.icon" aria-hidden="true"></svg><span x-show="a.doing" x-text="a.label"></span></button>
               </template>
               <button type="button" class="btn accent containers-shell" x-show="shell().shown" :disabled="shellOff()"
                       :title="shell().reason" @click="openShell()"><svg x-icon="'square-terminal'" aria-hidden="true"></svg> Shell</button>
@@ -54,9 +59,10 @@
 
           <div class="containers-overview" x-show="view === 'overview'">
             <div class="containers-reveal">
-              <button type="button" class="btn containers-show-values" x-show="canShowValues()" :disabled="revealing"
-                      @click="showValues()">Show values</button>
-              <button type="button" class="btn containers-hide-values" x-show="values" @click="hideValues()">Hide values</button>
+              <button type="button" class="head-act containers-show-values" x-show="canShowValues()" :disabled="revealing"
+                      title="Show values" aria-label="Show values" @click="showValues()"><svg x-icon="'eye'"></svg></button>
+              <button type="button" class="head-act containers-hide-values" x-show="values"
+                      title="Hide values" aria-label="Hide values" @click="hideValues()"><svg x-icon="'eye-off'"></svg></button>
             </div>
             <div class="more-line" x-show="revealFailure">
               <p class="containers-detail-error containers-reveal-error" role="alert" x-text="revealFailure"></p>
@@ -167,8 +173,8 @@
               <div class="sec-card-head">
                 <span class="sec-card-title"><i class="bi bi-file-earmark-code" aria-hidden="true"></i> Dockerfile</span>
                 <span class="badge tone-warn">Rebuilt · approximate</span>
-                <button type="button" class="btn containers-copy containers-copy-rebuilt" @click="copyRebuilt()"
-                        x-text="copyLabel('rebuilt')"></button>
+                <button type="button" class="head-act containers-copy containers-copy-rebuilt" @click="copyRebuilt()"
+                        :title="copyLabel('rebuilt')" :aria-label="copyLabel('rebuilt')"><svg x-icon="copyIcon('rebuilt')"></svg></button>
               </div>
               <p class="containers-detail-note">Marked lines have lost their source.</p>
               <ol class="containers-code containers-rebuilt-lines">
@@ -200,8 +206,8 @@
                 <span class="sec-card-title"><i class="bi bi-terminal" aria-hidden="true"></i> Run command</span>
                 <span class="badge">Rebuilt from the container</span>
                 <span class="containers-run-shell" x-show="runShell()" x-text="runShell()"></span>
-                <button type="button" class="btn containers-copy containers-copy-run" @click="copyRun()"
-                        x-text="copyLabel('run')"></button>
+                <button type="button" class="head-act containers-copy containers-copy-run" @click="copyRun()"
+                        :title="copyLabel('run')" :aria-label="copyLabel('run')"><svg x-icon="copyIcon('run')"></svg></button>
               </div>
               <pre class="containers-code containers-run-text" x-text="run()"></pre>
             </section>
@@ -237,10 +243,10 @@
                     <td x-text="p.inside"></td>
                     <td x-text="p.protocol"></td>
                     <td class="containers-port-action">
-                      <a class="btn containers-port-open" x-show="p.open" :href="p.href" target="_blank" rel="noopener noreferrer">
-                        <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i> Open</a>
-                      <button type="button" class="btn containers-port-copy" x-show="p.copyText" @click="copyAddress(p)"
-                              x-text="addressLabel(p)"></button>
+                      <a class="head-act containers-port-open" x-show="p.open" :href="p.href" target="_blank" rel="noopener noreferrer"
+                         title="Open"><svg x-icon="'external-link'"></svg></a>
+                      <button type="button" class="head-act containers-port-copy" x-show="p.copyText" @click="copyAddress(p)"
+                              :title="addressLabel(p)" :aria-label="addressLabel(p)"><svg x-icon="copyIcon(p.key)"></svg></button>
                     </td>
                   </tr>
                 </template>
@@ -294,11 +300,24 @@
                 <input type="checkbox" class="containers-logs-times" :checked="timestamps" @change="toggleTimes()">
                 Time
               </label>
+              <div class="containers-logs-find" role="search">
+                <input type="search" class="text-field containers-logs-search" placeholder="Search these lines"
+                       aria-label="Search these lines" :value="query" @input="setQuery($event.target.value)"
+                       @keydown.enter.prevent="stepFrom($event)" @keydown.escape.stop.prevent="setQuery('')">
+                <span class="containers-logs-found" role="status" x-text="foundText()"></span>
+                <button type="button" class="head-act containers-logs-previous" title="Previous match" aria-label="Previous match"
+                        x-show="found" @click="step(-1)"><i class="bi bi-chevron-up"></i></button>
+                <button type="button" class="head-act containers-logs-next" title="Next match" aria-label="Next match"
+                        x-show="found" @click="step(1)"><i class="bi bi-chevron-down"></i></button>
+              </div>
               <span class="containers-logs-count" x-text="countText()"></span>
+              <button type="button" class="head-act containers-logs-earlier" x-show="canLoadEarlier()" :disabled="loading"
+                      :aria-busy="loading" :title="earlierText()" :aria-label="earlierText()"
+                      @click="loadEarlier()"><svg x-icon="'history'"></svg></button>
             </div>
             <p class="containers-detail-note" x-show="errorsOnly">Errors: lines from stderr, or with error, fatal, panic or exception.</p>
             <p class="containers-detail-note containers-logs-end" x-show="ended" x-text="ended"></p>
-            <div class="containers-log" x-effect="paint($el)" @scroll="scrolled($el)" tabindex="0" role="log" aria-label="Log"></div>
+            <div class="containers-log" x-init="watchSize($el)" x-effect="paint($el)" @scroll="scrolled($el)" tabindex="0" role="log" aria-label="Log"></div>
           </div>
           </div>
         </aside>

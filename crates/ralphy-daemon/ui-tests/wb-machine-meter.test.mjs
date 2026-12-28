@@ -114,6 +114,7 @@ test("a click on the meter opens and closes the load summary", () => {
   const header = page.indexOf('class="env-group"', block);
   const meterAt = page.indexOf(`class="machine-meter"`, header);
   const summaryAt = page.indexOf(`class="machine-summary"`, header);
+  assert.ok(page.indexOf('class="peer-state', header) > meterAt, "the state glyph is after the meter");
   const rowsAt = page.indexOf('x-for="p in g.rows"', header);
   assert.ok(header > block && meterAt > header && summaryAt > meterAt && rowsAt > summaryAt);
   const between = page.slice(page.lastIndexOf("<div", header), page.lastIndexOf("<", summaryAt));

@@ -90,6 +90,21 @@ test("Back returns from the detail to the list", async (t) => {
   assert.equal(row(), "");
 });
 
+test("the pane expands over the list, and Close brings the list back", async (t) => {
+  const page = await openPage(t);
+  await page.select("shop-db-1");
+  const wide = () => valueIn(page.pane, binding(PANE, "containers-detail", ":class")).wide;
+  const click = (name) => runIn(page.pane, binding(PANE, name, "@click"));
+  assert.equal(wide(), false);
+  click("containers-detail-wide");
+  assert.equal(wide(), true);
+  click("containers-detail-wide");
+  assert.equal(wide(), false);
+  click("containers-detail-wide");
+  click("containers-detail-close");
+  assert.equal(wide(), false);
+});
+
 test("the pane asks for a log only on Logs while the tab is in front", async (t) => {
   const page = await openPage(t);
   const sockets = pageSockets();

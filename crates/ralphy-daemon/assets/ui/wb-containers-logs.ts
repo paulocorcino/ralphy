@@ -8,10 +8,14 @@
    `main.ts` registers it as `wbContainersLogs` (ADR-0075 D5).
    --------------------------------------------------------------------------- */
 import { component } from "./wb-alpine.ts";
-import { linesAfter, logRing } from "./wb-containers-log-lines.ts";
+import { gatherLines } from "./wb-containers-log-earlier.ts";
+import { FIRST_LINES, KEPT_LINES, linesAfter, logRing } from "./wb-containers-log-lines.ts";
 import type { KeptLine } from "./wb-containers-log-lines.ts";
+import { logSearch, markMatches } from "./wb-containers-log-search.ts";
+import type { DrawnLine } from "./wb-containers-log-search.ts";
 import type { LogEndReason } from "./wb-containers-wire.d.ts";
 import type { Selection } from "./wb-containers.ts";
+import type { LogTarget } from "./wb-daemon-subscriptions.ts";
 import { sendWindow } from "./wb-events.ts";
 import { exactTime } from "./wb-time.ts";
 
@@ -29,23 +33,21 @@ const AT_END = 4;
     can restart, or an engine can end a follow, again and again. */
 const AGAIN_MS = 2000;
 
-function lineNode(document: Document, line: KeptLine) {
+function lineNode(document: Document, line: KeptLine): DrawnLine {
   const node = document.createElement("div");
   node.className = line.failed ? "containers-log-line failed" : "containers-log-line";
   const text = document.createElement("span");
   text.textContent = line.text;
   if (line.at === undefined) {
     node.append(text);
-    return node;
+    return { n: line.n, node, text };
   }
   const time = document.createElement("span");
   time.className = "containers-log-time";
   time.textContent = exactTime(line.at);
   node.append(time, text);
-  return node;
+  return { n: line.n, node, text };
 }
-
-type Drawn = { n: number; node: HTMLElement };
 
 /** The lines of `lines` that come after the line `last`: `n` has no holes. */
 function newerThan(lines: readonly KeptLine[], last: number) {
@@ -53,11 +55,12 @@ function newerThan(lines: readonly KeptLine[], last: number) {
   return lines.slice(Math.max(0, lines.length - (end - last)));
 }
 
-/** Draws the lines into a box, adding only the ones that it has not drawn. */
+/** Draws the lines into a box, adding only the ones that it has not drawn, and gives
+    all the lines of the box. */
 function painter() {
   let box: HTMLElement | null = null;
   let filtered = false;
-  let drawn: Drawn[] = [];
+  let drawn: DrawnLine[] = [];
   let last = -1;
   const reset = (into: HTMLElement, errorsOnly: boolean) => {
     box = into;
@@ -72,9 +75,9 @@ function painter() {
     while (drawn[0] && drawn[0].n < first) drawn.shift()?.node.remove();
   };
   const append = (into: HTMLElement, line: KeptLine) => {
-    const node = lineNode(into.ownerDocument, line);
-    into.append(node);
-    drawn.push({ n: line.n, node });
+    const added = lineNode(into.ownerDocument, line);
+    into.append(added.node);
+    drawn.push(added);
   };
   return (into: HTMLElement, lines: readonly KeptLine[], errorsOnly: boolean) => {
     if (into !== box || errorsOnly !== filtered) reset(into, errorsOnly);
@@ -83,6 +86,7 @@ function painter() {
       if (!errorsOnly || line.failed) append(into, line);
     }
     last = lines.at(-1)?.n ?? last;
+    return drawn;
   };
 }
 
@@ -96,6 +100,11 @@ const sameLog = (a: Selection | null, b: Selection | null) =>
 export function wbContainersLogs() {
   const ring = logRing();
   const draw = painter();
+  const search = logSearch();
+  // The lines of a log that is read again from an earlier line.
+  let earlier: ReturnType<typeof gatherLines> | null = null;
+  // What the next paint does to the scroll position.
+  let scroll: "keep" | "match" | null = null;
   let channel: { close: () => void } | null = null;
   let target: Selection | null = null;
   let revision = 0;
@@ -113,12 +122,21 @@ export function wbContainersLogs() {
     ended: "",
     count: 0,
     version: 0,
+    /** Whether the page asked for the earlier lines, and whether they still come. */
+    hasEarlier: false,
+    loading: false,
+    query: "",
+    found: 0,
+    place: 0,
 
     tail({ target: wanted, running }: Tail) {
       const started = running && !wasRunning;
       wasRunning = running;
       if (!sameLog(wanted, target)) {
         target = wanted;
+        this.hasEarlier = false;
+        this.query = "";
+        search.seek("", []);
         this.restart();
       } else if (started && stopped) {
         this.again();
@@ -128,7 +146,7 @@ export function wbContainersLogs() {
     restart() {
       this.following = true;
       this.wipe();
-      this.follow();
+      this.follow(this.hasEarlier ? KEPT_LINES : FIRST_LINES);
     },
     /** Follow the log of a container that runs again. The lines on the page stay, so a reader
         who scrolled up is not moved. */
@@ -142,9 +160,20 @@ export function wbContainersLogs() {
         return;
       }
       againAt = performance.now();
-      this.follow();
+      this.follow(FIRST_LINES);
     },
-    follow() {
+    /** What the daemon is asked, for a log that starts with `tail` lines. */
+    asked({ daemon, engine, id }: Selection, tail: number): LogTarget {
+      return {
+        ...(daemon === null ? {} : { daemon }),
+        engine,
+        id,
+        timestamps: this.timestamps,
+        ...(tail === FIRST_LINES ? {} : { tail }),
+      };
+    },
+    follow(tail: number) {
+      this.dropEarlier();
       clearTimeout(wait);
       channel?.close();
       channel = null;
@@ -153,50 +182,101 @@ export function wbContainersLogs() {
       if (target === null) return;
       let isFirst = true;
       let after = linesAfter(ring.lines());
-      const { daemon, engine, id } = target;
-      channel = window.WBDaemon.subscribeContainerLogs(
-        { ...(daemon === null ? {} : { daemon }), engine, id, timestamps: this.timestamps },
-        {
-          // The daemon sends the last lines again on each open.
-          onOpen: () => {
-            if (!isFirst) {
-              this.wipe();
-              after = linesAfter([]);
-            }
-            isFirst = false;
-          },
-          onLines: (lines) => {
-            ring.add(after(lines));
-            this.changed();
-          },
-          onEnd: (end) => {
-            this.ended = ENDS[end];
-            if (end !== "ended") return;
-            stopped = true;
-            wasRunning = false;
-            sendWindow(window, "workbench:containers-log-ended");
-          },
-          onFailed: () => {
-            this.ended = UNREAD;
-          },
+      channel = window.WBDaemon.subscribeContainerLogs(this.asked(target, tail), {
+        // The daemon sends the last lines again on each open.
+        onOpen: () => {
+          if (!isFirst) {
+            this.dropEarlier();
+            this.hasEarlier = tail === KEPT_LINES;
+            this.wipe();
+            after = linesAfter([]);
+          }
+          isFirst = false;
         },
-      );
+        onLines: (lines) => {
+          if (earlier !== null) {
+            earlier.add(lines);
+            return;
+          }
+          ring.add(after(lines));
+          this.changed();
+        },
+        onEnd: (end) => {
+          earlier?.finish();
+          this.ended = ENDS[end];
+          if (end !== "ended") return;
+          stopped = true;
+          wasRunning = false;
+          sendWindow(window, "workbench:containers-log-ended");
+        },
+        onFailed: () => {
+          this.dropEarlier();
+          this.ended = UNREAD;
+        },
+      });
+    },
+    canLoadEarlier() {
+      return !this.hasEarlier && this.count >= FIRST_LINES && this.count < KEPT_LINES;
+    },
+    /** Read the log again from an earlier line. The lines on the page stay until all have come,
+        and the reader stays at the same line. */
+    loadEarlier() {
+      this.follow(KEPT_LINES);
+      this.loading = true;
+      earlier = gatherLines(KEPT_LINES, (lines) => {
+        earlier = null;
+        this.loading = false;
+        this.hasEarlier = true;
+        scroll = "keep";
+        ring.clear();
+        ring.add(lines);
+        this.changed();
+      });
+    },
+    dropEarlier() {
+      earlier?.drop();
+      earlier = null;
+      this.loading = false;
     },
     wipe() {
       ring.clear();
       this.changed();
     },
     changed() {
+      this.count = ring.lines().length;
+      search.look(this.shown());
+      this.redraw();
+    },
+    redraw() {
       revision += 1;
       this.version = revision;
-      this.count = ring.lines().length;
+      this.found = search.found();
+      this.place = search.place();
+    },
+    shown() {
+      return this.errorsOnly ? ring.lines().filter((line) => line.failed) : ring.lines();
+    },
+    // A box that gets lower or narrower would leave its end.
+    watchSize(box: HTMLElement) {
+      new ResizeObserver(() => {
+        if (this.following) box.scrollTop = box.scrollHeight;
+      }).observe(box);
     },
     // Run by `x-effect` on the box of the lines.
     paint(box: HTMLElement) {
       // Read so that the effect runs again for new lines.
       if (this.version < 0) return;
-      draw(box, ring.lines(), this.errorsOnly);
+      const fromEnd = box.scrollHeight - box.scrollTop;
+      const drawn = draw(box, ring.lines(), this.errorsOnly);
+      markMatches(drawn, this.query, search.current());
       if (this.following) box.scrollTop = box.scrollHeight;
+      else if (scroll === "keep") box.scrollTop = box.scrollHeight - fromEnd;
+      else if (scroll === "match") this.showMatch(box, drawn);
+      scroll = null;
+    },
+    showMatch(box: HTMLElement, drawn: readonly DrawnLine[]) {
+      const node = drawn.find((line) => line.n === search.current())?.node;
+      if (node !== undefined) box.scrollTop = node.offsetTop - box.clientHeight / 2;
     },
     scrolled(box: HTMLElement) {
       this.following = box.scrollHeight - box.scrollTop - box.clientHeight <= AT_END;
@@ -211,6 +291,35 @@ export function wbContainersLogs() {
     },
     setErrorsOnly(errorsOnly: boolean) {
       this.errorsOnly = errorsOnly;
+      search.look(this.shown());
+      this.redraw();
+    },
+    setQuery(query: string) {
+      this.query = query;
+      search.seek(query, this.shown());
+      this.goToMatch();
+    },
+    step(by: 1 | -1) {
+      search.step(by);
+      this.goToMatch();
+    },
+    stepFrom(enter: KeyboardEvent) {
+      this.step(enter.shiftKey ? -1 : 1);
+    },
+    goToMatch() {
+      if (search.current() !== null) {
+        this.following = false;
+        scroll = "match";
+      }
+      this.redraw();
+    },
+    foundText() {
+      if (this.query === "") return "";
+      if (this.found === 0) return "No match";
+      return this.place === 0 ? `${this.found} found` : `${this.place} of ${this.found}`;
+    },
+    earlierText() {
+      return this.loading ? "Loading…" : "Load earlier lines";
     },
     countText() {
       return this.count === 1 ? "1 line" : `${this.count} lines`;

@@ -35,8 +35,8 @@ From `wb-containers-detail.part.html`:
     <span class="badge"></span>
     <p class="containers-detail-place"></p>
     <div class="containers-detail-actions">
-      <button type="button" class="btn containers-action" :disabled="working()">
-        <svg x-icon="a.icon"></svg> <span>Stop</span>
+      <button type="button" class="head-act containers-action" title="Stop" aria-label="Stop">
+        <svg x-icon="a.icon"></svg>
       </button>
       <button
         type="button"
@@ -70,9 +70,12 @@ From `wb-containers-detail.part.html`:
 
 - **Header:** the state dot, the name, the badges of state and health, and on
   its own line the host, the engine, the compose project and the short ID.
-- **Actions:** `.containers-detail-actions`, default buttons on the last line
+- **Expand:** `.containers-detail-wide`, beside Close. The pane covers the
+  list at the full width of the tab, and the button then says `Show the list`.
+  Close brings the list back. Up to 700px of the tab there is no such button.
+- **Actions:** `.containers-detail-actions`, on the last line
   of the header, and only those that the state offers: Start, or Restart and
-  Stop. A running container has Shell too, an accent button. When the program
+  Stop, as icon buttons. A running container has Shell too, an accent button. When the program
   that opens the shell is missing, the button is disabled and its title names
   the program. `Open :8080` is a link for the first published port that a
   browser on this page can open: the rule of the Ports sub-tab of Resources.
@@ -86,14 +89,14 @@ From `wb-containers-detail.part.html`:
   `View logs` when the exit code is not 0. The row `Stop` is there only for a
   container that its engine removes then: `Removed when it stops`.
 - **Masked value:** eight dots, `••••••••`, whatever the length of the value.
-  A name with no value shows `—`. `Show values` on Overview asks for the
+  A name with no value shows `—`. The eye icon `Show values` on Overview asks for the
   values of one container and `Hide values` takes its place. They go when the
   container, the tab, the page's visibility or the pane changes, and are
   written as text nodes.
 - **Origin card:** a [card](./card.md), `.sec-card`, in the pane: a title with
   an icon, a badge that says what the card is (`In project FinCal`,
   `Rebuilt · approximate`), then rows, a text block or a list. A text that
-  was rebuilt has a `Copy` button and no `Open`: it is no file. A block of
+  was rebuilt has a `Copy` icon and no `Open`: it is no file. A block of
   text is `.containers-code`. The run command says for which shell its quotes
   are, `For PowerShell` or `For a POSIX shell`, beside its badge.
 - **Lost line:** a line of a rebuilt file that lost its source,
@@ -109,7 +112,7 @@ From `wb-containers-detail.part.html`:
   and the last line goes. With no line kept, only the note shows.
 - **Network:** tables as the mounts table, `.containers-mounts`, and the
   containers it reaches as [badges](./chip-badge.md). A published port has
-  `Copy address`, and `Open` beside it when a browser of this computer can open
+  the icon `Copy address`, and `Open` beside it when a browser of this computer can open
   it and the container runs. A port that the engine has not chosen yet has no
   row. A port that Windows chose has a row with `Windows chose the port` and
   neither button. A neighbor that the list no longer shows as running goes at
@@ -118,7 +121,23 @@ From `wb-containers-detail.part.html`:
 - **Log:** `.containers-log`, on `--window-bg`, the lines as text nodes. A
   line of an error is in `--danger`. Above it: `All` and `Errors`, the
   checkboxes `Follow` and `Time`, and the number of lines. With `Errors` on,
-  one line says which lines it keeps.
+  one line says which lines it keeps. It fills the rest of the pane, 16rem or
+  more, and scrolls in its own box.
+- **Log search:** `.containers-logs-find`, on the line of the filters: a
+  [text field](./text-field.md) `Search these lines`, the place of the match
+  (`3 of 17`, `No match`), and two `.head-act` arrows. It looks in the lines that
+  show, in any case. The words are on `--console-text`, and the current line is on
+  `--console-bg` with a gold line at its left. A search turns `Follow` off.
+- **Load earlier lines:** the `history` icon button after the number of lines, when the log has 500
+  or more. It reads the log again from up to 5,000 lines back, is disabled
+  until they are there, keeps the reader at the same line, and then goes.
+
+## Icon buttons
+
+A `.head-act` with a Lucide icon, for an action whose icon is well known. Its
+`title` and `aria-label` hold the words. A button keeps its text when the text
+gives a fact (`Open :8080`), when it removes something, or when it is the main
+action of its place (`Shell`, `Pull image`).
 
 ## States
 
@@ -127,7 +146,7 @@ From `wb-containers-detail.part.html`:
 | Loading | One note: `Reading the container…`                                                                                                  |
 | Removed | One note: `This container was removed.`, under the name; also after a Stop that removes it, which is no error                       |
 | Error   | One note says why the container or its log cannot be read; [More detail](./more-detail.md) has the text of the engine               |
-| Working | All the buttons are disabled, and the one that runs says so: `Stopping…`                                                            |
+| Working | All the buttons are disabled, and the one that runs has words beside its icon: `Stopping…`                                          |
 | Failed  | One line in `--danger` under the header, until the next operation or item; [More detail](./more-detail.md) beside it                |
 | Ended   | After a Start or Restart, `The container stopped with code 1.` on that line, with `View logs`; not after a Stop, and not for code 0 |
 | Follow  | The log scrolls with new lines; scrolling up stops it, the end starts it                                                            |
@@ -136,11 +155,13 @@ From `wb-containers-detail.part.html`:
 
 ## Keyboard
 
-Every control is a native button or checkbox. The pane adds no shortcut.
+Every control is a native button, checkbox or field. In the log search, Enter goes
+to the next match, Shift+Enter to the one before, and Escape clears the field.
 
 ## Files
 
 - `styles/16-containers-detail.css`
 - `wb-containers-detail.part.html`, `wb-containers-detail.ts`, `wb-containers-facts.ts`, `wb-containers-actions.ts`,
-  `wb-containers-logs.ts`, `wb-containers-log-lines.ts`, `wb-containers-origin.ts`,
+  `wb-containers-logs.ts`, `wb-containers-log-lines.ts`,
+  `wb-containers-log-search.ts`, `wb-containers-log-earlier.ts`, `wb-containers-origin.ts`,
   `wb-containers-network.ts`, `wb-containers-reveal.ts`, `wb-port-action.ts`
