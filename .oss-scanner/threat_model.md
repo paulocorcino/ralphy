@@ -27,9 +27,9 @@ what the operator can do. It is **who else can act as the operator**.
 | --- | --- |
 | The operator | Full |
 | Another process on the operator's machine | Full by default; none with `require-login` or `require-token` |
-| A web page in the operator's browser, on any other origin | None, always |
+| A web page in the operator's browser, on any other origin | None, always. Another port of the same host name is another origin |
 | A network client of the daemon | None until it logs in or sends the daemon token |
-| A peer daemon | As much as the local daemon, except for the vault, which needs a relay grant |
+| A peer daemon | As much as the local daemon. The vault verbs that only an operator may use need a relay grant |
 | The body of an issue with the queue label | Trusted |
 | An issue comment | Untrusted, unless the author is an owner, member or collaborator |
 | A file in a repository | Untrusted when the ADE shows it |
@@ -116,6 +116,8 @@ Name the attacker and the bind policy that the attack needs.
   - a secret of Ralphy in a log, an event, an error, the page, or the
     environment of a child process;
   - a peer that uses the vault with no relay grant.
+- **Medium** also: text from an issue or a file changes how the page looks
+  outside its own box, or adds a form or a button to it.
 - **Low**: a leak of data that is not secret, or a crash that a local caller
   causes in one request.
 
@@ -137,6 +139,7 @@ severity by one level. The attack gives that caller nothing new.
 - `'unsafe-eval'` in the content security policy. Alpine and Monaco need it.
 - Denial of service by a flood of requests. A single small request that stops
   the daemon is in scope.
+- A logged-in operator uploads a file over `.ralphy/settings.json`.
 - `GET /api/session` says whether a password is set.
 - A setting whose name ends in `_i_understand_the_risk`, once it is on.
 
