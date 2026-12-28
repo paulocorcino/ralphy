@@ -1444,20 +1444,31 @@ and three stand-ins for Claude Code, once per row. The Windows build was main
 | Restart | the agents | 48 ms | 0 of 3 | 0 |
 | Sign out | the agents | 344 ms | 2 of 3 | 2 |
 | Restart, cancelled by the operator | the agents | 19 ms | 0 of 3 | 0 |
+| Restart, cancelled, second run | the agents | 13 ms | 0 of 3 | 0 |
+| Restart that Windows forced after a program refused | the agents | 17 ms | 0 of 3 | 0 |
 
 - The daemon got no request to stop in any case. A console is marked ended when
   the daemon lives long enough to see its agent end. A console marked ended does
   not come back by itself, so the result depends on some milliseconds.
-- In the cancelled restart, the operator's own daemon kept running with two real
-  Claude Code consoles. Both agents ended, and were marked ended.
+- The operator's own daemon and tray kept running in both cancelled restarts. In
+  the first one its two real Claude Code agents ended, and were marked ended; in
+  the second one its agent kept running. Why they ended differently from the
+  processes of the measurement is not known.
 - A hidden window gets `WM_QUERYENDSESSION` and `WM_ENDSESSION`. At the level
   0x3FF of `SetProcessShutdownParameters` it got them 39 ms to 92 ms before the
-  first agent ended. In the sign out it did not return from `WM_ENDSESSION`:
+  first agent ended (19 ms in the forced restart). In the sign out it did not return from `WM_ENDSESSION`:
   Windows waited 5.0 s, and the daemon and the agents ran during that time.
 - Windows sends both messages to one level before it asks the next one. In the
   cancelled restart, the window at 0x3FF was told that the session ends before a
   window at the normal level (0x280) refused. It was not told of the cancel, and
   Windows ended its process.
+- The windows of one level do not wait for each other. In the second cancelled
+  restart, six more windows at 0x280 were told that the session ends while the
+  one that refused still blocked it, and Windows ended all six processes.
+- A process at a low level (0x100) was alive after both cancels. In the second
+  one it started the daemon again. While the shutdown was open, 5.2 s, each start
+  failed with 0xC000026B; the first try after the cancel worked, and the three
+  consoles came back with their marks still in place.
 
 *Linux and macOS, a restart of the service.* Linux is WSL2 with Ubuntu 22.04 and
 systemd 249; macOS is 12.7.6 on Intel. In every row the daemon logged a clean
@@ -1493,15 +1504,20 @@ end first, so the rule of the amendment 2026-12-28 applies: #1589 is built. The
 window has a level above the normal one; at the normal level the agents can end
 before it hears anything.
 
+**The automatic sleep and Codex.** A real Codex CLI 0.179.0 on Windows continued
+after a restart of the daemon and got no new prompt. It sends no event before
+the next prompt, so the blocker `unknown_state` holds it: with an idle time of 10
+minutes it still ran after 14. It does not go to sleep by itself.
+
 **D6, open. A cancelled shutdown.** The rule "when a shutdown is cancelled, the
 daemon marks ended each entry that has no live session" needs a daemon that
-still runs and hears of the cancel. At a high level it has neither. #1589
-decides what starts the daemon again after a cancel; the automatic start (D13)
-then brings the consoles back.
+still runs and hears of the cancel. At a high level it has neither. What
+starts the daemon again must be a process at a low level that tries until a start
+works; the automatic start (D13) then brings the consoles back. #1589 decides
+which process that is.
 
 **Not measured.** A restart of a Linux computer; a restart and a sign out of
-macOS; the time and the memory of many real agents; whether a Codex console that
-continued, with no new prompt, ever goes to sleep by itself.
+macOS; the time and the memory of many real agents.
 
 **Compliance, added.**
 
