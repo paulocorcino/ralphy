@@ -141,3 +141,6 @@ impl SessionManager {
         self.custody.saved_screen_text(record)
     }
 }
+
+#[cfg(test)]
+mod tests;
