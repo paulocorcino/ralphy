@@ -317,8 +317,10 @@ Rulings of the parent after phases C to E (2026-12-27), where they changed what 
   removes only what has the name and the label, by ID, and compares the lists before and after. `sqlserver_dev` is read only.
 
 Rulings after Stage 1 (measurements: `containers-1426-f-stage-1-report.md`):
-- **The four counts** are added to the containers reply in Stage 2, from the lists that the read of Stage 1 gives, never from
-  `/system/df`. A count that an engine did not give in time is absent, and the header shows no number for it, not 0.
+- **The four counts** come from the lists that the read of Stage 1 gives, never from `/system/df`. A count that an engine did not
+  give in time is absent, and the header shows no number for it, not 0. They are a read of their own, `kind=counts`, that the page
+  asks for after it shows the containers: with the counts inside, the containers read went from 20 ms to 130 ms on Docker (its
+  image list takes 95 ms). This replaces step 2 of Stage 2.
 - **A volume's mount point** shows only when it is the engine's own `volumes/<name>/_data` folder. ADR-0105 D17 gets that line in
   Stage 2.
 - **Label and option values stay hidden** (D17 wins over mockup 07); the compose project is a field of its own.
@@ -729,6 +731,10 @@ Verify script: `docs/plans/containers-1426-f-verify-stage-1.py`
 - `crates/ralphy-daemon/ui-tests/fixtures/` - the goldens that change
 - `crates/ralphy-containers/` - the aliases of the neighbors
 - `docs/adr/0105-the-ade-shows-the-containers-of-each-host.md` - D17, the mount point
+- `crates/ralphy-daemon/assets/ui/` - the component of the pane, the sizes, and what they share with the containers
+- `crates/ralphy-daemon/src/routes/api_containers.rs` - `kind=counts`
+- `crates/ralphy-daemon/src/routes/api_containers/` - the same
+- `tests/browser/containers/` - the three lists
 - `crates/ralphy-daemon/src/tests/shell_modules.rs` - `SHELL_FAMILY`
 - `crates/ralphy-daemon/ui-tests/` - `wb-containers-objects.test.mjs`, the barrel and the harness lists
 - `crates/xtask/tests/ratchets/peer_reply_pin.rs` - the new hash
