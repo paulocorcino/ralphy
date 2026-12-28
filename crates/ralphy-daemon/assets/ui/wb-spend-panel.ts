@@ -3,8 +3,8 @@
    Alpine component on the `.spend-tab` element (#621; ADR-0073 D2).
 
    It owns the spend document, the ledger rows, the period and the pane. The
-   figures are the daemon's (`/api/spend`, `/api/usage`); `WBSpend` folds only
-   which state each pane is in.
+   figures are the daemon's (`/api/spend`, `/api/usage`); `WBSpend` folds which
+   state each pane is in and writes the figures in the format of the browser.
 
    It reads the canvas tabs in the Alpine store `tabs` (wb-tabs-store.ts), and
    asks for its tab with an event, which the store hears. The page reaches
@@ -15,6 +15,7 @@
 import { component } from "./wb-alpine.ts";
 import { apiFetch } from "./wb-api.ts";
 import { sendWindow } from "./wb-events.ts";
+import { count } from "./wb-number.ts";
 import type { LedgerMissing, LedgerRecord, SpendDoc } from "./wb-shell-types.d.ts";
 
 /** One read of the ledger: the rows, or why there are none. */
@@ -57,8 +58,8 @@ export function wbSpend() {
   return component([], {
     // --- spend (the Spend tab, #358) ---------------------------------------
     // A canvas tab (ADR-0037 amendment: a closable tab may be a daemon view),
-    // scoped to the open project. Everything numeric is rendered by the daemon
-    // (`/api/spend`); `WBSpend` folds only which state the pane is in.
+    // scoped to the open project. The daemon computes every figure
+    // (`/api/spend`); `WBSpend` writes it.
     spend: { loading: false, error: "", doc: null as SpendDoc, slug: null as string | null },
     // The window the operator picked, echoed back by the daemon; the pane
     // renders the document's own key, never this one.
@@ -195,7 +196,10 @@ export function wbSpend() {
       void this.loadLedger();
     },
     deliveryAttemptsTitle(attempts: number) {
-      return attempts === 1 ? "1 execute attempt" : `${attempts} execute attempts`;
+      return attempts === 1 ? "1 execute attempt" : `${count(attempts)} execute attempts`;
+    },
+    countText(n: number) {
+      return count(n);
     },
     // Deferred to the first switch: the ledger is the one response that grows
     // with the project's history.

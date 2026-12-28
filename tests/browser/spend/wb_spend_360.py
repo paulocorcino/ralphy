@@ -9,7 +9,7 @@ Scenario a  the `Overview | Ledger` toggle SWITCHES the pane: the grid becomes
             asserted, because a pane that only ever appears is not a toggle
 Scenario b  the grid carries every dimension the ledger record has, in the fixed
             column order, and the top row's cells are the fixture line's own
-            values — including the four RAW token counts, unabbreviated
+            values — including the four exact token counts, not shortened
 Scenario c  the grid is SCOPED: not one row belongs to the second fixture
             project, which shares the ledger file with the open one
 Scenario d  the Overview's unpriced figure is the drill-down: clicking it lands
@@ -293,11 +293,13 @@ def main():
 
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True, args=["--disable-webgl", "--disable-gpu"])
-            ctx = browser.new_context(viewport={"width": 1440, "height": 1100})
+            ctx = browser.new_context(viewport={"width": 1440, "height": 1100}, locale="en-US")
             page = ctx.new_page()
             thrown = []
             page.on("pageerror", lambda e: thrown.append(str(e)))
             page.goto(BASE)
+            # The first-setup page covers the canvas and takes the clicks.
+            page.add_style_tag(content=".setup-page { display: none !important; }")
             page.wait_for_selector("[x-data]", timeout=8000)
             page.wait_for_function(f"() => Alpine.store('projects').projects.length === 1", timeout=15000)
 
@@ -345,7 +347,7 @@ def main():
             # `ledger` key, and a local time, not the ISO text.
             top = view["rows"][0]["cells"]
             check(
-                "…and the top row is the fixture line's own values, unabbreviated",
+                "…and the top row is the fixture line's own values, not shortened",
                 top[:8] + top[9:]
                 == [
                     "run",
@@ -356,7 +358,7 @@ def main():
                     "done",
                     "wb360",
                     "0.0.0-test",
-                    "1000000",
+                    "1,000,000",
                     "0",
                     "0",
                     "0",

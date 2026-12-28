@@ -28,7 +28,7 @@ fn retry_burn_is_the_share_of_spend_that_bought_no_delivery() {
     let rows = burned("timeout");
     let summary = fold_within(&rows, &[], Window::All, None);
     assert_eq!(summary.kpis.retry_burn_usd, Some(30.0));
-    assert_eq!(summary.kpis.retry_burn_label, "66.7%");
+    assert_eq!(summary.kpis.retry_burn_share, Some(2.0 / 3.0));
     assert!(!summary.kpis.retry_burn_floor, "everything priced");
 
     // Negative control: the SAME fixture with the failing row succeeding.
@@ -36,7 +36,7 @@ fn retry_burn_is_the_share_of_spend_that_bought_no_delivery() {
     let rows = burned("done");
     let summary = fold_within(&rows, &[], Window::All, None);
     assert_eq!(summary.kpis.retry_burn_usd, Some(0.0));
-    assert_eq!(summary.kpis.retry_burn_label, "0.0%");
+    assert_eq!(summary.kpis.retry_burn_share, Some(0.0));
 }
 
 /// The success set is the RUNNER's, per value: `ok` and `done` bought a
@@ -108,7 +108,7 @@ fn interactive_spend_is_in_neither_side_of_the_retry_burn_ratio() {
     .json()];
     let beside = fold_within(&rows, &interactive, Window::All, None);
 
-    assert_eq!(beside.kpis.retry_burn_label, "66.7%");
+    assert_eq!(beside.kpis.retry_burn_share, Some(2.0 / 3.0));
     assert_eq!(
         beside.kpis.retry_burn_usd, alone.kpis.retry_burn_usd,
         "an interactive session is not a failed attempt"
@@ -134,19 +134,17 @@ fn a_lower_bound_record_floors_every_figure_it_lands_in() {
     .json()];
     let summary = fold_within(&[], &interactive, Window::All, None);
 
-    assert_eq!(
-        summary.total, "$15.00+",
-        "the project total, as #358 had it"
-    );
+    assert_eq!(summary.usd, Some(15.0));
+    assert!(summary.floor, "the project total, as #358 had it");
     assert!(summary.overhead.interactive_floor);
-    assert_eq!(summary.overhead.interactive_total, "$15.00+");
+    assert_eq!(summary.overhead.interactive_usd, Some(15.0));
     assert!(summary.models[0].floor, "the engine's row is a floor too");
-    assert_eq!(summary.models[0].total, "$15.00+");
+    assert_eq!(summary.models[0].usd, Some(15.0));
     assert!(summary.activity[0].floor, "and so is the day it fell on");
-    assert_eq!(summary.activity[0].usd_label, "$15.00+");
+    assert_eq!(summary.activity[0].usd, Some(15.0));
 }
 
-/// A category with NO rows is `$0.00`, never `~$?`: the marker is reserved
+/// A category with NO rows is zero, never `None`: `None` is reserved
 /// for volume that exists and could not be priced (ADR-0034 D3). "We could
 /// not price your interactive spend" when there was none is exactly the
 /// misread this whole surface exists to prevent.
@@ -160,14 +158,13 @@ fn an_empty_overhead_category_is_zero_not_unpriceable() {
     .json()];
     let summary = fold_within(&rows, &[], Window::All, None);
 
-    assert_eq!(summary.overhead.interactive_total, "$0.00");
-    assert_eq!(summary.overhead.interactive_usd, None);
+    assert_eq!(summary.overhead.interactive_usd, Some(0.0));
     assert!(!summary.overhead.interactive_floor);
-    assert_eq!(summary.overhead.consolidation_total, "$0.00");
-    assert_eq!(summary.overhead.deliveries_total, "$15.00");
+    assert_eq!(summary.overhead.consolidation_usd, Some(0.0));
+    assert_eq!(summary.overhead.deliveries_usd, Some(15.0));
 
     // …and the converse still holds: a category WITH volume nobody could
-    // price keeps its `~$?`.
+    // price has no `usd`.
     let unpriceable = [LedgerRow {
         issue: 0,
         phase: "consolidate",
@@ -179,9 +176,10 @@ fn an_empty_overhead_category_is_zero_not_unpriceable() {
     }
     .json()];
     let summary = fold_within(&unpriceable, &[], Window::All, None);
-    assert_eq!(summary.overhead.consolidation_total, "~$?");
+    assert_eq!(summary.overhead.consolidation_usd, None);
     assert_eq!(
-        summary.overhead.deliveries_total, "$0.00",
+        summary.overhead.deliveries_usd,
+        Some(0.0),
         "no deliveries at all is zero, not unpriceable"
     );
 }
@@ -213,8 +211,8 @@ fn cost_per_delivery_reads_as_median_and_mean() {
     ];
     let summary = fold_within(&rows, &[], Window::All, None);
     assert_eq!(summary.kpis.deliveries, 3);
-    assert_eq!(summary.kpis.cost_per_delivery_median_label, "$15.00");
-    assert_eq!(summary.kpis.cost_per_delivery_mean_label, "$21.00");
+    assert_eq!(summary.kpis.cost_per_delivery_median, Some(15.0));
+    assert_eq!(summary.kpis.cost_per_delivery_mean, Some(21.0));
 
     // An even count takes the mean of the two middle values: 3 / 9 / 15 / 45.
     rows.push(
@@ -227,11 +225,11 @@ fn cost_per_delivery_reads_as_median_and_mean() {
     );
     let summary = fold_within(&rows, &[], Window::All, None);
     assert_eq!(summary.kpis.deliveries, 4);
-    assert_eq!(summary.kpis.cost_per_delivery_median_label, "$12.00");
+    assert_eq!(summary.kpis.cost_per_delivery_median, Some(12.0));
 }
 
 /// Cache reuse as a percentage of the prompt side — comparable with the
-/// other tiles, and `—` rather than `0.0%` when there is no prompt side to
+/// other tiles, and `None` rather than `0.0` when there is no prompt side to
 /// take a share of.
 #[test]
 fn cache_hit_is_the_share_of_prompt_tokens_served_from_cache() {
@@ -244,7 +242,6 @@ fn cache_hit_is_the_share_of_prompt_tokens_served_from_cache() {
     }
     .json()];
     let summary = fold_within(&rows, &[], Window::All, None);
-    assert_eq!(summary.kpis.cache_hit_label, "75.0%");
     assert_eq!(summary.kpis.cache_hit_share, Some(0.75));
 
     // Output-only volume has no prompt side: a share of nothing is not zero.
@@ -256,7 +253,6 @@ fn cache_hit_is_the_share_of_prompt_tokens_served_from_cache() {
     .json()];
     let summary = fold_within(&rows, &[], Window::All, None);
     assert_eq!(summary.kpis.cache_hit_share, None);
-    assert_eq!(summary.kpis.cache_hit_label, "—");
 }
 
 /// The slice's marquee rule, carried into every NEW figure: one unpriceable
@@ -284,11 +280,6 @@ fn an_unknown_model_makes_every_new_figure_a_floor() {
     let summary = fold_within(&rows, &[], Window::All, None);
 
     assert!(summary.deliveries[0].floor);
-    assert!(
-        summary.deliveries[0].total.ends_with('+'),
-        "the row must read as a lower bound: {}",
-        summary.deliveries[0].total
-    );
     assert!(summary.kpis.cost_per_delivery_floor);
     assert!(summary.kpis.retry_burn_floor);
     assert!(summary.overhead.deliveries_floor);

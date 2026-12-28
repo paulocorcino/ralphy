@@ -172,15 +172,15 @@ test("the pane's states are named, and the peer banner survives every one", () =
 });
 
 test("the floor note says in words why the total is only a floor", () => {
-  const unpriced = { tokens: 5, label: "1.2M", share_label: "12%" };
+  const unpriced = { tokens: 1_200_000, share: 0.12 };
   assert.equal(WB.floorNote({ floor: false }, unpriced), "", "no floor, no note");
   assert.equal(
     WB.floorNote({ floor: true }, unpriced),
-    "The real cost can be higher. 1.2M tokens (12%) could not be priced.",
+    "The real cost can be higher. 1.2M tokens (12.0%) could not be priced.",
   );
   assert.equal(
     WB.floorNote({ floor: true }, { ...unpriced, unmetered_sessions: 2 }),
-    "The real cost can be higher. 1.2M tokens (12%) could not be priced. " +
+    "The real cost can be higher. 1.2M tokens (12.0%) could not be priced. " +
       "Some sessions have no token count.",
   );
   assert.equal(
@@ -204,9 +204,9 @@ test("the pane state: no project, then error, then loading, then the document", 
 
   const doc = {
     period: { key: "7d" },
-    total: "~$12.30+",
+    usd: 12.3,
     floor: true,
-    unpriced: { tokens: 5, label: "1.2M", share_label: "12%" },
+    unpriced: { tokens: 1_200_000, share: 0.12 },
   };
   const ready = WB.state({ project: "a/b", doc, period: "30d" });
   assert.equal(ready.kind, WB.READY);
@@ -214,16 +214,16 @@ test("the pane state: no project, then error, then loading, then the document", 
   // The window is the one the document carries, not the one the control asked for.
   assert.equal(ready.periods.key, "7d");
   assert.equal(ready.periodLabel, "Last 7 days");
-  assert.equal(ready.total, "~$12.30+", "the daemon's label, not a sum made here");
+  assert.equal(ready.total, "$12.30+");
   assert.equal(ready.floor, true);
   assert.equal(
     ready.floorNote,
-    "The real cost can be higher. 1.2M tokens (12%) could not be priced.",
+    "The real cost can be higher. 1.2M tokens (12.0%) could not be priced.",
   );
   assert.equal(ready.unpriced.any, true);
   assert.equal(ready.coverage.show, true);
 
-  const priced = WB.state({ project: "a/b", doc: { total: "~$1.00" } });
+  const priced = WB.state({ project: "a/b", doc: { usd: 1 } });
   assert.equal(priced.periods.key, "all");
   assert.equal(priced.floor, false);
   assert.equal(priced.floorNote, "");
@@ -263,8 +263,8 @@ test("the pane state of a sparse document reads ~$? and a zero token meter", () 
     [ready.meter, ready.tokensTotal, ready.tokensRaw, ready.meterRows, ready.deliveriesTruncated],
     ["", "0", 0, [], 0],
   );
-  const counted = WB.state({ project: "a/b", doc: { tokens: { meter: "▮▯", label: "1.2M", total: 1200000 } } });
-  assert.deepEqual([counted.meter, counted.tokensTotal, counted.tokensRaw], ["▮▯", "1.2M", 1200000]);
+  const counted = WB.state({ project: "a/b", doc: { tokens: { total: 1_200_000, parts: [{ key: "input", glyph: "↑", tokens: 1_200_000 }, { key: "output", glyph: "↓", tokens: 0 }] } } });
+  assert.deepEqual([counted.meter, counted.tokensTotal, counted.tokensRaw], ["↑1.2M ↓0", "1.2M", 1200000]);
 });
 
 // Sessions with no token count are spend the pane cannot size: they alone
@@ -281,10 +281,64 @@ test("the pane state counts sessions with no token count as unpriced on their ow
   );
 });
 
-const days = (date) => WB.band({ activity: [{ date, usd_label: "$1.20", deliveries: 1 }] }).days;
+const days = (date) => WB.band({ activity: [{ date, usd: 1.2, deliveries: 1 }] }).days;
 
 test("a day of the activity band is in the format of the browser, and a date it cannot read stays as sent", () => {
   const [day] = inLocale("en-US", () => days("2026-07-30"));
   assert.deepEqual([day.short, day.title], ["7/30", "7/30/2026 · $1.20 · 1 delivery"]);
   assert.equal(days("unknown")[0].short, "unknown");
+});
+
+// One document with each kind of figure: known, a floor, with no price, and none at all.
+const FIGURES = {
+  usd: 2350.586,
+  floor: true,
+  kpis: { deliveries: 1200, cost_per_delivery_median: 15, cost_per_delivery_mean: null, retry_burn_share: 0.382, cache_hit_share: null },
+  tokens: { total: 12_400, parts: [{ key: "input", glyph: "↑", tokens: 12_400, share: 1 }] },
+  deliveries: [{ issue: 7, usd: null, floor: true, tokens: 500, share: 0 }],
+  models: [
+    { model: "a", usd: 45, share: 0.75, tokens: 3_000_000, priced: true },
+    { model: "unknown", usd: null, share: 0, tokens: 10 },
+  ],
+  overhead: { deliveries_usd: null, deliveries_floor: true, interactive_usd: 0, consolidation_usd: 1.5 },
+};
+
+const figuresShown = () => {
+  const pane = WB.state({ project: "a/b", doc: FIGURES });
+  return {
+    total: pane.total,
+    tiles: pane.tiles.map((t) => t.value),
+    mean: pane.tiles[2].note,
+    meter: [pane.meter, pane.meterRows[0].share],
+    delivery: [pane.deliveryRows[0].value, pane.deliveryRows[0].share],
+    models: pane.modelRows.map((m) => [m.value, m.share, m.tokens]),
+    overhead: pane.overheadLines.map((o) => o.value),
+    ledger: ledger({ records: [row({ tokens: { input: 1_234_567, output: null } })] }).rows[0].tokens.input,
+  };
+};
+
+test("the figures of the Spend tab are in the format of the browser", () => {
+  assert.deepEqual(inLocale("en-US", figuresShown), {
+    total: "$2,350.59+",
+    tiles: ["$2,350.59+", "1,200", "$15.00", "38.2%", "—"],
+    mean: "Median · mean ~$?",
+    meter: ["↑12.4k", "100.0%"],
+    delivery: ["~$?", "0.0%"],
+    models: [["$45.00", "75.0%", "3.0M"], ["~$?", "—", "10"]],
+    overhead: ["~$?", "$0.00", "$1.50"],
+    ledger: "1,234,567",
+  });
+  const portuguese = inLocale("pt-BR", figuresShown);
+  assert.deepEqual(
+    [portuguese.total, portuguese.meter[0], portuguese.tiles[3], portuguese.ledger],
+    ["$2.350,59+", "↑12,4k", "38,2%", "1.234.567"],
+  );
+});
+
+test("a day that nobody could price reads ~$?, and a day with no spend reads zero", () => {
+  const activity = [
+    { date: "2026-07-29", usd: null, floor: true, deliveries: 1 },
+    { date: "2026-07-30", usd: 0, deliveries: 0 },
+  ];
+  assert.deepEqual(WB.band({ activity }).days.map((d) => [d.value, d.quiet]), [["~$?", false], ["$0.00", true]]);
 });

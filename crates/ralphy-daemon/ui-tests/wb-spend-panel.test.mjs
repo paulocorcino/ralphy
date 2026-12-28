@@ -89,11 +89,11 @@ test("opening the Spend tab asks the shell for its tab, then reads it", () => {
 
 test("spendView shows the spend document only for the project that is open", () => {
   const { shell, spend } = page();
-  spend.spend = { loading: false, error: "", doc: { total: "~$1.00" }, slug: "owner/a" };
+  spend.spend = { loading: false, error: "", doc: { usd: 1 }, slug: "owner/a" };
   assert.equal(spend.spendView().kind, "empty", "no project open");
   shell.$store.projects.setOpen("owner/a");
   assert.equal(spend.spendView().kind, "ready");
-  assert.equal(spend.spendView().total, "~$1.00");
+  assert.equal(spend.spendView().total, "$1.00");
   // A document read for another project is stale: the pane waits for its own.
   shell.$store.projects.setOpen("owner/b");
   assert.equal(spend.spendView().kind, "loading");

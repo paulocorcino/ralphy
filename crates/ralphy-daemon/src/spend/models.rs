@@ -6,7 +6,6 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::format::{fmt_share, fmt_tokens, fmt_total};
 use super::rows::{Classified, Priced};
 use super::UNKNOWN_MODEL;
 
@@ -17,18 +16,13 @@ pub struct ModelRow {
     /// The model id AFTER recovery, or `unknown` for volume no engine could be
     /// named for.
     pub model: String,
+    /// `None` when this row's volume could not be priced at all.
     pub usd: Option<f64>,
-    /// The cost, rendered: `$45.00`, `$45.00+`, or `~$?` when this row's volume
-    /// could not be priced at all.
-    pub total: String,
     pub floor: bool,
-    /// This model's share of the project's priced spend, `0.0..=1.0`.
+    /// This model's share of the project's priced spend, `0.0..=1.0`; `0.0` for a
+    /// row with no cost, which has no share to show.
     pub share: f64,
-    /// The same share, rendered — or `—` for a row with no cost to take a share
-    /// of, which is not `0.0%`.
-    pub share_label: String,
     pub tokens: u64,
-    pub tokens_label: String,
     /// `false` when nothing in this row could be priced: the surface styles the
     /// row as a gap rather than as a cheap engine.
     pub priced: bool,
@@ -74,16 +68,9 @@ pub(crate) fn fold(classified: &Classified<'_>) -> Vec<ModelRow> {
             ModelRow {
                 model: model.to_owned(),
                 usd,
-                total: fmt_total(usd, accum.floor),
                 floor: accum.floor,
                 share,
-                share_label: if usd.is_some() {
-                    fmt_share(share)
-                } else {
-                    "—".to_owned()
-                },
                 tokens: accum.tokens,
-                tokens_label: fmt_tokens(accum.tokens),
                 priced: accum.priced,
             }
         })
@@ -135,13 +122,13 @@ mod tests {
 
         assert_eq!(summary.models.len(), 2);
         assert_eq!(summary.models[0].model, OPUS, "costliest engine first");
-        assert_eq!(summary.models[0].total, "$45.00");
-        assert_eq!(summary.models[0].share_label, "75.0%");
+        assert_eq!(summary.models[0].usd, Some(45.0));
+        assert_eq!(summary.models[0].share, 0.75);
         assert_eq!(summary.models[0].tokens, 3_000_000);
         assert!(summary.models[0].priced);
         assert_eq!(summary.models[1].model, SECOND);
-        assert_eq!(summary.models[1].total, "$15.00");
-        assert_eq!(summary.models[1].share_label, "25.0%");
+        assert_eq!(summary.models[1].usd, Some(15.0));
+        assert_eq!(summary.models[1].share, 0.25);
     }
 
     /// The key is the ENGINE, not the surface that invoked it: an interactive
@@ -162,7 +149,7 @@ mod tests {
         let summary = fold_within(&rows, &interactive, Window::All, None);
 
         assert_eq!(summary.models.len(), 1, "one engine, one row");
-        assert_eq!(summary.models[0].total, "$60.00");
+        assert_eq!(summary.models[0].usd, Some(60.0));
         assert_eq!(summary.models[0].tokens, 4_000_000);
     }
 
@@ -202,15 +189,15 @@ mod tests {
             summary
                 .models
                 .iter()
-                .map(|m| (m.model.as_str(), m.total.as_str(), m.share_label.as_str()))
+                .map(|m| (m.model.as_str(), m.usd, m.floor))
                 .collect::<Vec<_>>(),
             [
-                (OPUS, "$15.00", "100.0%"),
+                (OPUS, Some(15.0), false),
                 // Unpriced rows last, by volume: the biggest gap is met first.
-                ("unknown", "~$?", "—"),
-                ("big-pickle", "~$?", "—"),
+                ("unknown", None, true),
+                ("big-pickle", None, true),
             ],
-            "never `$0.00`, never `0.0%`, and never absent"
+            "never a zero, and never absent"
         );
         assert!(summary.models.iter().skip(1).all(|m| !m.priced));
         assert_eq!(

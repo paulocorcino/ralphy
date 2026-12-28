@@ -12,7 +12,6 @@ export type SpendDoc = {
   project?: string;
   usd?: number | null;
   floor?: boolean;
-  total?: string;
   tokens?: Tokens;
   unpriced?: Unpriced;
   period?: { key?: string; label?: string; since?: string | null };
@@ -26,76 +25,67 @@ export type SpendDoc = {
 /** The summary's token meter (`TokenMeter`). */
 type Tokens = {
   total?: number;
-  label?: string;
-  meter?: string;
   parts?: {
     key: string;
     glyph?: string;
     name?: string;
     tokens: number;
-    label?: string;
     share?: number;
-    share_label?: string;
   }[];
 };
 /** The `unpriced` part of the summary (`Unpriced`). */
 type Unpriced = {
   tokens?: number;
-  label?: string;
   share?: number;
-  share_label?: string;
   priced?: number;
-  priced_label?: string;
   priced_share?: number;
-  priced_share_label?: string;
-  causes?: { key: string; tokens?: number; label?: string; share?: number; share_label?: string }[];
+  causes?: { key: string; tokens?: number; share?: number }[];
   unmetered_sessions?: number;
 };
 /** One delivery row (`DeliveryRow`). */
 type Delivery = {
   issue: number;
-  total?: string;
+  usd?: number | null;
   floor?: boolean;
   attempts?: number;
-  tokens_label?: string;
+  tokens?: number;
   share?: number;
-  share_label?: string;
 };
 /** What the summary spent outside the deliveries (`Overhead`). */
 type Overhead = {
-  deliveries_total?: string;
+  deliveries_usd?: number | null;
   deliveries_floor?: boolean;
-  interactive_total?: string;
+  interactive_usd?: number | null;
   interactive_floor?: boolean;
   interactive_sessions?: number;
-  consolidation_total?: string;
+  consolidation_usd?: number | null;
   consolidation_floor?: boolean;
 };
 /** The headline figures (`Kpis`). */
 type Kpis = {
   deliveries?: number;
-  cost_per_delivery_median_label?: string;
-  cost_per_delivery_mean_label?: string;
+  cost_per_delivery_median?: number | null;
+  cost_per_delivery_mean?: number | null;
   cost_per_delivery_floor?: boolean;
-  retry_burn_label?: string;
+  retry_burn_share?: number | null;
   retry_burn_floor?: boolean;
-  cache_hit_label?: string;
+  cache_hit_share?: number | null;
 };
 /** One model row (`ModelRow`). */
 type ModelRow = {
   model: string;
-  total?: string;
+  usd?: number | null;
   floor?: boolean;
   share?: number;
-  share_label?: string;
-  tokens_label?: string;
+  tokens?: number;
   priced?: boolean;
 };
 /** One day of the activity band (`ActivityDay`). */
 type ActivityDay = {
   date: string;
-  usd: number;
-  usd_label?: string;
+  /** `null` when the day has volume and none of it has a price. */
+  usd?: number | null;
+  floor?: boolean;
   usd_share?: number;
   deliveries: number;
   deliveries_share?: number;

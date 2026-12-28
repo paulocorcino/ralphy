@@ -13,23 +13,21 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-use super::format::{fmt_share, fmt_tokens, fmt_total, share_of};
 use super::rows::{Classified, Priced, Source};
+use super::share::share_of;
 
 /// The visible grid is bounded even when the project is not: every row's cost
 /// still counts in every figure, and [`Folded::truncated`] says how many the
 /// list omitted.
 const MAX_ROWS: usize = 60;
 
-/// One issue's spend, already rendered.
+/// One issue's spend.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct DeliveryRow {
     pub issue: u64,
     /// The priced portion, or `None` when nothing about this issue could be
     /// priced. Never `Some(0.0)` standing in for "unknown".
     pub usd: Option<f64>,
-    /// The cost, rendered: `$45.00`, `$45.00+` or `~$?`.
-    pub total: String,
     /// `true` when this row omits volume it could not price — the row is a lower
     /// bound, and no row may read as exact while hiding unpriced tokens.
     pub floor: bool,
@@ -38,29 +36,26 @@ pub struct DeliveryRow {
     /// A delivery that was only planned reads `0`, which is true.
     pub attempts: u64,
     pub tokens: u64,
-    pub tokens_label: String,
     /// This issue's share of the delivery column's priced spend, `0.0..=1.0`.
     pub share: f64,
-    pub share_label: String,
 }
 
 /// The three lines PRD #355 sums into the project total. Deliveries are here as
-/// a TOTAL as well as a grid, so the identity can be read on screen.
+/// a TOTAL as well as a grid, so the identity can be read on screen. A line with no
+/// rows at all is `Some(0.0)`: `None` is for volume that exists and has no price
+/// (ADR-0034 D3).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Overhead {
     /// Every delivery's spend, summed — the column's own total.
     pub deliveries_usd: Option<f64>,
-    pub deliveries_total: String,
     pub deliveries_floor: bool,
     /// Interactive sessions: real spend that bought no delivery, but bought
     /// something (CONTEXT.md → *Retry burn*, `_Avoid_`).
     pub interactive_usd: Option<f64>,
-    pub interactive_total: String,
     pub interactive_floor: bool,
     pub interactive_sessions: u64,
     /// The run-level `consolidate` line (`issue: 0`): the run's own overhead.
     pub consolidation_usd: Option<f64>,
-    pub consolidation_total: String,
     pub consolidation_floor: bool,
 }
 
@@ -75,9 +70,7 @@ pub struct Kpis {
     /// The TYPICAL delivery's cost, and the average beside it: a long tail
     /// pulls the mean far from the issue an operator actually expects to buy.
     pub cost_per_delivery_median: Option<f64>,
-    pub cost_per_delivery_median_label: String,
     pub cost_per_delivery_mean: Option<f64>,
-    pub cost_per_delivery_mean_label: String,
     /// `true` when any delivery in the set hides unpriced volume — the pair is
     /// then a lower bound. Deliveries that priced to nothing are NOT dropped
     /// from the set: dropping them would inflate the typical cost.
@@ -87,13 +80,11 @@ pub struct Kpis {
     /// delivery, so it would dilute the diagnosis.
     pub retry_burn_usd: Option<f64>,
     pub retry_burn_share: Option<f64>,
-    pub retry_burn_label: String,
     pub retry_burn_floor: bool,
     /// `cache_read / (input + cache_read + cache_creation)` — the share of
     /// prompt-side tokens served from cache, comparable with the percentages
-    /// beside it and needing no legend.
+    /// beside it and needing no legend. `None` when there is no prompt side.
     pub cache_hit_share: Option<f64>,
-    pub cache_hit_label: String,
 }
 
 /// The outcomes that count as success, in ONE place. Enumerated from the
@@ -125,7 +116,7 @@ struct Accum {
     runs: BTreeSet<String>,
     /// Whether ANY row landed here at all. This is not the same question as
     /// [`Self::priced`], and conflating them is how a category with nothing in
-    /// it comes to claim unpriceable spend — see [`Self::total`].
+    /// it comes to claim unpriceable spend — see [`Self::line_usd`].
     seen: bool,
 }
 
@@ -160,17 +151,14 @@ impl Accum {
         self.priced.then_some(self.usd)
     }
 
-    /// The rendered figure. `~$?` is reserved for volume that EXISTS and could
-    /// not be priced (ADR-0034 D3, ADR-0053): a category with no rows at all has
-    /// no volume and no gap, so it is exactly `$0.00`. Rendering it `~$?` would
-    /// tell the operator "we could not price your interactive spend" when the
-    /// truth is "there was none" — on the one surface built to prevent exactly
-    /// that misread.
-    fn total(&self) -> String {
-        if !self.seen {
-            return fmt_total(Some(0.0), false);
+    /// The spend of an overhead line. A category with no rows has no volume and
+    /// no gap, so it is exactly zero, not volume that could not be priced.
+    fn line_usd(&self) -> Option<f64> {
+        if self.seen {
+            self.usd()
+        } else {
+            Some(0.0)
         }
-        fmt_total(self.usd(), self.floor)
     }
 }
 
@@ -212,7 +200,7 @@ pub(crate) fn fold(classified: &Classified<'_>) -> Folded {
     // per-row `+` that never reached the column total would let the sum read as
     // exact while its parts do not.
     let column_floor = deliveries.values().any(|a| a.floor);
-    // "No deliveries at all" is `$0.00`, not `~$?` — see `Accum::total`.
+    // "No deliveries at all" is a known zero — see `Accum::line_usd`.
     let column_seen = deliveries.values().any(|a| a.seen);
     let mut ordered = deliveries.into_iter().collect::<Vec<_>>();
     // Costliest first; an unpriceable row (`None`) sorts last on cost, then by
@@ -237,19 +225,12 @@ pub(crate) fn fold(classified: &Classified<'_>) -> Folded {
         truncated,
         kpis,
         overhead: Overhead {
-            deliveries_usd: column,
-            deliveries_total: if column_seen {
-                fmt_total(column, column_floor)
-            } else {
-                fmt_total(Some(0.0), false)
-            },
+            deliveries_usd: if column_seen { column } else { Some(0.0) },
             deliveries_floor: column_floor,
-            interactive_usd: interactive.usd(),
-            interactive_total: interactive.total(),
+            interactive_usd: interactive.line_usd(),
             interactive_floor: interactive.floor,
             interactive_sessions,
-            consolidation_usd: consolidation.usd(),
-            consolidation_total: consolidation.total(),
+            consolidation_usd: consolidation.line_usd(),
             consolidation_floor: consolidation.floor,
         },
     }
@@ -265,13 +246,10 @@ fn delivery_row(issue: u64, accum: &Accum, column_usd: f64) -> DeliveryRow {
     DeliveryRow {
         issue,
         usd,
-        total: fmt_total(usd, accum.floor),
         floor: accum.floor,
         attempts: accum.attempts(),
         tokens: accum.tokens,
-        tokens_label: fmt_tokens(accum.tokens),
         share,
-        share_label: fmt_share(share),
     }
 }
 
@@ -333,16 +311,12 @@ fn kpis(classified: &Classified<'_>, deliveries: &BTreeMap<u64, Accum>) -> Kpis 
     Kpis {
         deliveries: u64::try_from(deliveries.len()).unwrap_or(u64::MAX),
         cost_per_delivery_median: median,
-        cost_per_delivery_median_label: fmt_total(median, cost_floor),
         cost_per_delivery_mean: mean,
-        cost_per_delivery_mean_label: fmt_total(mean, cost_floor),
         cost_per_delivery_floor: cost_floor,
         retry_burn_usd: any_ledger_priced.then_some(burned),
         retry_burn_share,
-        retry_burn_label: fmt_pct(retry_burn_share),
         retry_burn_floor,
         cache_hit_share,
-        cache_hit_label: fmt_pct(cache_hit_share),
     }
 }
 
@@ -354,12 +328,6 @@ fn median(costs: &[f64]) -> Option<f64> {
         n if n % 2 == 1 => Some(costs[n / 2]),
         n => Some(f64::midpoint(*costs.get(n / 2 - 1)?, *costs.get(n / 2)?)),
     }
-}
-
-/// A percentage tile, or `—` when its denominator is empty — a share of nothing
-/// is not `0.0%`.
-fn fmt_pct(share: Option<f64>) -> String {
-    share.map_or_else(|| "—".to_owned(), fmt_share)
 }
 
 #[cfg(test)]

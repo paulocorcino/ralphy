@@ -1,4 +1,5 @@
-//! The compact token count that the terminal and the web both show.
+//! The compact token count that the terminal shows. `tokenCount` of the page
+//! (`wb-number.ts`) has the same steps, in the format of the browser.
 
 /// Format a token count compactly: `1.2M`, `8.4k`, or a bare `912` under a
 /// thousand. One decimal place for the scaled forms.

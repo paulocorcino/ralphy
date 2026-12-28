@@ -28,13 +28,12 @@ fn a_delivery_sums_every_run_that_touched_it_including_failed_attempts() {
     assert_eq!(summary.deliveries.len(), 1, "one issue, one row");
     assert_eq!(summary.deliveries[0].issue, 251);
     assert_eq!(summary.deliveries[0].usd, Some(45.0));
-    assert_eq!(summary.deliveries[0].total, "$45.00");
     assert_eq!(
         summary.deliveries[0].attempts, 2,
         "each `execute` line is one attempt, failed ones included"
     );
     assert_eq!(summary.deliveries[0].tokens, 3_000_000);
-    assert_eq!(summary.deliveries[0].share_label, "100.0%");
+    assert_eq!(summary.deliveries[0].share, 1.0);
     assert_eq!(summary.deliveries_truncated, 0);
 }
 
@@ -74,12 +73,8 @@ fn deliveries_are_ordered_by_cost_descending() {
         "costliest first: 45.0 / 15.0 / 3.0"
     );
     assert_eq!(
-        summary
-            .deliveries
-            .iter()
-            .map(|d| d.total.as_str())
-            .collect::<Vec<_>>(),
-        ["$45.00", "$15.00", "$3.00"]
+        summary.deliveries.iter().map(|d| d.usd).collect::<Vec<_>>(),
+        [Some(45.0), Some(15.0), Some(3.0)]
     );
 }
 
@@ -107,7 +102,6 @@ fn issue_zero_is_consolidation_overhead_not_a_phantom_issue() {
     let summary = fold_within(&rows, &[], Window::All, None);
 
     assert_eq!(summary.overhead.consolidation_usd, Some(15.0));
-    assert_eq!(summary.overhead.consolidation_total, "$15.00");
     assert!(
         !summary.deliveries.iter().any(|d| d.issue == 0),
         "issue 0 is not a delivery: {:?}",
@@ -136,12 +130,10 @@ fn interactive_usage_is_overhead_not_a_delivery() {
     assert_eq!(summary.overhead.interactive_usd, Some(15.0));
     assert_eq!(summary.overhead.interactive_sessions, 1);
     assert_eq!(
-        summary.overhead.deliveries_usd, None,
+        summary.overhead.deliveries_usd,
+        Some(0.0),
         "an interactive session must never reach the delivery column"
     );
-    // `$0.00`, not `~$?`: there were no deliveries at all, which is a
-    // measured zero — not volume nobody could price.
-    assert_eq!(summary.overhead.deliveries_total, "$0.00");
     assert_eq!(summary.usd, Some(15.0), "it IS in the project total");
 }
 

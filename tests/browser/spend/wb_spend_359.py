@@ -4,8 +4,7 @@ One Playwright pass over a REAL daemon proving the whole page — not just that 
 renders, but that each element carries the rule it exists for:
 
 Scenario a  FIVE tiles are laid out in one strip, and every figure in them is
-            byte-identical to `/api/spend`'s own `kpis.*_label` — no arithmetic
-            and no rounding crept back into JavaScript
+            a number of `/api/spend`'s own `kpis`, written by the page
 Scenario b  the deliveries grid is ordered by cost with the attempt count on the
             row, and the top row's cost includes its FAILED attempt
 Scenario c  the models grid names each engine, with the unnameable volume as a
@@ -331,7 +330,7 @@ def main():
 
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True, args=["--disable-webgl", "--disable-gpu"])
-            ctx = browser.new_context(viewport={"width": 1440, "height": 1100})
+            ctx = browser.new_context(viewport={"width": 1440, "height": 1100}, locale="en-US")
             page = ctx.new_page()
             thrown = []
             page.on("pageerror", lambda e: thrown.append(str(e)))
@@ -371,22 +370,11 @@ def main():
                 "labels={}".format([t["label"] for t in view["tiles"]]),
             )
             k = doc["kpis"]
-            # Byte-identical to the API's own strings: the proof no rounding and
-            # no `k`/`M` abbreviation crept back into JavaScript.
+            # The daemon sends numbers, and the page writes them (#1570).
             check(
-                "…and every figure in them is the daemon's string, verbatim",
-                [t["value"] for t in view["tiles"]]
-                == [
-                    doc["total"],
-                    str(k["deliveries"]),
-                    k["cost_per_delivery_median_label"],
-                    k["retry_burn_label"],
-                    k["cache_hit_label"],
-                ],
-                "screen={} api={}".format(
-                    [t["value"] for t in view["tiles"]],
-                    [doc["total"], k["deliveries"], k["cost_per_delivery_median_label"]],
-                ),
+                "…and every figure in them is the daemon's number, written by the page",
+                [t["value"] for t in view["tiles"]] == ["$78.00+", "3", "$15.00+", "38.5%", "0.0%"],
+                "screen={} api={}".format([t["value"] for t in view["tiles"]], k),
             )
             # $45 (#251) + $15 (#300) + $3 (#12) + $15 consolidation, and a `+`
             # because the fixture's `unknown` line could not be priced.
@@ -397,15 +385,15 @@ def main():
             )
             check(
                 "…three deliveries, two thirds of #251's spend burned on a retry",
-                k["deliveries"] == 3 and k["retry_burn_label"] == "38.5%",
-                "deliveries={} burn={}".format(k["deliveries"], k["retry_burn_label"]),
+                k["deliveries"] == 3 and round(k["retry_burn_share"], 3) == 0.385,
+                "deliveries={} burn={}".format(k["deliveries"], k["retry_burn_share"]),
             )
             check(
                 "…and the cost-per-delivery pair carries the floor marker too",
-                k["cost_per_delivery_median_label"] == "$15.00+"
-                and k["cost_per_delivery_mean_label"] == "$21.00+",
+                (k["cost_per_delivery_median"], k["cost_per_delivery_mean"]) == (15.0, 21.0)
+                and k["cost_per_delivery_floor"],
                 "median={} mean={}".format(
-                    k["cost_per_delivery_median_label"], k["cost_per_delivery_mean_label"]
+                    k["cost_per_delivery_median"], k["cost_per_delivery_mean"]
                 ),
             )
 

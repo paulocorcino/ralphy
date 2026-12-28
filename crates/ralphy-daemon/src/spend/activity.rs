@@ -9,19 +9,18 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-use super::format::{fmt_total, share_of};
 use super::period::Window;
 use super::rows::Classified;
+use super::share::share_of;
 
 /// One day of the band.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ActivityDay {
     /// The UTC civil date, `2026-07-30`.
     pub date: String,
-    pub usd: f64,
-    /// The day's spend, rendered — `$45.00`, `$45.00+`, or `~$?` when the day's
-    /// whole volume was unpriceable.
-    pub usd_label: String,
+    /// `None` when the day has volume and none of it could be priced; `0.0` for a
+    /// day with no spend.
+    pub usd: Option<f64>,
     /// The day's spend as a fraction of the PEAK day's, for a bar height.
     pub usd_share: f64,
     /// Distinct non-zero issues touched that day.
@@ -80,11 +79,7 @@ fn activity_day(date: String, day: &Day, peak_usd: f64, peak_deliveries: u64) ->
     let deliveries = u64::try_from(day.issues.len()).unwrap_or(u64::MAX);
     ActivityDay {
         date,
-        usd: day.usd,
-        // A day whose whole volume was unpriceable reads `~$?`, never
-        // `$0.00`: the bar is empty because nobody could price it, not
-        // because nothing was spent.
-        usd_label: fmt_total(day.priced.then_some(day.usd), day.floor),
+        usd: (day.priced || !day.floor).then_some(day.usd),
         usd_share: if peak_usd > 0.0 {
             day.usd / peak_usd
         } else {
@@ -152,14 +147,13 @@ mod tests {
                 .iter()
                 .map(|d| (d.date.as_str(), d.usd, d.deliveries))
                 .collect::<Vec<_>>(),
-            [("2026-07-29", 15.0, 1), ("2026-07-30", 45.0, 2)],
+            [("2026-07-29", Some(15.0), 1), ("2026-07-30", Some(45.0), 2)],
             "one bucket per day, in date order"
         );
         // The bars are relative to the peak day, which anchors at full height.
         assert_eq!(summary.activity[1].usd_share, 1.0);
         assert_eq!(summary.activity[1].deliveries_share, 1.0);
         assert!((summary.activity[0].usd_share - 1.0 / 3.0).abs() < 1e-9);
-        assert_eq!(summary.activity[0].usd_label, "$15.00");
     }
 
     /// A bounded window emits every one of its days: a quiet Tuesday must read
@@ -177,14 +171,37 @@ mod tests {
 
         assert_eq!(summary.activity.len(), 7, "every day of the window");
         assert_eq!(
-            summary.activity.iter().filter(|d| d.usd > 0.0).count(),
+            summary
+                .activity
+                .iter()
+                .filter(|d| d.usd > Some(0.0))
+                .count(),
             1,
             "exactly one active day"
         );
         assert_eq!(summary.activity[0].date, "2026-07-15");
         assert_eq!(summary.activity[6].date, "2026-07-21");
-        // A quiet day is a gap, not a zero-dollar claim.
-        assert_eq!(summary.activity[0].usd_label, "~$?");
-        assert_eq!(summary.activity[1].usd_label, "$15.00");
+        assert_eq!(
+            summary.activity[0].usd,
+            Some(0.0),
+            "no spend is a known zero"
+        );
+        assert_eq!(summary.activity[1].usd, Some(15.0));
+    }
+
+    /// A day whose whole volume has no price is not a day with no spend.
+    #[test]
+    fn a_day_that_nobody_could_price_has_no_usd() {
+        let rows = [LedgerRow {
+            issue: 1,
+            model: "unknown",
+            input: 1_000_000,
+            ..Default::default()
+        }
+        .json()];
+        let summary = fold_within(&rows, &[], Window::All, None);
+
+        assert_eq!(summary.activity[0].usd, None);
+        assert!(summary.activity[0].floor);
     }
 }
