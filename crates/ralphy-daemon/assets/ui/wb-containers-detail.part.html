@@ -298,11 +298,23 @@
                 <input type="checkbox" class="containers-logs-times" :checked="timestamps" @change="toggleTimes()">
                 Time
               </label>
+              <div class="containers-logs-find" role="search">
+                <input type="search" class="text-field containers-logs-search" placeholder="Search these lines"
+                       aria-label="Search these lines" :value="query" @input="setQuery($event.target.value)"
+                       @keydown.enter.prevent="stepFrom($event)" @keydown.escape.stop.prevent="setQuery('')">
+                <span class="containers-logs-found" role="status" x-text="foundText()"></span>
+                <button type="button" class="head-act containers-logs-previous" title="Previous match" aria-label="Previous match"
+                        x-show="found" @click="step(-1)"><i class="bi bi-chevron-up"></i></button>
+                <button type="button" class="head-act containers-logs-next" title="Next match" aria-label="Next match"
+                        x-show="found" @click="step(1)"><i class="bi bi-chevron-down"></i></button>
+              </div>
               <span class="containers-logs-count" x-text="countText()"></span>
+              <button type="button" class="btn containers-logs-earlier" x-show="canLoadEarlier()" :disabled="loading"
+                      :aria-busy="loading" @click="loadEarlier()" x-text="earlierText()"></button>
             </div>
             <p class="containers-detail-note" x-show="errorsOnly">Errors: lines from stderr, or with error, fatal, panic or exception.</p>
             <p class="containers-detail-note containers-logs-end" x-show="ended" x-text="ended"></p>
-            <div class="containers-log" x-effect="paint($el)" @scroll="scrolled($el)" tabindex="0" role="log" aria-label="Log"></div>
+            <div class="containers-log" x-init="watchSize($el)" x-effect="paint($el)" @scroll="scrolled($el)" tabindex="0" role="log" aria-label="Log"></div>
           </div>
           </div>
         </aside>

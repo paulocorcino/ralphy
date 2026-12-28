@@ -1,7 +1,8 @@
 """The scenarios of the detail pane, for `wb_containers_1426.py`.
 
 Scenario h  the pane shows a container of the check, masks its values, and
-            follows its log; "Errors" and "Time" change the log
+            follows its log; "Errors" and "Time" change the log; the search finds a
+            line, and the earlier lines come above it
 Scenario i  Stop and Start in the pane change the container, and say so
 Scenario j  Shell opens a tab with a shell in the container; a reload keeps the
             shell and the desk has no record of it; closing the tab leaves no
@@ -24,7 +25,7 @@ PORT = "ralphy-check-port"
 FAILS = "ralphy-check-fails"
 NO_SHELL = "ralphy-check-no-shell"
 LOGS = """
-seq 1 200 | sed 's,^,GET /start/,'
+seq 1 900 | sed 's,.*,GET /start/& 200,'
 echo "[web] listening on :80"
 i=0
 while :; do
@@ -129,6 +130,7 @@ def check_list(page, check, where):
 
 def check_log_box(page, check, shots):
     """The log scrolls in its own box, at its end, and the pane expands over the list."""
+    page.wait_for_timeout(300)
     scrolls, at_end, pane_scrolls = page.evaluate(
         """() => {
           const log = document.querySelector(".containers-log");
@@ -149,6 +151,52 @@ def check_log_box(page, check, shots):
     page.locator(".containers-detail-wide").click()
     pane, tab = widths()
     check("h and the list comes back", pane < tab, f"{pane} {tab}")
+    page.wait_for_timeout(300)
+    left = page.evaluate(
+        """() => {
+          const log = document.querySelector(".containers-log");
+          return log.scrollHeight - log.scrollTop - log.clientHeight;
+        }"""
+    )
+    check("h and the log is still at its end", left <= 4, str(left))
+
+
+def check_log_search(page, check, shots):
+    """The search marks its words and goes to a match; the earlier lines come above."""
+    count = page.locator(".containers-logs-count")
+    check("h a long log starts at 500 lines", until(page, lambda: "500" <= count.inner_text() < "60"), count.inner_text())
+    field = page.locator(".containers-logs-search")
+    field.fill("/start/650 ")
+    found = page.locator(".containers-logs-found")
+    check("h the search finds the line", found.inner_text() == "1 of 1", found.inner_text())
+    seen = lambda: page.evaluate(  # noqa: E731
+        """() => {
+          const box = document.querySelector(".containers-log").getBoundingClientRect();
+          const line = document.querySelector(".containers-log-line.current")?.getBoundingClientRect();
+          const words = [...(CSS.highlights.get("containers-log-match") ?? [])].map(String);
+          return [line !== undefined && line.top >= box.top && line.bottom <= box.bottom, words, line?.top];
+        }"""
+    )
+    shows, words, top = seen()
+    check("h and it shows, with its words marked", shows and words == ["/start/650 "], f"{shows} {words}")
+    page.screenshot(path=str(shots / "containers-logs-search.png"))
+    page.locator(".containers-logs-earlier").click()
+    log = page.locator(".containers-log")
+    earlier = until(page, lambda: "GET /start/1 200" in log.inner_text())
+    check("h the earlier lines come", earlier, count.inner_text())
+    check("h and the button goes", not page.locator(".containers-logs-earlier").is_visible())
+    page.wait_for_timeout(300)
+    # A line that the container printed meanwhile moves the text by its own height.
+    moved = page.evaluate(
+        """(top) => {
+          const line = [...document.querySelectorAll(".containers-log-line")].find((l) => l.textContent.includes("/start/650 "));
+          return Math.abs(line.getBoundingClientRect().top - top);
+        }""", top
+    )
+    check("h and the reader stays at the line", moved < 80, str(moved))
+    field.press("Escape")
+    check("h Escape clears the search", field.input_value() == "" and found.inner_text() == "")
+    page.locator(".containers-logs-follow").check()
 
 
 def scenario_detail(page, check, shots):
@@ -165,6 +213,7 @@ def scenario_detail(page, check, shots):
     grown = until(page, lambda: "ERROR duplicate" in log.inner_text() and "GET /health" in log.inner_text())
     check("h the log has both streams", grown, log.inner_text()[-200:])
     check_log_box(page, check, shots)
+    check_log_search(page, check, shots)
     page.locator(".containers-logs-times").check()
     until(page, lambda: page.locator(".containers-log-time").count() > 0)
     check("h Time adds the time", page.locator(".containers-log-time").count() > 0)

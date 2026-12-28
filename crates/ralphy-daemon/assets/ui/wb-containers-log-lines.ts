@@ -17,7 +17,7 @@ export function reportsError({ stream, text }: LogLine): boolean {
 }
 
 /** The most lines with which the daemon starts a log. */
-const FIRST_LINES = 500;
+export const FIRST_LINES = 500;
 
 const sameLine = (a: LogLine | undefined, b: LogLine | undefined) =>
   a?.text === b?.text && a?.stream === b?.stream && a?.at === b?.at;

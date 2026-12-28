@@ -771,6 +771,9 @@ nor "Copy address".
   has the 5 s of an extra read, and a page asks at most once every 5 s;
 - a log follow starts at the last 500 lines, and a frame holds at most
   64 KiB; the page keeps the last 5,000 lines, and at most 8 MiB of text;
+- *amendment of 2026-12-28:* a page can ask a log follow to start with more lines,
+  `tail`, at most 5,000: "Load earlier lines". A peer of an older version sends 500.
+  The search in a log looks only in the lines that the page has;
 - the page follows a log again by itself when its container runs again, with at
   least 2 s between two such follows. The lines on the page stay, and only the
   new ones are added, so a reader who scrolled up is not moved;

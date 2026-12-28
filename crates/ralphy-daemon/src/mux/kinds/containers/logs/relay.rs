@@ -74,6 +74,7 @@ fn fields(ask: &Ask) -> Value {
         "engine": ask.engine.as_str(),
         "id": ask.id.as_str(),
         "timestamps": ask.timestamps,
+        "tail": ask.tail,
     })
 }
 

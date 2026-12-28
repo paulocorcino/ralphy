@@ -15,6 +15,8 @@
    `wb-console.ts` imports this module, on both documents (`index.html` and
    `detached-fence.html`).
    --------------------------------------------------------------------------- */
+import { escapeRegExp } from "./wb-regexp.ts";
+
 // What `nameDesk` reads of a desk record (`DeskRecord`).
 type NamedRecord = { repo?: string | null; consoleName?: string | null };
 
@@ -29,10 +31,6 @@ export const WBConsoleName = (function () {
     if (slug == null || slug === "" || slug === "~") return HOME;
     const last = slug.replace(/\/+$/u, "").split("/").pop() ?? "";
     return last === "" ? HOME : last;
-  }
-
-  function escapeRegExp(s: string) {
-    return s.replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&");
   }
 
   // `<prefix> #<n>` with the lowest `n` that no name of that exact form uses.

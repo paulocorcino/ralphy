@@ -36,6 +36,8 @@ struct Ask {
     engine: EngineKey,
     id: ObjectId,
     timestamps: bool,
+    /// The lines to start with; `None` for the usual number.
+    tail: Option<usize>,
 }
 
 impl Ask {
@@ -52,6 +54,10 @@ impl Ask {
             engine: EngineKey::parse(text("engine")?)?,
             id: ObjectId::parse(text("id")?)?,
             timestamps: payload.get("timestamps").and_then(Value::as_bool) == Some(true),
+            tail: payload
+                .get("tail")
+                .and_then(Value::as_u64)
+                .and_then(|tail| usize::try_from(tail).ok()),
         })
     }
 }
@@ -123,7 +129,7 @@ async fn follow(
     ask: &Ask,
     out: &ChannelSender,
 ) -> Result<LogEnd, WriterClosed> {
-    let mut lines = engine.follow_logs(ask.id.as_str(), ask.timestamps);
+    let mut lines = engine.follow_logs(ask.id.as_str(), ask.timestamps, ask.tail);
     let mut lost = pin!(containers.log_lost(engine));
     let mut batch = Batch::default();
     let end = loop {

@@ -330,6 +330,26 @@ async fn an_operation_with_no_connection_is_not_sent() {
     assert_eq!(lines[0]["peer"], PEER, "{lines:?}");
 }
 
+/// The peer reads its own engine, so its fake sees the number that the page asked for.
+#[tokio::test]
+async fn a_log_of_a_peer_starts_with_the_lines_that_the_page_asks() {
+    let own = Fake::new("docker", "1.44");
+    let theirs = Fake::new("docker", "1.44").with_logs();
+    let (_peer, port) = peer(&theirs).await;
+    let main = main_daemon(&own, &[(PEER, port)]);
+    let printed: Vec<String> = (1..=700).map(|n| format!("out line {n}\n")).collect();
+    theirs.print(&printed.concat());
+    let port = listen(&main).await;
+    for (tail, first) in [(json!(600), "line 101"), (Value::Null, "line 201")] {
+        let ask = json!({
+            "level": "logs", "daemon": PEER, "engine": DOCKER, "id": database(), "tail": tail,
+        });
+        let mut page = Channel::open(page::connect(port).await, "containers", ask).await;
+        let (_, lines) = log_frame(&mut page).await;
+        assert_eq!(lines[0]["text"], first, "{tail}");
+    }
+}
+
 async fn log_of_the_peer(port: u16) -> Channel {
     let ask = json!({ "level": "logs", "daemon": PEER, "engine": DOCKER, "id": database() });
     Channel::open(page::connect(port).await, "containers", ask).await

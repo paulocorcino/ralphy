@@ -123,6 +123,14 @@ From `wb-containers-detail.part.html`:
   checkboxes `Follow` and `Time`, and the number of lines. With `Errors` on,
   one line says which lines it keeps. It fills the rest of the pane, 16rem or
   more, and scrolls in its own box.
+- **Log search:** `.containers-logs-find`, on the line of the filters: a
+  [text field](./text-field.md) `Search these lines`, the place of the match
+  (`3 of 17`, `No match`), and two `.head-act` arrows. It looks in the lines that
+  show, in any case. The words are on `--console-text`, and the current line is on
+  `--console-bg` with a gold line at its left. A search turns `Follow` off.
+- **Load earlier lines:** a button after the number of lines, when the log has 500
+  or more. It reads the log again from up to 5,000 lines back, says `Loading…`
+  until they are there, keeps the reader at the same line, and then goes.
 
 ## States
 
@@ -140,11 +148,13 @@ From `wb-containers-detail.part.html`:
 
 ## Keyboard
 
-Every control is a native button or checkbox. The pane adds no shortcut.
+Every control is a native button, checkbox or field. In the log search, Enter goes
+to the next match, Shift+Enter to the one before, and Escape clears the field.
 
 ## Files
 
 - `styles/16-containers-detail.css`
 - `wb-containers-detail.part.html`, `wb-containers-detail.ts`, `wb-containers-facts.ts`, `wb-containers-actions.ts`,
-  `wb-containers-logs.ts`, `wb-containers-log-lines.ts`, `wb-containers-origin.ts`,
+  `wb-containers-logs.ts`, `wb-containers-log-lines.ts`,
+  `wb-containers-log-search.ts`, `wb-containers-log-earlier.ts`, `wb-containers-origin.ts`,
   `wb-containers-network.ts`, `wb-containers-reveal.ts`, `wb-port-action.ts`

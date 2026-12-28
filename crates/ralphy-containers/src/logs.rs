@@ -35,21 +35,25 @@ pub enum LogStream {
 }
 
 impl Engine {
-    /// The last `Limits::log_tail` lines of the container `id`, then each new one
-    /// until the container ends. The stream has no time limit, and Podman 3.4
+    /// The last `tail` lines of the container `id`, by default `Limits::log_tail` and
+    /// at most `Limits::log_tail_most`, then each new one until the container ends.
+    /// The stream has no time limit, and Podman 3.4
     /// answers nothing before the first line: only a `ping` tells a quiet
     /// container from an engine that is gone.
     pub fn follow_logs(
         &self,
         id: &str,
         timestamps: bool,
+        tail: Option<usize>,
     ) -> BoxStream<'static, Result<Vec<LogLine>, EngineError>> {
+        let limits = self.limits();
+        let tail = tail.unwrap_or(limits.log_tail).min(limits.log_tail_most);
         let options = LogsOptions {
             follow: true,
             stdout: true,
             stderr: true,
             timestamps,
-            tail: self.limits().log_tail.to_string(),
+            tail: tail.to_string(),
             ..LogsOptions::default()
         };
         let docker = self.docker().clone().with_timeout(Duration::MAX);

@@ -151,12 +151,30 @@
   gap: var(--space-3);
   font-size: var(--fs-sm);
 }
+.containers-logs-find {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-3);
+}
+.containers-logs-search {
+  flex: 1;
+  min-width: 8rem;
+  max-width: 20rem;
+}
+.containers-logs-found {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
 .containers-logs-count {
   margin-left: auto;
   font-size: var(--fs-sm);
   color: var(--text-muted);
 }
 .containers-log {
+  /* The offset of a line is then its place in the text. */
+  position: relative;
   flex: 1;
   min-height: 0;
   padding: var(--space-4) var(--space-6);
@@ -174,6 +192,14 @@
 }
 .containers-log-line.failed {
   color: var(--danger);
+}
+.containers-log-line.current {
+  background: var(--console-bg);
+  box-shadow: -2px 0 var(--console-text);
+}
+::highlight(containers-log-match) {
+  background-color: var(--console-text);
+  color: var(--window-bg);
 }
 
 /* A narrow tab gives the pane the place of the list, and Close becomes Back. */
