@@ -127,6 +127,19 @@ fn probe_local_volumes() -> Vec<String> {
             "{volume:?}"
         );
     }
+    let names: Vec<String> = Disks::new()
+        .read()
+        .expect("the disks")
+        .into_iter()
+        .map(|disk| disk.name)
+        .collect();
+    for volume in &list.volumes {
+        assert!(!volume.disks.is_empty(), "{volume:?}");
+        assert!(
+            volume.disks.iter().all(|on| names.contains(on)),
+            "{volume:?}, {names:?}"
+        );
+    }
     let mut lines = vec![format!("one list of the local volumes: {took:?}")];
     lines.extend(list.volumes.iter().map(|volume| format!("{volume:?}")));
     lines.push(format!("unreadable: {:?}", list.unreadable));
@@ -144,6 +157,7 @@ fn probe_disks_on_this_machine() -> Vec<String> {
     let took = started.elapsed();
     for disk in &second {
         assert!(disk.read_per_second.is_some(), "{disk:?}");
+        assert!(disk.size.is_some_and(|size| size > 0), "{disk:?}");
         assert!(disk.written_per_second.is_some(), "{disk:?}");
         match System::THIS {
             System::Macos => assert_eq!(disk.busy, Err(Unknown::NotSupported), "{disk:?}"),
@@ -174,6 +188,12 @@ fn probe_network_on_this_machine() -> Vec<String> {
         assert!(interface.received_per_second.is_some(), "{interface:?}");
         assert!(interface.sent_per_second.is_some(), "{interface:?}");
     }
+    let facts = second.iter().filter_map(|i| i.facts.as_ref());
+    assert!(
+        facts.clone().any(|f| f.connected && !f.ipv4.is_empty()),
+        "{second:?}"
+    );
+    assert!(facts.clone().any(|f| f.gateway.is_some()), "{second:?}");
     let mut lines = vec![format!("one read of the network interfaces: {took:?}")];
     lines.extend(second.iter().map(|interface| format!("{interface:?}")));
     lines

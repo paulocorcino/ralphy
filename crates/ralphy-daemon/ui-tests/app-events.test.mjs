@@ -2,7 +2,7 @@
 // again on, and the events it trades with the files and the seam.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { loadShell } from "./harness.mjs";
+import { fakeWindow, loadShell } from "./harness.mjs";
 
 // --- ADR-0070 D2: a shown fact is read again on named events only ----------
 
@@ -287,4 +287,23 @@ test("a project row names its remote and tabs to its chip only when it is open",
   state.$store.projects.setProjects([a]);
   state.$store.projects.setOpen(state.$store.projects.repoRef(a));
   assert.equal(state.chipTabindex(a), 0);
+});
+
+test("on a phone, a tab that opens closes the sidebar over it; on a wide screen it stays", () => {
+  for (const [phone, open] of [
+    [true, false],
+    [false, true],
+  ]) {
+    const { state, window } = loadShell({ window: fakeWindow({ matchMedia: () => ({ matches: phone }) }) });
+    const realSetInterval = globalThis.setInterval;
+    globalThis.setInterval = () => 0;
+    try {
+      state.init();
+    } finally {
+      globalThis.setInterval = realSetInterval;
+    }
+    state.sideOpen = true;
+    window.dispatchEvent(new CustomEvent("workbench:tab-open", { detail: { tab: null } }));
+    assert.equal(state.sideOpen, open);
+  }
 });

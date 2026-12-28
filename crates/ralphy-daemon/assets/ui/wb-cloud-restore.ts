@@ -54,7 +54,7 @@ export type RestoreTarget = { daemon_id: string | null; host: string; repo: stri
 /** The reply of `GET /api/cloud-storage/targets`. */
 export type TargetsReply = { targets: RestoreTarget[] };
 
-/** `2026-12-13T10:00:00Z` in the time zone of the browser, as `13 Dec 2026, 07:00`. */
+/** `2026-12-13T10:00:00Z` in the time zone of the browser, as `13/12/2026, 07:00`. */
 export function timeText(rfc3339: string) {
   return fullTime(rfc3339) || rfc3339;
 }

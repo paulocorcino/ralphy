@@ -480,10 +480,11 @@ A large chart of one value over time, with axes. Code: `timeChart` in
 `wb-chart.ts`, drawn by uPlot; the Performance sub-tab shows it for the
 selected item (`03-performance.png`, `04-performance-24h.png`).
 
-- The x axis shows the time of the readings, written by `axisTimes`
-  ([Date and time](./design-system/date-time.md)), each time once, the y axis
-  the value. The axis text is `--text-muted` at `--fs-xs` in `--font-mono`;
-  the grid and the ticks are `--border`.
+- The x axis shows the time of the readings on one line, in the format of the
+  browser ([Date and time](./design-system/date-time.md)), with 90px or more
+  between two times, each time once. The y axis shows the value. The
+  axis text is `--text-muted` at `--fs-xs` in `--font-mono`; the grid and
+  the ticks are `--border`.
 - Each series names its line and fill tokens, as the sparkline does.
 - No legend; the cursor shows a vertical line in `--border-focus`. A chart
   with two lines of different units has its legend in the head of its card:
@@ -537,12 +538,24 @@ The approved mockup is `resources/03-performance.png`.
   two lines of numbers in `--text-muted` at `--fs-xs` with tabular
   figures. CPU shows `37 %`; memory shows `38 %` and `6.0 of 16.0 GB`; a
   GPU is `GPU` (`GPU 1`, `GPU 2` for two) and shows `18 %` and the name of
-  the card; a disk shows its model and `25 % busy · 128.0 GB free`; an interface shows
-  `↑ 4.0 KB/s · ↓ 8.0 KB/s` (sent, then received). The selected row is on
+  the card; a disk shows its model and `25 % busy · 384.0 of 512.0 GB`, or
+  `C: 384.0 of 512.0 GB, E: 502.0 of 512.0 GB` with two volumes, or the size
+  of the disk when no volume of it is known; an interface shows
+  `↑ 4.0 KB/s · ↓ 8.0 KB/s` (sent, then received) and its address, or
+  `Not connected`. The selected row is on
   `--console-bg` with a `--console-text` line at its left; hover shows
   `--surface-hi`.
+- An interface with no address is not in the list: a button
+  `.resources-more` at the end of the list, `+3 interfaces with no address`,
+  in `--console-text` at `--fs-xs`, shows them all. The selected one always
+  shows. When no interface has an address, all show and there is no button.
 - A value that is not known shows `—`, and the row's title says why, with
   the words of the [load summary](./design-system/machine-meter.md).
+- In a tab of 560px or less, such as on a phone, the list takes the full
+  width and the large chart does not show. A tap on a row shows the chart of
+  that item in place of the list, with a [Button](./design-system/button.md)
+  `.resources-back`, "All", above it that shows the list again. The rhythm and
+  "Detach" do not show.
 - "Expand" in the load summary is a button with no box, in
   `--console-text` at `--fs-xs`, at the right of the summary head.
 
@@ -590,18 +603,31 @@ Code: `stats` in `wb-resources-stats.ts`.
   `--text-muted` at `--fs-xs` that explains the value. A `--border` line
   is between two cells.
 - CPU: CPU in use (`Highest in the last hour: 62 %`), Processes
-  (`5,240 threads in total`), Up time (`8d 21h`, `Since 15 Dec, 15:35`).
+  (`5,240 threads in total`), Up time (`8d 21h`, `Since 15/12, 15:35`).
   Memory: In use (`Of 19.7 GB. Highest in the last hour: 76 %`), then
   Reserved memory on Windows (`Of 40.5 GB, RAM and page file`) or Swap on
   Linux and macOS. GPU: GPU in use, Video memory (`Of 12.0 GB`, or `Shared`
-  for a GPU with less than 1 GB of its own). Disk: Busy, Read, Write, Free.
+  for a GPU with less than 1 GB of its own). Disk: Busy, Read, Write, and for
+  each volume on it `Used on C:` (`Of 931.4 GB, 250.3 GB free`).
   Interface: Received, Sent.
 - A fact the note needs that is not known leaves the note out.
 - A value that is not known is `—` with no unit, never `0`; the cell's
   title says why, with the words of the
-  [load summary](./design-system/machine-meter.md). The free space of a
-  disk is known only on a machine with one disk: the system gives free
-  space for each volume, not for each disk.
+  [load summary](./design-system/machine-meter.md). A disk with no
+  volume that Ralphy knows shows one cell, `Size`.
+
+### Fact list
+
+The facts of the selected network interface that change rarely, under its
+[Stat row](#stat-row): a `<dl class="resources-facts">` with one row per fact,
+the label in `--text-muted` in a column of 7rem and the value in
+`--text-strong`. Code: `interfaceFacts` in `wb-resources-network.ts`.
+
+- In this order: IPv4 address, Subnet mask (`255.255.255.0 (/24)`), Gateway,
+  IPv6 address, MAC address, Link speed (`585 Mb/s`, `2.5 Gb/s`).
+- A fact that is not known has no row. An interface that is not connected
+  shows Status, `Not connected`, and its MAC address.
+- A value that is a rate or a size belongs in the stat row, not here.
 
 ### Top consumers table
 
@@ -634,6 +660,8 @@ The Top consumers sub-tab: the 10 heaviest processes of the machine
 - A value that is not known shows `—` and its title says why, with the
   words of the load summary: never `0`. On the first reading CPU and I/O
   are not known yet.
+- In a tab of 560px or less a process takes two lines: the name, CPU, Memory
+  and I/O, then what it belongs to. The path, GPU and User do not show.
 
 ### Ports table
 

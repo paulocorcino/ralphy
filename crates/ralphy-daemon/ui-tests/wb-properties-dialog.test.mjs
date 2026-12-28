@@ -94,7 +94,7 @@ test("a file is asked once, in the checkout of the tree, and shows its facts", a
     { label: "Read-only", value: "No" },
     { label: "Ignored by git", value: "No" },
   ]);
-  assert.match(valueOf(state, "Modified"), /^\d{2} Oct 2026, \d{2}:\d{2}$/u);
+  assert.match(valueOf(state, "Modified"), /^\d{2}\/10\/2026, \d{2}:\d{2}$/u);
 });
 
 test("the dialog reads the replies the daemon wrote: the facts of a file and the size of a folder", async () => {

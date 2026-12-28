@@ -75,13 +75,13 @@ test("the restore list shows each cloud copy with its versions, in the browser's
   assert.equal(s.open, true);
   const [first, second] = s.copies;
   assert.equal(s.copyName(first), "source");
-  assert.equal(s.copyFrom(first), "From Host-A, newest 13 Dec 2026, 07:00");
-  assert.equal(s.copyFrom(second), "From Host-B, newest 2 Nov 2026, 05:30");
+  assert.equal(s.copyFrom(first), "From Host-A, newest 13/12/2026, 07:00");
+  assert.equal(s.copyFrom(second), "From Host-B, newest 02/11/2026, 05:30");
   s.choose(first);
   assert.equal(s.isChosen(first), true);
   assert.deepEqual(
     s.versions().map((v) => s.versionText(v)),
-    ["13 Dec 2026, 07:00 · host-a · newest", "1 Dec 2026, 07:00 · host-a"],
+    ["13/12/2026, 07:00 · host-a · newest", "01/12/2026, 07:00 · host-a"],
   );
 });
 

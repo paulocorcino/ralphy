@@ -9,7 +9,7 @@ and a new component gets its entry there first. The numbers are made up.
 | File | What it shows |
 | --- | --- |
 | `01-header-meters.png` | the CPU and memory meter in the header of each machine in the Projects tree; a disconnected peer shows no meter |
-| `02-summary.png` | the load summary under a header: CPU, memory, the fullest disk, network, GPU, and "Expand" |
+| `02-summary.png` | the load summary under a header: CPU, memory, the fullest disk, network, GPU, and "Expand". Since 2026-12-26 it shows up to three disks |
 | `03-performance.png` | the Resources tab, Performance: items on the left, the large chart of the selected item, its numbers |
 | `04-performance-24h.png` | the same chart over 24 hours: the mean and the peak of each minute |
 | `05-top-consumers.png` | Top consumers: the 10 heaviest, with "Belongs to" (console, engine container, operating system service, or "—") |
