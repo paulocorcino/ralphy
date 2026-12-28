@@ -61,6 +61,8 @@ struct Entry {
     tags_gone: Vec<String>,
     /// The other volumes that were gone after the removal of this one.
     gone_too: Vec<String>,
+    /// Nothing says yet if one of those is gone.
+    alike_unchecked: bool,
 }
 
 impl Entry {
@@ -81,6 +83,7 @@ impl RemovalProgress {
             stopped: false,
             tags_gone: Vec::new(),
             gone_too: Vec::new(),
+            alike_unchecked: false,
         };
         Self(Mutex::new(items.into_iter().map(entry).collect()))
     }
@@ -138,6 +141,10 @@ impl RemovalProgress {
         self.change(item, |entry| entry.gone_too = names);
     }
 
+    pub(super) fn alike_unchecked(&self, item: &ConfirmedItem, is_unchecked: bool) {
+        self.change(item, |entry| entry.alike_unchecked = is_unchecked);
+    }
+
     pub(super) fn end(&self, item: &ConfirmedItem, outcome: Outcome) {
         self.change(item, |entry| entry.now = Standing::Ended(outcome));
     }
@@ -160,6 +167,7 @@ impl RemovalProgress {
         let mut report = RemovalReport::default();
         for entry in self.entries().iter() {
             report.gone_too.extend_from_slice(&entry.gone_too);
+            report.alike_unchecked |= entry.alike_unchecked;
             match &entry.now {
                 Standing::Ended(Outcome::Removed) => report.removed.push(ReportedItem {
                     kind: entry.item.kind,

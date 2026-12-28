@@ -79,6 +79,10 @@ const noItems = (): RemovalItem[] | null => null;
 const noOutcome = (): Outcome | null => null;
 const noTicks = (): Ticks => ({});
 
+/** The container that could not be read, or "": in doubt nothing is removed. */
+const unreadText = ({ container }: { container?: string }) =>
+  container === undefined ? "" : `Could not read container ${container}.`;
+
 /** What the dialog says instead of a plan. */
 function planNotice(reply: RemovalPlanReply): string {
   switch (reply.state) {
@@ -93,7 +97,7 @@ function planNotice(reply: RemovalPlanReply): string {
     case "off":
       return "The containers view is off.";
     case "not-read":
-      return stateText(reply.failure);
+      return unreadText(reply.failure) || stateText(reply.failure);
     default:
       // A state of a newer peer.
       return UNREAD;
@@ -105,7 +109,8 @@ function refusal(reply: RemovalReply): string | null {
   if (!WBFail.isError(reply)) return null;
   // A peer that gave no answer may still do it: that is no "could not".
   const unknown = WBFail.codeOf(reply) === "containers-result-unknown";
-  return unknown ? WBFail.cause(reply, FAILED) : WBFail.failed(reply, FAILED);
+  if (unknown) return WBFail.cause(reply, FAILED);
+  return [WBFail.failed(reply, FAILED), unreadText(reply)].join(" ").trim();
 }
 
 /** What a dialog showed when its removal began. */
@@ -303,6 +308,9 @@ export function wbContainersRemoval() {
     },
     lost() {
       return this.outcome?.lost ?? [];
+    },
+    unchecked() {
+      return this.outcome?.unchecked ?? "";
     },
     async confirm(this: AlpineMagics & Dialog & Confirming) {
       const asking = askedOf(this);

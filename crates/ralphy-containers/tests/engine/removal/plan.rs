@@ -213,6 +213,20 @@ async fn an_image_in_use_is_refused_with_its_containers() {
     }
 }
 
+#[tokio::test]
+async fn a_container_that_comes_while_the_histories_are_read_keeps_its_image() {
+    let mut world = world();
+    world["containers"] = json!([]);
+    let target = RemovalTarget::Image(id("1"));
+    let plan = World::of(&world, DOCKER).await.plan(&target).await;
+    assert!(item(&plan, "app:1").offered);
+    world["images"][0]["OnHistory"] = container("d", "late", &[], &[]);
+    let plan = World::of(&world, DOCKER).await.plan(&target).await;
+    let image = item(&plan, "app:1");
+    assert_eq!((image.offered, image.why), (false, Some(KeptWhy::UsedBy)));
+    assert_eq!(image.used_by, ["late"]);
+}
+
 /// The world with the containers of the project `shop`, and what only looks like them.
 pub(super) fn project() -> Value {
     let label = |name: &str| json!({ "com.docker.compose.project": name });
@@ -329,6 +343,14 @@ async fn a_plan_shows_what_the_engine_takes_along() {
     assert_eq!(rows(&plan), wanted);
     let plan = World::of(&world, DOCKER).await.plan(&target).await;
     assert_eq!(plan.len(), 1, "Docker is told to keep them");
+    // A second image on the parent keeps it.
+    let second = image("4", &["other:1"], "2");
+    world["images"] = json!([world["images"][0], world["images"][1], second]);
+    let plan = World::of(&world, PODMAN).await.plan(&target).await;
+    assert_eq!(
+        rows(&plan),
+        [(ItemKind::Image, "app:1", true, true, NOTHING)]
+    );
 }
 
 #[tokio::test]

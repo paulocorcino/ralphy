@@ -77,7 +77,7 @@ pub enum KeptWhy {
     Changed,
     /// The engine did not remove it, and says why.
     Refused,
-    /// The engine could not be read right before the removal.
+    /// The engine, or one container of it, could not be read right before the removal.
     NotRead,
     /// The history of an image could not be read, so nothing says what is built on this one.
     HistoryNotRead,
@@ -188,6 +188,10 @@ pub struct RemovalReport {
     /// is the start of theirs. Nothing says who removed them.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub gone_too: Vec<String>,
+    /// The volumes that Podman can take for a confirmed one could not be looked for after
+    /// the call, so one of them may be gone.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub alike_unchecked: bool,
 }
 
 impl FoundEngine {

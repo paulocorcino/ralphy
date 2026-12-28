@@ -15,6 +15,8 @@ use crate::operations::audit_lines;
 use crate::peers::{main_daemon, peer, PEER};
 use crate::{later, Daemon, Fake, DAEMON_ID};
 
+mod unsure;
+
 const CONTAINER: &str = "engine.container.remove";
 const PROJECT: &str = "engine.compose.remove";
 const IMAGE: &str = "engine.image.remove";
@@ -196,7 +198,7 @@ async fn each_removal_writes_one_audit_line() {
         (PROJECT, asked("shop", &shop), Some("shop")),
         (
             CONTAINER,
-            asked(&id("c"), std::slice::from_ref(&web)),
+            asked(&id("c"), &[web.clone(), image()]),
             Some("web"),
         ),
         // The page says which tags the image has, so they are beside its ID.
@@ -223,7 +225,7 @@ async fn each_removal_writes_one_audit_line() {
     let of = |counts: [u64; 4]| counts.map(Some);
     let wanted = [
         of([0, 1, 2, 0]),
-        of([1, 0, 0, 0]),
+        of([1, 0, 0, 1]),
         of([0, 0, 0, 1]),
         [None; 4],
     ];
@@ -231,6 +233,9 @@ async fn each_removal_writes_one_audit_line() {
     assert_eq!(lines[0]["volumes"], json!(["shop_data", id("a")]));
     assert_eq!(lines[2]["tags"], json!(["app:1"]));
     assert_eq!(lines[0].get("tags"), None);
+    // The page gave this one no other name, so its ID is there.
+    assert_eq!(lines[1]["images"], json!([id("1")]));
+    assert_eq!(lines[2].get("images"), None, "it is the target");
 }
 
 #[tokio::test]

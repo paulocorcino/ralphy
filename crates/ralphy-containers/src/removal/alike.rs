@@ -24,10 +24,14 @@ impl Run<'_> {
         if is_changed(own, item) {
             return Outcome::Kept(KeptWhy::Changed.into());
         }
+        let alike = found_by(&volumes, &item.id);
         self.progress.begin(item);
+        self.progress.alike_unchecked(item, !alike.is_empty());
         let done = self.by_api(item).await;
         let outcome = self.after_delete(done, item).await;
-        self.look_for(item, found_by(&volumes, &item.id)).await;
+        // The time can end during the look, and what became of `item` is known by now.
+        self.progress.end(item, outcome.clone());
+        self.look_for(item, alike).await;
         outcome
     }
 
@@ -40,6 +44,7 @@ impl Run<'_> {
             Ok(volumes) => {
                 alike.retain(|name| volumes.iter().all(|volume| volume.name != *name));
                 self.progress.gone_too(item, alike);
+                self.progress.alike_unchecked(item, false);
             }
             Err(error) => log::warn!(
                 "the volumes with a name like {} could not be looked for: {error}",

@@ -350,7 +350,8 @@ three lists: `removed`, `kept` with the reason of each, and `unknown`.
   in the form of an image name: the page can be wrong about them, and the ID not. The
   line has the number of confirmed items of each kind (`items`), and the name of each
   confirmed volume (`volumes`), so that the removal of a volume whose data is missed can
-  be found.
+  be found. The line of a container or a project also has the ID of each confirmed image
+  (`images`). Each of these lists has at most 50 names, and then how many more there are.
 - A volume of the plan has `created`, the time that the engine gives. The page sends it
   back, and a volume with another time is kept as changed (D16).
 - An item in `unknown` also says that its container was stopped, and which tags of the
@@ -578,7 +579,11 @@ what a removal takes. So in doubt an object is kept, and the reply says why.
   another program can remove the volume. So the daemon lists the volumes again after the
   call. When one that Podman can take in its place is gone too, the reply names it (`gone_too`), the dialog says
   "Volume … is gone too.", and the log has a warning. Nobody can know who removed it, so
-  nothing says it. That comparison ignores the case, and `_` is any character, because later
+  nothing says it. When that second list fails, or the time ends before it, the reply says
+  so (`alike_unchecked`), and what became of the confirmed volume is still in it. After a
+  `DELETE` with no answer in time, the few milliseconds become as long as Podman takes:
+  while that `DELETE` is unanswered and its volume is still listed, a second removal of the
+  volume can take the one whose name starts with it. That comparison ignores the case, and `_` is any character, because later
   releases ask their database that way.
 - **A project** is matched by the exact value of its label. The networks that the
   engine made for itself are in no plan.
@@ -608,6 +613,10 @@ what a removal takes. So in doubt an object is kept, and the reply says why.
     not measured).
   - No engine says that a container uses the mount namespace of another one. The time of a
     volume is in whole seconds: two volumes with one name in one second look the same.
+    When the engine or the driver of a volume gives no `CreatedAt`, a volume that was made
+    again with the confirmed name is not told apart.
+  - A container that cannot be inspected holds back the removals: nothing says what it uses
+    or needs. The message names the container when it is known.
   - A network has no time that is checked. Podman can make the ID of a network from its
     name, so a network that was made again with the same name has the same ID there.
 - **A project whose containers name two folders** may be two projects with one name. The
@@ -980,7 +989,8 @@ Measured on 2026-12-27 (spike results, B2):
 - D16: checked through the fake of D23, whose objects can go:
   `a_named_volume_is_never_selected`, `a_removal_takes_only_what_was_confirmed`,
   `podman_never_removes_a_volume_that_only_looks_like_the_confirmed_one`,
-  `a_volume_that_goes_between_the_check_and_the_call_is_told` and
+  `a_volume_that_goes_between_the_check_and_the_call_is_told`,
+  `a_look_for_the_others_that_ends_early_is_told` and
   `each_object_is_looked_at_again_before_it_goes`
   (`crates/ralphy-containers/tests/engine/removal/`), and
   `each_removal_writes_one_audit_line` and `one_removal_at_a_time_runs_on_an_engine`

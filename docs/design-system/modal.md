@@ -149,9 +149,9 @@ different folders. Then:
 - **Result:** when something stays, the dialog stays open: what is gone, each
   object that was kept with its reason and [More detail](./more-detail.md),
   and what may be gone. A volume that nobody confirmed and that is gone too has
-  its own line in `--danger`. Only Close is left, so a new removal starts from a
-  new list. When all is gone, the dialog closes and a [Toast](./toast.md) is not
-  needed. Closing the dialog during a removal does not stop it; a toast says the
+  its own line in `--danger`; when such volumes could not be looked for, a line in
+  `--warn` says it. Only Close is left, so a new removal starts from a new list.
+  When all is gone, the dialog closes and a [Toast](./toast.md) is not needed. Closing the dialog during a removal does not stop it; a toast says the
   name and the counts, and the dialog shows the result once when it opens again
   for the same target.
 

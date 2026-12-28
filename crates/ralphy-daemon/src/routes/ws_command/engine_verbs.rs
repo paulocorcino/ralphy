@@ -151,9 +151,10 @@ async fn here(
             why,
             text,
             left_stopped,
+            container,
         }) => {
-            let reply = failure_reply(&not_done_failure(why));
-            left_stopped_in(with_engine_text(reply, text.as_ref()), left_stopped)
+            let reply = with_engine_text(failure_reply(&not_done_failure(why)), text.as_ref());
+            with_container(left_stopped_in(reply, left_stopped), container)
         }
     }
 }
@@ -162,6 +163,14 @@ async fn here(
 fn left_stopped_in(mut reply: serde_json::Value, left_stopped: bool) -> serde_json::Value {
     if let Some(fields) = reply.as_object_mut().filter(|_| left_stopped) {
         fields.insert("left_stopped".to_owned(), true.into());
+    }
+    reply
+}
+
+/// `reply` of a removal that failed, with the container that could not be read.
+fn with_container(mut reply: serde_json::Value, container: Option<String>) -> serde_json::Value {
+    if let (Some(fields), Some(name)) = (reply.as_object_mut(), container) {
+        fields.insert("container".to_owned(), name.into());
     }
     reply
 }

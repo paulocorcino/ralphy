@@ -192,3 +192,62 @@ async fn the_api_takes_over_only_for_a_network_that_wslc_does_not_know() {
     ];
     assert_eq!(engine.changes(), asked, "no call of the API");
 }
+
+#[tokio::test]
+async fn a_volume_is_looked_at_again_before_a_later_stop_takes_it() {
+    let (old, new) = ("2026-12-28T06:00:00Z", "2026-12-28T06:00:01Z");
+    let shop = json!({ "com.docker.compose.project": "shop" });
+    let mut helper = labelled(("d", "helper"), &[], &[], &shop);
+    helper["Inspect"]["HostConfig"]["NetworkMode"] = json!(format!("container:{}", id("c")));
+    let mut web = labelled(("c", "web"), &[&id("a")], &[], &shop);
+    web["Inspect"]["HostConfig"]["AutoRemove"] = json!(true);
+    let mut world = world();
+    world["containers"] = json!([web, helper]);
+    world["volumes"] = json!([volume(&id("a"), &anonymous())]);
+    world["volumes"][0]["CreatedAt"] = json!(old);
+    let target = RemovalTarget::Project("shop".to_owned());
+    let mut volume = confirmed(ItemKind::Volume, id("a"));
+    volume.created = Some(old.to_owned());
+    let [web, helper] = ["c", "d"].map(|letter| confirmed(ItemKind::Container, id(letter)));
+    let items = vec![web, helper, volume];
+
+    let engine = World::of(&world, DOCKER).await;
+    let report = engine.remove(&target, items.clone()).await;
+    assert_eq!(removed(&report), [id("c"), id("d"), id("a")], "{report}");
+
+    // Another volume has the name when the second round begins.
+    world["volumes"][0]["CreatedAfterLists"] = json!([1, new]);
+    let engine = World::of(&world, DOCKER).await;
+    let report = engine.remove(&target, items).await;
+    assert_eq!(removed(&report), [id("d")], "{report}");
+    assert_eq!(kept(&report)[0], (id("c").as_str(), "changed"));
+    assert_eq!(engine.changes().len(), 2, "{:?}", engine.changes());
+}
+
+#[tokio::test]
+async fn a_container_that_cannot_be_read_is_named() {
+    let late = container("d", "late", &[], &[]);
+    let mut world = world();
+    world["containers"] = json!([world["containers"][0], late]);
+    let of_docker = format!("/containers/{}/json=500", id("d"));
+    let of_podman = format!("/libpod/containers/{}/json=500", id("d"));
+    for (kind, bad) in [(DOCKER, &of_docker), (EngineKind::Podman, &of_podman)] {
+        let engine = World::of(&world, kind).await.with("--status", bad).await;
+        let plan = engine.engine.removal_plan(kind, &web()).await;
+        let error = plan.expect_err("nothing says what this one needs");
+        assert_eq!(error.container(), Some("late"));
+    }
+
+    // It comes while the other one stops: the volume that it may use is kept.
+    world["containers"][0]["OnStop"] = world["containers"][1].clone();
+    world["containers"] = json!([world["containers"][0]]);
+    let engine = World::of(&world, EngineKind::Podman).await;
+    let engine = engine.with("--status", &of_docker).await;
+    let items = vec![
+        confirmed(ItemKind::Container, id("c")),
+        confirmed(ItemKind::Volume, "data"),
+    ];
+    let report = engine.remove(&web(), items).await;
+    let data = json!({ "kind": "volume", "id": "data", "why": "not-read", "used_by": ["late"] });
+    assert_eq!(report["kept"], json!([data]), "{report}");
+}

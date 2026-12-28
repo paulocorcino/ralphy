@@ -14,6 +14,8 @@
 //! of an image. `GoneAfterLists` is after how many lists of the volumes another program
 //! removes that volume. `CreatedAfterLists` is after how many it is another one, and its
 //! `CreatedAt` then. `MovedTags` the ID of the image that a tag names by now.
+//! `TagsAfterLists` is after how many lists of the images it has other tags, and which.
+//! `OnHistory` is a container that comes while the history of that image is read.
 
 use std::fs::OpenOptions;
 use std::io;
@@ -26,7 +28,7 @@ use super::{fail, note, split_version, Asked};
 
 type Answer = (u16, Vec<u8>);
 
-const OWN: [&str; 14] = [
+const OWN: [&str; 16] = [
     "Inspect",
     "Libpod",
     "StopMs",
@@ -41,6 +43,8 @@ const OWN: [&str; 14] = [
     "Survives",
     "History",
     "MovedTags",
+    "TagsAfterLists",
+    "OnHistory",
 ];
 
 /// The answer to the request `line`, or `None` when it is about nothing of the world.
@@ -63,8 +67,10 @@ pub(super) fn answer(asked: &Asked, line: &str) -> Option<Answer> {
         "GET" if is_podman => podman(world, path),
         "GET" => {
             let answer = read(world, path, asked.api == "1.40");
-            if path == "volumes" {
-                volumes_were_listed(world);
+            match path {
+                "volumes" => volumes_were_listed(world),
+                "images/json" => images_were_listed(world),
+                _ => container_came(world, path),
             }
             answer
         }
@@ -250,6 +256,33 @@ fn volumes_were_listed(world: &mut Value) {
         }
     }
     volumes.retain(|volume| at(volume, "/GoneAfterLists") != 0);
+}
+
+/// Another program gives an image other tags right after its last list.
+fn images_were_listed(world: &mut Value) {
+    for image in list_mut(world, "images").into_iter().flatten() {
+        let then = at(image, "/TagsAfterLists").clone();
+        if let Some(lists) = at(&then, "/0").as_u64() {
+            put(
+                image,
+                "TagsAfterLists",
+                json!([lists.saturating_sub(1), at(&then, "/1")]),
+            );
+            if lists == 1 {
+                put(image, "RepoTags", at(&then, "/1").clone());
+            }
+        }
+    }
+}
+
+/// Another program makes a container while the history at `path` is read.
+fn container_came(world: &mut Value, path: &str) {
+    let image = path.strip_prefix("images/");
+    let image = image.and_then(|path| find(world, "images", path.strip_suffix("/history")?));
+    let new = image.map_or(Value::Null, |image| at(image, "/OnHistory").clone());
+    if let Some(containers) = list_mut(world, "containers").filter(|_| !new.is_null()) {
+        containers.push(new);
+    }
 }
 
 /// One object. The inspect answer of a container is its `Inspect` with its mounts.

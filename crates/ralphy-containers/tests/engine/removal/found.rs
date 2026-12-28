@@ -1,6 +1,8 @@
 //! A name or a tag that leads the engine to another object than the confirmed one.
 
-use ralphy_containers::{ConfirmedItem, EngineKind, ItemKind, RemovalTarget};
+use std::time::Duration;
+
+use ralphy_containers::{ConfirmedItem, EngineKind, ItemKind, Limits, RemovalTarget};
 use serde_json::{json, Value};
 
 use super::{confirmed, confirmed_image, id, image, kept, removed, volume, web, world, World};
@@ -33,6 +35,7 @@ async fn a_volume_whose_name_is_the_start_of_another_one_goes_alone() {
         let report = engine.remove(&web(), web_and_data()).await;
         assert_eq!(removed(&report), [id("c"), "data".to_owned()], "{report}");
         assert_eq!(report.get("gone_too"), None);
+        assert_eq!(report.get("alike_unchecked"), None);
         assert_eq!(engine.left(), ["shop", other]);
     }
 }
@@ -85,6 +88,36 @@ async fn a_volume_that_goes_between_the_check_and_the_call_is_told() {
     items[1].id = "a_b".to_owned();
     let report = engine.remove(&web(), items).await;
     assert_eq!(report["gone_too"], json!(["A-b2"]), "{report}");
+}
+
+#[tokio::test]
+async fn a_look_for_the_others_that_ends_early_is_told() {
+    let short = Duration::from_millis(3_000);
+    let fails = Limits {
+        call: short,
+        ..Limits::default()
+    };
+    let is_cut = Limits {
+        longest_operation: short,
+        ..Limits::default()
+    };
+    // The fourth list is the one after the call.
+    for (limits, other, said) in [
+        (fails, "data_backup", Some(&json!(true))),
+        (is_cut, "data_backup", Some(&json!(true))),
+        // Podman never takes this one for it, so nobody looks.
+        (is_cut, "my_data", None),
+    ] {
+        let mut world = world();
+        world["volumes"] = json!([volume("data", &json!({})), volume(other, &json!({}))]);
+        let engine = World::within(&world, PODMAN, &limits).await;
+        let engine = engine.with("--silent-at", "/volumes=4").await;
+        let report = engine.remove(&web(), web_and_data()).await;
+        assert_eq!(removed(&report), [id("c"), "data".to_owned()], "{report}");
+        assert_eq!(report["unknown"], json!([]));
+        assert_eq!(report.get("alike_unchecked"), said);
+        assert_eq!(report.get("gone_too"), None);
+    }
 }
 
 #[tokio::test]
@@ -154,6 +187,20 @@ async fn a_tag_that_names_another_image_by_now_stays() {
     world["images"][0]["MovedTags"] = json!({ "b:1": format!("sha256:{}", id("2")) });
     let engine = World::of(&world, DOCKER).await;
     let report = engine.remove(&target, items()).await;
+    assert_eq!(kept(&report), [(id("1").as_str(), "changed")]);
+    assert_eq!(engine.changes(), Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn an_image_that_got_a_tag_before_its_step_is_kept_whole() {
+    let mut world = world();
+    world["containers"] = json!([]);
+    world["images"] = json!([image("1", &["a:1", "b:1"], "")]);
+    world["images"][0]["TagsAfterLists"] = json!([1, ["a:1", "b:1", "c:1"]]);
+    let target = RemovalTarget::Image(id("1"));
+    let engine = World::of(&world, DOCKER).await;
+    let items = vec![confirmed_image("1", &["a:1", "b:1"])];
+    let report = engine.remove(&target, items).await;
     assert_eq!(kept(&report), [(id("1").as_str(), "changed")]);
     assert_eq!(engine.changes(), Vec::<String>::new());
 }

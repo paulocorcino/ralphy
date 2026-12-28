@@ -1,0 +1,16 @@
+{
+  "container": "web",
+  "engine_text": "it is broken",
+  "failure": {
+    "code": "containers-engine-refused",
+    "details": {
+      "status": "500"
+    },
+    "domain": "daemon",
+    "text": {
+      "cause": "the engine refused it with error 500"
+    }
+  },
+  "message": "the engine refused it with error 500",
+  "status": "error"
+}

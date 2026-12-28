@@ -489,6 +489,7 @@ button.container-row {
 .containers-removal-result p {
   overflow-wrap: anywhere;
 }
+.containers-removal-unchecked,
 .containers-removal-unknown {
   color: var(--warn);
 }

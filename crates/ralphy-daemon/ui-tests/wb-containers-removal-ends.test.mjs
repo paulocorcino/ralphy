@@ -108,6 +108,8 @@ test("a removal is not called nothing while something may be gone", async (t) =>
   for (const [more, said] of [
     [{ unknown: [item] }, ""],
     [{ kept: [{ ...item, why: "refused", tags_gone: ["app:1"] }] }, ""],
+    [{ kept: [{ ...item, why: "refused" }], gone_too: ["app_data"] }, ""],
+    [{ kept: [{ ...item, why: "refused" }], alike_unchecked: true }, ""],
     [{ kept: [{ ...item, why: "refused" }] }, "Nothing was removed."],
   ]) {
     const d = await openOnContainer(t);
@@ -127,6 +129,7 @@ test("a volume that is gone too is told", async (t) => {
   await d.click("containers-removal-confirm");
   assert.equal(valueIn(d.removal, "removalOpen"), true, "the dialog stays for it");
   assert.deepEqual(valueIn(d.removal, "lost()"), ["Volume shop_data_backup is gone too."]);
+  assert.equal(valueIn(d.removal, "unchecked()"), "", "they were looked for");
   assert.deepEqual(d.focused.slice(before), ["cancel"], "Remove is gone, so Close has the focus");
 
   await d.click("containers-removal-cancel");
@@ -138,6 +141,52 @@ test("a volume that is gone too is told", async (t) => {
   reply.arrive(answer);
   await flush();
   assert.deepEqual(d.toasts, ["shop-db-1: 1 removed. Volume shop_data_backup is gone too."]);
+});
+
+test("volumes that could not be looked for are told", async (t) => {
+  const d = await openOnContainer(t);
+  const answer = fixture("engine.compose.remove--alike-unchecked");
+  await d.more();
+  d.page.answer = answer;
+  await d.click("containers-removal-confirm");
+  const line = "Could not check the volumes with a similar name.";
+  assert.equal(valueIn(d.removal, "removalOpen"), true, "the dialog stays for it");
+  assert.equal(valueIn(d.removal, binding(PART, "containers-removal-unchecked", "x-text")), line);
+
+  await d.click("containers-removal-cancel");
+  await d.more();
+  const reply = pending();
+  d.page.answer = reply.waits;
+  await d.click("containers-removal-confirm");
+  await d.click("containers-removal-cancel");
+  reply.arrive(answer);
+  await flush();
+  assert.deepEqual(d.toasts, [`shop-db-1: 1 removed. ${line}`]);
+});
+
+test("a container that cannot be read is named", async (t) => {
+  const d = await openOnContainer(t, fixture("api-containers-removal--unread"));
+  await d.more();
+  assert.equal(valueIn(d.removal, "notice"), "Could not read container web.");
+  d.page.plan = containerPlan(d.id);
+  await d.click("containers-removal-cancel");
+  await d.more();
+  d.page.answer = fixture("engine.compose.remove--unread");
+  await d.click("containers-removal-confirm");
+  const failure = valueIn(d.removal, "failure");
+  assert.ok(failure.startsWith("Could not remove it: ") && failure.endsWith(". Could not read container web."), failure);
+
+  const kept = { kind: "volume", id: "shop_data", why: "not-read" };
+  for (const [more, said] of [
+    [{ used_by: ["late"] }, "container late could not be read"],
+    [{}, "the engine could not be read"],
+  ]) {
+    await d.click("containers-removal-cancel");
+    await d.more();
+    d.page.answer = { status: "ok", removed: [], kept: [{ ...kept, ...more }] };
+    await d.click("containers-removal-confirm");
+    assert.equal(valueIn(d.removal, "kept()")[0].text, `Volume shop_data was kept: ${said}.`);
+  }
 });
 
 test("a kind or a reason that the page does not know is never sent", async (t) => {
@@ -163,7 +212,19 @@ test("a kind or a reason that the page does not know is never sent", async (t) =
   await d.open(targetOf("c"));
   assert.deepEqual([d.confirmOff(), d.summary()], [true, ""]);
   assert.equal(d.rows()[2], "[ ]! Object s1 · this page cannot remove it");
-  assert.equal(valueIn(d.removal, "refused()"), "Update Ralphy on this computer to remove this.");
+  const update = "Update Ralphy on this computer to remove this.";
+  assert.equal(valueIn(d.removal, "refused()"), update);
+
+  // One that goes along with the container goes only when that one does.
+  for (const [taker, off, said] of [
+    [id, true, update],
+    [HEX, false, ""],
+  ]) {
+    page.plan = plan({ offered: false, why: "goes-with-container", goes_with: taker });
+    await d.open(targetOf("c"));
+    assert.deepEqual([d.confirmOff(), valueIn(d.removal, "refused()")], [off, said]);
+    assert.equal(d.rows()[2], "[ ]! Object s1 · this page cannot remove it");
+  }
 });
 
 test("a volume whose maker is not known is with the named ones", async (t) => {

@@ -213,8 +213,10 @@ const NOT_PEER_REPLIES: &[(&str, &str, &str)] = &[
 /// nothing. `created` of a volume, `several_folders` of a plan, and `stopped` and `tags_gone`
 /// of an unknown item are optional: without them the page sends no time and shows no line.
 /// `gone_too` of a removal is optional: without it the page tells of no other volume. No release
-/// had the plan, so its reasons change with no raise.
-const PEER_REPLY_PIN: (u32, u64) = (7, 0x77c3_ee0c_0041_3dac);
+/// had the plan, so its reasons change with no raise. `alike_unchecked` of a removal, and
+/// `container` of a removal and of a read that failed, are optional: without them the page has no
+/// line about the volumes with a similar name, and names no container.
+const PEER_REPLY_PIN: (u32, u64) = (7, 0x34c3_cd3f_0420_861f);
 
 /// Where `PEER_PROTOCOL_VERSION` is, from the repo root.
 const PEER_RS: &str = "crates/ralphy-daemon/src/peer.rs";

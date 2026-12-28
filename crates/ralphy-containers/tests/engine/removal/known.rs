@@ -93,3 +93,16 @@ async fn an_unknown_item_keeps_what_is_known_of_it() {
     let image = json!([{ "kind": "image", "id": id("1"), "tags_gone": ["b:1"] }]);
     assert_eq!(report["unknown"], image, "{report}");
 }
+
+#[tokio::test]
+async fn a_container_that_is_only_stopped_when_the_daemon_ends_is_kept() {
+    let engine = World::of(&world(), DOCKER).await;
+    let ends = || engine.changes().len() == 1;
+    let items = vec![confirmed(ItemKind::Container, id("c"))];
+    let report = engine.remove_until(&web(), items, &ends).await;
+    let container = json!({
+        "kind": "container", "id": id("c"), "why": "stopping", "stopped": true,
+    });
+    assert_eq!(report["kept"], json!([container]), "{report}");
+    assert_eq!(engine.changes().len(), 1, "{:?}", engine.changes());
+}

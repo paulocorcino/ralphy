@@ -80,13 +80,17 @@ const keepsData = (item: RemovalItem) =>
 
 type Asked = { target: RemovalTarget; items: RemovalItem[]; ticks: Ticks };
 
+/** Whether the engine takes `item` along with a ticked one. */
+function goesAlong(item: RemovalItem, asked: Asked): boolean {
+  if (item.goes_with === undefined) return false;
+  const taker = asked.items.find((one) => one.id === item.goes_with && one !== item);
+  return taker !== undefined && isTicked(taker, asked);
+}
+
 function isTicked(item: RemovalItem, asked: Asked): boolean {
-  if (item.goes_with !== undefined) {
-    // What the engine takes with another item goes when that one goes.
-    const taker = asked.items.find((one) => one.id === item.goes_with && one !== item);
-    return taker !== undefined && isTicked(taker, asked);
-  }
-  if (!item.offered || !isKnown(item)) return false;
+  if (!isKnown(item)) return false;
+  if (item.goes_with !== undefined) return goesAlong(item, asked);
+  if (!item.offered) return false;
   return isOwn(asked.target, item) || (asked.ticks[keyOfItem(item)] ?? item.selected);
 }
 
@@ -121,7 +125,7 @@ const WHY: Partial<Record<string, (by: string) => string>> = {
   "not-part": () => "it is not part of this",
   changed: () => "it changed",
   refused: () => "the engine refused it",
-  "not-read": () => "the engine could not be read",
+  "not-read": (by) => `${by === "" ? "the engine" : `container ${by}`} could not be read`,
   "history-not-read": () => "some images could not be read",
   "no-program": () => "the program of the engine is missing",
   "no-time": () => "there was not enough time",
@@ -211,7 +215,8 @@ function goingText(going: RemovalItem[]): string {
 const goingOf = (asked: Asked) => asked.items.filter((item) => isTicked(item, asked));
 
 /** Whether the plan would remove a thing that this page cannot name. */
-const hasUnknown = ({ items }: Asked) => items.some((item) => item.selected && !isKnown(item));
+const hasUnknown = (asked: Asked) =>
+  asked.items.some((item) => !isKnown(item) && (item.selected || goesAlong(item, asked)));
 
 /** Whether there is something to remove: a container that stays keeps the rest too. */
 export function canConfirm(asked: Asked): boolean {
@@ -255,6 +260,8 @@ export type Outcome = {
   unknown: string[];
   /** The volumes that nobody asked for. */
   lost: string[];
+  /** Why more may be gone than that, or "". */
+  unchecked: string;
   /** "2 removed, 1 kept". */
   counts: string;
 };
@@ -286,12 +293,16 @@ function keptLine(items: RemovalItem[], item: KeptItem): KeptLine {
 }
 
 /** "Nothing was removed." only when that is certain. */
-function goneText(items: RemovalItem[], { removed = [], kept = [], unknown = [] }: RemovalReply) {
+function goneText(items: RemovalItem[], reply: RemovalReply) {
+  const { removed = [], kept = [] } = reply;
   if (removed.length > 0) return `Removed: ${removed.map((i) => nameIn(items, i)).join(", ")}.`;
-  const isSure =
-    unknown.length === 0 && kept.every(({ tags_gone: tags = [] }) => tags.length === 0);
+  const isSure = !hasMore(reply) && kept.every(({ tags_gone: tags = [] }) => tags.length === 0);
   return isSure ? "Nothing was removed." : "";
 }
+
+/** Whether more is gone, or may be, than what the operator confirmed. */
+const hasMore = ({ unknown = [], gone_too: lost = [], alike_unchecked }: RemovalReply) =>
+  unknown.length > 0 || lost.length > 0 || alike_unchecked === true;
 
 const countsText = ({ removed = [], kept = [], unknown = [] }: RemovalReply) =>
   [
@@ -302,15 +313,18 @@ const countsText = ({ removed = [], kept = [], unknown = [] }: RemovalReply) =>
     .filter((part) => part !== "")
     .join(", ");
 
+const UNCHECKED = "Could not check the volumes with a similar name.";
+
 /** `null` when every confirmed item is gone, and nothing else is. */
 export function outcomeOf(items: RemovalItem[], reply: RemovalReply): Outcome | null {
   const { kept = [], unknown = [], gone_too: lost = [] } = reply;
-  if (kept.length === 0 && unknown.length === 0 && lost.length === 0) return null;
+  if (kept.length === 0 && !hasMore(reply)) return null;
   return {
     gone: goneText(items, reply),
     kept: kept.map((item) => keptLine(items, item)),
     unknown: unknown.map((item) => withDone(`${nameIn(items, item)} may be gone.`, item)),
     lost: lost.map((name) => `Volume ${volumeName(name)} is gone too.`),
+    unchecked: reply.alike_unchecked === true ? UNCHECKED : "",
     counts: countsText(reply),
   };
 }
@@ -319,5 +333,6 @@ export function outcomeOf(items: RemovalItem[], reply: RemovalReply): Outcome | 
 export function endText(name: string, cause: string | null, outcome: Outcome | null): string {
   if (cause !== null) return `${name}: ${cause}`;
   if (outcome === null) return `Removed ${name}.`;
-  return [`${name}: ${outcome.counts}.`, ...outcome.lost].join(" ");
+  const more = outcome.unchecked === "" ? outcome.lost : [...outcome.lost, outcome.unchecked];
+  return [`${name}: ${outcome.counts}.`, ...more].join(" ");
 }

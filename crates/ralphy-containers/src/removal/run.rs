@@ -118,6 +118,7 @@ impl Run<'_> {
         }
         Outcome::Kept(Kept {
             text: error.text().cloned(),
+            used_by: error.container().map(str::to_owned).into_iter().collect(),
             ..KeptWhy::NotRead.into()
         })
     }

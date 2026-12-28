@@ -20,6 +20,8 @@ pub(crate) struct NotDone {
     pub(crate) text: Option<EngineText>,
     /// A restart stopped the container and did not start it again.
     pub(crate) left_stopped: bool,
+    /// The name of the container that a removal could not read.
+    pub(crate) container: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -67,6 +69,7 @@ impl From<Why> for NotDone {
             why,
             text: None,
             left_stopped: false,
+            container: None,
         }
     }
 }
@@ -77,6 +80,7 @@ impl From<EngineError> for NotDone {
             why: error.cause().into(),
             text: error.text().cloned(),
             left_stopped: error.is_left_stopped(),
+            container: error.container().map(str::to_owned),
         }
     }
 }
@@ -170,9 +174,8 @@ impl Containers {
         match self.client(id).await {
             Ok(Some((row, Ok(client)))) => Ok((row, client)),
             Ok(Some((_, Err(failure)))) => Err(NotDone {
-                why: Why::NotReachable,
                 text: failure.engine_text,
-                left_stopped: false,
+                ..Why::NotReachable.into()
             }),
             Ok(None) => Err(Why::NoEngine.into()),
             Err(error) => {

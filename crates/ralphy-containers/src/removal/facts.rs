@@ -9,6 +9,7 @@ use futures_util::stream::{self, StreamExt as _, TryStreamExt as _};
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
 
+use super::blocked::container_name;
 use super::seen::{volumes_of, Seen};
 use super::volumes::is_volume_name;
 use super::RemovalTarget;
@@ -59,12 +60,13 @@ impl Engine {
     ) -> Result<(), EngineError> {
         let known = &seen.facts.inspected;
         let asked = seen.containers.iter().filter(|one| is_asked(one));
-        let ids = asked.filter_map(|one| one.id.clone());
-        let new = ids.filter(|id| !known.contains_key(id));
+        let ids = asked.filter_map(|one| Some((one.id.clone()?, container_name(one))));
+        let new = ids.filter(|(id, _)| !known.contains_key(id));
         // Collected first: a lazy `map` over borrows makes a future that is not `Send`.
         let read: Vec<_> = new
-            .map(async |id: String| {
-                let found = if_there(self.inspect(&id).await)?;
+            .map(async |(id, name): (String, String)| {
+                let found = if_there(self.inspect(&id).await);
+                let found = found.map_err(|error| error.of_container(name))?;
                 Ok::<_, EngineError>((id, found))
             })
             .collect();
@@ -121,27 +123,38 @@ impl Engine {
     ) -> Result<(), EngineError> {
         let ids = seen.containers.iter().filter_map(|one| one.id.clone());
         let new = ids.filter(|id| !seen.facts.podman.contains_key(id));
-        let containers = self.podman_objects(new.collect(), of_container).await?;
+        let containers = self.podman_objects(new.collect(), of_container).await;
+        let containers = containers.map_err(|(id, error)| {
+            let mut listed = seen.containers.iter();
+            match listed.find(|one| one.id.as_ref() == Some(&id)) {
+                Some(one) => error.of_container(container_name(one)),
+                None => error,
+            }
+        })?;
         seen.facts.podman.extend(containers);
         let own = seen.of(target).flat_map(volumes_of);
         let names: HashSet<&str> = own.filter(|name| is_volume_name(name)).collect();
         let names = names.into_iter().map(str::to_owned).collect();
-        seen.podman_volumes = self.podman_objects(names, of_volume).await?;
+        let volumes = self.podman_objects(names, of_volume).await;
+        seen.podman_volumes = volumes.map_err(|(_, error)| error)?;
         Ok(())
     }
 
-    /// The objects `ids` that are there, as the own API of Podman gives them.
+    /// The objects `ids` that are there, as the own API of Podman gives them. An error
+    /// comes with the ID of its object.
     async fn podman_objects<T: DeserializeOwned>(
         &self,
         ids: Vec<String>,
         path_of: fn(&str) -> Option<String>,
-    ) -> Result<HashMap<String, T>, EngineError> {
+    ) -> Result<HashMap<String, T>, (String, EngineError)> {
         let read: Vec<_> = ids
             .into_iter()
-            .map(async |id: String| {
-                let found = if_there(self.podman_object(&id, path_of).await)?;
-                Ok::<_, EngineError>(found.map(|found| (id, found)))
-            })
+            .map(
+                async |id: String| match if_there(self.podman_object(&id, path_of).await) {
+                    Ok(found) => Ok(found.map(|found| (id, found))),
+                    Err(error) => Err((id, error)),
+                },
+            )
             .collect();
         let read: Vec<_> = stream::iter(read).buffered(AT_ONCE).try_collect().await?;
         Ok(read.into_iter().flatten().collect())

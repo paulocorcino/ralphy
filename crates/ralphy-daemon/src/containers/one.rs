@@ -41,17 +41,20 @@ pub(crate) struct Failure {
     code: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) engine_text: Option<EngineText>,
+    /// The name of the container that the read failed on.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    container: Option<String>,
 }
 
-impl<T> From<EngineAnswer> for OneRead<T> {
+impl From<EngineAnswer> for Failure {
     fn from(answer: EngineAnswer) -> Self {
-        let failure = Failure {
+        Self {
             state: answer.state,
             reason: answer.reason,
             code: answer.code,
             engine_text: answer.engine_text,
-        };
-        Self::NotRead { failure }
+            container: None,
+        }
     }
 }
 
@@ -111,7 +114,10 @@ impl Containers {
         }
         let (row, client) = match self.client(engine).await? {
             Some((row, Ok(client))) => (row, client),
-            Some((_, Err(failure))) => return Ok((*failure).into()),
+            Some((_, Err(failure))) => {
+                let failure = (*failure).into();
+                return Ok(OneRead::NotRead { failure });
+            }
             None => return Ok(OneRead::NoEngine),
         };
         let Some(kind) = row.kind() else {
@@ -120,7 +126,14 @@ impl Containers {
         Ok(match read(kind, &client).await {
             Ok(read) => OneRead::Ready(read),
             Err(error) if is_gone(&error) => OneRead::NoContainer,
-            Err(error) => row.unread(error).into(),
+            Err(error) => {
+                let container = error.container().map(str::to_owned);
+                let failure = Failure {
+                    container,
+                    ..row.unread(error).into()
+                };
+                OneRead::NotRead { failure }
+            }
         })
     }
 

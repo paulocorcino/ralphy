@@ -27,6 +27,7 @@
               <template x-for="l in lost()" :key="l">
                 <p class="containers-removal-lost-too" x-text="l"></p>
               </template>
+              <p class="containers-removal-unchecked" x-show="unchecked()" x-text="unchecked()"></p>
               <p class="containers-removal-gone" x-show="gone()" x-text="gone()"></p>
               <template x-for="k in kept()" :key="k.key">
                 <div class="more-line">

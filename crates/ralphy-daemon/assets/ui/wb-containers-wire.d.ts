@@ -212,6 +212,8 @@ export type ReadFailure = {
   code?: string;
   /** As that of an engine. */
   engine_text?: string;
+  /** The name of the container that the read failed on. */
+  container?: string;
 };
 
 /** The reply names what was asked, so a late one is told from the current one. */

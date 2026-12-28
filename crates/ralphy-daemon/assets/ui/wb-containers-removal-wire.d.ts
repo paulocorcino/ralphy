@@ -79,5 +79,9 @@ export type RemovalReply = DaemonReply & {
   unknown?: LeftItem[];
   /** The volumes that were gone too after the removal of one whose name starts theirs. */
   gone_too?: string[];
+  /** The volumes of `gone_too` could not be looked for, so one may be gone. */
+  alike_unchecked?: boolean;
   engine_text?: string;
+  /** The container that could not be read, so that nothing was removed. */
+  container?: string;
 };
