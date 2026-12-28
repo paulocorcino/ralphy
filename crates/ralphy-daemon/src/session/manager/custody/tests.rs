@@ -6,7 +6,7 @@ use super::*;
 use crate::session::screen::{Screen, SCROLLBACK_LINES};
 use crate::session::{console_spec, SessionManager};
 
-fn store() -> (tempfile::TempDir, PathBuf) {
+pub(super) fn store() -> (tempfile::TempDir, PathBuf) {
     let dir = tempfile::tempdir().expect("temp dir");
     let ids = dir.path().join("daemon-session-id");
     (dir, ids)
@@ -21,7 +21,7 @@ fn read_record(ids: &Path) -> File {
     serde_json::from_str(&text).expect("the record parses")
 }
 
-fn spawn(manager: &Arc<SessionManager>) -> SessionId {
+pub(super) fn spawn(manager: &Arc<SessionManager>) -> SessionId {
     let spec = console_spec(std::env::temp_dir(), 24, 80, None);
     let (id, _att) = manager
         .spawn_attached(
@@ -159,9 +159,10 @@ fn a_child_that_waits() {
     std::thread::sleep(Duration::from_secs(60));
 }
 
-fn orphan(pid: u32, created: u64) -> Entry {
+pub(super) fn orphan(pid: u32, created: u64) -> Entry {
     Entry {
         record: Some("rec-1".to_owned()),
+        desk: None,
         session: 7,
         repo: "owner/r".to_owned(),
         agent: "claude".to_owned(),
@@ -352,7 +353,7 @@ async fn a_new_launch_takes_the_entry_of_its_desk_record() {
     );
 }
 
-fn desk_with(ids: &Path, records: &[&str]) -> PathBuf {
+pub(super) fn desk_with(ids: &Path, records: &[&str]) -> PathBuf {
     let window = |id: &&str| {
         serde_json::json!({
             "id": id, "kind": "agent", "repo": "owner/r", "agent": "claude",

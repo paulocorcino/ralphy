@@ -374,6 +374,7 @@ fn peer_session_query_forwards_each_shape() {
 #[test]
 fn session_query_name_is_cut_to_40_and_empty_is_absent() {
     let query = |name: Option<String>| SessionQuery {
+        desk: None,
         daemon: None,
         repo: Some("x".into()),
         agent: Some("claude".into()),

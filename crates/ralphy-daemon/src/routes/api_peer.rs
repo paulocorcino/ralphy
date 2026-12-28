@@ -369,4 +369,7 @@ pub(crate) fn peer_routes(s: &RouterShared) -> Router {
                 }
             }),
         )
+        .merge(desk_records::desk_records_routes(s))
 }
+
+mod desk_records;

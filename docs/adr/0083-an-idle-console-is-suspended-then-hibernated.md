@@ -18,6 +18,7 @@ Amendment of 2026-12-23 (2) below: the idle-time trigger, and it comes before th
 Amendment of 2026-12-23 (3) below: the operator deactivates every idle console together.
 Amendment of 2026-12-24 below: the page says less about the automatic sleep.
 Amendment of 2026-12-28 below: the daemon also starts the consoles that were active when it stopped.
+Amendment of 2026-12-28 (2) below: a peer keeps the consoles of the desk of another daemon.
 
 Amends ADR-0051 (an **ADE session** has a state besides live and gone),
 ADR-0050 (the page no longer relaunches a free console when it loads; the
@@ -1371,3 +1372,57 @@ still does.
 - D6, D10, 2026-12-28: not checked by code: behavior, pinned by the tests of
   the start-up pass, of a stop, and of the setting; the systemd unit by the
   test of its text.
+
+## Amendment 2026-12-28 (2) — a console on the desk of another daemon
+
+Changes D6. The rules not named here stay. Issue #1588.
+
+**Context.** A console that a page opens on a peer has its desk record on the
+daemon of the page, and its entry in the custody record of the peer. A start of
+the peer kept only the ended entries of its own desk, so it removed that entry,
+and Start opened a new conversation.
+
+**What was measured on 2026-12-28** (Windows 11, two daemons with their own
+stores, a stand-in for Claude Code; before the change):
+
+| Case | Entry after the start of the peer | Start |
+| --- | --- | --- |
+| A clean stop of the peer | removed | a new conversation |
+| The peer was killed | removed | a new conversation |
+| The record also on the desk of the peer | kept | the same conversation |
+| The console closed in the page while the peer was off | removed | none |
+
+The last row was right only because the start removed every such entry.
+
+**D6, changed. An entry names the daemon whose desk has its record.** The
+daemon that relays a launch for a desk record sends its id with it. An entry
+without that id belongs to the desk of the daemon that hosts the console.
+
+- *A start* keeps the ended entries of its own desk, as before, and those of
+  other desks, without the mark *still to start*: only the daemon that has the
+  desk starts its consoles.
+- *The daemon that has the desk tells each peer its records* every minute, and
+  when a record leaves the desk. The peer removes each ended entry of that
+  daemon that is not in the list, with its saved screen. So a console that was
+  closed while the peer was off is removed when both run again. A desk that
+  cannot be read is not told.
+- *A limit.* A start keeps the 120 newest ended entries of other desks, which is
+  four full desks: a daemon that never comes back cannot close its consoles.
+
+The peer protocol version does not rise: an older peer ignores the id and
+answers 404 to the list. An entry written before this change has no id, so the
+first start of the new version still removes it.
+
+**Considered options, added.**
+
+- **Remove nothing at a start.** A console closed while the peer was off would
+  stay for ever.
+- **The peer asks the other daemon for its desk.** A peer does not always know
+  the daemon that dials it, and cannot always reach it (ADR-0067).
+- **Keep the closes that did not arrive and send them later.** The list needs no
+  queue on disk, and a list that is lost is repaired by the next one.
+
+**Compliance, added.**
+
+- D6, the desk of another daemon: not checked by code: behavior, pinned by the
+  tests of the start-up pass, of the list, and of two daemons.
