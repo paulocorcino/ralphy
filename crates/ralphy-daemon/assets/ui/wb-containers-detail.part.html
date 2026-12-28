@@ -72,12 +72,13 @@
               <template x-for="f in facts()" :key="f.label">
                 <div>
                   <dt x-text="f.label"></dt>
-                  <dd><span x-text="f.text"></span>
+                  <dd :class="{ 'containers-sideways': f.code }"><span x-text="f.text"></span>
                     <button type="button" class="btn containers-code-logs" x-show="f.logs" @click="viewLogs()">View logs</button></dd>
                 </div>
               </template>
             </dl>
             <h3 x-show="mounts().length">Mounts</h3>
+            <div class="containers-sideways">
             <table class="containers-mounts" x-show="mounts().length">
               <thead>
                 <tr><th>Source</th><th>In the container</th><th>Mode</th></tr>
@@ -92,6 +93,7 @@
                 </template>
               </tbody>
             </table>
+            </div>
             <h3 x-show="environment().length">Environment</h3>
             <dl class="containers-kv containers-env">
               <template x-for="v in environment()" :key="v.name">
@@ -299,6 +301,10 @@
               <label class="containers-logs-check">
                 <input type="checkbox" class="containers-logs-times" :checked="timestamps" @change="toggleTimes()">
                 Time
+              </label>
+              <label class="containers-logs-check">
+                <input type="checkbox" class="containers-logs-wrap" :checked="wraps" @change="toggleWrap()">
+                Wrap
               </label>
               <div class="containers-logs-find" role="search">
                 <input type="search" class="text-field containers-logs-search" placeholder="Search these lines"

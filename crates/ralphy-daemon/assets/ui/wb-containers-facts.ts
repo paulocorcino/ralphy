@@ -23,8 +23,8 @@ export const READING = "Reading the container…";
 /** A container that ends this soon after its start did not work. */
 const SOON_S = 10;
 
-/** `logs`: the row has a button that opens the log. */
-export type Fact = { label: string; text: string; logs: boolean };
+/** `logs`: the row has a button that opens the log. `code`: its lines do not wrap. */
+export type Fact = { label: string; text: string; logs: boolean; code: boolean };
 
 /** The size of a volume, an image or one of its layers, which can be of some bytes. */
 export const sizeText = (bytes: number | null) => (bytes === null ? DASH : memorySize(bytes));
@@ -116,7 +116,11 @@ export function factsOf(detail: ContainerDetail, values: RevealedValues | null =
   const logs = badEnd(detail);
   return facts
     .filter((fact) => fact.text !== "")
-    .map((fact) => ({ ...fact, logs: logs && fact.label === "Ended" }));
+    .map((fact) => ({
+      ...fact,
+      logs: logs && fact.label === "Ended",
+      code: fact.label === "Command",
+    }));
 }
 
 export function mountOf(mount: ContainerMount, values: RevealedValues | null) {

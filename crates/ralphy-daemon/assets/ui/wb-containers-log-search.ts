@@ -54,6 +54,17 @@ function wordsIn(lines: readonly DrawnLine[], query: string): Range[] {
   });
 }
 
+/** Scrolls `box` to `line`, and sideways when its first word of `query` is not in view. */
+export function showLine(box: HTMLElement, line: DrawnLine, query: string) {
+  box.scrollTop = line.node.offsetTop - box.clientHeight / 2;
+  const word = wordsIn([line], query)[0]?.getBoundingClientRect();
+  if (word === undefined) return;
+  const { left, right } = box.getBoundingClientRect();
+  if (word.left < left || word.right > right) {
+    box.scrollLeft += word.left - left - box.clientWidth / 2;
+  }
+}
+
 /** Marks the current line and the words of `query`. A browser with no highlight
     registry marks only the line. */
 export function markMatches(lines: readonly DrawnLine[], query: string, current: number | null) {
