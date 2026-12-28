@@ -36,8 +36,8 @@ mod token;
 
 pub(crate) use boot::token_at_boot;
 pub(crate) use host::host_name;
-pub(crate) use host::normalize_declared;
 use host::{allowed_host_set, declared_host_set, host_eq, origin_host};
+pub(crate) use host::{normalize_declared, Front};
 pub(crate) use policy::set_marker;
 pub use policy::{
     compute_policy, has_public_name_in, remote_images_enabled_in, remote_images_path_in,
@@ -184,8 +184,8 @@ impl AuthState {
         }
         // A DECLARED host is the operator's own front door and may be fronted by a
         // TLS-terminating reverse proxy (`tailscale serve`), which rewrites the
-        // scheme to https and drops the port to the scheme default — neither of
-        // which this listener can know. So declared hosts match on the host alone.
+        // scheme to https and drops the port to the scheme default. So declared
+        // hosts match on the host alone here, and `own_origin` checks the rest.
         // Derived spellings stay strict above: another app on a different port of
         // the same address is a different origin.
         let Some((scheme, authority)) = origin.split_once("://") else {
@@ -200,6 +200,18 @@ impl AuthState {
         }
         let name = host_name(authority);
         !name.is_empty() && self.declared_hosts.iter().any(|h| host_eq(h, name))
+    }
+
+    /// [`Self::same_origin`], and for a declared host also the port and scheme the browser
+    /// used: another service on another port of that name is another origin.
+    pub(crate) fn own_origin(&self, origin: Option<&str>, front: &Front<'_>) -> bool {
+        // Also behind an https front: dev tunnels rewrites `Origin` to this form.
+        let derived = |o: &str| {
+            let port = self.bound_addr.port();
+            let mut own = self.allowed_hosts.iter();
+            own.any(|h| o.eq_ignore_ascii_case(&format!("http://{}:{port}", origin_host(h))))
+        };
+        self.same_origin(origin) && origin.is_none_or(|o| derived(o) || front.serves(o))
     }
 
     /// Whether this request's `Host` names an address this daemon answers on.

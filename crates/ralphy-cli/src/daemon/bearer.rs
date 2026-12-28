@@ -4,7 +4,7 @@
 
 use std::sync::Once;
 
-use anyhow::Result;
+use anyhow::{bail, Result};
 use ralphy_daemon::auth;
 
 /// One command can ask the daemon many times, and warns once.
@@ -21,7 +21,19 @@ pub(crate) struct Bearer {
 
 /// The bearer for the daemon of this computer, whose token stays closed when it asks for none.
 fn of_this_computer() -> Bearer {
-    Bearer::of(auth::store_dir().and_then(|store| auth::loopback_token(&store)))
+    Bearer::of(auth::store_dir().and_then(|store| {
+        let token = auth::loopback_token(&store)?;
+        for_own_daemon(token, || super::describe::own_daemon_alive(&store))
+    }))
+}
+
+/// `token`, only while the daemon of the store runs: another account can hold its port, and
+/// would read the token.
+fn for_own_daemon(token: Option<String>, alive: impl FnOnce() -> bool) -> Result<Option<String>> {
+    if token.is_some() && !alive() {
+        bail!("the daemon does not run: start it with `ralphy daemon`");
+    }
+    Ok(token)
 }
 
 /// The reply of the daemon of this computer to `send`, and the bearer it came with. A daemon that
@@ -109,6 +121,15 @@ impl Bearer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_token_stays_closed_while_the_daemon_of_the_store_does_not_run() {
+        let token = || Some("stored".to_owned());
+        assert!(for_own_daemon(token(), || false).is_err());
+        assert_eq!(for_own_daemon(token(), || true).expect("open"), token());
+        // A daemon that asks for no token is asked without one, as before.
+        assert_eq!(for_own_daemon(None, || false).expect("open"), None);
+    }
 
     #[test]
     fn a_daemon_that_needs_the_token_names_why_it_does_not_open() {

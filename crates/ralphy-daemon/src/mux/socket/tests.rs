@@ -282,6 +282,34 @@ async fn a_revoked_login_opens_no_channel() {
     assert!(ended, "after the revoke the open ends the socket");
 }
 
+/// A console that is open already ends too: the page need not open anything.
+#[tokio::test]
+async fn a_revoked_login_ends_its_socket() {
+    let (_sessions_tx, sessions) = broadcast::channel(4);
+    let (_pushes_tx, pushes) = broadcast::channel(4);
+    let (_stop, shutdown) = watch::channel(false);
+    let auth = auth::AuthState::localhost();
+    let login = crate::cookie::LoginId::mint();
+    let board = presence_board::Shared::default();
+    let mut served = page(sessions, pushes, board, shutdown);
+    served.login = Login::of(Arc::clone(&auth), Some(login));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move { axum::serve(listener, one_page(served, None)).await });
+    let url = format!("ws://127.0.0.1:{port}/ws");
+    let (mut ws, _resp) = tokio_tungstenite::connect_async(url).await.unwrap();
+
+    let (_, beats, ended) = read_for(&mut ws, Duration::from_millis(2600)).await;
+    assert!(
+        beats >= 2 && !ended,
+        "the login holds: the socket stays open"
+    );
+    auth.revoke_login(login, crate::routes::now_unix())
+        .expect("revoke the login");
+    let (_, _, ended) = read_for(&mut ws, Duration::from_secs(5)).await;
+    assert!(ended, "the socket ends with its login");
+}
+
 /// The board's answer within `within`: whether the operator is present.
 async fn present_within(board: &presence_board::Shared, want: bool, within: Duration) -> bool {
     let deadline = Instant::now() + within;

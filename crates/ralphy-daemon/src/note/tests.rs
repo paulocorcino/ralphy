@@ -234,3 +234,15 @@ fn a_written_note_can_say_when_it_was_written() {
     assert_eq!(modified(root.path(), "../outside.note"), None);
     assert_eq!(modified(root.path(), ".ralphy/notes/a.txt"), None);
 }
+
+/// A repo can ship any file, or a link to one outside it, under a name a save could guess.
+#[test]
+fn a_save_leaves_every_other_file_of_the_folder_alone() {
+    let root = tempfile::tempdir().expect("a temp checkout");
+    let beside = root.path().join("todo.note.writing");
+    fs::write(&beside, b"mine").expect("a file");
+    write(root.path(), "todo.note", "text").expect("the note is saved");
+    assert_eq!(fs::read(&beside).expect("still there"), b"mine");
+    let left = fs::read_dir(root.path()).expect("the folder").count();
+    assert_eq!(left, 2, "no temporary file is left");
+}

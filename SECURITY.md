@@ -30,12 +30,13 @@ daemon beyond your own computer or run Ralphy on a public repository.
 - It listens on `127.0.0.1` by default. A bind to any other address does not
   start without a token.
 - Login is available with a TOTP code, and with an optional password.
-  Sessions expire. Logout and every change to the security settings end
-  every open session.
+  Sessions expire. A logout ends the session, and its open consoles stop
+  answering to it within a few seconds.
 - Turning off a security setting of the daemon (such as "Require login")
   needs a fresh TOTP code once one is set up.
 - Every request is checked for its Host and Origin, so another web page
-  cannot drive the daemon from your browser.
+  cannot drive the daemon from your browser. A page on another port of the
+  same host name counts as another web page.
 - The ADE can only call a fixed list of actions. Child processes get
   their arguments directly, never through a shell. Files are written only
   inside a registered project, and never inside `.git` or `.ralphy`.
@@ -111,5 +112,6 @@ checks the SHA-256 before it replaces the binary.
 - **Attacks from the internet on the daemon.** It is not built to face the
   internet directly.
 - **A compromised GitHub account, vendor account, or vendor service.**
-- **Encryption at rest.** Ralphy's files are plain files, protected by your
+- **Encryption at rest, for most files.** Ralphy seals its own secrets where
+  the platform allows it. Its other files are plain files, protected by your
   OS account.

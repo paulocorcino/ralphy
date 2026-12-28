@@ -33,6 +33,7 @@ import {
 } from "./wb-board-shown.ts";
 import { loadBoard } from "./wb-board-reading.ts";
 import { rowToIssue } from "./wb-board-read.ts";
+import { cleanMarkdown } from "./wb-html.ts";
 import { WBProject } from "./wb-project.ts";
 import { WBRun } from "./wb-runs.ts";
 import type { BoardIssue, BoardRow, ReadyPlan, RunPill, Timer } from "./wb-shell-types.d.ts";
@@ -136,7 +137,7 @@ export function wbBoard() {
     renderPlanDoc() {
       const held = this.openPlan();
       if (!held) return "";
-      return DOMPurify.sanitize(marked.parse(held.md));
+      return cleanMarkdown(held.md);
     },
     // The verdict is the runner's own test — zero open steps — not the
     // heading's claim.
@@ -375,7 +376,7 @@ export function wbBoard() {
 
     // An issue body / comment as sanitized markdown.
     renderIssueMd(src: string | null | undefined) {
-      return DOMPurify.sanitize(marked.parse((src ?? "") || "_(empty)_"));
+      return cleanMarkdown((src ?? "") || "_(empty)_");
     },
 
     // --- the one allowed mutation: labels ---------------------------------

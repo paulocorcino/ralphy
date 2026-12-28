@@ -224,6 +224,8 @@ declare var DOMPurify: {
       USE_PROFILES?: { svg?: boolean; svgFilters?: boolean; html?: boolean };
       FORCE_BODY?: boolean;
       ADD_TAGS?: string[];
+      FORBID_TAGS?: string[];
+      FORBID_ATTR?: string[];
     },
   ): string;
   addHook(

@@ -225,9 +225,14 @@ fn is_preview_file(req: &axum::extract::Request) -> bool {
 /// Whether the request comes from a page of another site, or names a host
 /// this daemon does not answer on.
 fn cross_site_refused(state: &auth::AuthState, headers: &header::HeaderMap) -> bool {
-    let origin = headers.get(header::ORIGIN).and_then(|v| v.to_str().ok());
-    let host = headers.get(header::HOST).and_then(|v| v.to_str().ok());
-    !state.same_origin(origin) || !state.host_allowed(host)
+    let named = |name: &str| headers.get(name).and_then(|v| v.to_str().ok());
+    let host = named("host");
+    let forwarded = named("x-forwarded-host").and_then(|v| v.split(',').next());
+    let front = auth::Front {
+        host: forwarded.map(str::trim).or(host),
+        https: request_is_https(headers),
+    };
+    !state.own_origin(named("origin"), &front) || !state.host_allowed(host)
 }
 
 /// The `Cookie` header of the request, when it is text.

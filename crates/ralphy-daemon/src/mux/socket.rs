@@ -59,9 +59,9 @@ pub(crate) struct Page {
 /// of the auth policy at its upgrade, and the login ID of its cookie.
 // ADR-0072 (a network client has no trust until it authenticates) and
 // ADR-0082 (one socket per page): the guard checks a request once, at the
-// upgrade, and a page socket lives on after a logout. Each `channel.open`
-// reads both again, so a page that was logged out launches nothing on its
-// old socket.
+// upgrade. Each `channel.open` and a timer read both again, so a
+// socket whose login ended launches nothing and ends with its channels.
+#[derive(Clone)]
 pub(crate) struct Login {
     auth: Arc<auth::AuthState>,
     epoch: u64,
@@ -124,6 +124,7 @@ async fn serve_with(socket: WebSocket, page: Page, liveness: Liveness) {
     } = page;
     let (sink, stream) = socket.split();
     let writer = Writer::start(sink);
+    let let_in = login.clone();
     let out = writer.channel(0);
     let (heard_tx, mut heard) = watch::channel(Instant::now());
     let reader = read::Reader::new(
@@ -136,6 +137,8 @@ async fn serve_with(socket: WebSocket, page: Page, liveness: Liveness) {
     let mut reader = tokio::spawn(read::read(stream, reader, heard_tx));
     let mut arms = Arms::new(sessions, pushes);
     let mut tick = tokio::time::interval(HEARTBEAT_EVERY);
+    // The guard has just checked the login, so the first check is one interval later.
+    let mut recheck = tokio::time::interval_at(Instant::now() + HEARTBEAT_EVERY, HEARTBEAT_EVERY);
     let mut ping = tokio::time::interval(liveness.ping_every);
     ping.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     // The first tick is at once: no ping on connect.
@@ -149,6 +152,7 @@ async fn serve_with(socket: WebSocket, page: Page, liveness: Liveness) {
             // dropped (its runtime is going away). Either way, stop.
             _ = shutdown.changed() => true,
             _ = tick.tick() => !page::send_presence(&out, &identity, start).await,
+            _ = recheck.tick() => let_in.changed(),
             _ = ping.tick() => !send_ping(&out).await,
             changed = heard.changed() => match changed {
                 Ok(()) => {

@@ -25,6 +25,8 @@ use encoding_rs::Encoding;
 use crate::confine::{self, ConfineError};
 use crate::textcodec;
 
+mod temp;
+
 /// A Write byte-op failure. `Confined` is a refused escape (traversal/symlink),
 /// surfaced verbatim (not masked to a miss like reads — a write-escape refusal
 /// confirms nothing); `Conflict` is create/rename onto an existing path;
@@ -305,10 +307,7 @@ pub fn write_encoded(
 /// already-confined directory.
 pub(crate) fn write_bytes(root: &Path, rel: &str, bytes: &[u8]) -> Result<(), WriteError> {
     let path = confine_outside_protected(root, rel)?;
-    let mut name = path.file_name().unwrap_or_default().to_os_string();
-    name.push(".writing");
-    let tmp = path.with_file_name(name);
-    std::fs::write(&tmp, bytes)
+    let tmp = temp::write_beside(&path, bytes)
         .map_err(|e| failed(WriteError::Io, "writing the temporary file", &e))?;
     if let Ok(()) = std::fs::rename(&tmp, &path) {
         Ok(())
