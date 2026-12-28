@@ -1,5 +1,6 @@
 //! The words of an engine in a reply (ADR-0105 D17). Only an operator session
-//! gets them: a machine client could write them to a log or relay them.
+//! gets them, from its own daemon or through a relay: another machine client could
+//! write them to a log.
 
 use ralphy_containers::EngineText;
 use serde_json::Value;
@@ -15,7 +16,7 @@ pub(crate) fn with_engine_text(mut reply: Value, text: Option<&EngineText>) -> V
 }
 
 impl View {
-    /// The same view for a machine client.
+    /// The same view for a caller that gets no such text.
     pub(crate) fn without_engine_text(mut self) -> Self {
         if let Self::On(engines) = &mut self {
             for engine in engines {
@@ -27,7 +28,7 @@ impl View {
 }
 
 impl Detail {
-    /// The same detail for a machine client.
+    /// The same detail for a caller that gets no such text.
     pub(crate) fn without_engine_text(mut self) -> Self {
         if let Self::NotRead { failure } = &mut self {
             failure.engine_text = None;

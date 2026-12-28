@@ -123,18 +123,27 @@ fn session_manager(
     }
 }
 
-/// The machine module; a page's meter dials the peers of `peers_dir` as this daemon.
-fn start_machine(
+/// The peers of `peers_dir`, dialed as this daemon, on the one set of shared
+/// subscriptions of the daemon.
+fn store_peers(
     peers_dir: PathBuf,
     (bound_port, identity): (u16, &identity::LiveIdentity),
-    sessions: &Arc<session::SessionManager>,
-) -> Arc<crate::machine::Machine> {
+) -> peer::subscription::StorePeers {
     let daemon_id = identity.current().map(|i| i.id.to_string());
     let me = peer::client::SelfRef {
         port: bound_port,
         daemon_id: daemon_id.as_deref().unwrap_or(""),
     };
-    crate::machine::Machine::start_native(peers_dir, me, Arc::downgrade(sessions))
+    peer::subscription::StorePeers::new(peers_dir, me)
+}
+
+/// The container engines of the daemon of `store`; a page also hears of those of `peers`.
+fn containers_with(
+    peers: &peer::subscription::StorePeers,
+    store: &Path,
+    engines: ralphy_containers::EngineSearch,
+) -> Arc<crate::containers::Containers> {
+    crate::containers::Containers::with_peers(store, engines, Some(peers.clone()))
 }
 
 /// The router, the push bus its `/ws` relays, and the cloud claim on this daemon.
@@ -196,20 +205,20 @@ fn build_router(
         &shutdown,
     );
     let audit = store_audit(&registry_path, &pushes);
-    let containers = crate::containers::Containers::new(&store_dir(&peers_dir), engines);
+    let store_peers = store_peers(peers_dir.clone(), (auth.bound_port(), &identity));
+    let containers = containers_with(&store_peers, &store_dir(&peers_dir), engines);
     let sessions = sessions
         .with_audit(Arc::clone(&audit))
         .with_shell_cleanup(containers.shell_cleanup());
     let sessions = sessions_saved_at_stop(sessions);
     sessions.end_left_shells();
     let push_bus = pushes.clone();
-    let bound_port = auth.bound_port();
     let shared = RouterShared {
-        machine: start_machine(peers_dir.clone(), (bound_port, &identity), &sessions),
+        machine: crate::machine::Machine::start_native(store_peers, Arc::downgrade(&sessions)),
         daemon_id: identity.current().map(|i| i.id.to_string()),
         identity,
         environment: peer::detect_environment(),
-        bound_port,
+        bound_port: auth.bound_port(),
         registry_path,
         peer_join: Arc::new(peer::join::PeerJoin::new(peers_dir.clone())),
         peers_dir,
@@ -241,7 +250,7 @@ fn build_router(
         cloud_claim: crate::main_claim::SharedClaim::default(),
         page_sockets,
         attention_every,
-        neighbors: neighbor_search(neighbor_ports, bound_port),
+        neighbors: neighbor_search(neighbor_ports, auth.bound_port()),
         quota: Arc::default(),
         usage_scan: Arc::new(UsageFlight::new(Duration::ZERO)),
         usage_memo: Arc::default(),

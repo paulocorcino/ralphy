@@ -1,6 +1,7 @@
 //! A free console in a project of a WSL peer: the peer lends its folder,
 //! and the shell runs on this computer through `wsl.exe` in that distro. A
-//! peer with no WSL distro is relayed instead.
+//! peer with no WSL distro is relayed instead, and so is a shell in a container
+//! of any peer: the engine is the peer's.
 
 use std::ffi::OsString;
 use std::path::Path;
@@ -8,14 +9,50 @@ use std::sync::Arc;
 
 use axum::http::StatusCode;
 
+use super::console_launch::failed;
 use super::join::{claim_for, hold, join};
 use super::refuse::Refusal;
 use super::traffic::Tab;
-use super::upgrade::{launch_record, relayed_record, Opened};
+use super::upgrade::{launch_record, relayed_record, Open, Opened};
 use super::{dial_peer, peer_session_open, Opening, PeerDial};
-use super::{SessionLabels, SessionQuery};
+use super::{EngineShell, SessionLabels, SessionQuery};
+use crate::audit::Actor;
 use crate::routes::audit_layer::SocketAudit;
-use crate::{fleet, peer, session};
+use crate::{fleet, peer, session, DaemonFailure};
+
+impl Open {
+    /// Open the shell `asked` on the peer `daemon`, which writes its audit line. The line
+    /// here is that of a shell that the peer did not get. A relay to this daemon is
+    /// refused: a peer never relays.
+    pub(super) async fn shell_on_peer(mut self, daemon: &str, asked: EngineShell) -> Opened {
+        let (peers, _rejected) = peer::read_peer_store(self.peers_dir.clone()).await;
+        let peer = peers.iter().find(|peer| peer.daemon_id == daemon);
+        let Some(peer) = peer.filter(|_| self.who.actor != Actor::Bearer) else {
+            return failed(DaemonFailure::ContainersBadTarget);
+        };
+        self.query.engine_shell = Some(asked.clone());
+        let who = self.who.clone();
+        let record = relayed_record(&self.query, "", daemon, &self.tab);
+        let dial = PeerDial {
+            peer,
+            fields: peer_session_open(&self.query, ""),
+            me: peer::client::SelfRef {
+                port: self.bound_port,
+                daemon_id: &self.daemon_id,
+            },
+        };
+        let opening = Opening {
+            tab: self.tab,
+            who: self.who,
+            record: None,
+        };
+        let opened = dial_peer(dial, opening).await;
+        if let (Opened::Refused(_), Some(record)) = (&opened, record) {
+            who.shell_not_sent(&record, (&asked.engine, &asked.container));
+        }
+        opened
+    }
+}
 
 /// The request values a peer free-console launch reads.
 pub(super) struct PeerConsole<'a> {

@@ -1,14 +1,15 @@
 //! The `containers` kind (ADR-0105 D13): what the engines of this machine do
 //! while a page shows them. At the `list` level the page gets one
 //! `containers.dirty` when the lists of an engine changed, and one
-//! `containers.load` per load sample. The `logs` level follows one container.
-
-use std::sync::Arc;
+//! `containers.load` per load sample, for each daemon of the local fleet. An open
+//! with `own: true`, what a main daemon sends, gets this daemon only, so two
+//! daemons that are peers of each other never loop. The `logs` level follows one
+//! container, of this daemon or of a peer.
 
 use tokio::sync::mpsc;
 
-use super::{Channel, CloseReason, Opening};
-use crate::containers::{Containers, EngineId, Load, News, Subscription};
+use super::{Channel, CloseReason, Ctx, Opening};
+use crate::containers::{EngineId, Load, News, PageFeed, PeerNews, Told};
 use crate::mux::ChannelSender;
 use crate::routes::send_command_on;
 
@@ -33,27 +34,30 @@ impl Level {
 
 /// Serve a `containers` channel; an open with no level this kind knows is refused.
 // The refusal of a console token (ADR-0105 D12) comes with ADR-0076, as in `machine`.
-pub(super) fn open(
-    opening: Opening,
-    containers: &Arc<Containers>,
-    daemon: Option<String>,
-) -> Result<Channel, CloseReason> {
+pub(super) fn open(opening: Opening, ctx: &Ctx) -> Result<Channel, CloseReason> {
     match Level::of(&opening.payload) {
         Some(Level::List) => {
-            let subscription = containers.subscribe();
+            let own = super::own_only(&opening.payload);
+            let feed = ctx.containers.feed(own);
+            let daemon = ctx.daemon_id.clone();
             let out = opening.out;
-            Ok(Channel::spawn(move |frames| {
-                serve(frames, subscription, out, daemon)
+            Ok(Channel::spawn(async move |frames| {
+                // The main daemon hears that the channel is open, and reads what
+                // changed while it was not.
+                let connected = Told::Own(vec![News::Changed(None)]);
+                if !own || sent(&out, daemon.as_deref(), connected).await {
+                    serve(frames, feed, out, daemon).await;
+                }
             }))
         }
-        Some(Level::Logs) => logs::open(opening, containers),
+        Some(Level::Logs) => logs::open(opening, ctx),
         None => Err(CloseReason::Refused),
     }
 }
 
 async fn serve(
     mut frames: mpsc::Receiver<Vec<u8>>,
-    mut subscription: Subscription,
+    mut feed: PageFeed,
     out: ChannelSender,
     daemon: Option<String>,
 ) {
@@ -64,7 +68,7 @@ async fn serve(
             frame = frames.recv() => if frame.is_none() {
                 break;
             },
-            news = subscription.news() => {
+            news = feed.news() => {
                 if !sent(&out, daemon.as_deref(), news).await {
                     break;
                 }
@@ -73,22 +77,47 @@ async fn serve(
     }
 }
 
-/// Whether the page socket still takes frames after `news` is sent.
-async fn sent(out: &ChannelSender, daemon: Option<&str>, news: Vec<News>) -> bool {
-    for one in news {
-        let sent = match one {
-            News::Changed(engine) => {
-                send_command_on(out, 0, "containers.dirty", dirty_payload(daemon, &engine)).await
-            }
-            News::Load(load) => {
-                send_command_on(out, 0, "containers.load", load_payload(daemon, &load)).await
-            }
+/// Whether the page socket still takes frames after `told` is sent.
+async fn sent(out: &ChannelSender, own: Option<&str>, told: Told) -> bool {
+    let frames: Vec<Payload> = match told {
+        Told::Own(news) => news.iter().map(|news| own_payload(own, news)).collect(),
+        Told::Peers(news) => news.into_iter().map(peer_payload).collect(),
+    };
+    for frame in frames {
+        let sent = match frame {
+            Payload::Dirty(dirty) => send_command_on(out, 0, "containers.dirty", dirty).await,
+            Payload::Load(load) => send_command_on(out, 0, "containers.load", load).await,
         };
         if sent.is_err() {
             return false;
         }
     }
     true
+}
+
+enum Payload {
+    Dirty(serde_json::Value),
+    Load(serde_json::Value),
+}
+
+fn own_payload(daemon: Option<&str>, news: &News) -> Payload {
+    match news {
+        News::Changed(engine) => Payload::Dirty(dirty_payload(daemon, engine)),
+        News::Load(load) => Payload::Load(load_payload(daemon, load)),
+    }
+}
+
+/// The frame of a peer, under the ID that this daemon knows it by.
+fn peer_payload((daemon, news): (String, PeerNews)) -> Payload {
+    match news {
+        PeerNews::Changed(engine) => Payload::Dirty(dirty_payload(Some(&daemon), &engine)),
+        PeerNews::Load(mut load) => {
+            if let Some(fields) = load.as_object_mut() {
+                fields.insert("daemon".to_owned(), daemon.into());
+            }
+            Payload::Load(load)
+        }
+    }
 }
 
 fn dirty_payload(daemon: Option<&str>, engine: &EngineId) -> serde_json::Value {

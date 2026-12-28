@@ -29,7 +29,7 @@ UI = {
     "C3.2": "an engine shown elsewhere says where",
     "C3.3": "each action names the daemon of its container",
     "C3.4": "one container name on two hosts is two rows",
-    "C3.5": "a peer without containers support asks for an update",
+    "C3.5": "a peer that answered without a list says what to do",
 }
 
 sys.exit(

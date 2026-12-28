@@ -10,20 +10,38 @@ pub(super) async fn handshake(
     me: SelfRef<'_>,
     environment: &mut Option<String>,
 ) -> PeerStatus {
+    match answer(d, me, environment).await {
+        Ok(status) => status,
+        Err(e) => diagnose_failed_dial(d, format!("{e:#}")).await,
+    }
+}
+
+/// [`super::probe`] for a caller that does not show why a dial failed: it asks neither
+/// `wsl.exe` nor `ssh` for the reason, which can take seconds.
+pub(crate) async fn probe_undiagnosed(d: &PeerDescriptor, me: SelfRef<'_>) -> PeerStatus {
+    let status = answer(d, me, &mut None).await;
+    status.unwrap_or_else(|e| PeerStatus::Unreachable {
+        why: format!("{e:#}"),
+    })
+}
+
+/// What the answer of the peer says about it, or the error of a dial with no answer.
+async fn answer(
+    d: &PeerDescriptor,
+    me: SelfRef<'_>,
+    environment: &mut Option<String>,
+) -> anyhow::Result<PeerStatus> {
     if let Some(refused) = classify_address(&d.address) {
-        return refused;
+        return Ok(refused);
     }
     if let Some(refused) = classify_self_dial(&d.address, d.port, me) {
-        return refused;
+        return Ok(refused);
     }
     let dialled_at = std::time::Instant::now();
-    let (status, body) = match get(d, "/api/peer/hello").await {
-        Ok(pair) => pair,
-        Err(e) => return diagnose_failed_dial(d, format!("{e:#}")).await,
-    };
+    let (status, body) = get(d, "/api/peer/hello").await?;
     let reading = token_is_refused(status, d) && renew::token_refused(d);
     if let Some(verdict) = http_verdict(status, d.tunnel.is_some(), reading) {
-        return verdict;
+        return Ok(verdict);
     }
     let hello = serde_json::from_slice::<serde_json::Value>(&body).ok();
     *environment = hello_environment(hello.as_ref());
@@ -31,7 +49,7 @@ pub(super) async fn handshake(
         .as_ref()
         .and_then(|v| v.get("daemon_id").and_then(|id| id.as_str()));
     if let Some(refused) = identity_verdict(d, me, answered_id) {
-        return refused;
+        return Ok(refused);
     }
     // Only the peer itself answering says the tunnel reaches it.
     if d.tunnel.is_some() {
@@ -40,7 +58,7 @@ pub(super) async fn handshake(
             key_replacement::tunnel_is_up(d);
         }
     }
-    protocol_verdict(hello.as_ref())
+    Ok(protocol_verdict(hello.as_ref()))
 }
 
 /// Whether `d`, a peer behind a tunnel, refused its token. A 403 is not about the token.

@@ -73,7 +73,7 @@ impl Drop for Task {
 
 /// A page that shows the engines. The reads last while one lives.
 #[derive(Debug)]
-pub(crate) struct Subscription {
+pub(super) struct Subscription {
     known: watch::Receiver<Known>,
     /// What this page has heard.
     changes: BTreeMap<EngineId, u64>,
@@ -105,7 +105,7 @@ impl Feed {
 impl Containers {
     /// Watches the engines while the subscription lives. The last load is news at
     /// once, and a change is news from now on.
-    pub(crate) fn subscribe(self: &Arc<Self>) -> Subscription {
+    pub(super) fn subscribe(self: &Arc<Self>) -> Subscription {
         let mut held = self
             .feed
             .watch
@@ -134,7 +134,7 @@ impl Containers {
 
 impl Subscription {
     /// Waits for news, and gives all there is.
-    pub(crate) async fn news(&mut self) -> Vec<News> {
+    pub(super) async fn news(&mut self) -> Vec<News> {
         loop {
             let news = self.unheard();
             if !news.is_empty() {

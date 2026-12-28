@@ -24,6 +24,10 @@ const CHANNEL: u32 = 1;
 /// the caller (a relay's drop, a spawn verb) would wait for it.
 const CLOSE_WITHIN: Duration = Duration::from_secs(3);
 
+/// How long a peer's page socket may send nothing at all before a reader of one of its
+/// channels takes it for lost: its channel 0 beats more often.
+pub(crate) const SILENCE: Duration = Duration::from_secs(10);
+
 /// A channel open on a peer's page socket.
 pub struct PeerChannel {
     socket: PeerSocket,
@@ -57,7 +61,18 @@ pub async fn open_channel(
     kind: &str,
     fields: serde_json::Value,
 ) -> Result<PeerChannel, SocketError> {
-    let mut socket = websocket(d, "/ws", "page socket", me).await?;
+    open_channel_with(d, me, kind, fields, &[]).await
+}
+
+/// [`open_channel`] with the headers `extra` on the request of the socket.
+pub(crate) async fn open_channel_with(
+    d: &PeerDescriptor,
+    me: SelfRef<'_>,
+    kind: &str,
+    fields: serde_json::Value,
+    extra: &[(&'static str, &str)],
+) -> Result<PeerChannel, SocketError> {
+    let mut socket = websocket(d, "/ws", "page socket", me, extra).await?;
     let mut payload = serde_json::json!({ "channel": CHANNEL, "kind": kind });
     if let (Some(all), serde_json::Value::Object(extra)) = (payload.as_object_mut(), fields) {
         all.extend(extra);

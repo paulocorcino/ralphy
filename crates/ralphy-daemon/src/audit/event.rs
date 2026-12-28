@@ -112,7 +112,8 @@ pub(crate) struct Event {
     /// startup command.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub agent: Option<String>,
-    /// On a console event: the daemon ID of the peer that hosts the session.
+    /// On a console event: the daemon ID of the peer that hosts the session. On an
+    /// Engine verb: that of the peer it was not sent to.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub peer: Option<String>,
     /// On `console_end`: the child's exit code, when it exited by itself.
@@ -138,6 +139,11 @@ pub(crate) struct Event {
     /// has not listed it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub target: Option<String>,
+    /// On the line of an Engine verb or of a shell in a container that another daemon
+    /// relayed: the ID of that daemon, or `unknown` (ADR-0105 D11). `device` is then
+    /// the device of its page.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub relayed_by: Option<String>,
     /// On `device_profile_changed`: the normalized fields that changed.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub changed: Vec<&'static str>,
@@ -177,6 +183,7 @@ impl Event {
             result: None,
             engine: None,
             target: None,
+            relayed_by: None,
             changed: Vec::new(),
             normalized: None,
             client: None,

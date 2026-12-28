@@ -33,18 +33,13 @@ impl Level {
     }
 }
 
-/// Whether the open asks for this daemon's own machine only.
-fn own_only(payload: &serde_json::Value) -> bool {
-    payload.get("own").and_then(serde_json::Value::as_bool) == Some(true)
-}
-
 /// Serve a `machine` channel; an open with no level this kind knows is refused.
 // Any socket the `/ws` guard admits may open it; the refusal of a console
 // token comes with ADR-0076 (P2 of the resources program).
 pub(super) fn open(opening: Opening, machine: &Arc<Machine>) -> Result<Channel, CloseReason> {
     match Level::of(&opening.payload) {
         Some(Level::Meter) => {
-            let feed = machine.feed(own_only(&opening.payload));
+            let feed = machine.feed(super::own_only(&opening.payload));
             let out = opening.out;
             Ok(Channel::spawn(move |frames| serve(frames, feed, out)))
         }

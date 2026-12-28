@@ -89,12 +89,18 @@ export type EngineAnswer = {
   more: number;
   /** Only of an engine that is ready. */
   shell?: ShellOffer;
+  /** Whether the machine of its daemon runs it. */
+  runs_here?: boolean;
 };
 
 export type DaemonContainers = {
   daemon: string | null;
-  state: "on" | "off";
+  /** After `off`, the states of a peer that gave no list: the daemon of the page says them.
+   * A `newer` peer needs an update of that daemon. */
+  state: "on" | "off" | "no-answer" | "needs-update" | "newer" | "token-refused";
   engines: EngineAnswer[];
+  /** The engines of another row that this daemon reaches too. */
+  also_here?: string[];
 };
 
 export type ContainersReply = { daemons: DaemonContainers[] };

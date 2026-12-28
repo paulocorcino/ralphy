@@ -14,7 +14,6 @@ use super::refuse::{Refusal, Refuser};
 use super::traffic::Tab;
 use super::{dial_peer, peer_session_open, Opening, PeerDial, PeerRelay};
 use super::{SessionHost, SessionLabels, SessionQuery};
-use crate::audit::Actor;
 use crate::peer::read_peer_store;
 use crate::routes::audit_layer::{ConsoleKind, ConsoleRecord, SocketAudit};
 use crate::{fleet, peer, registry, session};
@@ -60,13 +59,14 @@ pub(super) struct Decided {
     pub(super) daemon_id: String,
     pub(super) tab: Tab,
     pub(super) shutdown: tokio::sync::watch::Receiver<bool>,
-    pub(super) actor: Actor,
+    /// Whether the client gets the words of an engine (ADR-0105 D17).
+    pub(super) is_operator: bool,
 }
 
 impl Decided {
     /// Decide the open that `query` asks for.
     pub(super) async fn of(query: SessionQuery, host: SessionHost, who: SocketAudit) -> Decided {
-        let (shutdown, actor) = (host.shutdown.clone(), who.actor);
+        let (shutdown, is_operator) = (host.shutdown.clone(), who.is_operator());
         let open = Open::new(query, host, who);
         let refuser = Refuser::new(
             open.query.id,
@@ -81,7 +81,7 @@ impl Decided {
             daemon_id,
             tab,
             shutdown,
-            actor,
+            is_operator,
         }
     }
 }
@@ -119,7 +119,7 @@ pub(super) struct Open {
     pub(super) query: SessionQuery,
     pub(super) sessions: Arc<session::SessionManager>,
     pub(super) registry_path: PathBuf,
-    peers_dir: PathBuf,
+    pub(super) peers_dir: PathBuf,
     pub(super) containers: Arc<crate::containers::Containers>,
     pub(super) daemon_id: String,
     pub(super) environment: String,
@@ -358,8 +358,12 @@ impl Open {
             Ok((id, att)) => {
                 hold(&att, self.tab.holder.as_deref(), self.query.attempt);
                 self.sessions.hand_start_permit(id, permit);
-                self.who
-                    .console(&launch_record(id, agent, repo, None, &self.tab));
+                let record = launch_record(id, agent, repo, None, &self.tab);
+                if self.query.engine_shell.is_some() {
+                    self.who.container_shell(&record);
+                } else {
+                    self.who.console(&record);
+                }
                 Opened::Session {
                     att,
                     id,

@@ -40,10 +40,15 @@
                     <span x-show="$store.projects.osOf(h.group) === 'other'"><svg x-icon="'monitor'"></svg></span>
                   </span>
                   <span class="env-label"><span class="env-host" x-text="$store.projects.groupHostPrefix(h.group)"></span><span class="env-os" x-text="$store.projects.groupLabel(h.group)"></span></span>
+                  <span class="env-daemon" x-show="h.daemonName" x-text="h.daemonName"></span>
                   <span class="containers-count" x-text="h.running"></span>
+                  <span class="containers-host-last" x-text="h.last"></span>
                   <span class="containers-host-load" x-text="hostLoad(h)" :title="hostTitle(h)"></span>
                 </div>
-                <p class="containers-reason" x-show="h.note" x-text="h.note"></p>
+                <p class="containers-reason containers-host-note" x-show="h.note" x-text="h.note"></p>
+                <template x-for="line in h.elsewhere" :key="line">
+                  <p class="containers-elsewhere" x-text="line"></p>
+                </template>
                 <template x-for="e in h.engines" :key="e.key">
                   <div>
                     <button class="container-engine" :aria-expanded="opened(e.key)" @click="toggle(e.key)">
@@ -70,7 +75,7 @@
                           </button>
                           <div x-show="opened(g.key)">
                             <template x-for="c in g.rows" :key="c.key">
-                              <button type="button" class="container-row" :class="rowClass(e, c)" @click="select(h, e, c)">
+                              <button type="button" class="container-row" :class="rowClass(h, e, c)" @click="select(h, e, c)">
                                 <span class="container-dot" :class="c.dot" aria-hidden="true"></span>
                                 <span class="container-name" x-text="c.name" :title="c.title"></span>
                                 <span class="container-cpu">

@@ -111,7 +111,9 @@ interface ApiRoutes {
   "GET /api/quota?repo": { ok: QuotaReply };
   /** The plan quota of this daemon's own agents, whatever project is open. */
   "GET /api/quota?local": { ok: QuotaReply };
-  /** The container engines of this daemon's machine, with their containers. */
+  /** The container engines of this machine and of the peers, with their containers. */
+  "GET /api/containers": { ok: ContainersReply };
+  /** Those of this daemon's machine only. */
   "GET /api/containers?local": { ok: ContainersReply };
   /** One container of this daemon: a query names the engine and the ID. */
   "GET /api/containers/detail?id": { ok: DetailReply };

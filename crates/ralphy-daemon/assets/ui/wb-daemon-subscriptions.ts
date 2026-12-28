@@ -55,7 +55,8 @@ export type ContainersHandlers = {
 };
 
 /** The log that a `logs` channel follows. */
-export type LogTarget = { engine: string; id: string; timestamps: boolean };
+/** `daemon` is left out for a daemon with no identity, which is this one. */
+export type LogTarget = { daemon?: string; engine: string; id: string; timestamps: boolean };
 
 /** What the Logs tab hears on its channel. */
 export type LogHandlers = {

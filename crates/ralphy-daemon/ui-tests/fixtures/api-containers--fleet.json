@@ -1,0 +1,140 @@
+{
+  "daemons": [
+    {
+      "daemon": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      "engines": [
+        {
+          "containers": [
+            {
+              "command": {
+                "arguments": {
+                  "masked": true
+                },
+                "program": "docker-entrypoint.sh"
+              },
+              "compose": {
+                "project": "shop",
+                "service": "db"
+              },
+              "created": 1797721357,
+              "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "image": "postgres:17",
+              "name": "shop-db-1",
+              "networks": [
+                "shop_default"
+              ],
+              "ports": [
+                {
+                  "ip": "127.0.0.1",
+                  "private": 5432,
+                  "protocol": "tcp",
+                  "public": 15432
+                },
+                {
+                  "ip": null,
+                  "private": 9000,
+                  "protocol": "udp",
+                  "public": null
+                }
+              ],
+              "state": "running",
+              "status": "Up 3 hours (healthy)"
+            },
+            {
+              "command": {
+                "arguments": null,
+                "program": "sh"
+              },
+              "compose": null,
+              "created": 1797721000,
+              "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "image": "busybox:1.37",
+              "name": "scratch",
+              "networks": [],
+              "ports": [],
+              "state": "exited",
+              "status": "Exited (1) 2 days ago"
+            }
+          ],
+          "cpus": 12,
+          "experimental": false,
+          "id": "11111111-2222-4333-8444-555555555555",
+          "kind": "wsl-containers",
+          "limited": false,
+          "memory": 16729772032,
+          "more": 0,
+          "runs_here": true,
+          "shell": {
+            "program": "wslc",
+            "state": "no-program"
+          },
+          "state": "ready",
+          "version": "25.0.3"
+        }
+      ],
+      "state": "on"
+    },
+    {
+      "also_here": [
+        "11111111-2222-4333-8444-555555555555"
+      ],
+      "daemon": "01ARZ3NDEKTSV4RRFFQ69G5FB1",
+      "engines": [
+        {
+          "containers": [
+            {
+              "command": {
+                "arguments": null,
+                "program": "docker-entrypoint.sh"
+              },
+              "compose": null,
+              "created": 1797721000,
+              "id": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "image": "docker.io/library/redis:8",
+              "name": "cache",
+              "networks": [],
+              "ports": [],
+              "state": "running",
+              "status": "Up 5 minutes"
+            }
+          ],
+          "cpus": 8,
+          "experimental": false,
+          "id": "podman-dab2696e81c344ecca17f0117937e06b83c856e9e44c0f9016759e74abae399e",
+          "kind": "podman",
+          "limited": false,
+          "memory": 16700000000,
+          "more": 0,
+          "runs_here": true,
+          "shell": {
+            "program": "podman",
+            "state": "no-program"
+          },
+          "state": "ready",
+          "version": "3.4.4"
+        }
+      ],
+      "state": "on"
+    },
+    {
+      "daemon": "01ARZ3NDEKTSV4RRFFQ69G5FB2",
+      "engines": [],
+      "state": "no-answer"
+    },
+    {
+      "daemon": "01ARZ3NDEKTSV4RRFFQ69G5FB3",
+      "engines": [],
+      "state": "needs-update"
+    },
+    {
+      "daemon": "01ARZ3NDEKTSV4RRFFQ69G5FB4",
+      "engines": [],
+      "state": "newer"
+    },
+    {
+      "daemon": "01ARZ3NDEKTSV4RRFFQ69G5FB5",
+      "engines": [],
+      "state": "token-refused"
+    }
+  ]
+}

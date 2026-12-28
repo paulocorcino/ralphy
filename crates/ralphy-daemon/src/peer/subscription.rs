@@ -6,7 +6,7 @@
 //! and dials the peer, so a peer that sleeps stays asleep and reads as
 //! disconnected.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
@@ -15,111 +15,19 @@ use serde_json::{Map, Value};
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
-use super::client::{open_channel, PeerChannel, PeerEvent, SelfRef};
+use super::client::{open_channel, PeerChannel, PeerEvent, SelfRef, SILENCE};
 use super::{renew, PeerDescriptor};
-use crate::machine::View;
 use crate::protocol::{self, Command, Frame};
+
+mod kind;
+mod store;
+
+pub(crate) use kind::{Heard, SharedKind};
+pub(crate) use store::{PeersWatch, StorePeers};
 
 /// The reason of a `channel.closed` for a kind or an open the peer does not
 /// serve (`CloseReason::Refused` of the mux).
 const REFUSED: &str = "refused";
-
-/// The levels of the `machine` kind, from the least to the most a peer sends.
-const MACHINE_LEVELS: [&str; 2] = ["meter", "detail"];
-
-/// The kinds a peer subscription serves, a closed set.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum SharedKind {
-    Machine,
-}
-
-impl SharedKind {
-    /// The kind of the socket channel on the peer.
-    fn name(self) -> &'static str {
-        match self {
-            SharedKind::Machine => "machine",
-        }
-    }
-
-    /// The one open payload that asks for what each of `payloads` asks for.
-    pub(crate) fn union(self, payloads: &[Value]) -> Value {
-        match self {
-            SharedKind::Machine => machine_union(payloads),
-        }
-    }
-
-    /// The payload to open again with when the peer refused `payload`: the
-    /// least it may serve; `None` when `payload` asks for no more than that.
-    fn fallback(self, payload: &Value) -> Option<Value> {
-        match self {
-            SharedKind::Machine => {
-                let least = MACHINE_LEVELS[0];
-                let level = payload.get("level").and_then(Value::as_str);
-                (level != Some(least)).then(|| serde_json::json!({ "level": least, "own": true }))
-            }
-        }
-    }
-
-    /// Put into `frame` what the peer sent in an earlier frame of this open
-    /// only, as last kept in `kept`, so a hold that comes later reads it too.
-    fn carry(self, kept: &mut Map<String, Value>, frame: &mut Value) {
-        match self {
-            SharedKind::Machine => carry_parts(kept, frame),
-        }
-    }
-}
-
-/// The performance view's history comes in the first frame of an open only,
-/// and the top and ports views only after their reads changed.
-fn carry_parts(kept: &mut Map<String, Value>, frame: &mut Value) {
-    let parts = [
-        (format!("/views/{}", View::Performance.name()), "history"),
-        ("/views".to_owned(), View::Top.name()),
-        ("/views".to_owned(), View::Ports.name()),
-    ];
-    for (path, key) in parts {
-        let Some(object) = frame.pointer_mut(&path).and_then(Value::as_object_mut) else {
-            continue;
-        };
-        let id = format!("{path}/{key}");
-        match (object.get(key), kept.get(&id)) {
-            (Some(part), _) => {
-                kept.insert(id, part.clone());
-            }
-            (None, Some(part)) => {
-                object.insert(key.to_owned(), part.clone());
-            }
-            (None, None) => {}
-        }
-    }
-}
-
-/// The deepest level any hold asks for, its own machine only, and every view.
-fn machine_union(payloads: &[Value]) -> Value {
-    let level = MACHINE_LEVELS
-        .iter()
-        .rev()
-        .find(|known| {
-            payloads
-                .iter()
-                .any(|p| p.get("level").and_then(Value::as_str) == Some(**known))
-        })
-        .copied()
-        .unwrap_or("meter");
-    let views: BTreeSet<&str> = payloads
-        .iter()
-        .filter_map(|p| p.get("views").and_then(Value::as_array))
-        .flatten()
-        .filter_map(Value::as_str)
-        .collect();
-    let mut union = Map::new();
-    union.insert("level".to_owned(), level.into());
-    union.insert("own".to_owned(), true.into());
-    if !views.is_empty() {
-        union.insert("views".to_owned(), serde_json::json!(views));
-    }
-    Value::Object(union)
-}
 
 /// What a hold reads of its peer.
 #[derive(Debug, Clone, PartialEq)]
@@ -150,7 +58,7 @@ impl Timing {
     pub(crate) const PRODUCTION: Timing = Timing {
         linger: Duration::from_secs(30),
         retry: Duration::from_secs(15),
-        silence: Duration::from_secs(10),
+        silence: SILENCE,
     };
 }
 
@@ -372,7 +280,7 @@ struct Upstream {
     silence: Duration,
     state: Arc<watch::Sender<Option<PeerState>>>,
     upstreams: Arc<AtomicUsize>,
-    /// What the peer sent in some frames of this open, put back into each later frame.
+    /// What the peer sent in some frames, put back into each later frame.
     kept: Map<String, Value>,
     /// Whether the peer refused the union, so the upstream asks for the least.
     least_only: bool,
@@ -436,7 +344,7 @@ impl Upstream {
     /// Read the channel until it ends or the union changes, then close it.
     async fn serve(&mut self, mut channel: PeerChannel, ask: &mut watch::Receiver<Ask>) -> End {
         self.upstreams.fetch_add(1, Ordering::SeqCst);
-        self.kept.clear();
+        self.kind.reopen(&mut self.kept);
         tracing::debug!(kind = self.kind.name(), "a peer subscription opened");
         let end = self.read(&mut channel, ask).await;
         self.upstreams.fetch_sub(1, Ordering::SeqCst);
@@ -466,7 +374,7 @@ impl Upstream {
         match event {
             PeerEvent::Frame(bytes) => {
                 if let Ok(Frame::Command(mut command)) = protocol::decode(&bytes) {
-                    self.kind.carry(&mut self.kept, &mut command.payload);
+                    self.kind.carry(&mut self.kept, &mut command);
                     let state = if self.least_only {
                         PeerState::MeterOnly(command)
                     } else {

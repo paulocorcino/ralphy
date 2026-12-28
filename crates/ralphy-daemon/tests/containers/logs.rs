@@ -15,7 +15,7 @@ use crate::Fake;
 const FRAME: usize = 64 * 1024;
 
 /// The bytes and the lines of the next log frame.
-async fn log_frame(channel: &mut Channel) -> (usize, Vec<Value>) {
+pub(crate) async fn log_frame(channel: &mut Channel) -> (usize, Vec<Value>) {
     let read = async {
         loop {
             let message = channel.next().await.expect("the channel is open");

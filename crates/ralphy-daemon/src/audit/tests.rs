@@ -191,6 +191,7 @@ mod logins {
             login: Some(login),
             actor: Actor::Device,
             ip: Some("203.0.113.9".to_owned()),
+            relayed: None,
         }
     }
 

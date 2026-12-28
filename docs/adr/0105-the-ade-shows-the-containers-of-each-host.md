@@ -26,7 +26,9 @@ tries end), D21 (the log lines that the page keeps, and the time of a stop),
 D5 (a search with a failure that can pass), D10 (the stop time of a restart),
 and, as a decision of the operator, D17 (the text of an error); and after a
 second review: D5 (the time that grows), D10 (the usual stop time), D15 (a
-container with no shell) and D21 (a log that is followed again).
+container with no shell) and D21 (a log that is followed again); and after the
+review of the peers: D9 (a peer that gave no list), D11 (what counts as not
+sent) and D13 (a peer that is read again).
 
 ## Context
 
@@ -225,7 +227,11 @@ of its engines.** No engine socket is exposed on a network.
 volumes and networks of this daemon and of its peers; `?local=1` answers
 this daemon only. The header `x-ralphy-unanswered` names the peers that did
 not answer, and the view shows each one as "no answer", never as "no
-containers". The join shows an engine once: when two daemons report the
+containers". A peer that answered without a list is not in that header and has
+a state of its own: it is older and needs the update, it is newer and this
+daemon needs the update, or it refused the token. Each peer has 12 s in all for
+the list, its probe included, and a peer that does not say who it is within 2 s
+is not asked. The join shows an engine once: when two daemons report the
 same engine ID, the engine is listed under the daemon whose machine runs
 it, and the other daemon shows it as "also reachable here". The case is
 Docker Desktop's WSL integration, which gives a WSL distro a socket to the
@@ -262,7 +268,15 @@ trusted as much as the local daemon (ADR-0072, trust zones), and it can
 already open a console on that machine. The peer serves the verb against its
 own engines and never routes it again. The daemon that runs the operation
 writes the audit line, with the device and the daemon that relayed it. The
-relaying daemon writes no second line.
+relaying daemon writes no second line. It writes the one line of an operation
+that it could not send, because the peer has none. It waits 55 s for the reply.
+After that time, or when the link drops, the result is unknown, and the
+operation is not sent again. "Not sent" is said only when that is certain: the
+peer was not reachable or refused the request, or no connection was made. The
+two names travel as the headers
+`x-ralphy-relayed-device` and `x-ralphy-relayed-by`, which count only with the
+peer's bearer token. A shell on a peer is relayed and audited in the same way,
+also when it could not be sent.
 
 **D12. A console token and an MCP tool cannot call** the routes of D9 or
 the verbs of D10. Only an operator session can.
@@ -274,7 +288,12 @@ When the view opens, the page opens a containers subscription, a **socket
 channel** of its own `/ws` (ADR-0082), for each daemon it shows. For a peer, the page's daemon holds one
 subscription to that peer's channel on the peer link while at least one of
 its pages holds one, and drops it 30 s after the last one goes; that
-subscription is how a peer knows that a view is open. The socket channel carries
+subscription is how a peer knows that a view is open. A peer whose channel is
+connected has nothing to say after a read of its list that failed. So the
+page's daemon sends the page a `containers.dirty` for that peer after 5 s, then
+10, 20, 40 and 60 s, until a read works or the page closes the view. A peer
+whose channel is not connected gets none: its return is news. The socket channel
+carries
 `containers.dirty`, the load samples of D14 and the frames of a log follow,
 each tagged with its daemon and engine; a peer's frames are forwarded by the
 page's daemon.
@@ -436,8 +455,17 @@ limits:
 - it is at most 4 KiB, with a mark where it is cut, and the page writes it as
   a text node;
 - it is in no log line, no audit line and no stored file;
-- a caller with a bearer gets none. How a relay (D11) gives it to the page is
-  decided with the relay.
+- a caller with a bearer gets none, with one exception, the relay. The daemon
+  of the page adds the header `x-ralphy-relayed-device` to what it asks of a
+  peer, only when its own caller is a signed-in page, or the local page of a
+  daemon with no login. The header names the device, or is `unknown`. A peer
+  gives the text to a machine bearer with that header, and to no other bearer.
+  A bearer that calls the daemon of the page gets no text, from any host. The
+  header is no security border: who holds the token of a machine is trusted as
+  its daemon (D11, ADR-0072). It keeps the text away from a caller that did
+  not ask for it. The text is in no log line and no audit line of either
+  daemon. The places are the list, the detail, the reply of an Engine verb and
+  the `session-end` of a shell.
 
 **D18. The origin of a container is read in this order:**
 

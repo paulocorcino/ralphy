@@ -91,7 +91,7 @@ function painter() {
 export type Tail = { target: Selection | null; running: boolean };
 
 const sameLog = (a: Selection | null, b: Selection | null) =>
-  a?.engine === b?.engine && a?.id === b?.id;
+  a?.daemon === b?.daemon && a?.engine === b?.engine && a?.id === b?.id;
 
 export function wbContainersLogs() {
   const ring = logRing();
@@ -153,9 +153,9 @@ export function wbContainersLogs() {
       if (target === null) return;
       let isFirst = true;
       let after = linesAfter(ring.lines());
-      const { engine, id } = target;
+      const { daemon, engine, id } = target;
       channel = window.WBDaemon.subscribeContainerLogs(
-        { engine, id, timestamps: this.timestamps },
+        { ...(daemon === null ? {} : { daemon }), engine, id, timestamps: this.timestamps },
         {
           // The daemon sends the last lines again on each open.
           onOpen: () => {

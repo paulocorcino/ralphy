@@ -22,7 +22,7 @@ From `wb-containers.part.html`:
 ```html
 <button class="container-engine" :aria-expanded="opened(e.key)" @click="toggle(e.key)">…</button>
 <button class="container-group" :aria-expanded="opened(g.key)" @click="toggle(g.key)">…</button>
-<button type="button" class="container-row" :class="rowClass(e, c)" @click="select(h, e, c)">
+<button type="button" class="container-row" :class="rowClass(h, e, c)" @click="select(h, e, c)">
   <span class="container-dot" :class="c.dot"></span>
   <span class="container-name" x-text="c.name"></span>
   <span class="container-cpu">
@@ -52,6 +52,24 @@ From `wb-containers.part.html`:
   An exited container shows its code and, in the words of the engine, when it
   ended: `Exited (1) · 2 days ago`. The title of the status gives when the
   container was made. Every name is text, never markup.
+
+## The hosts
+
+There is one host header for each daemon, in the order and with the names of
+the Projects sidebar: two daemons of one environment show their names. A row, its selection and its fold belong to one host:
+two hosts can have containers with the same name and ID.
+
+| Host state     | Under the header                                                                             |
+| -------------- | -------------------------------------------------------------------------------------------- |
+| On             | Its engines. With no engine, beside other hosts: "No container engine was found."            |
+| View off       | `.containers-reason`: "The containers view is off on this host."                             |
+| No answer      | `.containers-reason`: "No answer: the list of this host is not shown."                       |
+| Needs update   | `.containers-reason`: "Update Ralphy on this computer."                                      |
+| Engine of two  | `.containers-elsewhere`, muted: "Docker Linux is shown under Windows 11."                    |
+
+A host with no answer shows no count and no load. In their place,
+`.containers-host-last` says how old its last list is (`Last list 4m ago`),
+when the page had one. It never says that the host has no container.
 
 ## The load
 

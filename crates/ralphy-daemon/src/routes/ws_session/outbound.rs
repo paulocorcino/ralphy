@@ -9,7 +9,6 @@ use std::time::Duration;
 
 use super::traffic::{Traffic, SESSION_OPEN};
 use super::SessionLabels;
-use crate::audit::Actor;
 use crate::containers::with_engine_text;
 use crate::mux::{ChannelSender, Out, Permit, WriterClosed};
 use crate::protocol::{Command, Frame};
@@ -118,8 +117,8 @@ impl Opening {
         }
     }
 
-    pub(super) fn told_to(mut self, actor: Actor) -> Opening {
-        self.is_operator = actor != Actor::Bearer;
+    pub(super) fn told_to(mut self, is_operator: bool) -> Opening {
+        self.is_operator = is_operator;
         self
     }
 }

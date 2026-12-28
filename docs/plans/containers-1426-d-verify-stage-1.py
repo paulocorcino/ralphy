@@ -7,6 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _containers_checks as checks  # noqa: E402
 
 FILES = [
+    "docs/adr/0105-the-ade-shows-the-containers-of-each-host.md",
     "crates/ralphy-daemon/src/peer/subscription.rs",
     "crates/ralphy-daemon/src/peer/subscription/",
     "crates/ralphy-daemon/src/machine/fleet.rs",

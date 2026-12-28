@@ -117,6 +117,16 @@ button.container-row {
   border-radius: 50%;
   background: var(--live);
 }
+.containers-host-last {
+  color: var(--text-muted);
+  text-transform: none;
+}
+.containers-elsewhere {
+  margin: 0;
+  padding: var(--space-2) var(--space-6) var(--space-2) var(--space-8);
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
 .containers-host-load {
   margin-left: var(--space-6);
   color: var(--text-muted);
@@ -212,184 +222,6 @@ button.container-row {
 }
 .container-status.failed {
   color: var(--danger);
-}
-
-/* The detail pane (docs/design-system/detail-pane.md). */
-.containers-detail {
-  grid-area: 3 / 2;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
-  width: min(760px, 54cqw);
-  min-height: 0;
-  padding: var(--space-7) var(--space-8);
-  overflow: auto;
-  border-left: 1px solid var(--border);
-  background: var(--chrome);
-}
-.containers-detail-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-4);
-}
-.containers-detail-name {
-  color: var(--text-strong);
-}
-.containers-detail-place {
-  width: 100%;
-  margin: 0;
-  font-size: var(--fs-sm);
-  color: var(--text-muted);
-  overflow-wrap: anywhere;
-  order: 2;
-}
-.containers-detail-actions {
-  order: 3;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-4);
-  width: 100%;
-}
-.containers-detail-error {
-  margin: 0;
-  font-size: var(--fs-sm);
-  color: var(--danger);
-  overflow-wrap: anywhere;
-}
-.containers-detail-close {
-  order: 1;
-  margin-left: auto;
-  padding: var(--space-2) var(--space-4);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: none;
-  color: var(--text);
-  cursor: pointer;
-}
-.containers-detail-close .bi-arrow-left {
-  display: none;
-}
-.containers-detail-tabs {
-  align-self: flex-start;
-}
-.containers-detail-note {
-  margin: 0;
-  font-size: var(--fs-sm);
-  color: var(--text-muted);
-}
-.containers-overview h3 {
-  margin: var(--space-8) 0 var(--space-4);
-  font-size: var(--fs-2xs);
-  font-weight: normal;
-  text-transform: uppercase;
-  color: var(--text-muted);
-}
-.containers-kv {
-  margin: 0;
-  font-size: var(--fs-sm);
-}
-.containers-kv > div {
-  display: grid;
-  grid-template-columns: minmax(6rem, 10rem) minmax(0, 1fr);
-  gap: var(--space-6);
-  padding: var(--space-2) 0;
-}
-.containers-kv dt {
-  color: var(--text-muted);
-  overflow-wrap: anywhere;
-}
-.containers-kv dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-.containers-env > div {
-  grid-template-columns: minmax(8rem, 1fr) minmax(0, 1fr);
-  border-bottom: 1px solid var(--border);
-}
-.containers-mounts {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--fs-sm);
-}
-.containers-mounts th,
-.containers-mounts td {
-  padding: var(--space-3) var(--space-4);
-  border-bottom: 1px solid var(--border);
-  text-align: left;
-  overflow-wrap: anywhere;
-}
-.containers-mounts th {
-  font-weight: normal;
-  color: var(--text-muted);
-}
-.containers-logs-host {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-}
-.containers-logs {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: var(--space-4);
-  min-height: 16rem;
-}
-.containers-logs-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-6);
-}
-.containers-logs-check {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  font-size: var(--fs-sm);
-}
-.containers-logs-count {
-  margin-left: auto;
-  font-size: var(--fs-sm);
-  color: var(--text-muted);
-}
-.containers-log {
-  flex: 1;
-  min-height: 0;
-  padding: var(--space-4) var(--space-6);
-  overflow: auto;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--window-bg);
-  font-size: var(--fs-sm);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.containers-log-time {
-  margin-right: var(--space-4);
-  color: var(--text-muted);
-}
-.containers-log-line.failed {
-  color: var(--danger);
-}
-
-/* A narrow tab gives the pane the place of the list, and Close becomes Back. */
-@container containers (max-width: 700px) {
-  .containers-detail {
-    grid-area: 3 / 1 / auto / -1;
-    z-index: 1;
-    width: auto;
-    border-left: 0;
-  }
-  .containers-detail-close {
-    order: -1;
-    margin-left: 0;
-  }
-  .containers-detail-close .bi-arrow-left {
-    display: inline;
-  }
-  .containers-detail-close .bi-x-lg {
-    display: none;
-  }
 }
 
 /* A narrow list leaves the ports and the status out. */

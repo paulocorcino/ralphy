@@ -213,6 +213,22 @@ test("api-consoles: each console carries its process summary and, for one, its r
   }
 });
 
+test("api-containers--fleet: a daemon with no known engine has a state that says why", () => {
+  const { daemons } = fixture("api-containers--fleet");
+  assert.deepEqual(
+    daemons.map((row) => [row.state, row.engines.length]),
+    [
+      ["on", 1],
+      ["on", 1],
+      ["no-answer", 0],
+      ["needs-update", 0],
+      ["newer", 0],
+      ["token-refused", 0],
+    ],
+  );
+  assert.deepEqual(daemons[1].also_here, [daemons[0].engines[0].id]);
+});
+
 test("containers-dirty: the frame names the daemon and the engine to read again", () => {
   const frame = fixture("containers-dirty");
   assert.deepEqual(Object.keys(frame).toSorted(), ["daemon", "engine"]);

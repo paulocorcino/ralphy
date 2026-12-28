@@ -25,15 +25,20 @@ use tokio_tungstenite::tungstenite::Error as WsError;
 use super::PeerDescriptor;
 
 mod channel;
+mod containers;
 mod diagnose;
 mod handshake;
 mod status;
 mod stream;
 
 pub use channel::{open_channel, PeerChannel, PeerEvent};
+pub(crate) use channel::{open_channel_with, SILENCE};
+pub(crate) use containers::{get_containers, operate, ForPage, NoReply};
+pub(crate) use containers::{RELAYED_BY, RELAYED_DEVICE};
 use diagnose::diagnose_failed_dial;
 pub(crate) use diagnose::transport_failed;
 pub use diagnose::{classify_tunnel, classify_unreachable, with_lost};
+pub(crate) use handshake::probe_undiagnosed;
 pub use status::PeerStatus;
 pub use stream::{get_stream, StreamDeadlines, STREAM_DEADLINES};
 
@@ -89,7 +94,7 @@ fn vault_body_cap() -> usize {
 /// How long a peer has to send the bytes of a vault: about 36 MiB in base64, over loopback.
 const VAULT_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// How long a request may take, and how large a body it may read.
+/// How long a request may take, its body included, and how large a body it may read.
 #[derive(Debug, Clone, Copy)]
 struct Bounds {
     response_timeout: Duration,
@@ -242,8 +247,8 @@ pub async fn post_json(
         d,
         "POST",
         path,
-        Some(JsonBody {
-            json: body,
+        Some(Content {
+            json: Some(body),
             extra: &[],
         }),
         Bounds::timeout(PEER_TIMEOUT),
@@ -259,8 +264,8 @@ pub async fn post_json_timeout(
     body: &serde_json::Value,
     response_timeout: Duration,
 ) -> Result<(u16, Vec<u8>)> {
-    let body = JsonBody {
-        json: body,
+    let body = Content {
+        json: Some(body),
         extra: &[],
     };
     send(
@@ -281,7 +286,10 @@ pub async fn post_json_with(
     response_timeout: Duration,
     extra: &[(&str, &str)],
 ) -> Result<(u16, Vec<u8>)> {
-    let body = JsonBody { json: body, extra };
+    let body = Content {
+        json: Some(body),
+        extra,
+    };
     send(
         d,
         "POST",
@@ -297,6 +305,7 @@ async fn websocket(
     path: &str,
     purpose: &str,
     me: SelfRef<'_>,
+    extra: &[(&'static str, &str)],
 ) -> std::result::Result<PeerSocket, SocketError> {
     let status = probe(d, me).await;
     if status != PeerStatus::Reachable {
@@ -329,14 +338,16 @@ async fn websocket(
             why: format!("building the {purpose} request: {e}"),
         })
     })?;
-    request.headers_mut().insert(
-        header::AUTHORIZATION,
-        format!("Bearer {}", d.token).parse().map_err(|e| {
+    let bearer = format!("Bearer {}", d.token);
+    let credential = [(header::AUTHORIZATION.as_str(), bearer.as_str())];
+    for (name, value) in credential.iter().chain(extra) {
+        let value = value.parse().map_err(|e| {
             SocketError::Peer(PeerStatus::Unreachable {
-                why: format!("building the peer credential: {e}"),
+                why: format!("building the header {name}: {e}"),
             })
-        })?,
-    );
+        })?;
+        request.headers_mut().insert(*name, value);
+    }
 
     let (socket, _) = tokio::time::timeout(
         PEER_TIMEOUT,
@@ -373,9 +384,9 @@ async fn websocket(
     Ok(socket)
 }
 
-/// The JSON body of a request, with the request headers `extra`.
-struct JsonBody<'a> {
-    json: &'a serde_json::Value,
+/// The JSON body of a request, when it has one, with the request headers `extra`.
+struct Content<'a> {
+    json: Option<&'a serde_json::Value>,
     extra: &'a [(&'a str, &'a str)],
 }
 
@@ -383,7 +394,7 @@ async fn send(
     d: &PeerDescriptor,
     method: &str,
     path: &str,
-    body: Option<JsonBody<'_>>,
+    body: Option<Content<'_>>,
     bounds: Bounds,
 ) -> Result<(u16, Vec<u8>)> {
     let Bounds {
@@ -396,8 +407,9 @@ async fn send(
         bail!("{}", refused.diagnosis(&d.environment));
     }
     let authority = format!("{}:{}", d.address, d.port);
-    let bytes = match &body {
-        Some(body) => serde_json::to_vec(body.json).context("encoding the peer request body")?,
+    let json = body.as_ref().and_then(|body| body.json);
+    let bytes = match json {
+        Some(json) => serde_json::to_vec(json).context("encoding the peer request body")?,
         None => Vec::new(),
     };
     // ABSOLUTE uri, unlike the origin-form a raw connection took: the pool picks
@@ -407,17 +419,18 @@ async fn send(
         .method(method)
         .uri(format!("http://{authority}{path}"))
         .header(header::AUTHORIZATION, format!("Bearer {}", d.token));
-    if let Some(body) = &body {
+    if json.is_some() {
         builder = builder.header(header::CONTENT_TYPE, "application/json");
-        for &(name, value) in body.extra {
-            builder = builder.header(name, value);
-        }
+    }
+    for &(name, value) in body.map_or(&[][..], |body| body.extra) {
+        builder = builder.header(name, value);
     }
     let req = builder
         .body(Full::new(Bytes::from(bytes)))
         .context("building the peer request")?;
 
-    let resp = tokio::time::timeout(response_timeout, pool().request(req))
+    let until = tokio::time::Instant::now() + response_timeout;
+    let resp = tokio::time::timeout_at(until, pool().request(req))
         .await
         .with_context(|| format!("request to {authority}{path} timed out"))?
         // A peer that is not there is the common case, and it deserves the plain
@@ -435,8 +448,8 @@ async fn send(
     let status = resp.status().as_u16();
     // Cap the body: `probe` collects from any loopback port a descriptor names,
     // before anything about the answer has been validated.
-    let body = tokio::time::timeout(
-        response_timeout,
+    let body = tokio::time::timeout_at(
+        until,
         http_body_util::Limited::new(resp.into_body(), body_cap).collect(),
     )
     .await

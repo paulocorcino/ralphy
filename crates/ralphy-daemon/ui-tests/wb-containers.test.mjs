@@ -50,7 +50,7 @@ const withEngines = (...engines) => ({ daemons: [{ daemon: null, state: "on", en
 test("a folded engine stays folded when the order of the engines changes", () => {
   const row = fixture("api-containers").daemons[0];
   const keys = (engines) =>
-    hostsView([{ ...row, engines }], "all", "", { groups: [], loads: {} })[0].engines.map((e) => e.key);
+    hostsView([{ ...row, engines }], "all", "", { groups: [], loads: {}, heard: {}, now: 0 })[0].engines.map((e) => e.key);
   const [remote, docker, podman, failed] = row.engines;
   const other = { ...failed, state: "not-reachable", reason: "timed-out" };
   assert.deepEqual(keys([remote, docker, podman, failed, other]), [
@@ -65,7 +65,7 @@ test("a folded engine stays folded when the order of the engines changes", () =>
 
 test("containers group by host, engine and compose project", async (t) => {
   const { tab, sent } = await tabWith(t);
-  assert.deepEqual(sent, ["/api/containers?local=1"]);
+  assert.deepEqual(sent, ["/api/containers"]);
   assert.match(MARKUP, /x-for="h in hosts\(\)"/u);
   const [host, ...others] = valueIn(tab, "hosts()");
   assert.equal(others.length, 0);
@@ -187,7 +187,7 @@ test("a read that the daemon answers with an error says so", async (t) => {
 test("Refresh asks the daemon to search again", async (t) => {
   const { tab, sent } = await tabWith(t);
   await runIn(tab, `return ${binding("side-refresh", "@click")}`);
-  assert.deepEqual(sent, ["/api/containers?local=1", "/api/containers?local=1&fresh=1"]);
+  assert.deepEqual(sent, ["/api/containers", "/api/containers?fresh=1"]);
 });
 
 test("each word the daemon sends has its own name or text", () => {
@@ -195,7 +195,7 @@ test("each word the daemon sends has its own name or text", () => {
   const [sample] = fixture("api-containers").daemons[0].engines;
   const view = (fields) => {
     const engine = { ...sample, reason: undefined, endpoint: undefined, ...fields };
-    return hostsView(withEngines(engine).daemons, "all", "", { groups: [], loads: {} })[0].engines[0];
+    return hostsView(withEngines(engine).daemons, "all", "", { groups: [], loads: {}, heard: {}, now: 0 })[0].engines[0];
   };
   const kinds = {
     "docker-linux": "Docker Linux",

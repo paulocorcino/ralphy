@@ -164,6 +164,11 @@ function cause(reply: Reply, fallback: string) {
   return `${capital(p.cause)}.${tail(p.rest)}`;
 }
 
+/** The code of the failure in a reply, or "". */
+function codeOf(reply: Reply) {
+  return reply?.failure?.code ?? "";
+}
+
 // The cause alone, to follow `Could not <act>: ` in a line the caller
 // builds: lowercase, no final period. A code never shows as it is.
 function why(reply: Reply, fallback: string) {
@@ -205,6 +210,7 @@ export const WBFail = {
   failed,
   cause,
   why,
+  codeOf,
   sentence,
   readFold,
   notCurrent,

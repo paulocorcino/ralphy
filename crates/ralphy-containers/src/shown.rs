@@ -59,6 +59,9 @@ pub struct EngineFacts {
     pub memory: Option<u64>,
     /// The load that the engine reports does not describe its containers.
     pub limited: bool,
+    /// Whether the engine runs on the machine of this process, and is not one of
+    /// another host that is only reached from here.
+    pub runs_here: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -133,6 +136,7 @@ pub(crate) fn facts(kind: EngineKind, info: SystemInfo) -> EngineFacts {
     // The stats of Podman with this manager are not those of the container (D7).
     let limited = kind == EngineKind::Podman
         && info.cgroup_driver == Some(SystemInfoCgroupDriverEnum::CGROUPFS);
+    let runs_here = runs_here(info.operating_system.as_deref(), cfg!(target_os = "linux"));
     let id = match kind {
         EngineKind::Podman => podman_id(&info),
         EngineKind::DockerLinux | EngineKind::DockerWindows | EngineKind::WslContainers => info.id,
@@ -144,7 +148,15 @@ pub(crate) fn facts(kind: EngineKind, info: SystemInfo) -> EngineFacts {
         cpus: info.ncpu.and_then(|count| u32::try_from(count).ok()),
         memory: info.mem_total.and_then(|bytes| u64::try_from(bytes).ok()),
         limited,
+        runs_here,
     }
+}
+
+/// Docker Desktop gives a WSL distro a socket to the engine of Windows, and that
+/// engine says "Docker Desktop" on both sides, and 28.1.1 can add
+/// "(containerized)" (ADR-0105 D9).
+fn runs_here(system: Option<&str>, on_linux: bool) -> bool {
+    !(on_linux && system.is_some_and(|name| name.starts_with("Docker Desktop")))
 }
 
 /// Podman makes a new ID for each call (measured on 3.4.4), so its ID is a hash
@@ -231,5 +243,24 @@ fn state(reported: Option<ContainerSummaryStateEnum>) -> ContainerState {
         Some(Reported::STOPPING) => ContainerState::Stopping,
         Some(Reported::STOPPED) => ContainerState::Stopped,
         Some(Reported::EMPTY) | None => ContainerState::Unknown,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::runs_here;
+
+    #[test]
+    fn docker_desktop_does_not_run_where_linux_reaches_it() {
+        let rows = [
+            (Some("Docker Desktop"), true, false),
+            (Some("Docker Desktop (containerized)"), true, false),
+            (Some("Docker Desktop"), false, true),
+            (Some("Ubuntu 24.04.1 LTS"), true, true),
+            (None, true, true),
+        ];
+        for (system, on_linux, wanted) in rows {
+            assert_eq!(runs_here(system, on_linux), wanted, "{system:?} {on_linux}");
+        }
     }
 }

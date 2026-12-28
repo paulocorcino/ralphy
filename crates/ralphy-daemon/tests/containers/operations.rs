@@ -20,20 +20,25 @@ fn target() -> Value {
 }
 
 /// How many operations the engine got.
-fn operations(engine: &Fake) -> usize {
+pub(crate) fn operations(engine: &Fake) -> usize {
     let log = engine.log();
     log.lines().filter(|line| line.starts_with("POST ")).count()
 }
 
 /// The `command` lines of the audit log.
-fn audit_lines(daemon: &Daemon) -> Vec<Value> {
+pub(crate) fn audit_lines(daemon: &Daemon) -> Vec<Value> {
+    lines_of(daemon, "command")
+}
+
+/// The lines of the audit log with the event `event`.
+pub(crate) fn lines_of(daemon: &Daemon, event: &str) -> Vec<Value> {
     let log = std::fs::read_to_string(daemon.store.path().join("daemon-audit.jsonl"));
     let log = log.unwrap_or_default();
     let lines = log
         .lines()
         .map(|line| serde_json::from_str(line).expect("a line is JSON"));
     lines
-        .filter(|line: &Value| line["event"] == "command")
+        .filter(|line: &Value| line["event"] == event)
         .collect()
 }
 

@@ -14,11 +14,12 @@ use crate::lost::Lines;
 use crate::page;
 use crate::{Daemon, Fake, DAEMON_ID};
 
-const WORDS: &str = "rootlessport listen tcp 127.0.0.1:59208: bind: address already in use";
+pub(crate) const WORDS: &str =
+    "rootlessport listen tcp 127.0.0.1:59208: bind: address already in use";
 const LIST: &str = "/api/containers?local=1";
 
 /// An engine that answers `path` with an error in its own words.
-fn failing(path: &str) -> Fake {
+pub(crate) fn failing(path: &str) -> Fake {
     let words = json!({ "message": WORDS }).to_string();
     let status = path.replace("{id}", &database()) + "=500";
     let engine = Fake::new("docker", "1.44").with("--status", &status);
@@ -38,7 +39,7 @@ fn detail() -> String {
 }
 
 /// Every file of the store.
-fn stored(folder: &Path) -> String {
+pub(crate) fn stored(folder: &Path) -> String {
     let files = std::fs::read_dir(folder).expect("the store reads");
     let read = |file: std::io::Result<std::fs::DirEntry>| {
         let path = file.expect("the store reads").path();

@@ -18,7 +18,6 @@ mod warnings;
 mod wire;
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
@@ -27,11 +26,9 @@ use ralphy_machine::{
 };
 use tokio::sync::watch;
 
-use crate::peer::client::SelfRef;
-use crate::peer::subscription::SubscriptionHold;
+use crate::peer::subscription::{SharedKind, StorePeers, SubscriptionHold};
 use crate::sampler::{SampleFn, Sampler};
 use crate::session::SessionManager;
-use fleet::Fleet;
 use history::{History, Point};
 use views::{DetailReads, ViewsHeld};
 use wire::{memory_percent, LOCAL};
@@ -280,7 +277,7 @@ pub(crate) struct Machine {
     detail_read: watch::Sender<u64>,
     views_held: Arc<ViewsHeld>,
     /// The peers a page's meter joins; `None` for a machine started with no store.
-    fleet: Option<Fleet>,
+    fleet: Option<StorePeers>,
     sampler: Arc<Sampler<MachineMetric>>,
     /// The sampler's read, for a read outside its intervals.
     sample: SampleFn<MachineMetric>,
@@ -360,13 +357,9 @@ impl Machine {
 
     /// Starts the permanent read of this machine. The first reading is taken
     /// now, so a page that opens before the first 5 s tick has an entry at once.
-    /// A page's meter joins the peers of `peers_dir`, dialed as `me`; the top
-    /// view asks the process registry of `sessions` which console holds a process.
-    pub(crate) fn start_native(
-        peers_dir: PathBuf,
-        me: SelfRef<'_>,
-        sessions: Weak<SessionManager>,
-    ) -> Arc<Self> {
+    /// A page's meter joins `peers`; the top view asks the process registry of
+    /// `sessions` which console holds a process.
+    pub(crate) fn start_native(peers: StorePeers, sessions: Weak<SessionManager>) -> Arc<Self> {
         let mut reader = ralphy_machine::Reader::new();
         let first = reader.read(CPU_AND_MEMORY);
         let read = Box::new(move |parts| reader.read(parts));
@@ -378,7 +371,7 @@ impl Machine {
             &WARNINGS,
         );
         record(&machine.kept, &machine.meter, first);
-        machine.fleet = Some(Fleet::new(peers_dir, me));
+        machine.fleet = Some(peers);
         Arc::new(machine)
     }
 
@@ -398,7 +391,8 @@ impl Machine {
         let peers = if own {
             None
         } else {
-            self.fleet.as_ref().map(Fleet::watch)
+            let peers = self.fleet.as_ref();
+            peers.map(|peers| peers.watch(SharedKind::Machine, fleet::own_meter()))
         };
         MeterFeed {
             local: self.subscribe(),
@@ -422,7 +416,7 @@ impl Machine {
     pub(crate) async fn hold_peer(&self, daemon: &str, view: View) -> Option<SubscriptionHold> {
         self.fleet
             .as_ref()?
-            .hold_peer(daemon, view.peer_payload())
+            .hold(daemon, SharedKind::Machine, view.peer_payload())
             .await
     }
 }

@@ -1,6 +1,6 @@
 //! The `logs` level: the log of one container, as `containers.log` frames and one
 //! `containers.log.end`. Another container, or the same one with times, is
-//! another channel.
+//! another channel. The log of a peer's container comes from that peer: [`relay`].
 
 use std::pin::pin;
 use std::sync::Arc;
@@ -11,14 +11,17 @@ use serde_json::Value;
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 
-use super::super::{Channel, CloseReason, Opening};
+use super::super::{Channel, CloseReason, Ctx, Opening};
+use crate::audit::Actor;
 use crate::containers::{Containers, EngineKey, LogEnd, ObjectId};
 use crate::mux::{ChannelSender, WriterClosed};
 use crate::routes::send_command_on;
 
 mod batch;
+mod relay;
 
 use batch::Batch;
+use relay::OfPeer;
 
 /// The payload of `containers.log.end`.
 #[derive(serde::Serialize)]
@@ -28,16 +31,24 @@ struct LastFrame {
 
 /// The log that a page asks for.
 struct Ask {
+    /// The daemon of the engine; `None` for this one.
+    daemon: Option<String>,
     engine: EngineKey,
     id: ObjectId,
     timestamps: bool,
 }
 
 impl Ask {
-    /// `None` when an ID has not the shape of one.
-    fn of(payload: &Value) -> Option<Self> {
+    /// The ask of an open on the daemon `own`; `None` when an ID has not the shape of
+    /// one.
+    fn of(payload: &Value, own: Option<&str>) -> Option<Self> {
         let text = |key: &str| payload.get(key).and_then(Value::as_str);
+        let daemon = match payload.get("daemon") {
+            None | Some(Value::Null) => None,
+            Some(daemon) => Some(daemon.as_str()?).filter(|daemon| Some(*daemon) != own),
+        };
         Some(Self {
+            daemon: daemon.map(str::to_owned),
             engine: EngineKey::parse(text("engine")?)?,
             id: ObjectId::parse(text("id")?)?,
             timestamps: payload.get("timestamps").and_then(Value::as_bool) == Some(true),
@@ -45,9 +56,23 @@ impl Ask {
     }
 }
 
-pub(super) fn open(opening: Opening, containers: &Arc<Containers>) -> Result<Channel, CloseReason> {
-    let ask = Ask::of(&opening.payload).ok_or(CloseReason::Refused)?;
-    let containers = Arc::clone(containers);
+pub(super) fn open(opening: Opening, ctx: &Ctx) -> Result<Channel, CloseReason> {
+    let ask = Ask::of(&opening.payload, ctx.daemon_id.as_deref());
+    let ask = ask.ok_or(CloseReason::Refused)?;
+    if let Some(daemon) = ask.daemon.clone() {
+        // A machine client can be a peer, and a peer never asks another one.
+        if ctx.who.actor == Actor::Bearer {
+            return Err(CloseReason::Refused);
+        }
+        let log = OfPeer::new(ctx, daemon);
+        return Ok(Channel::spawn(move |frames| async move {
+            tokio::select! {
+                () = log.serve(&ask, opening) => {}
+                () = closed(frames) => {}
+            }
+        }));
+    }
+    let containers = Arc::clone(&ctx.containers);
     Ok(Channel::spawn(move |frames| {
         serve(frames, containers, ask, opening)
     }))
@@ -83,7 +108,11 @@ async fn send_log(
         Ok(engine) => follow(containers, &engine, ask, out).await?,
         Err(end) => end,
     };
-    let last = serde_json::json!(LastFrame { reason: end });
+    send_last(out, end).await
+}
+
+async fn send_last(out: &ChannelSender, reason: LogEnd) -> Result<(), WriterClosed> {
+    let last = serde_json::json!(LastFrame { reason });
     send_command_on(out, 0, "containers.log.end", last).await
 }
 

@@ -24,7 +24,7 @@ const CURSOR_QUERY: &str = "\u{1b}[6n";
 
 /// A search that finds `engine` and has a program that writes to its log.
 /// An engine behind a tunnel is one of WSL containers.
-fn search(engine: &Fake) -> EngineSearch {
+pub(crate) fn search(engine: &Fake) -> EngineSearch {
     search_without_program(engine).with_programs(program(engine))
 }
 
@@ -41,13 +41,13 @@ fn search_without_program(engine: &Fake) -> EngineSearch {
     EngineSearch::of([engine.place()], Daemon::patient(&Limits::default()))
 }
 
-fn open(engine: &str, container: &str) -> Value {
+pub(crate) fn open(engine: &str, container: &str) -> Value {
     json!({ "console": 1, "engine_shell": { "engine": engine, "container": container } })
 }
 
 /// What the page shows until `needle`, as the terminal of a page: it answers the
 /// query of `ConPTY`.
-async fn shown_until(page: &mut Channel, needle: &str) -> String {
+pub(crate) async fn shown_until(page: &mut Channel, needle: &str) -> String {
     let mut shown = String::new();
     let read = async {
         while !shown.contains(needle) {
@@ -71,7 +71,7 @@ async fn shown_until(page: &mut Channel, needle: &str) -> String {
     shown
 }
 
-async fn type_in(page: &mut Channel, data: &[u8]) {
+pub(crate) async fn type_in(page: &mut Channel, data: &[u8]) {
     let frame = Frame::Terminal {
         session: 0,
         data: data.to_vec(),
@@ -90,7 +90,7 @@ async fn opened(port: u16) -> (Channel, u64) {
     (page, id.expect("a session has an ID"))
 }
 
-fn custody(daemon: &Daemon) -> Value {
+pub(crate) fn custody(daemon: &Daemon) -> Value {
     let file = daemon.store.path().join("consoles").join("custody.json");
     let text = std::fs::read_to_string(file).expect("the record is there");
     serde_json::from_str(&text).expect("the record is JSON")
@@ -382,7 +382,7 @@ async fn an_engine_without_its_program_offers_no_shell() {
 }
 
 /// The page socket of a client that sends a bearer token.
-async fn with_bearer(port: u16, token: &str) -> page::Ws {
+pub(crate) async fn with_bearer(port: u16, token: &str) -> page::Ws {
     let request = page::url(port).into_client_request();
     let mut request = request.expect("the URL is well formed");
     let token = format!("Bearer {token}").parse().expect("a header value");
@@ -391,7 +391,7 @@ async fn with_bearer(port: u16, token: &str) -> page::Ws {
 }
 
 /// The code and the message of the refused open of `page`.
-async fn refused(mut page: Channel) -> [String; 2] {
+pub(crate) async fn refused(mut page: Channel) -> [String; 2] {
     let end = next(&mut page, "session-end", PATIENCE).await;
     let end = end.expect("a refused launch is told why");
     let field = |name: &str| end.get(name).and_then(Value::as_str);

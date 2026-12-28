@@ -16,9 +16,11 @@ use crate::device::{self, DeviceId};
 use crate::dispatch::Verb;
 use crate::protocol::Command;
 
+mod relayed;
 mod verb_line;
 
-use verb_line::{command_event, engine_event, upload_event};
+use relayed::Relayed;
+use verb_line::{command_event, upload_event};
 
 /// Mutating paths the layer does not record as an `action`: a peer polls the
 /// first every few seconds, so its lines would push every other line out; the
@@ -58,6 +60,7 @@ pub(crate) struct Caller {
     pub(crate) login: Option<LoginId>,
     pub(crate) actor: Actor,
     pub(crate) server: ServerFacts,
+    relayed: Option<Relayed>,
 }
 
 impl Caller {
@@ -68,6 +71,7 @@ impl Caller {
             login: None,
             actor: Actor::Unknown,
             server: ServerFacts::default(),
+            relayed: None,
         }
     }
 }
@@ -81,6 +85,9 @@ pub(crate) struct SocketAudit {
     pub(crate) login: Option<LoginId>,
     pub(crate) actor: Actor,
     pub(crate) ip: Option<String>,
+    /// The page that another daemon asks for. Only the lines of an Engine verb and
+    /// of a shell in a container name it.
+    pub(crate) relayed: Option<Relayed>,
 }
 
 impl SocketAudit {
@@ -93,6 +100,7 @@ impl SocketAudit {
             login: caller.login,
             actor: caller.actor,
             ip: caller.server.address(),
+            relayed: caller.relayed,
         }
     }
 
@@ -101,12 +109,6 @@ impl SocketAudit {
         if let Some(event) = command_event(verb, cmd, self.device, self.actor, self.ip.clone()) {
             self.record_verb(event);
         }
-    }
-
-    /// Record an Engine verb: `target` is the engine and the container.
-    pub(crate) fn record_engine(&self, cmd: &Command, target: Option<(&str, &str)>) {
-        let event = engine_event(cmd, target, self.device, self.actor, self.ip.clone());
-        self.record_verb(event);
     }
 
     /// Record the line of a verb under this socket's login; a use from
@@ -129,7 +131,11 @@ impl SocketAudit {
 
     /// Record a console launch or take-over (amendment 2026-10-05).
     pub(crate) fn console(&self, record: &ConsoleRecord) {
-        let mut event = console_event(record, self.device, self.actor, self.ip.clone());
+        let event = console_event(record, self.device, self.actor, self.ip.clone());
+        self.record_console(record, event);
+    }
+
+    fn record_console(&self, record: &ConsoleRecord, mut event: Event) {
         event.login = self.login.map(|l| l.to_string());
         match record.kind {
             ConsoleKind::Launch => self.audit.record_use(&event, "console_launch"),
@@ -237,11 +243,13 @@ pub(crate) async fn audit_layer(
         .extensions()
         .get::<ConnectInfo<SocketAddr>>()
         .map(|ConnectInfo(addr)| addr.ip().to_string());
+    let relayed = Relayed::of(&path, req.headers(), actor);
     let caller = Caller {
         device,
         login,
         actor,
         server,
+        relayed,
     };
     req.extensions_mut().insert(caller.clone());
 
