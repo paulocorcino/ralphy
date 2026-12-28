@@ -12,6 +12,7 @@
 import type { SpendDoc, TitledIssue, Tokens, Unpriced } from "./wb-spend-types.d.ts";
 import { CAUSE_COPY, EMPTY, ERROR, LOADING, READY } from "./wb-spend-copy.ts";
 import { textOr } from "./wb-fleet.ts";
+import { calendarDay, calendarDayShort } from "./wb-time.ts";
 import { LEDGER_CAP, LEDGER_COLUMNS, boundMark, ledger } from "./wb-spend-ledger.ts";
 
 // A daemon cause row plus its copy. An unknown key (a future fourth cause)
@@ -197,14 +198,12 @@ function band(doc: SpendDoc) {
     days: days.map((d) => ({
       key: d.date,
       date: d.date,
-      // `2026-07-30` → `07-30`: the year is the same on every column of a
-      // 90-day window and costs a third of the label's width to repeat.
-      short: d.date.length >= 10 ? d.date.slice(5) : d.date,
+      short: calendarDayShort(d.date) || d.date,
       value: textOr(d.usd_label, "~$?"),
       usdHeight: pct(d.usd_share),
       deliveries: d.deliveries || 0,
       title:
-        `${d.date} · ${textOr(d.usd_label, "~$?")} · ` +
+        `${calendarDay(d.date) || d.date} · ${textOr(d.usd_label, "~$?")} · ` +
         (d.deliveries === 1 ? "1 delivery" : (d.deliveries || 0) + " deliveries"),
       deliveriesHeight: pct(d.deliveries_share),
       quiet: !(d.usd > 0) && !(d.deliveries > 0),

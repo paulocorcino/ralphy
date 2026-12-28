@@ -11,6 +11,7 @@ use ralphy_machine::{Cpu, Disk, Interface, Known, Processor, Reading, Uptime, Vo
 use serde_json::{json, Map, Value};
 use tokio::sync::watch;
 
+use super::devices::{disk_value, interface_value, volumes_value};
 use super::gpu::{self, GpuReads};
 use super::history::History;
 use super::ports::{self, PortsReads};
@@ -362,44 +363,6 @@ pub(super) fn object(
     Value::Object(object)
 }
 
-/// A rate, or the reason word of its `null`.
-fn rate(value: Option<u64>) -> (Value, Option<&'static str>) {
-    (json!(value), value.is_none().then_some(FIRST_READING))
-}
-
-fn disk_value(disk: &Disk) -> Value {
-    let (busy, busy_why) = match disk.busy {
-        Ok(Some(share)) => (json!(share), None),
-        Ok(None) => (Value::Null, Some(FIRST_READING)),
-        Err(why) => (Value::Null, Some(reason(why))),
-    };
-    let (read, read_why) = rate(disk.read_per_second);
-    let (write, write_why) = rate(disk.written_per_second);
-    object(
-        vec![
-            ("name", disk.name.clone().into()),
-            ("model", json!(disk.model)),
-            ("busy", busy),
-            ("read", read),
-            ("write", write),
-        ],
-        vec![("busy", busy_why), ("read", read_why), ("write", write_why)],
-    )
-}
-
-fn interface_value(interface: &Interface) -> Value {
-    let (received, received_why) = rate(interface.received_per_second);
-    let (sent, sent_why) = rate(interface.sent_per_second);
-    object(
-        vec![
-            ("name", interface.name.clone().into()),
-            ("received", received),
-            ("sent", sent),
-        ],
-        vec![("received", received_why), ("sent", sent_why)],
-    )
-}
-
 fn processor_value(processor: &Processor) -> Value {
     let (name, name_why) = top::known(processor.name.clone());
     let (cores, cores_why) = top::known(processor.cores);
@@ -430,24 +393,6 @@ fn uptime_value(uptime: &Uptime) -> Value {
             ("threads", threads_why),
         ],
     )
-}
-
-/// The local fixed volumes with their space; a volume whose space the system
-/// did not give has `null` sizes.
-fn volumes_value(volumes: &Volumes) -> Value {
-    let read = volumes
-        .volumes
-        .iter()
-        .map(|v| json!({ "mount": v.mount, "total": v.total, "free": v.free, "unknown": {} }));
-    let unread = volumes.unreadable.iter().map(|mount| {
-        json!({
-            "mount": mount,
-            "total": null,
-            "free": null,
-            "unknown": { "total": "failed", "free": "failed" },
-        })
-    });
-    Value::Array(read.chain(unread).collect())
 }
 
 /// The history in columns, oldest first, as a chart reads it: the last hour

@@ -8,6 +8,7 @@
 // both.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { inLocale } from "./browser-locale.mjs";
 import { WBSpend } from "../assets/ui/wb-spend.ts";
 
 // The fold keeps no state, so one import serves every test.
@@ -278,4 +279,12 @@ test("the pane state counts sessions with no token count as unpriced on their ow
     ready.coverage,
     { show: false, priced: "0%", pricedLabel: "", pricedVolume: "", unpriced: "0%", unpricedLabel: "" },
   );
+});
+
+const days = (date) => WB.band({ activity: [{ date, usd_label: "$1.20", deliveries: 1 }] }).days;
+
+test("a day of the activity band is in the format of the browser, and a date it cannot read stays as sent", () => {
+  const [day] = inLocale("en-US", () => days("2026-07-30"));
+  assert.deepEqual([day.short, day.title], ["7/30", "7/30/2026 · $1.20 · 1 delivery"]);
+  assert.equal(days("unknown")[0].short, "unknown");
 });

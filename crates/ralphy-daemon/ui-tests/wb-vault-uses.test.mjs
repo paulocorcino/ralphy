@@ -67,7 +67,7 @@ test("the record of uses shows secret program time and origin", async () => {
   for (const record of uses.records) {
     assert.equal(shownText(uses, "vault-use-secret", record), "api");
     assert.equal(shownText(uses, "vault-use-command", record), "node build.js");
-    assert.match(shownText(uses, "vault-use-time", record), /10 Dec 2026/u);
+    assert.match(shownText(uses, "vault-use-time", record), /10\/12\/2026/u);
     assert.equal(shownText(uses, "vault-use-origin", record), "From a terminal");
   }
   const fromConsole = { ...uses.records[0], origin: "console-7", program: "", args: [], verb: "set" };

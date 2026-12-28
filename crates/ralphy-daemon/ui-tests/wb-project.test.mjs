@@ -345,7 +345,7 @@ test("a repo row that is not current shows its last value and the time of its re
     current: false,
     readAt: new Date(2020, 11, 12, 14, 3, 9).toISOString(),
   });
-  assert.equal(title, "owner/repo · main (not current, read at 12 Dec 2020, 14:03)");
+  assert.equal(title, "owner/repo · main (not current, read at 12/12/2020, 14:03)");
 });
 
 test("a current repo row shows no stale mark", () => {

@@ -14,6 +14,7 @@
       "model": "Disk model",
       "name": "Disk 0",
       "read": 1048576,
+      "size": 999653638144,
       "unknown": {},
       "write": 2097152
     },
@@ -22,6 +23,7 @@
       "model": "Disk model",
       "name": "Disk 1",
       "read": 1048576,
+      "size": 999653638144,
       "unknown": {
         "busy": "first_reading"
       },
@@ -81,12 +83,36 @@
   },
   "network": [
     {
+      "facts": {
+        "bits_per_second": 1000000000,
+        "connected": true,
+        "gateway": "192.0.2.1",
+        "ipv4": [
+          {
+            "address": "192.0.2.7",
+            "mask": "255.255.255.0",
+            "prefix": 24
+          }
+        ],
+        "ipv6": [
+          "2001:db8::7"
+        ],
+        "mac": "02:00:5e:00:53:01"
+      },
       "name": "Ethernet",
       "received": 8192,
       "sent": 4096,
       "unknown": {}
     },
     {
+      "facts": {
+        "bits_per_second": null,
+        "connected": false,
+        "gateway": null,
+        "ipv4": [],
+        "ipv6": [],
+        "mac": null
+      },
       "name": "Wi-Fi",
       "received": null,
       "sent": 4096,
@@ -117,6 +143,9 @@
   "view": "performance",
   "volumes": [
     {
+      "disks": [
+        "Disk 1"
+      ],
       "free": 137438953472,
       "mount": "C:",
       "total": 549755813888,

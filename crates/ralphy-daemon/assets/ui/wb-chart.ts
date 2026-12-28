@@ -24,20 +24,24 @@ export type TimeSpec = {
   units?: { left: string; right: string };
 };
 
+/** What uPlot gives `values`: the ticks and their step are in the unit of the scale. */
+type TickArgs = [plot: unknown, ticks: number[], axis: number, space: number, step: number];
 type ScaleRange = [number, number] | ((plot: unknown, min: null, max: number | null) => number[]);
 type AxisOptions = {
   show: boolean;
   scale?: "right";
   /** The side of the box: 1 is the right one. */
   side?: 1;
-  size?: number;
-  /** The least room between two ticks, in pixels. */
-  space?: number;
-  values?: (plot: unknown, splits: number[]) => string[];
   stroke?: string;
   font?: string;
   grid?: { stroke: string; width: number };
   ticks?: { stroke: string; width: number };
+  /** The least px between two ticks. */
+  space?: number;
+  /** The px of the axis, across its direction. */
+  size?: number;
+  /** The text of each tick. */
+  values?: (...args: TickArgs) => string[];
 };
 type SeriesOptions = {
   label?: string;
@@ -55,6 +59,8 @@ type PlotOptions = {
   select: { show: boolean; left: number; top: number; width: number; height: number };
   scales: { x: { time: boolean }; y: { range?: ScaleRange }; right?: { range: ScaleRange } };
   axes: AxisOptions[];
+  /** Top, right, bottom, left in px; `null` is uPlot's own. */
+  padding?: (number | null)[];
   series: SeriesOptions[];
 };
 
@@ -201,12 +207,21 @@ function axisOf(color: Colors): AxisOptions {
   };
 }
 
-// Room for a time with its seconds.
-const timeAxis = (color: Colors): AxisOptions => ({
-  ...axisOf(color),
-  space: 64,
-  values: (_plot, ticks) => axisTimes(ticks),
-});
+/** Room for the longest time, `10:21:05 PM`, so two never overlap. */
+const TIME_WIDTH = 90;
+
+function timeAxisOf(color: Colors): AxisOptions {
+  return {
+    ...axisOf(color),
+    space: TIME_WIDTH,
+    size: 32,
+    values: (...[, ticks, , , step]) =>
+      axisTimes(
+        ticks.map((at) => at * 1000),
+        step * 1000,
+      ),
+  };
+}
 
 // From 0 to a little over the highest value, so that two lines compare.
 const fromZero = (_plot: unknown, _min: null, max: number | null) => [0, (max ?? 0) * 1.25 || 1];
@@ -214,14 +229,16 @@ const fromZero = (_plot: unknown, _min: null, max: number | null) => [0, (max ??
 const withUnit = (unit: string) => (_plot: unknown, splits: number[]) =>
   splits.map((value) => `${value}${unit}`);
 
-type Sides = Pick<PlotOptions, "scales" | "axes">;
+type Sides = Pick<PlotOptions, "scales" | "axes" | "padding">;
 
 function sidesOf(spec: TimeSpec, color: Colors): Sides {
   const { units, range } = spec;
   const x = { time: true };
   if (units === undefined) {
     const y = range === undefined ? {} : { range };
-    return { scales: { x, y }, axes: [timeAxis(color), axisOf(color)] };
+    // Half a time at the right edge, where the newest tick is.
+    const padding = [null, TIME_WIDTH / 2, null, null];
+    return { scales: { x, y }, axes: [timeAxisOf(color), axisOf(color)], padding };
   }
   const left = { ...axisOf(color), values: withUnit(units.left) };
   const right: AxisOptions = {
@@ -234,7 +251,7 @@ function sidesOf(spec: TimeSpec, color: Colors): Sides {
     grid: { stroke: color("--border"), width: 0 },
   };
   const scales = { x, y: { range: fromZero }, right: { range: fromZero } };
-  return { scales, axes: [timeAxis(color), left, right] };
+  return { scales, axes: [timeAxisOf(color), left, right] };
 }
 
 function timeOptions(holder: HTMLElement, spec: TimeSpec, color: Colors): PlotOptions {

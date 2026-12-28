@@ -70,6 +70,15 @@ impl<M: Copy + Ord + Send + Sync + 'static> Sampler<M> {
         self.add(metric, every);
     }
 
+    /// Reads `metric` once now, off the caller's thread; its intervals do not
+    /// change. Without a tokio runtime, nothing is read.
+    pub(crate) fn read_now(self: &Arc<Self>, metric: M) {
+        if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+            let sampler = Arc::clone(self);
+            runtime.spawn(async move { sampler.read(BTreeSet::from([metric])).await });
+        }
+    }
+
     /// The smallest interval held for each metric.
     #[cfg(test)]
     pub(crate) fn held(&self) -> BTreeMap<M, Duration> {
@@ -128,11 +137,15 @@ impl<M: Copy + Ord + Send + Sync + 'static> Sampler<M> {
             if due.is_empty() {
                 continue;
             }
-            let sample = Arc::clone(&self.sample);
-            let read = tokio::task::spawn_blocking(move || sample(&due));
-            if let Err(e) = read.await {
-                tracing::warn!(error = %e, "a sample failed");
-            }
+            self.read(due).await;
+        }
+    }
+
+    async fn read(&self, due: BTreeSet<M>) {
+        let sample = Arc::clone(&self.sample);
+        let read = tokio::task::spawn_blocking(move || sample(&due));
+        if let Err(e) = read.await {
+            tracing::warn!(error = %e, "a sample failed");
         }
     }
 

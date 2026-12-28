@@ -10,7 +10,6 @@ import { fakeWindow, fixture, loadComponent, loadShell, partMarkup, runIn, value
 import { MODULE_COMPONENTS } from "./harness-components.mjs";
 import { commandBytes, onChannel, pageSockets } from "./wb-daemon-fixture.mjs";
 import { wbResources } from "../assets/ui/wb-resources.ts";
-import { stats as statsOf } from "../assets/ui/wb-resources-stats.ts";
 
 const PART = "wb-resources.part.html";
 const SUMMARY_PART = "wb-machine-summary.part.html";
@@ -213,7 +212,12 @@ async function drawLarge(page) {
 test("selecting an item shows its large chart and numbers", async () => {
   const page = performancePage();
   try {
-    page.push(detailWith((f) => f.disks.splice(1)));
+    page.push(
+      detailWith((f) => {
+        f.disks.splice(1);
+        delete f.volumes[0].disks;
+      }),
+    );
     clickItem(page, "Disk 0");
     const head = (cls) => valueIn(page.tab, binding(page.markup, cls, "x-text"));
     assert.equal(head("resources-title"), "Disk 0");
@@ -227,21 +231,28 @@ test("selecting an item shows its large chart and numbers", async () => {
     assert.deepEqual(stats.Busy.slice(0, 2), ["25", "%"]);
     assert.deepEqual(stats.Read.slice(0, 2), ["1.0", "MB/s"]);
     assert.deepEqual(stats.Write.slice(0, 2), ["2.0", "MB/s"]);
-    assert.deepEqual(stats.Free.slice(0, 2), ["128.0", "GB"], "the one disk holds every volume");
+    assert.deepEqual(stats["Used on C:"], ["384.0", "GB", "", "Of 512.0 GB, 128.0 GB free"], "an older peer: the one disk holds every volume");
   } finally {
     await page.restore();
   }
+});
+
+const moreButton = ({ tab, markup }) => ({
+  text: valueIn(tab, binding(markup, "resources-more", "x-text")),
+  click: () => runIn(tab, binding(markup, "resources-more", "@click")),
 });
 
 test("the range buttons offer 1 h and 24 h only for CPU and memory", async () => {
   const page = performancePage();
   try {
     page.push(detailWith());
-    assert.deepEqual(
-      itemRows(page).map((r) => r.name),
-      ["CPU", "Memory", "GPU", "Ethernet", "Wi-Fi", "Disk 0", "Disk 1"],
-      "every GPU, interface and disk",
-    );
+    const names = () => itemRows(page).map((r) => r.name);
+    const inUse = ["CPU", "Memory", "GPU", "Ethernet", "Disk 0", "Disk 1"];
+    assert.deepEqual(names(), inUse, "every GPU and disk, and the interface with an address");
+    assert.equal(moreButton(page).text, "+1 interface with no address");
+    moreButton(page).click();
+    assert.deepEqual(names(), inUse.toSpliced(4, 0, "Wi-Fi"), "and the other one on request");
+    assert.equal(moreButton(page).text, "");
     const both = ["60 s", "5 min", "1 h", "24 h"];
     const short = ["60 s", "5 min"];
     for (const [name, ranges] of [["CPU", both], ["Memory", both], ["Disk 0", short], ["Ethernet", short]]) {
@@ -282,6 +293,7 @@ test("an unknown value shows a dash with its reason as tooltip", async () => {
   const page = performancePage();
   try {
     page.push(detailWith());
+    moreButton(page).click();
     const rows = itemRows(page);
     const disk1 = rows.find((r) => r.name === "Disk 1");
     assert.equal(disk1.title, "Waiting for the second reading");
@@ -293,7 +305,6 @@ test("an unknown value shows a dash with its reason as tooltip", async () => {
     clickItem(page, "Disk 1");
     let stats = statRow(page);
     assert.deepEqual(stats.Busy, ["—", "", "Waiting for the second reading", ""]);
-    assert.deepEqual(stats.Free, ["—", "", "Known for each volume, not for each disk", ""]);
 
     clickItem(page, "CPU");
     stats = statRow(page);
@@ -338,7 +349,7 @@ test("a line under each CPU and memory number explains it", async () => {
     assert.deepEqual(cpu["CPU in use"], ["7", "%", "", "Highest in the last hour: 40 %"]);
     assert.deepEqual(cpu.Processes, ["367", "", "", "5,240 threads in total"]);
     assert.equal(cpu["Up time"][0], "8d 21h");
-    assert.match(cpu["Up time"][3], /^Since 1[34] Dec, \d\d:\d\d$/u);
+    assert.match(cpu["Up time"][3], /^Since 1[34]\/12, \d\d:\d\d$/u);
 
     clickItem(page, "Memory");
     const memory = statRow(page);
@@ -349,18 +360,7 @@ test("a line under each CPU and memory number explains it", async () => {
   }
 });
 
-test("one disk with no volume listed shows its free space as unknown", () => {
-  const frame = detailWith((f) => {
-    f.disks = f.disks.slice(0, 1);
-    f.volumes = [];
-  });
-  const free = statsOf(`disk:${frame.disks[0].name}`, { frames: [frame], history: null }).find(
-    (s) => s.label === "Free",
-  );
-  assert.deepEqual([free.value, free.why], ["—", "Not known"], "never 0.0 GB");
-});
-
-test("the summary shows the fullest disk and the network", () => {
+test("the summary shows the disks and the network", () => {
   const sockets = pageSockets();
   const { state, window } = loadShell();
   window.WBDaemon = sockets.d;
@@ -398,6 +398,7 @@ test("the summary shows the fullest disk and the network", () => {
     ["GPU", "18 %", ""],
     ["Network", "↑ 8.0 KB/s · ↓ 12.0 KB/s", ""],
     ["Disk C:", "75 %", "128.0 GB free"],
+    ["Disk D:", "10 %", "900.0 GB free"],
   ]);
 
   runIn(scope, binding(meter, "machine-meter", "@click"));
@@ -466,4 +467,18 @@ test("a machine attention request opens the Resources tab", async () => {
     ["resources:local", "Resources · Windows 11"],
   ]);
   await restore();
+});
+
+test("a click on an item shows its chart in a narrow tab, and All shows the list again", async () => {
+  const page = performancePage();
+  try {
+    const shows = () => valueIn(page.tab, binding(page.markup, "resources-body", ":class"));
+    assert.equal(shows(), "", "the tab opens on the list");
+    clickItem(page, "Memory");
+    assert.equal(shows(), "has-detail");
+    runIn(page.tab, binding(page.markup, "resources-back", "@click"));
+    assert.equal(shows(), "");
+  } finally {
+    await page.restore();
+  }
 });

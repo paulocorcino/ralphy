@@ -4,6 +4,8 @@
 // The names a markup binding reads from its scope: every identifier that is not
 // a property (`a.b`), an object key (`{ on: … }`), a string, or a keyword.
 // Loop variables of `x-for` and `$` magics are left to the caller.
+import "./browser-locale.mjs";
+
 export function bindingNames(expr) {
   const code = expr
     // `&amp;` last, so `&amp;lt;` stays the text `&lt;`.

@@ -84,7 +84,8 @@
 .machine-summary-head .machine-summary-every {
   margin-left: auto;
 }
-.machine-summary-expand {
+.machine-summary-expand,
+.machine-summary-more {
   padding: 0;
   border: 0;
   background: none;
@@ -92,11 +93,18 @@
   font: inherit;
   cursor: pointer;
 }
-.machine-summary-expand:hover {
+.machine-summary-expand:hover,
+.machine-summary-more:hover {
   text-decoration: underline;
 }
-.machine-summary-expand:focus-visible {
+.machine-summary-expand:focus-visible,
+.machine-summary-more:focus-visible {
   outline: 1px solid var(--focus-ring);
+}
+/* The button that shows the other disks, under the names of the rows. */
+.machine-summary-more {
+  padding: var(--space-3) 0;
+  margin-left: calc(1rem + var(--space-4));
 }
 .machine-summary-every,
 .machine-summary-label,
@@ -154,6 +162,7 @@
 
 /* The Resources tab: the whole canvas, as the Spend tab. */
 .resources-tab {
+  container: resources / inline-size;
   position: absolute;
   inset: 0;
   display: flex;
@@ -176,6 +185,9 @@
   margin-left: auto;
   color: var(--text-muted);
   font-size: var(--fs-xs);
+}
+.resources-back {
+  display: none;
 }
 .resources-body {
   display: flex;
@@ -359,6 +371,45 @@
   color: var(--text-strong);
   font-size: var(--fs-xl);
   font-variant-numeric: tabular-nums;
+}
+
+/* The fact list under the stat row of a network interface. */
+.resources-facts {
+  display: grid;
+  gap: var(--space-4);
+  margin: var(--space-8) 0 0;
+}
+.resources-fact {
+  display: grid;
+  grid-template-columns: 7rem 1fr;
+  gap: var(--space-6);
+}
+.resources-fact dt {
+  color: var(--text-muted);
+}
+.resources-fact dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--text-strong);
+  font-variant-numeric: tabular-nums;
+}
+/* The button that shows the interfaces with no address, at the end of the list. */
+.resources-more {
+  width: 100%;
+  padding: var(--space-5) var(--space-7);
+  border: 0;
+  background: none;
+  color: var(--console-text);
+  font: inherit;
+  font-size: var(--fs-xs);
+  text-align: left;
+  cursor: pointer;
+}
+.resources-more:hover {
+  text-decoration: underline;
+}
+.resources-more:focus-visible {
+  outline: 1px solid var(--focus-ring);
 }
 
 /* The Top consumers table (docs/DESIGN-SYSTEM.md, Top consumers table). */
@@ -547,6 +598,74 @@
 }
 @container ports (max-width: 440px) {
   .ports-table .ports-belongs {
+    display: none;
+  }
+}
+
+/* A narrow tab, such as on a phone: the list or the chosen item, one at a
+   time, and each process of Top consumers on two lines. */
+@container resources (max-width: 560px) {
+  .resources-bar {
+    padding: 0 var(--space-5);
+  }
+  .resources-bar .seg-btn,
+  .resources-sub .seg-btn {
+    white-space: nowrap;
+  }
+  .resources-every,
+  .resources-bar .resources-detach {
+    display: none;
+  }
+  .resources-items {
+    width: 100%;
+    border-right: 0;
+  }
+  .resources-body.has-detail .resources-items,
+  .resources-body:not(.has-detail) .resources-main {
+    display: none;
+  }
+  .resources-main {
+    padding: var(--space-5);
+  }
+  .resources-back {
+    display: inline-flex;
+    margin-bottom: var(--space-5);
+  }
+  .resources-head {
+    flex-wrap: wrap;
+  }
+  .resources-modes {
+    margin-left: 0;
+  }
+  .resources-stats {
+    column-gap: var(--space-9);
+  }
+  .resources-stat {
+    padding: 0;
+    border-left: 0;
+  }
+  .top-note {
+    padding: var(--space-4) var(--space-5);
+  }
+  .top-table tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 3.75rem 4.25rem 5rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .top-table th,
+  .top-table td {
+    padding: var(--space-3) var(--space-4);
+    border-bottom: 0;
+  }
+  .top-table td.top-belongs {
+    grid-column: 1 / -1;
+    padding-top: 0;
+    color: var(--text-muted);
+  }
+  .top-table th.top-belongs,
+  .top-table .top-gpu,
+  .top-table .top-owner,
+  .top-path {
     display: none;
   }
 }

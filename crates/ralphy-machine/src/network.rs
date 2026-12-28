@@ -7,6 +7,10 @@ use std::time::{Duration, Instant};
 
 use crate::{per_second, with_previous, Known};
 
+mod facts;
+
+pub use facts::{InterfaceFacts, Ipv4};
+
 /// The cumulative bytes of one interface at one moment.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InterfaceCounters {
@@ -22,6 +26,8 @@ pub struct Interface {
     pub name: String,
     pub received_per_second: Option<u64>,
     pub sent_per_second: Option<u64>,
+    /// `None` when the system does not list it, or before [`Network::read`] adds it.
+    pub facts: Option<InterfaceFacts>,
 }
 
 /// The speed of each interface of `later`, against the interface of the
@@ -37,6 +43,7 @@ pub fn between(
             received_per_second: before
                 .and_then(|before| per_second(before.received, now.received, elapsed)),
             sent_per_second: before.and_then(|before| per_second(before.sent, now.sent, elapsed)),
+            facts: None,
         })
         .collect()
 }
@@ -46,6 +53,7 @@ pub fn between(
 #[derive(Debug, Default)]
 pub struct Network {
     previous: Option<(Instant, Vec<InterfaceCounters>)>,
+    facts: facts::Kept,
     native: native::State,
 }
 
@@ -59,10 +67,13 @@ impl Network {
     pub fn read(&mut self) -> Known<Vec<Interface>> {
         let counters = native::read(&mut self.native)?;
         let now = Instant::now();
-        let interfaces = match &self.previous {
+        let mut interfaces = match &self.previous {
             Some((at, earlier)) => between(earlier, &counters, now.duration_since(*at)),
             None => between(&[], &counters, Duration::ZERO),
         };
+        for interface in &mut interfaces {
+            interface.facts = self.facts.of(&interface.name, now);
+        }
         self.previous = Some((now, counters));
         Ok(interfaces)
     }

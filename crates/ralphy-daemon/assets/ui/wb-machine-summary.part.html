@@ -14,4 +14,5 @@
                   <span class="machine-summary-detail machine-summary-reserved" :class="row.reservedLevel" title="RAM and page file promised to programs" x-show="row.reserved" x-text="row.reserved"></span>
                 </div>
               </template>
+              <button type="button" class="machine-summary-more" x-show="$store.machine.moreDisks(g)" :aria-expanded="$store.machine.allDisksShown(g)" @click="$store.machine.toggleAllDisks(g)" x-text="$store.machine.moreDisks(g)"></button>
             </div>

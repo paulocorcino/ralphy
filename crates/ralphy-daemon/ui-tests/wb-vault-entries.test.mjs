@@ -143,7 +143,7 @@ test("the entry list shows path state and the time of the last version", async (
   for (const entry of list.entries) {
     assert.equal(rowText(entries, entry, "vault-entry-path"), entry.path);
     assert.equal(rowText(entries, entry, "vault-entry-state").length > 0, entry.state !== "current");
-    assert.match(rowText(entries, entry, "vault-entry-last"), /^\d{1,2} Dec 2026, \d\d:\d\d$/u);
+    assert.match(rowText(entries, entry, "vault-entry-last"), /^\d{1,2}\/12\/2026, \d\d:\d\d$/u);
   }
 });
 

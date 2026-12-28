@@ -8,7 +8,8 @@ use std::time::Duration;
 
 use ralphy_machine::gpu::{Gpu, Gpus};
 use ralphy_machine::{
-    Cpu, Disk, Interface, Known, Memory, Processor, Reading, Unknown, Uptime, Volume,
+    Cpu, Disk, Interface, InterfaceFacts, Ipv4, Known, Memory, Processor, Reading, Unknown, Uptime,
+    Volume,
 };
 use serde_json::Value;
 
@@ -59,6 +60,7 @@ fn disk(busy: Known<Option<f64>>) -> Disk {
     Disk {
         name: "Disk 0".to_owned(),
         model: Some("Disk model".to_owned()),
+        size: Some(931 * GIB),
         busy,
         read_per_second: Some(1_048_576),
         written_per_second: Some(2_097_152),
@@ -70,6 +72,18 @@ fn interface(received: Option<u64>) -> Interface {
         name: "Ethernet".to_owned(),
         received_per_second: received,
         sent_per_second: Some(4_096),
+        facts: Some(InterfaceFacts {
+            connected: true,
+            ipv4: vec![Ipv4 {
+                address: [192, 0, 2, 7].into(),
+                mask: [255, 255, 255, 0].into(),
+                prefix: 24,
+            }],
+            ipv6: vec![[0x2001, 0xdb8, 0, 0, 0, 0, 0, 7].into()],
+            gateway: Some([192, 0, 2, 1].into()),
+            mac: Some("02:00:5e:00:53:01".to_owned()),
+            bits_per_second: Some(1_000_000_000),
+        }),
     }
 }
 
@@ -336,6 +350,7 @@ fn the_detail_frame_keeps_its_shape() {
             interface(Some(8_192)),
             Interface {
                 name: "Wi-Fi".to_owned(),
+                facts: Some(InterfaceFacts::default()),
                 ..interface(None)
             },
         ])),
@@ -359,6 +374,7 @@ fn the_detail_frame_keeps_its_shape() {
             mount: "C:".to_owned(),
             total: 512 * GIB,
             free: 128 * GIB,
+            disks: vec!["Disk 1".to_owned()],
         }],
         unreadable: Vec::new(),
     });

@@ -124,3 +124,14 @@ text, because that machine can be in another zone. The forms, one for each
 need of a screen, are in
 [date-time.md](../design-system/date-time.md). The one exception is a
 run snapshot with no instant: it shows the text of its host.
+
+## Amendment 2026-12-27 — the page shows a date in the format of the browser
+
+**D9.** `wb-time.ts` writes each date and time in the format of the browser's
+language, not in one fixed form. The operator reads the order of day and month,
+and the 12 or 24 hours, that the browser shows on other pages. The month is a
+number and the weekday stays in English, because the text of the page is in
+English only (ADR-0078). A file name (`fileStamp`), a duration, a log line and
+the command line do not change. D8 stays: one module, in the zone of the
+browser. Checked by `ui-tests/wb-time.test.mjs` (`each form is in the format of
+the browser's language, with the weekday in English`).

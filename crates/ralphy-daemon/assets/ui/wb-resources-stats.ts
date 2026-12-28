@@ -6,15 +6,24 @@ import type { UnknownReason } from "./wb-machine-reason.ts";
 import { gpuAt, sharesMemory } from "./wb-resources-gpu.ts";
 import {
   diskOf,
-  freeOf,
   gpuIndex,
   hourData,
   interfaceOf,
   nameOf,
+  spaceOf,
+  volumesOf,
 } from "./wb-resources-performance.ts";
 import { momentTime, runningTime } from "./wb-time.ts";
 import type { ItemKey, Readings } from "./wb-resources-performance.ts";
-import type { DetailDisk, DetailFrame, DetailGpu, DetailInterface } from "./wb-machine-wire.d.ts";
+import { interfaceFacts } from "./wb-resources-network.ts";
+import type { Fact } from "./wb-resources-network.ts";
+import type {
+  DetailDisk,
+  DetailFrame,
+  DetailGpu,
+  DetailInterface,
+  DetailVolume,
+} from "./wb-machine-wire.d.ts";
 
 /** One cell of the stat row: `value` is "—" and `why` says why when not known. */
 export type Stat = {
@@ -26,6 +35,7 @@ export type Stat = {
   note: string;
 };
 
+const NO_VOLUME = "No volume of this disk is known";
 const count = (n: number) => n.toLocaleString("en-US");
 
 type Why = UnknownReason | undefined;
@@ -62,7 +72,7 @@ function highestText(item: "cpu" | "memory", readings: Readings): string {
   return `Highest in the last hour: ${Math.round(Math.max(...known))} %`;
 }
 
-// "Since 15 Dec, 15:35", from when the frame was read, or "".
+// "Since 15/12, 15:35", from when the frame was read, or "".
 function sinceText(frame: DetailFrame, seconds: number | null): string {
   if (seconds === null || frame.at == null) return "";
   return `Since ${momentTime(frame.at - seconds * 1000, frame.at)}`;
@@ -114,14 +124,30 @@ function memoryStats(frame: DetailFrame, readings: Readings): Stat[] {
   return [noted(sizeStat("In use", m?.used, frame.unknown?.memory), note), ...beyondMemory(frame)];
 }
 
+function volumeStat(v: DetailVolume): Stat {
+  const space = spaceOf(v);
+  const cell = sizeStat(`Used on ${v.mount}`, space?.used, v.unknown.free ?? v.unknown.total);
+  if (space === null) return cell;
+  const free = gigabytes(space.total - space.used);
+  return noted(cell, `Of ${gigabytes(space.total)} GB, ${free} GB free`);
+}
+
+// The space of each volume on the disk; the size of the disk when none is known.
+function spaceStats(frame: DetailFrame, disk: DetailDisk): Stat[] {
+  const volumes = volumesOf(frame, disk);
+  if (volumes.length > 0) return volumes.map((v) => volumeStat(v));
+  if (disk.size != null) return [noted(sizeStat("Size", disk.size), NO_VOLUME)];
+  const why = frame.unknown?.volumes;
+  const none = sizeStat("Used", null, why);
+  return [why === undefined ? { ...none, why: NO_VOLUME } : none];
+}
+
 function diskStats(frame: DetailFrame, disk: DetailDisk): Stat[] {
-  const free = freeOf(frame);
   return [
     percentStat("Busy", disk.busy, disk.unknown.busy),
     rateStat("Read", disk.read, disk.unknown.read),
     rateStat("Write", disk.write, disk.unknown.write),
-    // Its reason is a sentence of the page, not a word of the daemon.
-    { ...sizeStat("Free", free.bytes), why: free.why },
+    ...spaceStats(frame, disk),
   ];
 }
 
@@ -158,4 +184,10 @@ export function stats(item: ItemKey, readings: Readings): Stat[] {
   if (disk !== undefined) return diskStats(frame, disk);
   const i = interfaceOf(frame, name);
   return i === undefined ? [] : interfaceStats(i);
+}
+
+/** The fact list of `item`, under its stat row: only an interface has one. */
+export function facts(item: ItemKey, frame: DetailFrame | undefined): Fact[] {
+  const i = item.startsWith("net:") ? interfaceOf(frame, nameOf(item)) : undefined;
+  return i === undefined ? [] : interfaceFacts(i);
 }

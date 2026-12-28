@@ -38,13 +38,21 @@ import {
   headOf,
   keep,
   largeChart,
+  moreInterfaces,
   rangeShown,
   rangesOf,
 } from "./wb-resources-performance.ts";
-import type { ItemKey, RangeButton, RangeKey, Readings } from "./wb-resources-performance.ts";
+import type {
+  ItemKey,
+  ListChoice,
+  RangeButton,
+  RangeKey,
+  Readings,
+} from "./wb-resources-performance.ts";
 import { coreRows, hasCores } from "./wb-resources-cores.ts";
 import type { CoreRow } from "./wb-resources-cores.ts";
-import { stats } from "./wb-resources-stats.ts";
+import type { Fact } from "./wb-resources-network.ts";
+import { facts, stats } from "./wb-resources-stats.ts";
 import type { Stat } from "./wb-resources-stats.ts";
 import { FIRST_VIEW } from "./wb-resources-window.ts";
 import type { MachineView, SubTab } from "./wb-resources-window.ts";
@@ -161,6 +169,10 @@ export function wbResources(chartDeps: ChartDeps = liveChartDeps, own: OwnWindow
   return component([], {
     /** What the operator chose, by daemon key. */
     views: emptyRecord<MachineView>(),
+    /** Whether a narrow tab shows the chosen item, not the list, by daemon key. */
+    details: emptyRecord<boolean>(),
+    /** Whether the list shows the interfaces with no address too, by daemon key. */
+    allInterfaces: emptyRecord<boolean>(),
     /** The last `machine.detail` frame of each machine. */
     latest: emptyRecord<DetailFrame>(),
     /** The last `top` frame of each machine, for `wb-resources-top.ts`. */
@@ -276,9 +288,20 @@ export function wbResources(chartDeps: ChartDeps = liveChartDeps, own: OwnWindow
       if (key === null || entry?.state !== "live") return [];
       const recent = this.$store.machine.recent(key);
       const rows = [cpuItem(entry, recent), memoryItem(entry, recent)];
-      const all = [...rows, ...deviceRows(this.readingsOf(key))];
+      const all = [...rows, ...deviceRows(this.readingsOf(key), this.listChoice(key))];
       const chosen = this.selected();
       return all.map((item) => ({ ...item, selected: item.key === chosen }));
+    },
+    listChoice(key: string): ListChoice {
+      return { allInterfaces: this.allInterfaces[key] === true, chosen: this.selected() };
+    },
+    moreInterfaces(): string {
+      const key = this.machineKey();
+      return key === null ? "" : moreInterfaces(this.latest[key], this.listChoice(key));
+    },
+    showAllInterfaces() {
+      const key = this.machineKey();
+      if (key !== null) this.allInterfaces = { ...this.allInterfaces, [key]: true };
     },
     // The chosen item while the last frame has it; else CPU.
     selected(): ItemKey {
@@ -290,6 +313,16 @@ export function wbResources(chartDeps: ChartDeps = liveChartDeps, own: OwnWindow
     },
     select(item: ItemKey) {
       this.choose({ item });
+      this.showDetail(true);
+    },
+    // A narrow tab shows the list or the chosen item; a wide one shows both (14-resources.css).
+    showDetail(open: boolean) {
+      const key = this.machineKey();
+      if (key !== null) this.details = { ...this.details, [key]: open };
+    },
+    bodyClass() {
+      const key = this.machineKey();
+      return key !== null && this.details[key] === true ? "has-detail" : "";
     },
     // The sparkline of a row, made once per holder and fed on each reading.
     drawSpark(holder: HTMLElement, item: Pick<ResourceItem, "spark" | "data">) {
@@ -360,6 +393,10 @@ export function wbResources(chartDeps: ChartDeps = liveChartDeps, own: OwnWindow
     stats(): Stat[] {
       const key = this.machineKey();
       return key === null ? [] : stats(this.selected(), this.readingsOf(key));
+    },
+    facts(): Fact[] {
+      const key = this.machineKey();
+      return key === null ? [] : facts(this.selected(), this.latest[key]);
     },
     // The large chart, made again in its holder when its series change.
     drawChart(holder: HTMLElement) {

@@ -106,6 +106,12 @@ test("a chart update replaces its data and makes no new chart", async () => {
   assert.equal(uplot.made.length, 1, "one chart");
   assert.deepEqual(uplot.made[0].sets, [next]);
   assert.equal(uplot.made[0].opts.axes[0].stroke, "#a49c91", "the axis text is a token too");
+  const ticks = uplot.made[0].opts.axes[0].values(null, [60, 120], 0, 90, 60);
+  assert.deepEqual(
+    ticks,
+    axisTimes([60_000, 120_000], 60_000),
+    "the times are those of wb-time.ts",
+  );
 });
 
 test("a chart follows the size of its holder", async () => {
@@ -124,7 +130,9 @@ test("a chart follows the size of its holder", async () => {
 
 test("a hidden chart draws nothing until it shows", async () => {
   const uplot = fakeUplot();
-  const { deps, screen, show } = chartDeps(() => Promise.resolve({ ok: true, module: uplot.module }));
+  const { deps, screen, show } = chartDeps(() =>
+    Promise.resolve({ ok: true, module: uplot.module }),
+  );
   screen.shown = false;
   const chart = sparkline(holder(), { stroke: "--console-text", fill: "--console-bg" }, deps);
   chart.update(DATA);
@@ -160,7 +168,14 @@ test("the times under a chart are those of the page", async () => {
     const { deps } = chartDeps(() => Promise.resolve({ ok: true, module: uplot.module }));
     timeChart(holder(), spec, deps).update(DATA);
     await settle();
-    assert.deepEqual(uplot.made[0].opts.axes[0].values(null, ticks), axisTimes(ticks));
+    const shown = uplot.made[0].opts.axes[0].values(null, ticks, 0, 90, 30);
+    assert.deepEqual(
+      shown,
+      axisTimes(
+        ticks.map((at) => at * 1000),
+        30_000,
+      ),
+    );
   }
 });
 

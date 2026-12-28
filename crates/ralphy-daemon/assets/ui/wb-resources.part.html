@@ -9,7 +9,7 @@
             <span class="resources-every" x-text="everyText()"></span>
             <button type="button" class="btn resources-detach" x-show="detachShown()" @click="detach()">Detach</button>
           </header>
-          <div class="resources-body" x-show="performanceShown()">
+          <div class="resources-body" :class="bodyClass()" x-show="performanceShown()">
             <ul class="resources-items" aria-label="Performance">
               <template x-for="item in items()" :key="item.key">
                 <li>
@@ -24,8 +24,12 @@
                   </button>
                 </li>
               </template>
+              <li x-show="moreInterfaces()">
+                <button type="button" class="resources-more" @click="showAllInterfaces()" x-text="moreInterfaces()"></button>
+              </li>
             </ul>
             <div class="resources-main" x-show="mainShown()">
+              <button type="button" class="btn resources-back" @click="showDetail(false)"><i class="bi bi-arrow-left"></i> All</button>
               <div class="resources-head">
                 <h2 class="resources-title" x-text="mainTitle()"></h2>
                 <span class="resources-model" x-text="mainModel()"></span>
@@ -58,6 +62,14 @@
                     <dt class="resources-stat-label" x-text="s.label"></dt>
                     <dd class="resources-stat-figure"><span class="resources-stat-value" x-text="s.value"></span><span class="resources-stat-unit" x-text="s.unit"></span></dd>
                     <dd class="resources-stat-note" x-show="s.note" x-text="s.note"></dd>
+                  </div>
+                </template>
+              </dl>
+              <dl class="resources-facts">
+                <template x-for="f in facts()" :key="f.label">
+                  <div class="resources-fact">
+                    <dt x-text="f.label"></dt>
+                    <dd x-text="f.value"></dd>
                   </div>
                 </template>
               </dl>
