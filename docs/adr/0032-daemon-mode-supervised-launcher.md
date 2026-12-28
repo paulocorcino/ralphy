@@ -1224,3 +1224,28 @@ a network bind, which S3 gives a shared host, did not start.
 - V5: checked by `a_public_name_keeps_loopback_on_a_shared_host`.
 - V6: checked by `.github/scripts/check-install-sh.sh`, in the release workflow.
 - V7: checked by `the_setup_gate_needs_no_bearer_on_a_network_bind`.
+
+## Amendment 2026-12-28 — a declared host is one origin, with its port
+
+**Context.** A declared host matched on the name alone. A browser sends a
+`SameSite=Strict` cookie to every port of a name, because a port is not part
+of a site. So a page of another service on the same name passed as the page of
+the daemon. The text above said that the listener cannot see the port the
+browser used. It can: a front that keeps the name in `Host` or in
+`X-Forwarded-Host` also keeps the port there.
+
+**Decision.** This replaces "a declared host matches on the host alone" for
+`Origin`. `Host` still matches on the name.
+
+- When the request names the same host as the `Origin`, both must have the same
+  port. A missing port is the default port of the scheme.
+- When the front hides the name, the `Origin` must have the default port of its
+  scheme. A front on another port must keep `Host` or send `X-Forwarded-Host`.
+- When the front says that the browser came over https, an `http` origin is
+  refused.
+- The name with the port of the listener, over http, is always accepted: that
+  is a browser that reaches the daemon with no front.
+
+**Compliance.** Checked by `another_port_of_a_declared_host_is_another_origin`.
+Not measured with a live tunnel: ngrok, dev tunnels and Tailscale Serve are
+checked by hand before a release.

@@ -11,6 +11,39 @@ pub(crate) fn host_name(host: &str) -> &str {
     host.rsplit_once(':').map_or(host, |(name, _)| name)
 }
 
+/// The address the browser used, as the request tells it.
+pub(crate) struct Front<'a> {
+    /// `X-Forwarded-Host`, else `Host`.
+    pub(crate) host: Option<&'a str>,
+    /// A front said the browser came over https.
+    pub(crate) https: bool,
+}
+
+impl Front<'_> {
+    /// Whether `origin` is the origin of that address. A front that hides the name the browser
+    /// used serves only the default port of the scheme.
+    pub(super) fn serves(&self, origin: &str) -> bool {
+        let Some((scheme, authority)) = origin.split_once("://") else {
+            return false;
+        };
+        let https = scheme.eq_ignore_ascii_case("https");
+        let default = if https { 443 } else { 80 };
+        let named = self
+            .host
+            .filter(|h| host_eq(host_name(h), host_name(authority)));
+        let expected = named.and_then(port_of).unwrap_or(default);
+        (https || !self.https) && port_of(authority).unwrap_or(default) == expected
+    }
+}
+
+/// The port a host or an authority writes, if any.
+fn port_of(authority: &str) -> Option<u16> {
+    let after_name = authority
+        .rsplit_once(']')
+        .map_or(authority, |(_, rest)| rest);
+    after_name.rsplit_once(':')?.1.parse().ok()
+}
+
 /// The host spellings that name the daemon ITSELF for a given bind — the names a
 /// browser can legitimately have in its address bar, and therefore the only ones
 /// allowed in `Origin`/`Host`.
@@ -82,3 +115,6 @@ pub(super) fn host_eq(a: &str, b: &str) -> bool {
         _ => false,
     }
 }
+
+#[cfg(test)]
+mod tests;
