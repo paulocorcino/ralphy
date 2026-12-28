@@ -10,9 +10,21 @@ export function setMarkup(el: { innerHTML: string }, markup: string): void {
   write(el, markup);
 }
 
+// What HTML from outside may not bring: CSS restyles the whole page, and a form or a button
+// acts on it. `<input>` stays: marked writes a task list with it.
+const OUTSIDE_RULES = {
+  FORBID_TAGS: ["style", "form", "button", "select", "textarea", "dialog"],
+  FORBID_ATTR: ["style"],
+};
+
+/** The HTML of a markdown text from outside, cleaned. */
+export function cleanMarkdown(markdown: string): string {
+  return DOMPurify.sanitize(marked.parse(markdown), OUTSIDE_RULES);
+}
+
 /** Writes HTML that may hold outside text, after DOMPurify cleans it. */
 export function setSanitizedHtml(el: { innerHTML: string }, html: string): void {
-  write(el, DOMPurify.sanitize(html));
+  write(el, DOMPurify.sanitize(html, OUTSIDE_RULES));
 }
 
 // A `url()` that is not a `blob:` or `data:` address, and an `@import`: in a

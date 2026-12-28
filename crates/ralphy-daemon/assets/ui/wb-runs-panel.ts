@@ -18,6 +18,7 @@ import { component } from "./wb-alpine.ts";
 import { agentStateTitle } from "./wb-console-session.ts";
 import { WBFail } from "./wb-fail.ts";
 import { sendWindow } from "./wb-events.ts";
+import { cleanMarkdown } from "./wb-html.ts";
 import { WBProject } from "./wb-project.ts";
 import { WBRun } from "./wb-runs.ts";
 import { tokensLabel } from "./wb-runs-tokens.ts";
@@ -291,7 +292,7 @@ export function wbRuns() {
     renderPlanSection(run: Run | null, name: string) {
       if (!run || !name || !this.planProseIsCurrent(run)) return "";
       const body = WBRun.section(run.planMd, name);
-      return DOMPurify.sanitize(marked.parse(body || "_(empty)_"));
+      return cleanMarkdown(body || "_(empty)_");
     },
 
     // --- the step list (the plan block is state, #330) ---------------------
