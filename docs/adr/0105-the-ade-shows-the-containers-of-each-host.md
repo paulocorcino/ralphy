@@ -491,7 +491,9 @@ fields of that list: names, IDs, image references, states, times, sizes,
 ports, networks, mount destinations, the names of environment variables,
 the keys of labels, the values of the labels that D9 and D18 need (the
 compose project, service and working folder, the build context), and the
-program of `Cmd` and `Entrypoint`. Every other value is replaced by a mark:
+program of `Cmd` and `Entrypoint`, and the mount point of a volume when it is
+the engine's own `volumes/<name>/_data` folder (any other folder is a mount
+source). Every other value is replaced by a mark:
 the values of the environment, the arguments of `Cmd` and `Entrypoint`, the
 health check, the other label values, mount sources, the values in the
 `ENV` and `ARG` lines of an image history and of a rebuilt Dockerfile, and

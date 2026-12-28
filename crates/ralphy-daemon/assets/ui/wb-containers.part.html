@@ -1,16 +1,29 @@
         <section class="containers-tab" x-data="wbContainers" x-show="$store.tabs.active === 'containers'" x-cloak x-effect="follow()"
                  @visibilitychange.document="pageChanged()"
                  @workbench:containers-deselect.window="deselect()"
-                 @workbench:containers-state.window="take($event.detail)">
+                 @workbench:containers-state.window="take($event.detail)"
+                 @workbench:containers-tally.window="counted($event.detail)">
           <header class="containers-bar">
-            <div class="seg seg-sm" role="group" aria-label="Which containers" x-show="listShown()">
+            <div class="seg seg-sm containers-lists" role="group" aria-label="Which list" x-show="listShown()">
+              <template x-for="s in segments()" :key="s.list">
+                <button class="seg-btn" :class="{ on: list === s.list }" :aria-pressed="list === s.list"
+                        @click="showList(s.list)" x-text="s.label"></button>
+              </template>
+            </div>
+            <div class="seg seg-sm containers-filter" role="group" aria-label="Which containers" x-show="containersShown()">
               <button class="seg-btn" :class="{ on: filter === 'running' }" :aria-pressed="filter === 'running'"
                       @click="setFilter('running')" x-text="runningLabel()"></button>
               <button class="seg-btn" :class="{ on: filter === 'all' }" :aria-pressed="filter === 'all'"
                       @click="setFilter('all')" x-text="allLabel()"></button>
             </div>
+            <div class="seg seg-sm containers-unused" role="group" aria-label="Which objects" x-show="unusedShown()">
+              <button class="seg-btn" :class="{ on: !unused }" :aria-pressed="!unused"
+                      @click="setUnused(false)" x-text="allObjectsLabel()"></button>
+              <button class="seg-btn" :class="{ on: unused }" :aria-pressed="unused"
+                      @click="setUnused(true)" x-text="unusedLabel()"></button>
+            </div>
             <input class="text-field containers-search" type="search" x-model="query" x-show="listShown()"
-                   placeholder="Filter containers by name, image, port or project" aria-label="Filter containers" />
+                   @input="tellList()" :placeholder="searchHint()" :aria-label="searchHint()" />
             <span class="containers-live" x-show="liveShown()">
               <span class="containers-live-dot" aria-hidden="true"></span>
               <span class="containers-live-text" x-text="liveText()"></span>
@@ -25,7 +38,7 @@
           </div>
           <p class="containers-note" x-show="note()" x-text="note()"></p>
 
-          <div class="containers-list" x-show="listShown()">
+          <div class="containers-list" x-show="containersShown()">
             <div class="containers-head" aria-hidden="true">
               <span>Name</span><span>CPU</span><span class="containers-head-memory">Memory</span>
               <span class="containers-head-ports">Ports</span><span class="containers-head-status">Status</span>

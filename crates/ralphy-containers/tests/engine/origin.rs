@@ -42,7 +42,7 @@ fn engine(changed: &[(&str, Option<Value>)]) -> (Fake, tempfile::TempDir) {
     (Fake::serving(copy.path(), "1.44"), copy)
 }
 
-async fn origin(changed: &[(&str, Option<Value>)]) -> Value {
+pub(crate) async fn origin(changed: &[(&str, Option<Value>)]) -> Value {
     let (fake, _files) = engine(changed);
     let engine = fake.connect(&Limits::default()).await.expect("it connects");
     let read = engine

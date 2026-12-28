@@ -32,6 +32,9 @@ pub struct Limits {
     pub compared: usize,
     /// The measure of the volume sizes, which the engine takes seconds for.
     pub volume_sizes: Duration,
+    /// How long the counts of the images, volumes and networks can take after the list of
+    /// the containers that they are read with.
+    pub counts_after: Duration,
     /// A part of an origin answer that the answer can go without, as the files that a
     /// container changed.
     pub extra: Duration,
@@ -94,6 +97,7 @@ impl Default for Limits {
             objects: 2_000,
             compared: 200,
             volume_sizes: Duration::from_secs(30),
+            counts_after: Duration::from_millis(250),
             extra: Duration::from_secs(5),
             changes: 16 * 1024 * 1024,
             log_tail: 500,

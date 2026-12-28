@@ -174,6 +174,7 @@ impl Daemon {
         Limits {
             search: Duration::from_secs(30),
             tunnel_health: Duration::from_secs(30),
+            counts_after: Duration::from_secs(30),
             ..*limits
         }
     }

@@ -53,6 +53,34 @@ From `wb-containers.part.html`:
   ended: `Exited (1) · 2 days ago`. The title of the status gives when the
   container was made. Every name is text, never markup.
 
+## The other lists
+
+The header switches between four lists with a small
+[segmented control](./segmented-control.md): `Containers 4`, `Images 5`,
+`Volumes 3`, `Networks 3`. A number that an engine did not give in time is not
+shown; it is never 0. Images and volumes have `All` and `Unused` beside it.
+The mockups are [Images](./containers/06-images.png),
+[Volumes](./containers/07-volumes.png) and
+[Networks](./containers/08-networks.png).
+
+**Object row** (`.containers-object-row`, in `wb-containers-objects.part.html`):
+a name and three cells, under a header for the engine of one host, which is
+`.env-group` with the engine at its end.
+
+| List     | Name                             | Cells                                                                 |
+| -------- | -------------------------------- | --------------------------------------------------------------------- |
+| Images   | First tag, or `<none>`, `+1`     | Size, age, the containers as chips, or `Base of 2 images` or `Unused` |
+| Volumes  | Name; a name of 64 digits is cut | Driver, the containers as chips or `Unused`, size or `—`              |
+| Networks | Name                             | Driver, subnets, number of containers                                 |
+
+- The name of an object that nothing uses is muted.
+- Under the volumes: "Sizes take a few seconds to read." and the button
+  `Measure sizes`. While it runs, the line names the engine it waits for.
+- A click opens `.containers-object-detail`, a [detail pane](./detail-pane.md)
+  with no tabs: the header, the facts, the layers of an image, and tables.
+- A list up to 560px keeps the name and one number: the size, or the number of
+  containers.
+
 ## The hosts
 
 There is one host header for each daemon, in the order and with the names of
@@ -106,3 +134,6 @@ when the page had one. It never says that the host has no container.
 
 - `styles/15-containers.css`
 - `wb-containers.part.html`, `wb-containers.ts`, `wb-containers-view.ts`
+- `wb-containers-objects.part.html`, `wb-containers-object-detail.part.html`,
+  `wb-containers-objects.ts`, `wb-containers-objects-view.ts`,
+  `wb-containers-object-detail.ts`, `wb-containers-object-pane.ts`, `wb-containers-sizes.ts`

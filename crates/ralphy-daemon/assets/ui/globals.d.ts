@@ -145,6 +145,7 @@ interface DaemonReplies {
   "engine.container.start": import("./wb-containers-wire.d.ts").OperationReply;
   "engine.container.stop": import("./wb-containers-wire.d.ts").OperationReply;
   "engine.container.restart": import("./wb-containers-wire.d.ts").OperationReply;
+  "engine.volume.size": import("./wb-containers-wire.d.ts").VolumeSizesReply;
   /** The values that the detail of a container marks; refused on a plain connection. */
   "engine.container.reveal": import("./wb-containers-wire.d.ts").RevealReply;
   /** The setting the daemon now keeps. */
@@ -387,6 +388,14 @@ interface WindowEventMap {
     /** The user asked for this read with Refresh. */
     fresh: boolean;
   }>;
+  /** Which list of the Containers tab shows, and what its header filters. */
+  "workbench:containers-list": CustomEvent<import("./wb-containers-objects.ts").ListShown>;
+  /** The object of those lists that the pane shows, or none. */
+  "workbench:containers-object": CustomEvent<import("./wb-containers-objects.ts").ObjectShown>;
+  /** That pane closes itself. */
+  "workbench:containers-object-deselect": CustomEvent<null>;
+  /** The numbers of the list that shows, for the header. */
+  "workbench:containers-tally": CustomEvent<import("./wb-containers-objects-view.ts").Tally>;
   /** Whether the Containers tab keeps its channel. */
   "workbench:containers-holding": CustomEvent<{ on: boolean }>;
   /** The container whose log to follow, or none, and whether it runs. */

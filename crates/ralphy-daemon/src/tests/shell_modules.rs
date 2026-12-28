@@ -89,6 +89,14 @@ pub(super) const SHELL_FAMILY: &[(&str, &str)] = &[
         include_str!("../../assets/ui/wb-containers-logs.ts"),
     ),
     (
+        "wb-containers-object-detail.ts",
+        include_str!("../../assets/ui/wb-containers-object-detail.ts"),
+    ),
+    (
+        "wb-containers-objects.ts",
+        include_str!("../../assets/ui/wb-containers-objects.ts"),
+    ),
+    (
         "wb-containers-origin.ts",
         include_str!("../../assets/ui/wb-containers-origin.ts"),
     ),

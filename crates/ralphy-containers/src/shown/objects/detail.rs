@@ -5,10 +5,11 @@ use std::collections::HashMap;
 use bollard::models::{ContainerSummary, ImageSummary, NetworkInspect, Volume};
 use serde::Serialize;
 
-use super::super::detail::{marked, seconds, sorted};
+use super::super::detail::{marked, seconds};
 use super::super::origin::{history_of, label_paths, Image, LabelPaths};
 use super::super::size::Room;
 use super::{driver, plain_id, tags, ContainerState, NamedImage, UsingContainer};
+use crate::aliases::Aliases;
 use crate::shown::{self, COMPOSE_PROJECT, COMPOSE_SERVICE};
 use crate::{ComposeProject, EngineKind, Label, Layer, Port, RebuiltDockerfile};
 
@@ -210,9 +211,6 @@ pub(crate) fn volume_detail(
     (detail, paths)
 }
 
-/// What the inspect of a container says of its place on `network`.
-pub(crate) type Aliases = HashMap<String, Vec<String>>;
-
 fn member(
     kind: EngineKind,
     one: &ContainerSummary,
@@ -229,10 +227,10 @@ fn member(
         .or_else(|| endpoint.and_then(|endpoint| endpoint.global_ipv6_address.clone()))
         .filter(|address| !address.is_empty());
     let shown = shown::container(kind, one.clone());
-    let own = aliases.get(&shown.id).cloned().unwrap_or_default();
+    let own = aliases.get(&shown.id).and_then(|names| names.get(network));
     NetworkMember {
         address,
-        aliases: sorted(own.into_iter()),
+        aliases: own.cloned().unwrap_or_default(),
         ports: shown.ports,
         state: shown.state,
         name: shown.name,

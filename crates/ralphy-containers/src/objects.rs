@@ -66,7 +66,7 @@ impl Engine {
         })
     }
 
-    async fn listed_images(&self) -> Result<Vec<ImageSummary>, EngineError> {
+    pub(crate) async fn listed_images(&self) -> Result<Vec<ImageSummary>, EngineError> {
         let docker = self.docker();
         self.call(docker.list_images(None::<ListImagesOptions>))
             .await

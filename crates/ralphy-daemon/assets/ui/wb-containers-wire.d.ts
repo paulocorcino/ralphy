@@ -93,6 +93,12 @@ export type EngineAnswer = {
   shell?: ShellOffer;
   /** Whether the machine of its daemon runs it. */
   runs_here?: boolean;
+  /** Only of a read of the containers. */
+  counts?: ListCounts;
+  /** Only of a read of that list; a daemon that is too old gives none. */
+  images?: EngineImage[];
+  volumes?: EngineVolume[];
+  networks?: EngineNetwork[];
 };
 
 export type DaemonContainers = {
@@ -299,3 +305,131 @@ export type LogEndReason = "ended" | "no-container" | "no-engine" | "engine-lost
 
 /** `containers.log.end`: then the daemon closes the channel. */
 export type ContainersLogEnd = { reason: LogEndReason };
+
+/* The images, the volumes and the networks: `GET /api/containers?kind=…` and
+   `GET /api/containers/detail?kind=…` (ADR-0105 D9, D17, D21). */
+
+export type ObjectKind = "images" | "volumes" | "networks";
+
+/** A count that the engine did not give in time is absent. */
+export type ListCounts = {
+  containers: number;
+  images?: number;
+  volumes?: number;
+  networks?: number;
+};
+
+export type UsingContainer = {
+  id: string;
+  name: string | null;
+  state: ContainerState;
+  status: string | null;
+};
+
+export type NamedImage = { id: string; name: string | null };
+
+export type EngineImage = {
+  id: string;
+  tags: string[];
+  /** In bytes. */
+  size: number | null;
+  /** In seconds since the Unix epoch. */
+  created: number | null;
+  containers: UsingContainer[];
+  /** `null` when the engine did not say which images are built on this one. */
+  images: NamedImage[] | null;
+};
+
+export type EngineVolume = {
+  name: string;
+  driver: string;
+  created: number | null;
+  project: string | null;
+  containers: UsingContainer[];
+  /** Always `null`: `engine.volume.size` measures the sizes. */
+  size: number | null;
+};
+
+export type EngineNetwork = {
+  id: string;
+  name: string;
+  driver: string | null;
+  subnets: string[];
+  project: string | null;
+  containers: UsingContainer[];
+};
+
+export type ObjectLabel = { key: string; value: Masked };
+
+export type ImageDetail = {
+  id: string;
+  tags: string[];
+  size: number | null;
+  created: number | null;
+  compose: ComposeProject | null;
+  layers: ImageLayer[];
+  rebuilt: { lines: RebuiltLine[] } | null;
+  containers: UsingContainer[];
+  images: NamedImage[] | null;
+  labels: ObjectLabel[];
+  truncated: boolean;
+};
+
+export type VolumeMount = UsingContainer & { destination: string | null; read_only: boolean };
+
+export type VolumeDetail = {
+  name: string;
+  driver: string;
+  scope: string | null;
+  created: number | null;
+  mount_point: string | null;
+  compose: ComposeProject | null;
+  containers: VolumeMount[];
+  labels: ObjectLabel[];
+  options: ObjectLabel[];
+  truncated: boolean;
+};
+
+export type NetworkMember = {
+  id: string;
+  name: string | null;
+  state: ContainerState;
+  address: string | null;
+  aliases: string[];
+  ports: ContainerPort[];
+};
+
+export type NetworkDetail = {
+  id: string;
+  name: string;
+  driver: string | null;
+  scope: string | null;
+  created: number | null;
+  internal: boolean;
+  ipv6: boolean;
+  subnets: string[];
+  gateway: string | null;
+  compose: ComposeProject | null;
+  containers: NetworkMember[];
+  labels: ObjectLabel[];
+  truncated: boolean;
+};
+
+/** The reply names what was asked, as that of a container. */
+export type ObjectDetailReply = { daemon: string | null; engine: string; id: string } & (
+  | {
+      state: "ready";
+      image?: ImageDetail;
+      volume?: VolumeDetail;
+      network?: NetworkDetail;
+      compose_file?: ProjectFile;
+      dockerfile?: ProjectFile;
+    }
+  | { state: "no-object" | "no-engine" | "off" }
+  | { state: "not-read"; failure: ReadFailure }
+);
+
+export type VolumeSize = { name: string; size: number };
+
+/** The reply of `engine.volume.size`. */
+export type VolumeSizesReply = DaemonReply & { sizes?: VolumeSize[]; engine_text?: string };

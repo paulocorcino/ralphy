@@ -33,7 +33,7 @@ pub(crate) use load::container_load;
 pub use load::{ContainerLoad, LoadSample};
 pub(crate) use objects::{
     built_images, image_detail, images, network_detail, networks, plain_id, volume_detail, volumes,
-    Aliases, Used,
+    Used,
 };
 pub use objects::{
     EngineImage, EngineNetwork, EngineVolume, ImageDetail, NamedImage, NetworkDetail,

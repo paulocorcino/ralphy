@@ -5,9 +5,11 @@
     reason = "an integration test crate is the test module"
 )]
 
+mod aliases;
 mod calls;
 #[cfg(target_os = "linux")]
 mod cleanup;
+mod counts;
 mod detail;
 mod list;
 mod live;

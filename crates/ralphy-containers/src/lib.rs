@@ -3,8 +3,10 @@
 //! the fields that may be shown (D17). No other crate names `bollard` or an
 //! engine program.
 
+mod aliases;
 mod answer;
 mod client;
+mod counts;
 mod detail;
 mod endpoint;
 mod error;
@@ -32,6 +34,7 @@ mod wsl;
 
 pub use answer::{EngineAnswer, FoundEngine};
 pub use client::Engine;
+pub use counts::ListCounts;
 pub use endpoint::{Endpoint, EndpointRefused};
 pub use error::{EngineCause, EngineError};
 pub use kind::EngineKind;

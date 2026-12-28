@@ -24,6 +24,9 @@ Scenarios h to l are the detail pane, its operations and errors, its shell and
 Scenarios m to o are the hosts, with scratch peers on this machine:
             `hosts_scenarios.py`
 
+Scenarios u to z are the Images, Volumes and Networks lists, on the desk and on a phone:
+            `objects_scenarios.py`
+
 Scenarios p to t are the Stats, Origin and Network tabs and "Show values", on the desk and
             on a phone: `tabs_scenarios.py`
 
@@ -31,7 +34,7 @@ Screenshots: .ralphy/screenshots/containers-1426/
 
 It needs Docker running and the image alpine:latest, in WSL containers too.
 Run: python tests/browser/containers/wb_containers_1426.py   (exit 0 = all pass)
-With `list`, `detail`, `tabs` or `hosts` after it, only those scenarios run.
+With `list`, `detail`, `tabs`, `lists` or `hosts` after it, only those scenarios run.
 """
 
 import os
@@ -46,6 +49,7 @@ from playwright.sync_api import sync_playwright
 
 import detail_scenarios as detail
 import hosts_scenarios as hosts
+import objects_scenarios as lists
 import tabs_scenarios as tabs
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "resources"))
@@ -201,12 +205,12 @@ def scenario_wslc(page, made):
 
 
 def scenario_filters(page):
-    page.locator(".containers-bar .seg-btn", has_text="Running").click()
+    page.locator(".containers-filter .seg-btn", has_text="Running").click()
     names = {row[1] for row in shown(page)}
     ended = {"ralphy-check-once", "ralphy-check-late"}
     running = {"ralphy-check-api", "ralphy-check-db"}
     check("c Running leaves the ended ones out", running <= names and not ended & names, str(names))
-    page.locator(".containers-bar .seg-btn", has_text="All").click()
+    page.locator(".containers-filter .seg-btn", has_text="All").click()
     page.locator(".containers-search").fill("ralphy-check-once")
     names = [row[1] for row in shown(page)]
     check("c the text filter keeps one", names == ["ralphy-check-once"], str(names))
@@ -306,6 +310,28 @@ def run_tabs(browser, page, base, has_wslc, store):
     context.close()
 
 
+def run_lists(browser, page, base):
+    def open_tab(shown_page):
+        shown_page.goto(base)
+        ready(shown_page)
+        shown_page.locator('.rail button[title^="Containers"]').click()
+        shown_page.locator(".containers-lists").wait_for(state="visible", timeout=30000)
+
+    open_tab(page)
+    lists.run(page, check, SHOTS, docker)
+    context = browser.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
+    phone = context.new_page()
+    open_tab(phone)
+    lists.run_phone(phone, check, SHOTS)
+    context.close()
+
+
+def held():
+    """What Docker holds, to compare after the check."""
+    asked = (("ps", "-aq"), ("images", "-q"), ("volume", "ls", "-q"), ("network", "ls", "-q"))
+    return [sorted(docker(*args).split()) for args in asked]
+
+
 def run_hosts(browser, base, store):
     source = REPO_ROOT / "crates" / "ralphy-daemon" / "src" / "peer.rs"
     version = re.search(r"pub const PEER_PROTOCOL_VERSION: u32 = (\d+);", source.read_text(encoding="utf-8"))
@@ -329,6 +355,7 @@ def main(only):
     daemon = None
     log = open(Path(store) / "daemon.log", "w+", encoding="utf-8", errors="replace")
     objects = tabs.Objects(docker, labels, IMAGE)
+    before = held()
     try:
         make_containers(made)
         detail.make_web(docker, labels, IMAGE, PROJECT, made)
@@ -336,8 +363,10 @@ def main(only):
         detail.make_failing(docker, labels, IMAGE, used, made)
         if has_wslc:
             start_one("wslc", "ralphy-check-wsl", in_wsl)
-        if only in ("", "tabs"):
+        if only in ("", "tabs", "lists"):
             objects.make(store)
+        if only in ("", "lists"):
+            lists.make_spares(objects)
         daemon = start_daemon(port, store, log)
         if not wait_listening(base):
             check("the daemon answers", False)
@@ -354,6 +383,8 @@ def main(only):
                 run_detail(browser, page, base, has_wslc, used)
             if only in ("", "tabs"):
                 run_tabs(browser, page, base, has_wslc, store)
+            if only in ("", "lists"):
+                run_lists(browser, page, base)
             # The page asks `/api/setup`, which a named daemon answers with 401.
             errors = [e for e in page_errors if "401" not in e]
             check("e the page logs no error", not errors, str(errors))
@@ -367,6 +398,9 @@ def main(only):
         remove_containers("docker", made)
         remove_containers("wslc", in_wsl)
         objects.remove()
+        after = held()
+        changed = [sorted(set(a) ^ set(b)) for a, b in zip(before, after)]
+        check("z Docker holds what it held before", before == after, str(changed))
         if not all(results):
             log.seek(0)
             print("".join(line for line in log if " WARN " in line or "ERROR" in line))

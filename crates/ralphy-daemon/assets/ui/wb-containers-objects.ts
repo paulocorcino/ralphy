@@ -1,0 +1,204 @@
+/* ---------------------------------------------------------------------------
+   The Images, Volumes and Networks lists of the Containers tab (ADR-0105 D9, D21;
+   ADR-0073 D2).
+
+   `wbContainersObjects` holds them, beside `wbContainers`, whose header says which
+   list shows. A list is read when it is shown, and again with each read of the
+   containers, which follows a change. Only "Measure sizes" asks for the sizes of
+   the volumes; they are kept here. It holds the selected object too, which the pane
+   (`wb-containers-object-detail.ts`) hears as an event.
+
+   `main.ts` registers it as `wbContainersObjects` (ADR-0075 D5).
+   --------------------------------------------------------------------------- */
+import { component, emptyRecord } from "./wb-alpine.ts";
+import type { AlpineMagics } from "./wb-alpine.ts";
+import { apiFetch } from "./wb-api.ts";
+import { headsOf, sectionsOf, sizeKey, tallyOf } from "./wb-containers-objects-view.ts";
+import type { ListName, ObjectRow, Section } from "./wb-containers-objects-view.ts";
+import { measureSizes } from "./wb-containers-sizes.ts";
+import type { SizeFailure } from "./wb-containers-sizes.ts";
+import { allOff } from "./wb-containers-view.ts";
+import type { DaemonContainers, ObjectKind } from "./wb-containers-wire.d.ts";
+import { sendWindow } from "./wb-events.ts";
+import { drawMoreDetail } from "./wb-more-detail.ts";
+
+/** What the header of the tab says. */
+export type ListShown = { list: ListName; unused: boolean; query: string };
+
+/** The object that the pane shows, with the names of where it is. */
+export type ObjectSelection = {
+  kind: ObjectKind;
+  daemon: string | null;
+  engine: string;
+  id: string;
+  name: string;
+  where: string;
+};
+
+/** What the pane hears: the selection, and the measured size of a volume. */
+export type ObjectShown = { selected: ObjectSelection | null; size: number | null };
+
+type Lists = Partial<Record<ObjectKind, DaemonContainers[]>>;
+
+const noList = (): ObjectKind | null => null;
+const noReplies = (): Lists => ({});
+
+export function wbContainersObjects() {
+  // Only the last read that was asked is shown.
+  let asked = 0;
+  return component([], {
+    /** The list that shows, or `null` for the containers. */
+    list: noList(),
+    unused: false,
+    query: "",
+    /** The last reply of each list. */
+    replies: noReplies(),
+    error: "",
+    now: 0,
+    /** The measured sizes, by `sizeKey`. */
+    sizes: emptyRecord<number>(),
+    /** The engine whose sizes are read now, or "". */
+    measuring: "",
+    failures: [] as SizeFailure[],
+    target: null as ObjectSelection | null,
+
+    show({ list, unused, query }: ListShown) {
+      const next = list === "containers" ? null : list;
+      const changed = next !== this.list;
+      this.list = next;
+      this.unused = unused;
+      this.query = query;
+      if (!changed) return;
+      this.deselect();
+      this.failures = [];
+      this.error = "";
+      this.tally();
+      if (next !== null) void this.read(next);
+    },
+    // The containers were read again, after a change or a Refresh.
+    listed() {
+      if (this.list !== null) void this.read(this.list);
+    },
+    async read(list: ObjectKind) {
+      asked += 1;
+      const turn = asked;
+      try {
+        const res = await apiFetch("GET /api/containers?kind", { query: { kind: list } });
+        if (!res.ok) throw new Error(`the daemon answered ${res.status}`);
+        const { daemons } = await res.json();
+        if (turn !== asked) return;
+        this.replies = { ...this.replies, [list]: daemons };
+        this.now = Date.now();
+        this.error = "";
+        this.tally();
+      } catch {
+        if (turn === asked) this.error = `Could not read the ${list}.`;
+      }
+    },
+    tally() {
+      const daemons = this.list === null ? undefined : this.replies[this.list];
+      if (this.list !== null && daemons !== undefined) {
+        sendWindow(window, "workbench:containers-tally", tallyOf(daemons, this.list));
+      }
+    },
+    daemons() {
+      return (this.list === null ? undefined : this.replies[this.list]) ?? null;
+    },
+    shown() {
+      const daemons = this.daemons();
+      return this.list !== null && !(daemons !== null && allOff(daemons));
+    },
+    note() {
+      if (this.error !== "") return this.error;
+      return this.daemons() === null && this.list !== null ? `Reading the ${this.list}…` : "";
+    },
+    listClass() {
+      return this.list ?? "";
+    },
+    heads() {
+      return this.list === null ? [] : headsOf(this.list);
+    },
+    sections(this: AlpineMagics & Listed): Section[] {
+      const daemons = this.daemons();
+      const { list, unused, query, sizes, now } = this;
+      if (list === null || daemons === null) return [];
+      const groups = this.$store.projects.fleetGroups();
+      return sectionsOf(daemons, { list, unused, query, groups, sizes, now });
+    },
+    more: drawMoreDetail,
+    select(this: AlpineMagics & Selecting, section: Section, row: ObjectRow) {
+      const { engine, group, daemon, daemonName, title } = section;
+      if (engine === null) return;
+      const { projects } = this.$store;
+      const host =
+        group === null ? "" : projects.groupHostPrefix(group) + projects.groupLabel(group);
+      const where = [host, daemonName].filter(Boolean).join(" ");
+      const { kind, id, name } = row;
+      const place = [where, title].filter(Boolean).join(" · ");
+      this.target = { kind, daemon, engine, id, name, where: place };
+      this.tell();
+    },
+    deselect() {
+      this.target = null;
+      this.tell();
+    },
+    tell() {
+      const at = this.target;
+      const size = at === null ? null : this.sizes[sizeKey(at.daemon, at.engine, at.id)];
+      const shown = { selected: at, size: size ?? null };
+      sendWindow(window, "workbench:containers-object", shown);
+    },
+    rowClass(section: Section, row: ObjectRow) {
+      const at = this.target;
+      const same =
+        at?.id === row.id && at.engine === section.engine && at.daemon === section.daemon;
+      return same ? "selected" : "";
+    },
+    measurable(this: Sectioned & Listed) {
+      return this.list === "volumes" && this.sections().some(({ rows }) => rows.length > 0);
+    },
+    isMeasuring() {
+      return this.measuring !== "";
+    },
+    measureNote() {
+      return this.measuring === ""
+        ? "Sizes take a few seconds to read."
+        : `Reading the sizes of ${this.measuring}…`;
+    },
+    // One engine at a time, so that the page can say which one it waits for.
+    async measure(this: AlpineMagics & Sectioned & Measured) {
+      if (this.measuring !== "") return;
+      const onScreen = this.sections().filter(({ rows }) => rows.length > 0);
+      this.failures = [];
+      for (const section of onScreen) {
+        const { key, daemon, engine, title, daemonName } = section;
+        if (engine === null) continue;
+        this.measuring = [title, daemonName].filter(Boolean).join(" · ");
+        const answer = await measureSizes(daemon, engine);
+        for (const one of answer.sizes) this.sizes[sizeKey(daemon, engine, one.name)] = one.size;
+        if (answer.cause !== "") {
+          this.failures.push({ key, cause: answer.cause, engineText: answer.engineText });
+        }
+        this.tell();
+      }
+      this.measuring = "";
+    },
+  });
+}
+
+type Listed = {
+  list: ObjectKind | null;
+  unused: boolean;
+  query: string;
+  now: number;
+  sizes: Record<string, number>;
+  daemons(): DaemonContainers[] | null;
+};
+type Selecting = { target: ObjectSelection | null; tell(): void };
+type Sectioned = { sections(): Section[] };
+type Measured = {
+  measuring: string;
+  failures: SizeFailure[];
+  sizes: Record<string, number>;
+  tell(): void;
+};

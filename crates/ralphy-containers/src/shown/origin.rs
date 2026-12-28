@@ -8,11 +8,12 @@ use serde::Serialize;
 
 use super::size::Room;
 use super::{container_detail, ComposeProject, COMPOSE_SERVICE};
+use crate::aliases::Aliases;
 use crate::EngineKind;
 
 mod changes;
 mod dockerfile;
-mod network;
+pub(crate) mod network;
 mod run;
 
 pub(crate) use changes::changes;
@@ -69,6 +70,8 @@ pub(crate) struct Read {
     /// The networks of the engine, and its containers that run.
     pub(crate) networks: Vec<Network>,
     pub(crate) running: Vec<ContainerSummary>,
+    /// Those of the containers that are on a network of this one.
+    pub(crate) aliases: Aliases,
 }
 
 #[derive(Debug)]
@@ -85,8 +88,7 @@ pub(crate) fn container_origin(read: Read, most: usize) -> (ContainerOrigin, Lab
     let id = inspected.id.clone().unwrap_or_default();
     let config = inspected.config.clone().unwrap_or_default();
     let host = inspected.host_config.clone().unwrap_or_default();
-    let endpoints = inspected.network_settings.clone();
-    let endpoints = endpoints.and_then(|settings| settings.networks);
+    let endpoints = network::own_networks(&inspected);
     // The run command has a name for each item of the detail: half is enough for it.
     let detail = container_detail(read.kind, inspected, most / 2);
     let image = read.image;
@@ -105,9 +107,9 @@ pub(crate) fn container_origin(read: Read, most: usize) -> (ContainerOrigin, Lab
         changes: changes.map(|(changes, _)| changes),
         networks: network::networks(
             &id,
-            endpoints.unwrap_or_default(),
+            endpoints,
             &read.networks,
-            &read.running,
+            (&read.running, &read.aliases),
         ),
         truncated: is_cut,
     };

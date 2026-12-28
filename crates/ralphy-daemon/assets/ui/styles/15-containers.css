@@ -305,3 +305,89 @@ button.container-row {
   background: var(--surface);
   border-bottom: 1px solid var(--border);
 }
+
+/* The Images, Volumes and Networks lists. */
+.containers-object-list {
+  grid-area: 3 / 1;
+  min-height: 0;
+  overflow: auto;
+  container: containers-objects / inline-size;
+}
+.containers-object-head,
+.containers-object-row {
+  display: grid;
+  gap: var(--space-6);
+  align-items: center;
+  padding: var(--space-2) var(--space-6);
+}
+.images :is(.containers-object-head, .containers-object-row) {
+  grid-template-columns: minmax(8rem, 2fr) 5rem 6rem minmax(8rem, 2fr);
+}
+.volumes :is(.containers-object-head, .containers-object-row) {
+  grid-template-columns: minmax(8rem, 2fr) 5rem minmax(8rem, 2fr) 5rem;
+}
+.networks :is(.containers-object-head, .containers-object-row) {
+  grid-template-columns: minmax(8rem, 2fr) 5rem minmax(8rem, 2fr) 6rem;
+}
+.containers-object-head {
+  font-size: var(--fs-2xs);
+  text-transform: uppercase;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border);
+}
+.containers-object-row {
+  width: 100%;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.containers-object-row:hover,
+.containers-object-row.selected {
+  background: var(--chrome);
+}
+.containers-object-row.selected {
+  box-shadow: inset 2px 0 0 var(--console-text);
+}
+.containers-object-name,
+.containers-object-cell {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.containers-object-name {
+  color: var(--text-strong);
+}
+.containers-object-name.muted {
+  color: var(--text-muted);
+}
+.containers-object-cell .chip {
+  margin-right: var(--space-2);
+}
+:is(.containers-object-head, .containers-object-row) > .right {
+  text-align: right;
+}
+.containers-measure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-6);
+  padding: var(--space-6);
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+/* A narrow list keeps the name and one number. */
+@container containers-objects (max-width: 560px) {
+  .containers-object-list :is(.containers-object-head, .containers-object-row) {
+    grid-template-columns: minmax(0, 1fr) 6rem;
+  }
+  .containers-object-head > span:not(.kept),
+  .containers-object-cell:not(.kept) {
+    display: none;
+  }
+}

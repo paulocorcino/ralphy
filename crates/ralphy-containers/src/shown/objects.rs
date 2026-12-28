@@ -12,7 +12,7 @@ use crate::EngineKind;
 
 mod detail;
 
-pub(crate) use detail::{image_detail, network_detail, volume_detail, Aliases};
+pub(crate) use detail::{image_detail, network_detail, volume_detail};
 pub use detail::{
     ImageDetail, NetworkDetail, NetworkMember, ObjectDetail, VolumeDetail, VolumeMount,
 };

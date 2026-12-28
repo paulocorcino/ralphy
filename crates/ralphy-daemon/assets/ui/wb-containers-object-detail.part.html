@@ -1,0 +1,78 @@
+        <aside class="containers-object-detail" x-data="wbContainersObjectDetail" x-show="target" x-cloak aria-label="Detail"
+               @workbench:containers-object.window="select($event.detail)"
+               @workbench:containers-listed.window="listed($event.detail)">
+          <header class="containers-detail-head">
+            <button type="button" class="containers-detail-close" @click="back()" title="Close" aria-label="Close">
+              <i class="bi bi-arrow-left" aria-hidden="true"></i>
+              <i class="bi bi-x-lg" aria-hidden="true"></i>
+            </button>
+            <i class="bi" :class="icon()" aria-hidden="true"></i>
+            <strong class="containers-detail-name" x-text="name()"></strong>
+            <template x-for="b in badges()" :key="b"><span class="badge containers-object-badge" x-text="b"></span></template>
+            <p class="containers-detail-place" x-text="place()"></p>
+            <p class="containers-detail-note containers-object-used" x-show="used()" x-text="used()"></p>
+          </header>
+          <div class="more-line" x-show="notice">
+            <p class="containers-detail-note containers-object-notice" x-text="notice"></p>
+            <span class="more-detail" x-effect="more($el, noticeText)"></span>
+          </div>
+          <section class="sec-card containers-built" x-show="dockerfile()">
+            <div class="sec-card-head">
+              <span class="sec-card-title"><i class="bi bi-file-earmark-code" aria-hidden="true"></i> Built from</span>
+              <span class="badge tone-gold containers-in-project" x-text="inProject()"></span>
+            </div>
+            <dl class="containers-kv">
+              <div>
+                <dt>Dockerfile</dt>
+                <dd class="containers-built-file" x-text="dockerfile()"></dd>
+              </div>
+            </dl>
+            <div class="containers-card-actions">
+              <button type="button" class="btn containers-open-built" @click="openDockerfile()">
+                <i class="bi bi-file-earmark-code" aria-hidden="true"></i> Open Dockerfile</button>
+            </div>
+          </section>
+          <dl class="containers-kv containers-object-facts" x-show="facts().length">
+            <template x-for="f in facts()" :key="f.label">
+              <div>
+                <dt x-text="f.label"></dt>
+                <dd><span x-text="f.text"></span>
+                  <button type="button" class="btn containers-object-open" x-show="f.file" @click="openFact(f)">Open</button></dd>
+              </div>
+            </template>
+          </dl>
+          <div class="containers-object-section" x-show="layers().length">
+            <h3>Layers</h3>
+            <ol class="containers-layers">
+              <template x-for="l in layers()" :key="l.key">
+                <li>
+                  <span class="containers-layer-size" x-text="l.size"></span>
+                  <span class="containers-layer-text" x-text="l.text"></span>
+                </li>
+              </template>
+            </ol>
+          </div>
+          <template x-for="t in tables()" :key="t.title">
+            <div class="containers-object-section">
+              <h3 x-text="t.title"></h3>
+              <table class="containers-mounts containers-object-table">
+                <thead>
+                  <tr>
+                    <template x-for="h in t.head" :key="h"><th scope="col" x-text="h"></th></template>
+                  </tr>
+                </thead>
+                <tbody>
+                  <template x-for="row in t.rows" :key="row.key">
+                    <tr>
+                      <template x-for="c in row.cells" :key="c.key">
+                        <td><span class="container-dot" :class="c.dot" x-show="c.dot" aria-hidden="true"></span>
+                          <span x-text="c.text"></span></td>
+                      </template>
+                    </tr>
+                  </template>
+                </tbody>
+              </table>
+            </div>
+          </template>
+          <p class="containers-detail-note" x-show="leftOut()">Some items are not shown.</p>
+        </aside>

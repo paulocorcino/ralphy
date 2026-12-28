@@ -1,17 +1,10 @@
 //! The detail of one image, volume or network.
 
-use std::collections::HashMap;
-
 use bollard::query_parameters::InspectNetworkOptions;
-use futures_util::stream::{self, StreamExt as _};
 
-use super::AT_ONCE;
+use crate::shown::Used;
 use crate::shown::{built_images, image_detail, network_detail, plain_id, volume_detail};
-use crate::shown::{Aliases, Used};
 use crate::{Engine, EngineCause, EngineError, EngineKind, LabelPaths, ObjectDetail, ObjectKind};
-
-/// The containers of a network whose aliases are asked for.
-const MOST_MEMBERS: usize = 64;
 
 impl Engine {
     /// The object `id` of the kind `what` now, and the paths that the labels name for
@@ -74,30 +67,11 @@ impl Engine {
         let name = network.name.clone().unwrap_or_default();
         let own = network.id.clone().unwrap_or_default();
         let users = Used::networks(&containers).of(&[&own, &name]);
-        let asked = users.iter().take(MOST_MEMBERS).map(|user| user.id.clone());
-        let aliases = self.aliases(asked.collect(), &name).await;
+        let asked = users.iter().map(|user| user.id.clone());
+        let aliases = self.aliases(asked.collect()).await;
         let most = self.limits().detail;
         let members = (users, containers.as_slice());
         let (detail, paths) = network_detail(kind, network, members, &aliases, most);
         Ok((ObjectDetail::Network(Box::new(detail)), paths))
-    }
-
-    /// The other names of each of `containers` on the network `name`, which only its
-    /// inspect gives (measured, Docker 28.1.1). One that cannot be read has none.
-    async fn aliases(&self, containers: Vec<String>, name: &str) -> Aliases {
-        let read: Vec<_> = containers
-            .into_iter()
-            .map(|id| self.aliases_of(id, name))
-            .collect();
-        let read: Vec<Option<(String, Vec<String>)>> =
-            stream::iter(read).buffered(AT_ONCE).collect().await;
-        read.into_iter().flatten().collect::<HashMap<_, _>>()
-    }
-
-    async fn aliases_of(&self, id: String, network: &str) -> Option<(String, Vec<String>)> {
-        let inspected = self.extra(self.inspect(&id)).await?;
-        let networks = inspected.network_settings?.networks?;
-        let aliases = networks.get(network)?.aliases.clone()?;
-        Some((id, aliases))
     }
 }

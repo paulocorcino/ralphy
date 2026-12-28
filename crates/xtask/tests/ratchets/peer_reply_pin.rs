@@ -44,13 +44,24 @@ const PEER_REPLY_TYPES: &[(&str, &str)] = &[
     ("wb-containers-wire.d.ts", "DaemonContainers"),
     ("wb-containers-wire.d.ts", "DetailReply"),
     ("wb-containers-wire.d.ts", "EngineAnswer"),
+    ("wb-containers-wire.d.ts", "EngineImage"),
     ("wb-containers-wire.d.ts", "EngineKind"),
+    ("wb-containers-wire.d.ts", "EngineNetwork"),
     ("wb-containers-wire.d.ts", "EngineReason"),
     ("wb-containers-wire.d.ts", "EngineState"),
+    ("wb-containers-wire.d.ts", "EngineVolume"),
     ("wb-containers-wire.d.ts", "FileChange"),
+    ("wb-containers-wire.d.ts", "ImageDetail"),
     ("wb-containers-wire.d.ts", "ImageLayer"),
+    ("wb-containers-wire.d.ts", "ListCounts"),
     ("wb-containers-wire.d.ts", "Masked"),
+    ("wb-containers-wire.d.ts", "NamedImage"),
     ("wb-containers-wire.d.ts", "Neighbor"),
+    ("wb-containers-wire.d.ts", "NetworkDetail"),
+    ("wb-containers-wire.d.ts", "NetworkMember"),
+    ("wb-containers-wire.d.ts", "ObjectDetailReply"),
+    ("wb-containers-wire.d.ts", "ObjectKind"),
+    ("wb-containers-wire.d.ts", "ObjectLabel"),
     ("wb-containers-wire.d.ts", "OperationReply"),
     ("wb-containers-wire.d.ts", "OriginFacts"),
     ("wb-containers-wire.d.ts", "OriginReply"),
@@ -60,6 +71,11 @@ const PEER_REPLY_TYPES: &[(&str, &str)] = &[
     ("wb-containers-wire.d.ts", "RevealReply"),
     ("wb-containers-wire.d.ts", "RevealedValues"),
     ("wb-containers-wire.d.ts", "ShellOffer"),
+    ("wb-containers-wire.d.ts", "UsingContainer"),
+    ("wb-containers-wire.d.ts", "VolumeDetail"),
+    ("wb-containers-wire.d.ts", "VolumeMount"),
+    ("wb-containers-wire.d.ts", "VolumeSize"),
+    ("wb-containers-wire.d.ts", "VolumeSizesReply"),
     ("wb-console-frames.ts", "FramePayload"),
     ("wb-console-frames.ts", "SessionFrame"),
     ("wb-kanban.ts", "BoardLabel"),
@@ -179,7 +195,10 @@ const NOT_PEER_REPLIES: &[(&str, &str, &str)] = &[
 /// `left_stopped` of an operation is optional: without it the page says that the restart failed.
 /// `auto_remove` of a container and `chosen_by_windows` of a port are optional: without them the
 /// page shows no line and no row for them.
-const PEER_REPLY_PIN: (u32, u64) = (7, 0x2611_f19f_517a_597d);
+/// The image, volume and network lists keep version 7: the `kind` query and the fields
+/// `counts`, `images`, `volumes` and `networks` are optional. An older peer answers the
+/// containers, and the page then asks for an update. `engine.volume.size` is refused by it.
+const PEER_REPLY_PIN: (u32, u64) = (7, 0x92fe_deea_5d3f_11bd);
 
 /// Where `PEER_PROTOCOL_VERSION` is, from the repo root.
 const PEER_RS: &str = "crates/ralphy-daemon/src/peer.rs";

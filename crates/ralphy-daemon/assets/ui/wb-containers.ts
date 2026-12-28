@@ -11,6 +11,9 @@
    hears the switch through `workbench:containers-state`.
    `wb-containers-view.ts` builds the list.
 
+   Its header says which list shows: the containers, or the images, volumes or
+   networks, which `wb-containers-objects.ts` draws.
+
    It also holds the selected container. The detail pane beside it
    (`wb-containers-detail.ts`) is another component, which hears of the
    selection, of each read of the list and of the channel as events.
@@ -22,6 +25,8 @@ import type { AlpineMagics } from "./wb-alpine.ts";
 import { apiFetch } from "./wb-api.ts";
 import { heardAt, noEngineAnywhere } from "./wb-containers-hosts.ts";
 import type { Heard } from "./wb-containers-hosts.ts";
+import { segmentsOf, unusedLabels } from "./wb-containers-objects-view.ts";
+import type { ListName, Tally } from "./wb-containers-objects-view.ts";
 import { loadHistory } from "./wb-containers-sparks.ts";
 import { allOff, counts, hostLoadText, hostsView } from "./wb-containers-view.ts";
 import type { EngineView, Filter, HostView, RowView } from "./wb-containers-view.ts";
@@ -32,6 +37,7 @@ import { drawMoreDetail } from "./wb-more-detail.ts";
 const TAB = "containers";
 const UNREAD = "Could not read the containers.";
 const everyContainer = (): Filter => "all";
+const containersList = (): ListName => "containers";
 /** How long a hidden page keeps its channel: a short look at another app ends nothing. */
 const HIDDEN_CLOSE_MS = 30000;
 /** How often the age of a list is written again. */
@@ -82,6 +88,12 @@ export function wbContainers(history = loadHistory()) {
     here: false,
     filter: everyContainer(),
     query: "",
+    /** Which list shows. */
+    list: containersList(),
+    /** Only the images or the volumes that no container uses. */
+    unused: false,
+    /** The numbers of the list that shows, which its component tells. */
+    tally: null as Tally | null,
     /** The engines and groups that are folded, by key. */
     folded: emptyRecord<boolean>(),
 
@@ -209,6 +221,45 @@ export function wbContainers(history = loadHistory()) {
     },
     listShown() {
       return this.daemons !== null && !allOff(this.daemons);
+    },
+    containersShown() {
+      return this.list === "containers" && this.listShown();
+    },
+    segments() {
+      return segmentsOf(this.daemons ?? []);
+    },
+    showList(list: ListName) {
+      if (list === this.list) return;
+      this.list = list;
+      this.unused = false;
+      this.query = "";
+      this.deselect();
+      this.tellList();
+    },
+    tellList() {
+      const { list, unused, query } = this;
+      sendWindow(window, "workbench:containers-list", { list, unused, query });
+    },
+    counted(tally: Tally) {
+      this.tally = tally;
+    },
+    unusedShown() {
+      return this.listShown() && (this.list === "images" || this.list === "volumes");
+    },
+    allObjectsLabel() {
+      return unusedLabels(this.tally, this.list).all;
+    },
+    unusedLabel() {
+      return unusedLabels(this.tally, this.list).unused;
+    },
+    setUnused(unused: boolean) {
+      this.unused = unused;
+      this.tellList();
+    },
+    searchHint() {
+      return this.list === "containers"
+        ? "Filter containers by name, image, port or project"
+        : `Filter ${this.list} by name`;
     },
     note() {
       if (this.error !== "") return this.error;

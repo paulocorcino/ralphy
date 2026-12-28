@@ -4,7 +4,7 @@ use serde::Serialize;
 
 use crate::place::Reached;
 use crate::state::Failure;
-use crate::{ContainerList, Engine, EngineContainer, EngineFacts, EngineKind};
+use crate::{ContainerList, Engine, EngineContainer, EngineFacts, EngineKind, ListCounts};
 use crate::{EngineError, EngineReason, EngineState, EngineText, Place, Programs};
 use crate::{ObjectKind, Objects, ShellOffer, Transport, TunnelCommand};
 
@@ -57,6 +57,9 @@ pub struct EngineAnswer {
     pub containers: Vec<EngineContainer>,
     /// The containers, or the objects, over the limit of one answer.
     pub more: usize,
+    /// Only of a read of the containers that the engine answered.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub counts: Option<ListCounts>,
     /// The images, the volumes or the networks, when the read asked for them.
     #[serde(flatten)]
     pub objects: Option<Objects>,
@@ -170,14 +173,17 @@ impl FoundEngine {
     pub async fn read(&self) -> EngineAnswer {
         match &self.standing {
             Standing::Failed(answer) => answer.as_ref().clone(),
-            Standing::Reached(reached) => match reached.engine.containers(reached.facts.kind).await
-            {
-                Ok(list) => EngineAnswer {
-                    shell: self.shell_offer(),
-                    ..EngineAnswer::ready(&reached.facts, list)
-                },
-                Err(error) => self.unread(error),
-            },
+            Standing::Reached(reached) => {
+                let kind = reached.facts.kind;
+                match Box::pin(reached.engine.counted_containers(kind)).await {
+                    Ok((list, counts)) => EngineAnswer {
+                        shell: self.shell_offer(),
+                        counts: Some(counts),
+                        ..EngineAnswer::ready(&reached.facts, list)
+                    },
+                    Err(error) => self.unread(error),
+                }
+            }
         }
     }
 
@@ -227,6 +233,7 @@ impl EngineAnswer {
             runs_here: true,
             containers: Vec::new(),
             more: 0,
+            counts: None,
             objects: None,
             shell: None,
         }

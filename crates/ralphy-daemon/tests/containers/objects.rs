@@ -62,6 +62,9 @@ async fn each_kind_is_joined_with_the_peers() {
     let row = &reply["daemons"][1]["engines"][0];
     assert_eq!(row.get("images"), None, "{reply}");
     assert_ne!(row["containers"], json!([]), "{reply}");
+    let counts = json!({ "containers": 4, "images": 5, "volumes": 3, "networks": 3 });
+    assert_eq!(row["counts"], counts, "{reply}");
+    crate::golden::check("api-containers--counts", reply, &[]);
 }
 
 #[tokio::test]

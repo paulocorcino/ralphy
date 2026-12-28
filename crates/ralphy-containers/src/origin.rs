@@ -8,7 +8,7 @@ use bollard::query_parameters::{InspectImageOptions, ListContainersOptions};
 use bollard::query_parameters::{ListImagesOptions, ListNetworksOptions};
 use futures_util::future::join_all;
 
-use crate::shown::origin::{container_origin, Base, Image, Read};
+use crate::shown::origin::{container_origin, network, Base, Image, Read};
 use crate::{ContainerOrigin, Engine, EngineCause, EngineError, EngineKind, LabelPaths};
 
 mod changes;
@@ -40,7 +40,14 @@ impl Engine {
         let image = inspected.image.as_deref();
         let image = image.map(|image| image.trim_start_matches("sha256:"));
         let docker = self.docker();
-        let running = self.call(docker.list_containers(None::<ListContainersOptions>));
+        let own = network::own_networks(&inspected);
+        let running = async {
+            let running = docker.list_containers(None::<ListContainersOptions>);
+            let running = self.call(running).await?;
+            let neighbors = network::neighbor_ids(id, own, &running);
+            let aliases = self.aliases(neighbors).await;
+            Ok::<_, EngineError>((running, aliases))
+        };
         let networks = self.call(docker.list_networks(None::<ListNetworksOptions>));
         let (image, changes, networks, running) = tokio::join!(
             self.image(image.unwrap_or_default()),
@@ -48,13 +55,15 @@ impl Engine {
             self.extra(networks),
             running,
         );
+        let (running, aliases) = running?;
         Ok(Read {
             kind,
             inspected,
             image: image?,
             changes,
             networks: networks.unwrap_or_default(),
-            running: running?,
+            running,
+            aliases,
         })
     }
 
