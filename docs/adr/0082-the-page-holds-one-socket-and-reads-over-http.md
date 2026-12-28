@@ -216,7 +216,9 @@ socket. The `reason` is one of four words:
   piece with an unknown flag. The socket stays open, except for an open
   that comes after the login changed (a logout, a new token, a change of the
   login policy): the daemon then ends the whole socket, and the page
-  connects again through the login check.
+  connects again through the login check. Since 2026-12-28 the daemon also
+  checks the login at each heartbeat, every 2 seconds, and ends the socket when
+  the login changed. So a console that is already open ends too.
 - `"too-large"`: the pieces the page sent on the channel join to a frame
   past the cap.
 - `"done"`: the kind finished its work, such as a spawned command that ended
