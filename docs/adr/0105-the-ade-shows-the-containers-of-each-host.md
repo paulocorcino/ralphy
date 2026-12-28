@@ -924,7 +924,8 @@ The spike of slice 0 answered the rest. Still open:
 - The first `wslc` call after the session's virtual machine stops.
 - An endpoint whose engine is starting or does not answer.
 - A current Podman release, and Podman with a systemd user session.
-- Apple container on macOS 26, through socktainer and through its CLI.
+- Apple container on macOS 26, through socktainer and through its CLI:
+  issue #1574 has the script and the checks for a person with a Mac.
 
 Measured on 2026-12-26 (spike results, T6, T7 and D8):
 
