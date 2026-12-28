@@ -68,9 +68,12 @@ fn world(stop_ms: u64) -> Value {
 }
 
 fn engine(stop_ms: u64) -> Fake {
-    let fake = Fake::new("docker", "1.44");
+    in_world(Fake::new("docker", "1.44"), &world(stop_ms))
+}
+
+fn in_world(fake: Fake, world: &Value) -> Fake {
     let file = fake.log.path().join("world.json");
-    std::fs::write(&file, world(stop_ms).to_string()).expect("the world is written");
+    std::fs::write(&file, world.to_string()).expect("the world is written");
     fake.with("--world", file.to_str().expect("a temp path is text"))
 }
 
@@ -387,4 +390,47 @@ async fn a_removal_on_a_peer_is_relayed_and_audited_there() {
     let lines = audit_lines(&peer);
     assert_eq!(lines.len(), 1, "{lines:?}");
     assert_eq!(lines[0]["relayed_by"], DAEMON_ID);
+}
+
+#[test]
+fn a_volume_that_went_too_is_in_the_reply_and_in_the_log() {
+    // Another program removes the volume right after the last look at it, and Podman takes
+    // the one whose name starts with it.
+    let mut world = world(0);
+    let mut longer = world["volumes"][1].clone();
+    longer["Name"] = json!("shop_data_backup");
+    world["volumes"][1]["GoneAfterLists"] = json!(3);
+    world["volumes"][0] = longer;
+    world["containers"] = json!([]);
+    Lines::of_every_thread(tracing::Level::WARN, |lines| went_too(lines, world));
+}
+
+async fn went_too(lines: Lines, world: Value) {
+    let fake = in_world(Fake::new("podman", "1.40"), &world);
+    let daemon = Daemon::of(&fake, AuthState::localhost());
+    let list = daemon.containers().await;
+    let engine = list.pointer("/daemons/0/engines/0/id").expect("an ID");
+    let remove = async |name: &str| {
+        let payload = json!({ "engine": engine, "target": "shop", "items": [volume(name)] });
+        daemon.command(PROJECT, payload, None).await.1
+    };
+    let reply = remove("shop_data").await;
+    assert_eq!(
+        reply.get("gone_too"),
+        Some(&json!(["shop_data_backup"])),
+        "{reply}"
+    );
+    crate::golden::check("engine.compose.remove--gone-too", reply, &[]);
+    let said = |line: &&str| line.contains("gone too");
+    let log = lines.text();
+    let line = log.lines().find(said).expect("a warning");
+    let id = engine.as_str().expect("text");
+    for part in ["WARN", id, "shop_data_backup"] {
+        assert!(line.contains(part), "{part}: {line}");
+    }
+
+    // The control: nothing went with this one.
+    let reply = remove("other").await;
+    assert_eq!(reply.get("gone_too"), None, "{reply}");
+    assert_eq!(lines.text().lines().filter(said).count(), 1);
 }

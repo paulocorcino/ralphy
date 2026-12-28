@@ -106,6 +106,14 @@ fn target_name(containers: &Containers, task: &EngineTask) -> String {
     }
 }
 
+/// The reply of a removal: the report of the engine as it is.
+#[derive(serde::Serialize)]
+struct Removal {
+    status: &'static str,
+    #[serde(flatten)]
+    report: RemovalReport,
+}
+
 async fn here(
     containers: &Containers,
     cmd: &Command,
@@ -129,17 +137,12 @@ async fn here(
         }
         EngineTask::Remove(target, items) => {
             let report = containers.remove(engine, target, items).await;
-            report.map(
-                |RemovalReport {
-                     removed,
-                     kept,
-                     unknown,
-                 }| {
-                    serde_json::json!({
-                        "status": "ok", "removed": removed, "kept": kept, "unknown": unknown,
-                    })
-                },
-            )
+            report.map(|report| {
+                serde_json::json!(Removal {
+                    status: "ok",
+                    report
+                })
+            })
         }
     };
     match done {

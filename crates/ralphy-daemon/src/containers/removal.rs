@@ -146,6 +146,13 @@ impl Containers {
         let done = tokio::spawn(async move {
             let _turn = turns::take(turn, turn_until, ending.clone()).await?;
             let done = to_its_end(row.found(), &target, (&task, until), ending).await;
+            for volume in task.report(false).gone_too {
+                tracing::warn!(
+                    engine,
+                    volume,
+                    "a volume whose name starts with that of a removed one is gone too"
+                );
+            }
             known.send_modify(|known| known.change(Some(engine)));
             done.map_err(nothing_sent)
         });

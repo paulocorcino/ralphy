@@ -94,6 +94,9 @@ impl Run<'_> {
         let outcome = match self.kept_now(&seen, item) {
             Some(outcome) => outcome,
             None if (self.is_ending)() => return seen.facts,
+            None if item.kind == ItemKind::Volume && self.kind == EngineKind::Podman => {
+                self.podman_volume(item).await
+            }
             None => {
                 self.progress.begin(item);
                 let image = seen.image(&item.id);

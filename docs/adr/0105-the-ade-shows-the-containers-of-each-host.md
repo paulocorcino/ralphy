@@ -35,7 +35,8 @@ D10 (what a restart refuses, the time of its start, and the stop of the daemon),
 D4 (the end of `wslc start`), D17 (a later commit) and D19 (a port that Windows
 chose). Revised 2026-12-28 with the measurements of a removal (part G of the
 spike): D4, D10, D15, D16 and D21; and after a review of the removal (G8 to G11
-of the spike): D10, D16 and D21.
+of the spike): D10, D16 and D21; and, as a decision of the operator, D16 (a volume on
+Podman whose name is the start of another one is offered).
 
 ## Context
 
@@ -554,18 +555,31 @@ what a removal takes. So in doubt an object is kept, and the reply says why.
   offered when a container uses it, also a stopped one, or when another image is
   built on it: the history of the other one goes on from its own, as in the Images list
   (D18), or the engine names it as the parent. When one history cannot be read within the
-  5 s of an extra read, no image is offered. Podman removes the parents with no tag together with an image: they
-  are in the plan, and when one is not confirmed the image is kept.
+  5 s of an extra read, no image is offered, and the row of the image says why; the rest of
+  the plan stays usable. Podman removes the parents with no tag together with an image:
+  they are in the plan, and when one is not confirmed the image is kept.
 - **A container that another one needs**, and the infra container of a pod, are not
   offered. "Needs" is on every engine a network, IPC, process, UTS or user namespace of it
   (`container:<id>`), and on Podman also all that its own API lists as `Dependencies`: a
   cgroup namespace and `--requires` too. Podman stops such a container and only then refuses
   the removal. Docker and `wslc` remove it, and the other one cannot start again. Containers
   that go together do not hold back each other: the one that needs goes first.
-- **A volume on Podman whose name another volume starts with** is not offered, and is kept
-  when it is confirmed. When the exact name is gone, Podman looks for the only volume whose
-  name starts with it, and removes that one (G8). The comparison ignores the case, and `_`
-  is any character, because later releases ask their database that way.
+- **A volume on Podman goes only by its exact name.** Podman has no ID for a volume, and its
+  removal takes "the full name or a unique partial name"
+  ([documentation](https://docs.podman.io/en/latest/markdown/podman-volume-rm.1.html)): when
+  the exact name is gone, it removes the only volume whose name starts with it (G8). Its
+  [issue 23943](https://github.com/podman-container-tools/podman/issues/23943) is open, and
+  the change that would end it,
+  [PR 24027](https://github.com/podman-container-tools/podman/pull/24027), was closed and not
+  merged. Names such as `app` and `app_data` are common, so such a volume is offered as any
+  other. Right before the call, with nothing between, the daemon lists the volumes and
+  compares the name and the time. When the volume is gone, it sends nothing, and the volume
+  counts as removed. A few milliseconds remain between that list and the call, in which
+  another program can remove the volume. So the daemon lists the volumes again after the
+  call. When one that Podman can take in its place is gone too, the reply names it (`gone_too`), the dialog says
+  "Volume … is gone too.", and the log has a warning. Nobody can know who removed it, so
+  nothing says it. That comparison ignores the case, and `_` is any character, because later
+  releases ask their database that way.
 - **A project** is matched by the exact value of its label. The networks that the
   engine made for itself are in no plan.
 - **One removal at a time** runs on an engine in a daemon. A second one waits up to 40 s
@@ -965,7 +979,8 @@ Measured on 2026-12-27 (spike results, B2):
   transport of a read changes.
 - D16: checked through the fake of D23, whose objects can go:
   `a_named_volume_is_never_selected`, `a_removal_takes_only_what_was_confirmed`,
-  `podman_never_removes_a_volume_that_only_looks_like_the_confirmed_one` and
+  `podman_never_removes_a_volume_that_only_looks_like_the_confirmed_one`,
+  `a_volume_that_goes_between_the_check_and_the_call_is_told` and
   `each_object_is_looked_at_again_before_it_goes`
   (`crates/ralphy-containers/tests/engine/removal/`), and
   `each_removal_writes_one_audit_line` and `one_removal_at_a_time_runs_on_an_engine`

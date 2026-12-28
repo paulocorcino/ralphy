@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::{Engine, EngineCause, EngineError, EngineKind, EngineText, FoundEngine};
 use crate::{IsEnding, TunnelCommand};
 
+mod alike;
 mod blocked;
 mod containers;
 mod facts;
@@ -54,9 +55,6 @@ pub enum KeptWhy {
     UsedBy,
     /// Images that stay are built on it.
     BuiltOn,
-    /// Podman can take the volumes `used_by` for this one when it is gone: they are named
-    /// alike.
-    NamedAlike,
     /// Containers that stay share a namespace of it, or require it.
     NeededBy,
     /// It belongs to a pod of Podman, and goes only with the pod.
@@ -81,6 +79,8 @@ pub enum KeptWhy {
     Refused,
     /// The engine could not be read right before the removal.
     NotRead,
+    /// The history of an image could not be read, so nothing says what is built on this one.
+    HistoryNotRead,
     /// The command-line program of the engine is not on this machine.
     NoProgram,
     /// The time for one removal ended before its turn.
@@ -184,6 +184,10 @@ pub struct RemovalReport {
     pub removed: Vec<ReportedItem>,
     pub kept: Vec<KeptItem>,
     pub unknown: Vec<UnknownItem>,
+    /// The volumes of Podman that were gone too after the call for another one, whose name
+    /// is the start of theirs. Nothing says who removed them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub gone_too: Vec<String>,
 }
 
 impl FoundEngine {

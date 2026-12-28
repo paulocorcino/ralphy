@@ -683,6 +683,11 @@ of the first one by the API.
 - From the source, not measured: `libpod/boltdb_state.go` of 3.4.4 takes the only volume
   whose name has the text as its start. The SQLite state of 5.3 asks for `LIKE '<name>%'`,
   where `_` is any character and the case of an ASCII letter does not count.
+- Podman says so itself: `podman volume rm` takes "the full name or a unique partial name"
+  ([documentation](https://docs.podman.io/en/latest/markdown/podman-volume-rm.1.html)).
+  [Issue 23943](https://github.com/podman-container-tools/podman/issues/23943) asks for an
+  exact match and is open; [PR 24027](https://github.com/podman-container-tools/podman/pull/24027)
+  was closed and not merged (read on 2026-12-28).
 - A container by its full ID: the second removal is 404 on Podman. A network by its full
   ID: "not found" on Docker and `wslc`. The other object stays. From the source, not
   measured: the engines also look for a full ID among the names, so an object that is named

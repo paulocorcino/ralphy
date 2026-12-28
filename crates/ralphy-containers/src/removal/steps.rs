@@ -35,7 +35,7 @@ impl Run<'_> {
         }
     }
 
-    async fn by_api(&self, item: &ConfirmedItem) -> Result<(), EngineError> {
+    pub(super) async fn by_api(&self, item: &ConfirmedItem) -> Result<(), EngineError> {
         let limit = self.engine.limits().operation;
         let docker = self.engine.docker_within(limit);
         if item.kind == ItemKind::Network {

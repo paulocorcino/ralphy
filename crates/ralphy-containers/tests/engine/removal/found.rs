@@ -1,72 +1,90 @@
 //! A name or a tag that leads the engine to another object than the confirmed one.
 
-use ralphy_containers::{EngineKind, ItemKind, KeptWhy, RemovalTarget};
-use serde_json::json;
+use ralphy_containers::{ConfirmedItem, EngineKind, ItemKind, RemovalTarget};
+use serde_json::{json, Value};
 
 use super::{confirmed, confirmed_image, id, image, kept, removed, volume, web, world, World};
 
 const DOCKER: EngineKind = EngineKind::DockerLinux;
 const PODMAN: EngineKind = EngineKind::Podman;
 
-#[tokio::test]
-async fn podman_never_removes_a_volume_that_only_looks_like_the_confirmed_one() {
-    let mut world = world();
-    for (kind, other, is_alike) in [
-        (PODMAN, "data_backup", true),
-        (PODMAN, "DATA", true),
-        (PODMAN, "dat", false),
-        (PODMAN, "my_data", false),
-        (DOCKER, "data_backup", false),
-        (EngineKind::WslContainers, "data_backup", false),
-    ] {
-        world["volumes"] = json!([volume("data", &json!({})), volume(other, &json!({}))]);
-        let engine = World::of(&world, kind).await;
-        let plan = engine.plan(&web()).await;
-        let data = plan.iter().find(|one| one.name == "data").expect("it");
-        let why = is_alike.then_some(KeptWhy::NamedAlike);
-        assert_eq!(
-            (data.offered, data.why),
-            (!is_alike, why),
-            "{kind:?} {other}"
-        );
-        let items = vec![
-            confirmed(ItemKind::Container, id("c")),
-            confirmed(ItemKind::Volume, "data"),
-        ];
-        let report = engine.remove(&web(), items).await;
-        if is_alike {
-            assert_eq!(data.used_by, [other]);
-            assert_eq!(kept(&report), [("data", "named-alike")]);
-        }
-        let left = engine.left().into_iter().filter(|name| name != "shop");
-        let wanted = if is_alike {
-            vec!["data", other]
-        } else {
-            vec![other]
-        };
-        assert_eq!(left.collect::<Vec<_>>(), wanted, "{kind:?}");
-    }
+/// The volume `name`, which another program removes after `lists` lists.
+fn leaving(name: &str, lists: u32) -> Value {
+    let mut volume = volume(name, &json!({}));
+    let fields = volume.as_object_mut().expect("an object");
+    fields.insert("GoneAfterLists".to_owned(), json!(lists));
+    volume
+}
 
-    // `_` stands for any character in the later ones.
-    world["volumes"] = json!([volume("a_b", &json!({})), volume("a-b2", &json!({}))]);
-    world["containers"][0]["Mounts"] = json!([{ "Type": "volume", "Name": "a_b" }]);
-    let plan = World::of(&world, PODMAN).await.plan(&web()).await;
-    let row = plan.iter().find(|one| one.name == "a_b").expect("it");
-    assert_eq!(row.why, Some(KeptWhy::NamedAlike));
+fn web_and_data() -> Vec<ConfirmedItem> {
+    let container = confirmed(ItemKind::Container, id("c"));
+    vec![container, confirmed(ItemKind::Volume, "data")]
 }
 
 #[tokio::test]
-async fn a_volume_that_gets_a_likeness_after_the_plan_stays() {
+async fn a_volume_whose_name_is_the_start_of_another_one_goes_alone() {
     let mut world = world();
-    world["containers"][0]["OnStopVolume"] = volume("data_backup", &json!({}));
+    for other in ["data_backup", "DATA"] {
+        world["volumes"] = json!([volume("data", &json!({})), volume(other, &json!({}))]);
+        let engine = World::of(&world, PODMAN).await;
+        let plan = engine.plan(&web()).await;
+        let data = plan.iter().find(|one| one.name == "data").expect("it");
+        assert_eq!((data.offered, data.selected, data.why), (true, false, None));
+        let report = engine.remove(&web(), web_and_data()).await;
+        assert_eq!(removed(&report), [id("c"), "data".to_owned()], "{report}");
+        assert_eq!(report.get("gone_too"), None);
+        assert_eq!(engine.left(), ["shop", other]);
+    }
+}
+
+#[tokio::test]
+async fn podman_never_removes_a_volume_that_only_looks_like_the_confirmed_one() {
+    let mut world = world();
+    // It goes after the second look of the removal: only the list right before the call
+    // can say so.
+    world["volumes"] = json!([leaving("data", 2), volume("data_backup", &json!({}))]);
     let engine = World::of(&world, PODMAN).await;
-    let items = vec![
-        confirmed(ItemKind::Container, id("c")),
-        confirmed(ItemKind::Volume, "data"),
-    ];
-    let report = engine.remove(&web(), items).await;
-    assert_eq!(kept(&report), [("data", "named-alike")]);
+    let report = engine.remove(&web(), web_and_data()).await;
+    assert_eq!(removed(&report), [id("c"), "data".to_owned()], "{report}");
     assert_eq!(engine.changes().len(), 2, "{:?}", engine.changes());
+    assert_eq!(engine.left(), ["shop", "data_backup"]);
+
+    // Another one has the name by then.
+    let created = "2026-12-28T06:00:01Z";
+    world["volumes"][0] = volume("data", &json!({}));
+    world["volumes"][0]["CreatedAfterLists"] = json!([2, created]);
+    let engine = World::of(&world, PODMAN).await;
+    let report = engine.remove(&web(), web_and_data()).await;
+    assert_eq!(kept(&report), [("data", "changed")]);
+    assert_eq!(engine.changes().len(), 2, "{:?}", engine.changes());
+}
+
+#[tokio::test]
+async fn a_volume_that_goes_between_the_check_and_the_call_is_told() {
+    let mut world = world();
+    for other in ["data_backup", "data.old"] {
+        world["volumes"] = json!([leaving("data", 3), volume(other, &json!({}))]);
+        let engine = World::of(&world, PODMAN).await;
+        let report = engine.remove(&web(), web_and_data()).await;
+        assert_eq!(report["gone_too"], json!([other]), "{report}");
+        assert_eq!(engine.left(), ["shop"]);
+    }
+
+    // One that the engine never takes for it is not told of, also when it goes.
+    world["volumes"] = json!([volume("data", &json!({})), leaving("my_data", 3)]);
+    let engine = World::of(&world, PODMAN).await;
+    let report = engine.remove(&web(), web_and_data()).await;
+    assert_eq!(engine.left(), ["shop"]);
+    assert_eq!(report.get("gone_too"), None);
+
+    // Later ones take any character for `_`, and any case for a letter.
+    world["containers"][0]["Mounts"] = json!([{ "Type": "volume", "Name": "a_b" }]);
+    world["volumes"] = json!([volume("a_b", &json!({})), leaving("A-b2", 3)]);
+    let engine = World::of(&world, PODMAN).await;
+    let mut items = web_and_data();
+    items[1].id = "a_b".to_owned();
+    let report = engine.remove(&web(), items).await;
+    assert_eq!(report["gone_too"], json!(["A-b2"]), "{report}");
 }
 
 #[tokio::test]

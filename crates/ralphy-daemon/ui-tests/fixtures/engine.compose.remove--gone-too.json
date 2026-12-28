@@ -1,0 +1,14 @@
+{
+  "gone_too": [
+    "shop_data_backup"
+  ],
+  "kept": [],
+  "removed": [
+    {
+      "id": "shop_data",
+      "kind": "volume"
+    }
+  ],
+  "status": "ok",
+  "unknown": []
+}

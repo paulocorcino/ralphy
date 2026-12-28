@@ -136,6 +136,10 @@ impl Engine {
         if !is_asked {
             return Ok(Vec::new());
         }
+        self.every_volume().await
+    }
+
+    pub(super) async fn every_volume(&self) -> Result<Vec<Volume>, EngineError> {
         let list = self.docker().list_volumes(None::<ListVolumesOptions>);
         Ok(self.call(list).await?.volumes.unwrap_or_default())
     }

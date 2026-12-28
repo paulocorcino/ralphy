@@ -1,5 +1,4 @@
-//! The volumes of a removal: who made each one, which ones a stop takes along, and which
-//! ones an engine could mix up.
+//! The volumes of a removal: who made each one, and which ones a stop takes along.
 
 use bollard::models::{ContainerSummary, HostConfig, Volume};
 
@@ -28,20 +27,6 @@ impl Seen {
         }
         let users = Used::volumes(&self.containers).of(&[&volume.name]);
         blocked(KeptWhy::UsedBy, staying(users, going))
-            .or_else(|| blocked(KeptWhy::NamedAlike, self.found_by(&volume.name)))
-    }
-
-    /// The other volumes that Podman can take for `name` once that one is gone: it looks
-    /// for the only name that starts with it. Podman 3.4.4 deleted one that way (measured).
-    /// Later ones ask SQL for `LIKE '<name>%'`, where `_` is any character and the case of a
-    /// letter does not count.
-    fn found_by(&self, name: &str) -> Vec<String> {
-        if self.kind != EngineKind::Podman {
-            return Vec::new();
-        }
-        let others = self.volumes.iter().map(|volume| &volume.name);
-        let alike = others.filter(|other| *other != name && is_like(name, other));
-        alike.cloned().collect()
     }
 
     /// Who made `volume`, which the container `id` mounts. A volume that the operator gave
@@ -145,21 +130,17 @@ impl Seen {
         Ok(go)
     }
 
-    /// Whether the volume that `item` names is not the one that the operator saw: a name
-    /// can come back with other data.
+    /// Whether the volume that `item` names is there and is not the one that the operator
+    /// saw.
     pub(super) fn is_another(&self, item: &ConfirmedItem) -> bool {
         let volume = self.volume(&item.id);
-        volume.is_some_and(|volume| volume.created_at != item.created)
+        volume.is_some_and(|volume| is_changed(volume, item))
     }
 }
 
-/// Whether `other` starts with `name` in the eyes of any Podman.
-fn is_like(name: &str, other: &str) -> bool {
-    let mut rest = other.chars();
-    name.chars().all(|wanted| {
-        let next = rest.next();
-        next.is_some_and(|next| wanted == '_' || next.eq_ignore_ascii_case(&wanted))
-    })
+/// Whether `volume` is another one than `item`: a name can come back with other data.
+pub(super) fn is_changed(volume: &Volume, item: &ConfirmedItem) -> bool {
+    volume.created_at != item.created
 }
 
 /// Whether the settings of a container name `volume`: `name:/path` in the binds, or as the

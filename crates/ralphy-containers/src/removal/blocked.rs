@@ -64,7 +64,7 @@ impl Seen {
         let users = Used::images(&self.containers).of(&[plain_id(&image.id)]);
         blocked(KeptWhy::UsedBy, staying(users, going))
             .or_else(|| blocked(KeptWhy::BuiltOn, self.built_on(image)))
-            .or_else(|| (!self.has_histories()).then(|| KeptWhy::NotRead.into()))
+            .or_else(|| (!self.has_histories()).then(|| KeptWhy::HistoryNotRead.into()))
             .or_else(|| odd_names(image).map(Blocked::from))
     }
 

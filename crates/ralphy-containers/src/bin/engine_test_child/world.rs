@@ -11,7 +11,9 @@
 //! `Refuses` makes the engine keep a container that is stopped, and `wslc` a network.
 //! `LeavingMs` is the time that another call still needs to remove the container after a
 //! `DELETE`. `MadeByApi` is an object that `wslc` does not know. `History` is that
-//! of an image, and `MovedTags` the ID of the image that a tag names by now.
+//! of an image. `GoneAfterLists` is after how many lists of the volumes another program
+//! removes that volume. `CreatedAfterLists` is after how many it is another one, and its
+//! `CreatedAt` then. `MovedTags` the ID of the image that a tag names by now.
 
 use std::fs::OpenOptions;
 use std::io;
@@ -24,7 +26,7 @@ use super::{fail, note, split_version, Asked};
 
 type Answer = (u16, Vec<u8>);
 
-const OWN: [&str; 12] = [
+const OWN: [&str; 14] = [
     "Inspect",
     "Libpod",
     "StopMs",
@@ -34,6 +36,8 @@ const OWN: [&str; 12] = [
     "LeavingMs",
     "GoneAt",
     "OnStopVolume",
+    "GoneAfterLists",
+    "CreatedAfterLists",
     "Survives",
     "History",
     "MovedTags",
@@ -57,7 +61,13 @@ pub(super) fn answer(asked: &Asked, line: &str) -> Option<Answer> {
     }
     let answered = changed(file, |world| match method {
         "GET" if is_podman => podman(world, path),
-        "GET" => read(world, path, asked.api == "1.40"),
+        "GET" => {
+            let answer = read(world, path, asked.api == "1.40");
+            if path == "volumes" {
+                volumes_were_listed(world);
+            }
+            answer
+        }
         "POST" => stop(world, path),
         "DELETE" => delete(world, path, query, asked.api == "1.40"),
         _ => None,
@@ -219,6 +229,27 @@ fn read(world: &Value, path: &str, is_podman: bool) -> Option<(u16, Value)> {
         _ => return one(world, path),
     };
     Some((200, body))
+}
+
+/// Another program removes a volume, or makes it again, right after its last list.
+fn volumes_were_listed(world: &mut Value) {
+    let Some(volumes) = list_mut(world, "volumes") else {
+        return;
+    };
+    for volume in volumes.iter_mut() {
+        if let Some(lists) = at(volume, "/GoneAfterLists").as_u64() {
+            put(volume, "GoneAfterLists", json!(lists.saturating_sub(1)));
+        }
+        let again = at(volume, "/CreatedAfterLists").clone();
+        if let Some(lists) = at(&again, "/0").as_u64() {
+            let left = lists.saturating_sub(1);
+            put(volume, "CreatedAfterLists", json!([left, at(&again, "/1")]));
+            if left == 0 {
+                put(volume, "CreatedAt", at(&again, "/1").clone());
+            }
+        }
+    }
+    volumes.retain(|volume| at(volume, "/GoneAfterLists") != 0);
 }
 
 /// One object. The inspect answer of a container is its `Inspect` with its mounts.

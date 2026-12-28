@@ -6,7 +6,7 @@ use ralphy_containers::{EngineKind, ItemKind, KeptWhy, Limits, RemovalTarget};
 use serde_json::{json, Value};
 
 use super::{anonymous, confirmed, confirmed_image, container, id, image, kept};
-use super::{labelled, network, removed, volume, web, world, World};
+use super::{labelled, network, removed, rows, volume, web, world, World};
 
 const DOCKER: EngineKind = EngineKind::DockerLinux;
 const WSL: EngineKind = EngineKind::WslContainers;
@@ -101,8 +101,44 @@ async fn an_image_that_another_one_goes_on_from_is_not_offered() {
     let plan = engine.plan(&RemovalTarget::Image(id("3"))).await;
     assert_eq!(
         (plan[0].offered, plan[0].why),
-        (false, Some(KeptWhy::NotRead))
+        (false, Some(KeptWhy::HistoryNotRead))
     );
+}
+
+#[tokio::test]
+async fn one_history_with_no_answer_holds_back_the_images_only() {
+    let mut world = world();
+    let images = [image("1", &["app:1"], ""), image("2", &["big:1"], "")];
+    world["images"] = json!(images);
+    let limits = Limits {
+        extra: Duration::from_millis(700),
+        ..Limits::default()
+    };
+    let engine = World::within(&world, DOCKER, &limits).await;
+    let silent = format!("/images/{}/history=1", id("2"));
+    let engine = engine.with("--silent-at", &silent).await;
+    let plan = engine.plan(&web()).await;
+    let wanted = [
+        (ItemKind::Container, "web", true, true, None),
+        (ItemKind::Network, "shop", true, false, None),
+        (ItemKind::Volume, &id("a"), true, true, None),
+        (ItemKind::Volume, "data", true, false, None),
+        (
+            ItemKind::Image,
+            "app:1",
+            false,
+            false,
+            Some(KeptWhy::HistoryNotRead),
+        ),
+    ];
+    assert_eq!(rows(&plan), wanted);
+
+    let items = vec![
+        confirmed(ItemKind::Container, id("c")),
+        confirmed(ItemKind::Volume, "data"),
+    ];
+    let report = engine.remove(&web(), items).await;
+    assert_eq!(removed(&report), [id("c"), "data".to_owned()], "{report}");
 }
 
 #[tokio::test]

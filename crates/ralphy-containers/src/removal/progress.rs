@@ -59,6 +59,8 @@ struct Entry {
     stopped: bool,
     /// The tags of the image that the removal took.
     tags_gone: Vec<String>,
+    /// The other volumes that were gone after the removal of this one.
+    gone_too: Vec<String>,
 }
 
 impl Entry {
@@ -78,6 +80,7 @@ impl RemovalProgress {
             now: Standing::Waiting,
             stopped: false,
             tags_gone: Vec::new(),
+            gone_too: Vec::new(),
         };
         Self(Mutex::new(items.into_iter().map(entry).collect()))
     }
@@ -131,6 +134,10 @@ impl RemovalProgress {
         self.change(item, |entry| entry.tags_gone.push(tag.to_owned()));
     }
 
+    pub(super) fn gone_too(&self, item: &ConfirmedItem, names: Vec<String>) {
+        self.change(item, |entry| entry.gone_too = names);
+    }
+
     pub(super) fn end(&self, item: &ConfirmedItem, outcome: Outcome) {
         self.change(item, |entry| entry.now = Standing::Ended(outcome));
     }
@@ -152,6 +159,7 @@ impl RemovalProgress {
         };
         let mut report = RemovalReport::default();
         for entry in self.entries().iter() {
+            report.gone_too.extend_from_slice(&entry.gone_too);
             match &entry.now {
                 Standing::Ended(Outcome::Removed) => report.removed.push(ReportedItem {
                     kind: entry.item.kind,
