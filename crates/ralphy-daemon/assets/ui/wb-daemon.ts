@@ -208,6 +208,7 @@ export function createDaemon(
     subscribeTree,
     subscribeRuns,
     subscribeChanges,
+    subscribeContainers,
     subscribeMachine,
     subscribeMachineDetail,
   } = createSubscriptions({
@@ -371,6 +372,7 @@ export function createDaemon(
     subscribeTree,
     subscribeRuns,
     subscribeChanges,
+    subscribeContainers,
     subscribeMachine,
     subscribeMachineDetail,
     subscribePresence,

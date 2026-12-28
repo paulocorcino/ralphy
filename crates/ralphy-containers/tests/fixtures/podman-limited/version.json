@@ -1,0 +1,32 @@
+{
+  "Platform": {
+    "Name": "linux/amd64/ubuntu-22.04"
+  },
+  "Components": [
+    {
+      "Name": "Podman Engine",
+      "Version": "3.4.4",
+      "Details": {
+        "APIVersion": "3.4.4",
+        "Arch": "amd64",
+        "Os": "linux"
+      }
+    },
+    {
+      "Name": "Conmon",
+      "Version": "conmon version 2.0.25, commit: unknown",
+      "Details": {
+        "Package": "conmon: /usr/bin/conmon"
+      }
+    }
+  ],
+  "Version": "3.4.4",
+  "ApiVersion": "{{api}}",
+  "MinAPIVersion": "1.24",
+  "GitCommit": "",
+  "GoVersion": "go1.18.1",
+  "Os": "linux",
+  "Arch": "amd64",
+  "KernelVersion": "6.18.58",
+  "BuildTime": "1969-12-31T21:00:00-03:00"
+}

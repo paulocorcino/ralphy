@@ -64,6 +64,11 @@ impl Place {
         &self.address
     }
 
+    /// How the place is reached; `None` for one that is never called.
+    pub(crate) fn transport(&self) -> Option<Transport> {
+        self.target.as_ref().ok().cloned()
+    }
+
     pub(crate) fn is_named(&self) -> bool {
         self.named
     }

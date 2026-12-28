@@ -5,11 +5,25 @@
 //! read from `containers_json.json`, and `{{api}}` in it becomes the version of
 //! `--api <1.N>`, and `{{call}}` a text that is new in each answer. As Docker
 //! does, it refuses a newer version, `ping` included.
+//! `<name>.<n>.json`, when it exists, is the answer number `n` of a path.
 //! `--log <file>` gets one line per event, shared by every child of a test:
 //! `open`, `<METHOD> <target>`, and `closed` when the client closes the pipes.
 //!
 //! - `--delay <path>=<ms>` waits between the headers and the body of an answer.
 //! - `--status <path>=<code>` answers that status with no body.
+//! - `--silent-at <path>=<n>` never answers the request `n` of that path.
+//! - `--events <file>` makes `/events` a stream of the lines that file gets while
+//!   it is open. `streaming` in the log says that it is open, and the line `end`
+//!   ends it.
+//! - `--ends-with <text>` writes that text to standard error and fails, as `wslc`
+//!   does. A line `fail <text>` of the events does it while they are open.
+//! - `--session <file>` answers the commands that a session of WSL containers
+//!   runs: `sh` prints the file, and `kill <pid> …` is a line of the log.
+//! - `--kill-fails <pid>,…` makes `kill` fail, and those processes are gone.
+//! - `--outage <file>` is a state that a test changes: with `stopped` in the file
+//!   each answer is a 500 with no body, and with `silent` there is no answer.
+//! - `--outlives <ms>` runs that long after the end of the input, and writes
+//!   `still` to the log all that time.
 //! - `--die-once <path>` ends at the first request of that path, with no answer.
 
 use std::fs::OpenOptions;
@@ -21,7 +35,12 @@ use std::time::Duration;
 
 pub(crate) fn main() -> ExitCode {
     let asked = Asked::read(std::env::args().skip(1));
-    match serve(&asked) {
+    let command = std::env::args().skip_while(|word| word != "run").skip(1);
+    let ended = match &asked.session {
+        Some(session) => in_session(&asked, session, &command.collect::<Vec<_>>()),
+        None => serve(&asked),
+    };
+    match ended {
         Ok(()) => ExitCode::SUCCESS,
         Err(_unread) => ExitCode::FAILURE,
     }
@@ -34,7 +53,14 @@ struct Asked {
     api: String,
     delay: Option<(String, u64)>,
     status: Option<(String, u16)>,
+    silent_at: Option<(String, usize)>,
+    events: Option<PathBuf>,
     die_once: Option<String>,
+    ends_with: Option<String>,
+    session: Option<PathBuf>,
+    kill_fails: Option<String>,
+    outage: Option<PathBuf>,
+    outlives: u64,
 }
 
 impl Asked {
@@ -47,11 +73,31 @@ impl Asked {
                 "--api" => asked.api = value,
                 "--delay" => asked.delay = path_and_number(&value),
                 "--status" => asked.status = path_and_number(&value),
+                "--silent-at" => asked.silent_at = path_and_number(&value),
+                "--events" => asked.events = Some(value.into()),
                 "--die-once" => asked.die_once = Some(value),
+                "--ends-with" => asked.ends_with = Some(value),
+                "--session" => asked.session = Some(value.into()),
+                "--kill-fails" => asked.kill_fails = Some(value),
+                "--outage" => asked.outage = Some(value.into()),
+                "--outlives" => asked.outlives = value.parse().unwrap_or(0),
                 _ => {}
             }
         }
         asked
+    }
+
+    fn is_silent_at(&self, target: &str) -> bool {
+        let (_, path) = split_version(target);
+        let silent = self.silent_at.as_ref();
+        self.outage_is("silent")
+            || silent.is_some_and(|(at, n)| at == path && requests_of(&self.log, path) == *n)
+    }
+
+    fn outage_is(&self, state: &str) -> bool {
+        let file = self.outage.as_ref();
+        let now = file.and_then(|file| std::fs::read_to_string(file).ok());
+        now.is_some_and(|now| now == state)
     }
 
     fn dies_at(&self, target: &str) -> bool {
@@ -65,8 +111,55 @@ fn path_and_number<T: std::str::FromStr>(value: &str) -> Option<(String, T)> {
     Some((path.to_owned(), number.parse().ok()?))
 }
 
+/// Runs what `wslc system session run` got: a tunnel, or a command of a sweep.
+fn in_session(asked: &Asked, session: &Path, command: &[String]) -> io::Result<()> {
+    match command.split_first() {
+        Some((program, _)) if program == "sh" => {
+            note(&asked.log, "listed")?;
+            io::stdout().write_all(&std::fs::read(session)?)
+        }
+        Some((program, processes)) if program == "kill" => {
+            note(&asked.log, &format!("kill {}", processes.join(",")))?;
+            match &asked.kill_fails {
+                Some(gone) => fail_to_kill(session, gone),
+                None => Ok(()),
+            }
+        }
+        _ => serve(asked),
+    }
+}
+
+/// Fails as `kill` does when the processes `gone` ended before it.
+fn fail_to_kill(session: &Path, gone: &str) -> io::Result<()> {
+    let gone: Vec<&str> = gone.split(',').collect();
+    let listed = std::fs::read_to_string(session)?;
+    let stays = |line: &&str| !gone.iter().any(|one| line.split(' ').next() == Some(one));
+    let left: Vec<&str> = listed.lines().filter(stays).collect();
+    std::fs::write(session, left.join("\n"))?;
+    fail("No such process")
+}
+
+/// Runs on after the end of the input, as a program that hangs does.
+fn outlive(asked: &Asked) -> io::Result<()> {
+    let until = std::time::Instant::now() + Duration::from_millis(asked.outlives);
+    while std::time::Instant::now() < until {
+        note(&asked.log, "still")?;
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    Ok(())
+}
+
+/// Fails with `text` on standard error.
+fn fail(text: &str) -> io::Result<()> {
+    writeln!(io::stderr(), "{text}")?;
+    Err(io::Error::other("asked to fail"))
+}
+
 fn serve(asked: &Asked) -> io::Result<()> {
     note(&asked.log, "open")?;
+    if let Some(text) = &asked.ends_with {
+        return fail(text);
+    }
     let requests = requests_of_stdin();
     while let Ok(request) = requests.recv() {
         note(&asked.log, &request)?;
@@ -74,11 +167,21 @@ fn serve(asked: &Asked) -> io::Result<()> {
         if asked.dies_at(target) {
             return Ok(());
         }
+        if asked.is_silent_at(target) {
+            // The next request comes only if the client gave this one up.
+            while requests.recv().is_ok() {}
+            break;
+        }
+        if let Some(events) = asked.events.as_ref().filter(|_| is_events(target)) {
+            stream(&asked.log, events, &requests)?;
+            break;
+        }
         if !answer(asked, target, &requests)? {
             break;
         }
     }
-    note(&asked.log, "closed")
+    note(&asked.log, "closed")?;
+    outlive(asked)
 }
 
 /// Writes one answer. `false` when the client closed the pipes during the delay.
@@ -103,7 +206,46 @@ fn answer(asked: &Asked, target: &str, requests: &Receiver<String>) -> io::Resul
     Ok(true)
 }
 
+fn is_events(target: &str) -> bool {
+    split_version(target).1 == "/events"
+}
+
+/// Sends the lines that `events` gets from now on, until the line `end` or until
+/// the client closes the pipes.
+fn stream(log: &Path, events: &Path, requests: &Receiver<String>) -> io::Result<()> {
+    let written = || std::fs::read_to_string(events).unwrap_or_default();
+    let mut sent = written().len();
+    let mut out = io::stdout().lock();
+    write!(
+        out,
+        "HTTP/1.1 200 Fake\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n"
+    )?;
+    out.flush()?;
+    note(log, "streaming")?;
+    while requests.recv_timeout(Duration::from_millis(10)) != Err(RecvTimeoutError::Disconnected) {
+        let text = written();
+        // A line without its end is still being written.
+        let whole = text.rfind('\n').map_or(0, |end| end + 1);
+        let new = text.get(sent..whole).unwrap_or_default();
+        for line in new.lines() {
+            if line == "end" {
+                return Ok(());
+            }
+            if let Some(text) = line.strip_prefix("fail ") {
+                return fail(text);
+            }
+            write!(out, "{:x}\r\n{line}\n\r\n", line.len() + 1)?;
+        }
+        out.flush()?;
+        sent = sent.max(whole);
+    }
+    Ok(())
+}
+
 fn body_of(asked: &Asked, version: Option<&str>, path: &str) -> (u16, Vec<u8>) {
+    if asked.outage_is("stopped") {
+        return (500, Vec::new());
+    }
     if let Some((_, status)) = asked.status.as_ref().filter(|(bad, _)| bad == path) {
         return (*status, Vec::new());
     }
@@ -114,9 +256,14 @@ fn body_of(asked: &Asked, version: Option<&str>, path: &str) -> (u16, Vec<u8>) {
         return (200, b"OK".to_vec());
     }
     let name = path.trim_start_matches('/').replace('/', "_");
-    match std::fs::read_to_string(asked.fixtures.join(format!("{name}.json"))) {
-        Ok(text) => (200, filled(asked, path, &text).into_bytes()),
-        Err(_missing) => (404, br#"{"message":"page not found"}"#.to_vec()),
+    let number = requests_of(&asked.log, path);
+    let files = [format!("{name}.{number}.json"), format!("{name}.json")];
+    let mut found = files
+        .iter()
+        .filter_map(|file| std::fs::read_to_string(asked.fixtures.join(file)).ok());
+    match found.next() {
+        Some(text) => (200, filled(asked, path, &text).into_bytes()),
+        None => (404, br#"{"message":"page not found"}"#.to_vec()),
     }
 }
 

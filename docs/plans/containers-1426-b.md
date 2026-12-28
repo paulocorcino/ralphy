@@ -590,6 +590,17 @@ closed, the daemon's log at debug level shows the end of the reader: write that 
 ## End-to-end summary (parent fills after final stage)
 | Stage | Title | Tier | Effort | Model used | Checks proven | Commit SHA | Status | Report |
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
+| 1 | Events and load samples on a socket channel | judgment | extended | opus | 8/8 | `841125ba7` | integrated | stage-1-report |
+| 2 | The list lives: updates, CPU and memory | standard | standard | sonnet | 6/6 | `5e441b1ec` | integrated | stage-2-report |
+| 3 | WSL containers through the engine tunnel | judgment | extended | opus | 7/7 | `684154528` | integrated | stage-3-report |
+
+Review: `reports/containers-1426-b_reviewer_001.md`, `pass-with-fixes`, fixes in `b7c5fd4cc`. At that commit the Final gates, the
+doctests, `verify-all` and the browser check with Docker and `wslc` (24/24) are green.
+
+Load budget with 30 busy containers: 0.10 % of one core on Docker, 0.08 % on `wslc`; the limit is 1 %.
+
+The end of the reader in the debug log is asserted by `the_log_tells_the_life_of_a_watch_at_debug_level`; it was not read by hand.
+
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
 
@@ -713,7 +724,7 @@ Read also: `crates/ralphy-daemon/assets/ui/wb-resources.ts`, `crates/ralphy-daem
 - C2.3 — a row shows CPU and memory of the last load frame · Proof: `ui-tests: a row shows the CPU and memory of the last frame`
 - C2.4 — the host header shows the machine's load · Proof: `ui-tests: the host header shows the load of the machine, not a sum`
 - C2.5 — a WSL host says whose load it is · Proof: `ui-tests: a WSL host says its load is the virtual machine's`
-- C2.6 — a channel that opened again reads the list · Proof: `ui-tests: a channel that opens again reads the list`
+- C2.6 — each open of the channel, the first and a later one, reads the list · Proof: `ui-tests: each open of the channel reads the list`
 Verify script: `docs/plans/containers-1426-b-verify-stage-2.py`
 
 <!-- STAGE 2: manual -->

@@ -2,7 +2,7 @@
 
 use serde::Serialize;
 
-use crate::{EndpointRefused, EngineError};
+use crate::{EndpointRefused, EngineError, TunnelEnd};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -34,10 +34,12 @@ pub enum EngineReason {
 }
 
 /// A state and its reason.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Failure {
     pub(crate) state: EngineState,
     pub(crate) reason: Option<EngineReason>,
+    /// How the program of the tunnel failed.
+    pub(crate) end: Option<TunnelEnd>,
 }
 
 impl Failure {
@@ -45,6 +47,7 @@ impl Failure {
         Self {
             state,
             reason: None,
+            end: None,
         }
     }
 
@@ -52,6 +55,7 @@ impl Failure {
         Self {
             state: EngineState::NotReachable,
             reason: Some(reason),
+            end: None,
         }
     }
 
@@ -70,6 +74,10 @@ impl From<EngineError> for Failure {
             EngineError::Refused { .. } => Self::not_reachable(EngineReason::Refused),
             EngineError::BadAnswer => Self::not_reachable(EngineReason::BadAnswer),
             EngineError::NotReachable => Self::not_reachable(EngineReason::NoConnection),
+            EngineError::TunnelFailed(end) => Self {
+                end: Some(end),
+                ..Self::not_reachable(EngineReason::NoConnection)
+            },
         }
     }
 }
@@ -83,6 +91,7 @@ impl From<EndpointRefused> for Failure {
         Self {
             state: EngineState::NotSupported,
             reason: Some(reason),
+            end: None,
         }
     }
 }

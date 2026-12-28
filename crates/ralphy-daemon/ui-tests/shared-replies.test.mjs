@@ -213,6 +213,25 @@ test("api-consoles: each console carries its process summary and, for one, its r
   }
 });
 
+test("containers-dirty: the frame names the daemon and the engine to read again", () => {
+  const frame = fixture("containers-dirty");
+  assert.deepEqual(Object.keys(frame).toSorted(), ["daemon", "engine"]);
+  assert.equal(typeof frame.daemon, "string");
+  assert.equal(typeof frame.engine, "string");
+});
+
+test("containers-load: a number that is not known yet is null", () => {
+  const { daemon, at_ms, engines } = fixture("containers-load");
+  assert.equal(typeof daemon, "string");
+  assert.equal(typeof at_ms, "number");
+  const [first, second] = engines[0].containers;
+  for (const [key, value] of Object.entries(second)) {
+    assert.equal(typeof value, key === "id" ? "string" : "number", key);
+  }
+  assert.equal(first.cpu, null);
+  assert.equal(typeof first.memory, "number");
+});
+
 test("machine-meter: the frame holds the live entry of this daemon with its numbers", () => {
   const { daemons } = fixture("machine-meter");
   assert.equal(daemons.length, 1);

@@ -158,7 +158,7 @@ pub(crate) async fn serve(
         page_sockets,
         quota_tick: true,
         cloud_storage: config.cloud_storage,
-        engines: ralphy_containers::EngineSearch::this_machine(),
+        engines: crate::containers::of_this_machine(),
         ..RouterDependencies::of(auth_state)
     };
     let app = router_hosting_consoles(

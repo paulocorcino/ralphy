@@ -1,4 +1,5 @@
         <section class="containers-tab" x-data="wbContainers" x-show="$store.tabs.active === 'containers'" x-cloak x-effect="follow()"
+                 @visibilitychange.document="pageChanged()"
                  @workbench:containers-state.window="take($event.detail)">
           <header class="containers-bar">
             <div class="seg seg-sm" role="group" aria-label="Which containers" x-show="listShown()">
@@ -9,7 +10,11 @@
             </div>
             <input class="text-field containers-search" type="search" x-model="query" x-show="listShown()"
                    placeholder="Filter containers by name, image, port or project" aria-label="Filter containers" />
-            <button class="side-refresh" :class="{ spinning: loading }" :disabled="loading" @click="refresh()"
+            <span class="containers-live" x-show="liveShown()">
+              <span class="containers-live-dot" aria-hidden="true"></span>
+              <span class="containers-live-text" x-text="liveText()"></span>
+            </span>
+            <button class="side-refresh" :class="{ spinning: refreshing }" :disabled="refreshing" @click="refresh()"
                     title="Refresh" aria-label="Refresh containers"><svg x-icon="'refresh-cw'"></svg></button>
           </header>
 
@@ -21,7 +26,8 @@
 
           <div class="containers-list" x-show="listShown()">
             <div class="containers-head" aria-hidden="true">
-              <span>Name</span><span>Ports</span><span>Status</span>
+              <span>Name</span><span>CPU</span><span class="containers-head-memory">Memory</span>
+              <span class="containers-head-ports">Ports</span><span class="containers-head-status">Status</span>
             </div>
             <template x-for="h in hosts()" :key="h.key">
               <div class="containers-hosts">
@@ -34,6 +40,7 @@
                   </span>
                   <span class="env-label"><span class="env-host" x-text="$store.projects.groupHostPrefix(h.group)"></span><span class="env-os" x-text="$store.projects.groupLabel(h.group)"></span></span>
                   <span class="containers-count" x-text="h.running"></span>
+                  <span class="containers-host-load" x-text="hostLoad(h)" :title="hostTitle(h)"></span>
                 </div>
                 <p class="containers-reason" x-show="h.note" x-text="h.note"></p>
                 <template x-for="e in h.engines" :key="e.key">
@@ -62,6 +69,11 @@
                               <div class="container-row">
                                 <span class="container-dot" :class="c.dot" aria-hidden="true"></span>
                                 <span class="container-name" x-text="c.name" :title="c.title"></span>
+                                <span class="container-cpu">
+                                  <span class="container-cpu-value" x-text="c.cpu"></span>
+                                  <span class="container-cpu-bar" x-show="c.cpuFill" aria-hidden="true"><span class="container-cpu-fill" :style="c.cpuFill"></span></span>
+                                </span>
+                                <span class="container-memory" x-text="c.memory"></span>
                                 <span class="container-ports" x-text="c.ports" :title="c.ports"></span>
                                 <span class="container-status" :class="c.tone" x-text="c.status" :title="c.statusTitle"></span>
                               </div>

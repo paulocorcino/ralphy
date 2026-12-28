@@ -1,14 +1,19 @@
 """Browser check: the Containers tab of this machine.
 
 One Playwright pass over a REAL daemon on a SCRATCH `RALPHY_DAEMON_DIR` and the
-REAL container engines of this machine. It makes three containers of its own,
-with the label `ralphy.check=1426`, and removes them by ID. It selects, stops
-and removes no other container.
+REAL container engines of this machine. It makes four Docker containers of its
+own, and two of WSL containers where `wslc` is installed, with the label
+`ralphy.check=1426`, and removes them by ID. It selects, stops and removes no
+other container.
 
 Scenario a  the rail item under Changes opens the tab, with the host header
             and the engines
 Scenario b  the two containers of the check's compose project are under it, the
             single one under "Single containers" with its exit code
+Scenario f  a running row shows its CPU and memory, an ended one a dash; a
+            container that starts, and one that stops, change the open list
+Scenario g  the WSL containers engine shows its rows with their load, and a
+            container that starts there comes by itself
 Scenario c  "Running" and the text filter narrow the list
 Scenario d  the switch in Settings turns the view off; the tab says so, its
             button opens the setting, and the rail title says why
@@ -16,11 +21,12 @@ Scenario e  the page logs no error
 
 Screenshots: .ralphy/screenshots/containers-1426/
 
-It needs Docker running and the image alpine:latest.
+It needs Docker running and the image alpine:latest, in WSL containers too.
 Run: python tests/browser/containers/wb_containers_1426.py   (exit 0 = all pass)
 """
 
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -51,9 +57,17 @@ IMAGE = "alpine:latest"
 TAB = "Alpine.$data(document.querySelector('.containers-tab'))"
 
 
-def docker(*args):
-    done = subprocess.run(["docker", *args], capture_output=True, text=True, check=True)
+BUSY = "while :; do i=0; while [ $i -lt 900 ]; do i=$((i+1)); done; sleep 0.05; done"
+DASH = "\u2014"
+
+
+def engine(program, *args):
+    done = subprocess.run([program, *args], capture_output=True, encoding="utf-8", check=True)
     return done.stdout.strip()
+
+
+def docker(*args):
+    return engine("docker", *args)
 
 
 def labels(*pairs):
@@ -76,9 +90,14 @@ def make_containers(made):
     docker("wait", made[-1])
 
 
-def remove_containers(made):
+def start_one(program, name, made):
+    """A busy single container of `program`, for the load and the events."""
+    made.append(engine(program, "run", "-d", "--name", name, *labels(), IMAGE, "sh", "-c", BUSY))
+
+
+def remove_containers(program, made):
     for container in made:
-        subprocess.run(["docker", "rm", "-f", container], capture_output=True, check=False)
+        subprocess.run([program, "rm", "-f", container], capture_output=True, check=False)
 
 
 def shown(page):
@@ -111,10 +130,67 @@ def scenario_groups(page):
     page.screenshot(path=str(SHOTS / "containers-read.png"))
 
 
+def load_of(page, name):
+    """(engine, CPU text, memory text, status) of the row `name`, or None."""
+    return page.evaluate(
+        f"""(name) => {{
+          for (const h of {TAB}.hosts()) for (const e of h.engines) for (const g of e.groups)
+            for (const c of g.rows) if (c.name === name) return [e.name, c.cpu, c.memory, c.status];
+          return null;
+        }}""",
+        name,
+    )
+
+
+def comes(page, what, name, ready, seconds=25):
+    """Checks that the row `name` gets `ready`, with no click and no reload."""
+    row = None
+    for _ in range(seconds * 4):
+        row = load_of(page, name)
+        if ready(row):
+            break
+        page.wait_for_timeout(250)
+    check(what, ready(row), str(row))
+
+
+def has_load(row):
+    return row is not None and row[1].endswith("%") and row[2].endswith("B")
+
+
+def scenario_live(page, made):
+    comes(page, "f a running row has its CPU and memory", "ralphy-check-api", has_load)
+    once = load_of(page, "ralphy-check-once")
+    check("f an ended one has a dash", once is not None and once[1:3] == [DASH, DASH], str(once))
+    start_one("docker", "ralphy-check-late", made)
+    comes(page, "f a new container comes by itself", "ralphy-check-late", lambda row: row is not None, 5)
+    comes(page, "f and gets its load", "ralphy-check-late", has_load)
+    check("f the Live mark shows", page.locator(".containers-live").is_visible())
+    load = page.locator(".containers-host-load").first.inner_text()
+    check("f the host shows its load", load.startswith("CPU") and "Mem" in load, load)
+    page.screenshot(path=str(SHOTS / "containers-live.png"))
+    docker("stop", "-t", "0", made[-1])
+    ended = lambda row: row is not None and row[3].startswith("Exited") and row[1] == DASH  # noqa: E731
+    comes(page, "f a stopped one says so", "ralphy-check-late", ended, 10)
+
+
+def scenario_wslc(page, made):
+    comes(page, "g the WSL container is in the list", "ralphy-check-wsl", has_load)
+    row = load_of(page, "ralphy-check-wsl")
+    check("g under its engine", row is not None and row[0] == "WSL containers", str(row))
+    start_one("wslc", "ralphy-check-wsl-late", made)
+    comes(page, "g a new one comes by itself", "ralphy-check-wsl-late", lambda row: row is not None, 5)
+    comes(page, "g and gets its load", "ralphy-check-wsl-late", has_load)
+    head = page.locator(".container-engine", has_text="WSL containers")
+    head.scroll_into_view_if_needed()
+    page.screenshot(path=str(SHOTS / "containers-wslc.png"))
+
+
 def scenario_filters(page):
     page.locator(".containers-bar .seg-btn", has_text="Running").click()
-    names = [row[1] for row in shown(page)]
-    check("c Running leaves the ended one out", sorted(names) == ["ralphy-check-api", "ralphy-check-db"], str(names))
+    names = {row[1] for row in shown(page)}
+    ended = {"ralphy-check-once", "ralphy-check-late"}
+    running = {"ralphy-check-api", "ralphy-check-db"}
+    check("c Running leaves the ended ones out", running <= names and not ended & names, str(names))
     page.locator(".containers-bar .seg-btn", has_text="All").click()
     page.locator(".containers-search").fill("ralphy-check-once")
     names = [row[1] for row in shown(page)]
@@ -153,9 +229,13 @@ def main():
     port = free_port()
     base = f"http://127.0.0.1:{port}/"
     made = []
+    in_wsl = []
+    has_wslc = shutil.which("wslc") is not None
     daemon = None
     try:
         make_containers(made)
+        if has_wslc:
+            start_one("wslc", "ralphy-check-wsl", in_wsl)
         daemon = start_daemon(port, store)
         if not wait_listening(base):
             check("the daemon answers", False)
@@ -170,6 +250,9 @@ def main():
             page.add_style_tag(content=".neighbor-bar { display: none !important; }")
             scenario_open(page)
             scenario_groups(page)
+            scenario_live(page, made)
+            if has_wslc:
+                scenario_wslc(page, in_wsl)
             scenario_filters(page)
             scenario_off(page)
             # The page asks `/api/setup`, which a named daemon answers with 401.
@@ -179,7 +262,8 @@ def main():
     finally:
         if daemon is not None:
             stop(daemon)
-        remove_containers(made)
+        remove_containers("docker", made)
+        remove_containers("wslc", in_wsl)
     print(f"{sum(results)}/{len(results)} checks passed")
     return 0 if all(results) else 1
 

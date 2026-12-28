@@ -69,6 +69,8 @@ export type EngineAnswer = {
   kind: EngineKind;
   state: EngineState;
   reason?: EngineReason;
+  /** The error code or the exit code of an engine tunnel that failed. */
+  code?: string;
   /** The address that failed, when the operator's settings name it. */
   endpoint?: string;
   version: string | null;
@@ -89,3 +91,28 @@ export type DaemonContainers = {
 };
 
 export type ContainersReply = { daemons: DaemonContainers[] };
+
+/* The frames of the `containers` socket channel (ADR-0105 D13, D14). */
+
+/** `containers.dirty`: the lists of one engine may have changed. */
+export type ContainersDirty = { daemon: string | null; engine: string | null };
+
+/** The load of one running container; `null` is a number the engine did not give. */
+export type ContainerLoad = {
+  id: string;
+  /** A percent of one core: 150 is one core and a half. */
+  cpu: number | null;
+  /** In bytes, as are the other amounts; the amounts are totals, not rates. */
+  memory: number | null;
+  memory_limit: number | null;
+  net_in: number | null;
+  net_out: number | null;
+  disk_read: number | null;
+  disk_write: number | null;
+  pids: number | null;
+};
+
+export type EngineLoad = { id: string | null; containers: ContainerLoad[] };
+
+/** `containers.load`: one load sample of the engines that gave one. */
+export type ContainersLoad = { daemon: string | null; at_ms: number; engines: EngineLoad[] };

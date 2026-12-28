@@ -48,6 +48,22 @@ const names = (tab) =>
 
 const withEngines = (...engines) => ({ daemons: [{ daemon: null, state: "on", engines }] });
 
+test("a folded engine stays folded when the order of the engines changes", () => {
+  const row = fixture("api-containers").daemons[0];
+  const keys = (engines) =>
+    hostsView([{ ...row, engines }], "all", "", { groups: [], loads: {} })[0].engines.map((e) => e.key);
+  const [remote, docker, podman, failed] = row.engines;
+  const other = { ...failed, state: "not-reachable", reason: "timed-out" };
+  assert.deepEqual(keys([remote, docker, podman, failed, other]), [
+    `${row.daemon}/docker-linux tcp://10.0.0.7:2375`,
+    `${row.daemon}/${docker.id}`,
+    `${row.daemon}/${podman.id}`,
+    `${row.daemon}/wsl-containers `,
+    `${row.daemon}/wsl-containers  2`,
+  ]);
+  assert.deepEqual(keys([podman, docker]), [`${row.daemon}/${podman.id}`, `${row.daemon}/${docker.id}`]);
+});
+
 test("containers group by host, engine and compose project", async (t) => {
   const { tab, sent } = await tabWith(t);
   assert.deepEqual(sent, ["/api/containers?local=1"]);
@@ -83,6 +99,10 @@ test("an engine that cannot be read says why", async (t) => {
     [{ state: "not-reachable", reason: "refused" }, "The engine refused the request."],
     [{ state: "not-reachable", reason: "bad-answer" }, "The engine sent an answer that cannot be read."],
     [{ state: "not-reachable", reason: "no-connection" }, "Could not connect to the engine."],
+    [
+      { state: "not-reachable", reason: "no-connection", code: "WSLC_E_SESSION_NOT_FOUND" },
+      "Could not connect to the engine (WSLC_E_SESSION_NOT_FOUND).",
+    ],
     [{ reason: "not-on-this-machine" }, "Not supported: tcp://10.0.0.7:2375 is not a local socket or pipe."],
     [{ reason: "not-on-this-system" }, "Not supported: tcp://10.0.0.7:2375 does not work on this system."],
     [{ state: "ready", reason: undefined }, "No containers."],
@@ -183,7 +203,7 @@ test("each word the daemon sends has its own name or text", () => {
   const [sample] = fixture("api-containers").daemons[0].engines;
   const view = (fields) => {
     const engine = { ...sample, reason: undefined, endpoint: undefined, ...fields };
-    return hostsView(withEngines(engine).daemons, "all", "", [])[0].engines[0];
+    return hostsView(withEngines(engine).daemons, "all", "", { groups: [], loads: {} })[0].engines[0];
   };
   const kinds = {
     "docker-linux": "Docker Linux",

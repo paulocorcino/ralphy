@@ -25,6 +25,11 @@ From `wb-containers.part.html`:
 <div class="container-row">
   <span class="container-dot" :class="c.dot"></span>
   <span class="container-name" x-text="c.name"></span>
+  <span class="container-cpu">
+    <span class="container-cpu-value" x-text="c.cpu"></span>
+    <span class="container-cpu-bar" x-show="c.cpuFill"><span class="container-cpu-fill" :style="c.cpuFill"></span></span>
+  </span>
+  <span class="container-memory" x-text="c.memory"></span>
   <span class="container-ports" x-text="c.ports"></span>
   <span class="container-status" :class="c.tone" x-text="c.status"></span>
 </div>
@@ -40,10 +45,25 @@ From `wb-containers.part.html`:
   cannot be read or has no row to show. One short line, never an empty list.
 - **Group row:** a chevron, the compose project with the chip `compose` and
   `4 / 4 running`, or `Single containers` with its count. A click folds it.
-- **Container row:** a dot, the name, the published ports, and the status.
+- **Container row:** a dot, the name, CPU, memory, the published ports, and
+  the status.
   An exited container shows its code and, in the words of the engine, when it
   ended: `Exited (1) · 2 days ago`. The title of the status gives when the
   container was made. Every name is text, never markup.
+
+## The load
+
+- **CPU:** a percent of one core with one decimal (`150.0 %` is one core and a
+  half), and a bar of 2.25rem in `--text-muted` on `--border`. The bar stops
+  at 100 %. It has no warning color: the number is not a share of the machine.
+- **Memory:** the amount, such as `212 MB` or `1.2 GB`.
+- A container that does not run, or has no load sample yet, shows `—` and no
+  bar.
+- **Host header:** `.containers-host-load`, the load of the machine as the
+  header meter reads it (`CPU 18 % · Mem 3.1/31.9 GB`), never a sum of the
+  containers. On a WSL host its title says `WSL virtual machine`.
+- **Live mark:** `.containers-live`, at the right of the toolbar while the
+  channel is open: a `--live` dot and `Live · 1 host`.
 
 ## States
 
@@ -55,6 +75,7 @@ From `wb-containers.part.html`:
 | Other     | Paused, created and the rest: hollow dot                                            |
 | Folded    | The chevron points right. A text filter opens every group, so a match is not hidden |
 | Off       | The tab says the view is off, with the button "Open settings"                       |
+| Narrow    | Up to 560px the ports and the status are left out; the dot keeps the state          |
 
 ## Files
 

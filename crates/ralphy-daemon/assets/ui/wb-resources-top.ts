@@ -14,7 +14,7 @@
 import { component } from "./wb-alpine.ts";
 import type { AlpineMagics } from "./wb-alpine.ts";
 import { showConsoleWindow } from "./wb-console-place.ts";
-import { rateParts } from "./wb-machine-load.ts";
+import { memorySize, rateParts } from "./wb-machine-load.ts";
 import type { MeterEntry } from "./wb-machine-load.ts";
 import { DASH, reasonText } from "./wb-machine-reason.ts";
 import type { UnknownReason } from "./wb-machine-reason.ts";
@@ -71,8 +71,6 @@ export type TopColumn = {
   aria: string;
 };
 
-const MIB = 1024 ** 2;
-const GIB = 1024 ** 3;
 const COLUMNS: { key: string; label: string; sort: TopSort | null }[] = [
   { key: "name", label: "Name", sort: null },
   { key: "cpu", label: "CPU", sort: "cpu" },
@@ -88,12 +86,6 @@ const NOTE = [
   "Sort by a column.",
   "“—” means the value is not known: its tooltip says why.",
 ].join(" ");
-
-function memoryText(bytes: number): string {
-  if (bytes >= GIB) return `${(bytes / GIB).toFixed(1)} GB`;
-  if (bytes >= MIB) return `${Math.round(bytes / MIB)} MB`;
-  return `${Math.round(bytes / 1024)} KB`;
-}
 
 /** The cell of a value: its text, or `—` and the reason when the value is `null`. */
 function cell<V>(
@@ -116,7 +108,7 @@ type Usage = {
 export function usageCells({ cpu, memory, io, unknown }: Usage) {
   return {
     cpu: cell(cpu, (known) => `${known.toFixed(1)} %`, unknown.cpu),
-    memory: cell(memory, memoryText, unknown.memory),
+    memory: cell(memory, memorySize, unknown.memory),
     io: cell(io, (known) => rateParts(known).join(" "), unknown.io),
   };
 }

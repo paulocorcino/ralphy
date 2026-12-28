@@ -263,6 +263,24 @@ Docker engine's own cost is not given. Raw lines: `B1-bench.log`.
 - The CLI's `stats --all` grows with the containers: 6.1 s with 30, longer
   than the 5 s between load samples.
 
+**B2, busy containers.** 🔬 Measured on 2026-12-27 with the client of
+`ralphy-containers` (its `tests/probe.rs`, a release build), alone on the
+machine. It reads as the daemon does while a page shows the engines: the event
+stream open, and one load sample every 5 s, 12 in 60 s. Each of the 30
+`alpine` containers counted in a loop and wrote a file, 2 to 3 % of one core
+each. The CPU is that of the job object of the probe, so its engine tunnels are
+in it. Raw lines: `B2-1426-busy.log`.
+
+| Engine | Containers in a load sample | Load sample | CPU in 60 s | Share of one core |
+| --- | --- | --- | --- | --- |
+| Docker Desktop, its pipe | 31 (one was there before) | 202 to 231 ms | 63 ms | 0.10 % |
+| WSL containers, engine tunnels | 30 | 71 to 75 ms | 47 ms | 0.08 % |
+
+- Both are far under the 1 % of D14. Busy containers cost the reader no more
+  than idle ones: an answer has the same size.
+- Windows counts CPU in steps of 15.6 ms, so these totals are 3 and 4 steps.
+  They show that the budget holds, not which engine costs less.
+
 ## T — `bollard` through the engine tunnel
 
 **T1 to T5.** 🔬 `bollard` 0.22 has `Docker::connect_with_custom_transport`,

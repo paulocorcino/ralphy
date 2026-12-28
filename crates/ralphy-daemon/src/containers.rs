@@ -2,22 +2,33 @@
 //! D5, D8, D22). Nothing here runs until a caller reads.
 
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
 use futures_util::future::join_all;
-use ralphy_containers::{EngineAnswer, EngineSearch, FoundEngine};
+use ralphy_containers::{EngineAnswer, EngineSearch, TunnelMarker};
 
 use crate::single_flight::SingleFlight;
 
+mod engines;
+mod feed;
+mod followed;
+mod reader;
 mod setting;
 #[cfg(test)]
 mod tests;
 
+use engines::{Cause, Engines};
+#[cfg(test)]
+pub(crate) use feed::EngineLoad;
+use feed::Feed;
+pub(crate) use feed::{EngineId, Load, News, Subscription};
 pub(crate) use setting::set_enabled;
 use setting::Setting;
 
-/// How long the found engines are used before the next read searches again.
+/// How long the found engines are used before the next read, or the watch of an
+/// open page, searches again.
 const SEARCH_KEPT: Duration = Duration::from_secs(60);
 
 #[derive(Debug)]
@@ -25,13 +36,18 @@ pub(crate) struct Containers {
     setting: Setting,
     search: EngineSearch,
     /// The last search, shared by the reads that come at the same time.
-    found: SingleFlight<(), Arc<[FoundEngine]>>,
+    found: SingleFlight<(), Arc<Engines>>,
+    /// Whether the tunnels of dead daemons were ended.
+    swept: AtomicBool,
+    /// What the pages that show the engines hear.
+    feed: Feed,
 }
 
 /// Which search a read uses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Search {
-    /// The last one, while it is younger than [`SEARCH_KEPT`].
+    /// The last one, while it is younger than [`SEARCH_KEPT`] or while a page
+    /// shows the engines: the watch renews it then.
     Kept,
     /// One made now; a search that already runs is shared.
     New,
@@ -46,6 +62,13 @@ pub(crate) enum View {
     Off([EngineAnswer; 0]),
 }
 
+/// The search of the daemon that starts now. Its engine tunnels carry an ID that
+/// no other life of a daemon has (ADR-0105 D4).
+pub(crate) fn of_this_machine() -> EngineSearch {
+    let marker = TunnelMarker::new(ulid::Ulid::new().to_string());
+    EngineSearch::this_machine(marker)
+}
+
 impl Containers {
     /// The engines that `search` finds, for the daemon whose store is `store`.
     pub(crate) fn new(store: &Path, search: EngineSearch) -> Arc<Self> {
@@ -53,6 +76,8 @@ impl Containers {
             setting: Setting::beside(store),
             search,
             found: SingleFlight::new(SEARCH_KEPT),
+            swept: AtomicBool::new(false),
+            feed: Feed::default(),
         })
     }
 
@@ -74,27 +99,55 @@ impl Containers {
         on
     }
 
+    /// The engines of the last search, or of one made now.
+    async fn engines(&self, cause: Cause) -> anyhow::Result<Arc<Engines>> {
+        if !self.swept.swap(true, Ordering::Relaxed) {
+            tokio::spawn(sweep(self.search.clone()));
+        }
+        let (search, known) = (self.search.clone(), self.feed.known());
+        let search = || engines::run(search, cause, known);
+        let found = self.found.get((), search).await?;
+        if let Some(roll) = self.feed.roll() {
+            roll.keep(Arc::clone(&found));
+        }
+        Ok(found)
+    }
+
+    async fn found_by(&self, which: Search) -> anyhow::Result<Arc<Engines>> {
+        match which {
+            Search::New => self.found.forget_kept(&()),
+            Search::Kept => {
+                if let Some(found) = self.feed.roll().and_then(|roll| roll.found()) {
+                    return Ok(found);
+                }
+            }
+        }
+        self.engines(Cause::Page).await
+    }
+
     /// Every engine of this machine with its containers now, or its reason.
     pub(crate) async fn read(&self, which: Search) -> anyhow::Result<View> {
         if !self.enabled() {
             return Ok(View::Off([]));
         }
-        if which == Search::New {
-            self.found.forget_kept(&());
-        }
-        let search = self.search.clone();
-        let found = self.found.get((), || run(search)).await?;
-        let answers = found.iter().map(FoundEngine::read);
+        let found = self.found_by(which).await?;
+        let roll = self.feed.roll();
+        let followed = roll.map_or_else(Vec::new, |roll| roll.followed());
+        let answers = followed::rows(&found, &followed)
+            .into_iter()
+            .map(followed::Row::read);
         Ok(View::On(join_all(answers).await))
     }
 }
 
-/// One search, with a log line for each address it tried.
-async fn run(search: EngineSearch) -> anyhow::Result<Arc<[FoundEngine]>> {
-    let found = search.run().await?;
-    for tried in &found.tried {
-        let (address, state) = (&tried.address, tried.state);
-        tracing::info!(address, ?state, "looked for a container engine");
+/// Ends the engine tunnels that a dead daemon left in WSL containers.
+async fn sweep(search: EngineSearch) {
+    match search.end_old_tunnels().await {
+        Ok(0) => {}
+        Ok(ended) => tracing::info!(ended, "ended old engine tunnels"),
+        Err(error) => {
+            let error = format!("{:#}", anyhow::Error::new(error));
+            tracing::warn!(error, "old engine tunnels were not ended");
+        }
     }
-    Ok(found.engines.into())
 }

@@ -1,0 +1,21 @@
+[
+  {
+    "Id": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "Names": [
+      "/cache"
+    ],
+    "Image": "docker.io/library/redis:8",
+    "ImageID": "forbidden-image-id",
+    "Command": "docker-entrypoint.sh",
+    "Created": 1797721000,
+    "Ports": [],
+    "Labels": null,
+    "State": "running",
+    "Status": "Up 5 minutes",
+    "HostConfig": {
+      "NetworkMode": "forbidden-network-mode"
+    },
+    "NetworkSettings": null,
+    "Mounts": null
+  }
+]

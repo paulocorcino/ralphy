@@ -140,7 +140,8 @@ const NOT_PEER_REPLIES: &[(&str, &str, &str)] = &[
 /// `DaemonReplies` gains the automatic sleep verbs: they are never relayed to a peer.
 /// The types of `GET /api/containers` join the list at version 7: no older daemon has the route,
 /// and a field that a later daemon adds is optional. `containers.enable` is never relayed.
-const PEER_REPLY_PIN: (u32, u64) = (7, 0xcb5f_1259_37f6_15b3);
+/// An `EngineAnswer` gains the optional `code`: without one the page shows the text with no code.
+const PEER_REPLY_PIN: (u32, u64) = (7, 0x4dd8_7da7_42cc_d4d1);
 
 /// Where `PEER_PROTOCOL_VERSION` is, from the repo root.
 const PEER_RS: &str = "crates/ralphy-daemon/src/peer.rs";

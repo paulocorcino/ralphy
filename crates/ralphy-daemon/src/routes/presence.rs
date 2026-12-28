@@ -216,6 +216,7 @@ pub(crate) fn presence_routes(s: &RouterShared) -> Router {
         cloud_storage: s.cloud_storage.clone(),
         cloud_now: s.cloud_now.clone(),
         machine: Arc::clone(&s.machine),
+        containers: Arc::clone(&s.containers),
         auth: Arc::clone(&s.auth),
         sockets: s.page_sockets.clone(),
     };
@@ -254,6 +255,7 @@ struct PageShared {
     cloud_storage: Option<Arc<dyn ralphy_cloud_storage::CloudStorage>>,
     cloud_now: crate::peer::cloud_sender::SendNow,
     machine: Arc<crate::machine::Machine>,
+    containers: Arc<crate::containers::Containers>,
     auth: Arc<crate::auth::AuthState>,
     sockets: mux::Sockets,
 }
@@ -285,6 +287,7 @@ impl PageShared {
                 cloud_storage: self.cloud_storage.clone(),
                 cloud_now: self.cloud_now.clone(),
                 machine: Arc::clone(&self.machine),
+                containers: Arc::clone(&self.containers),
             },
             login: mux::Login::of(Arc::clone(&self.auth), login),
             held: self.sockets.hold(),

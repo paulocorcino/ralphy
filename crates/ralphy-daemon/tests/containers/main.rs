@@ -6,10 +6,15 @@
 )]
 
 mod access;
+mod live;
+mod lost;
 mod read;
+mod wsl;
 
 #[path = "../support/golden.rs"]
 mod golden;
+#[path = "../support/page.rs"]
+pub mod page;
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -25,6 +30,13 @@ use ralphy_daemon::identity::Identity;
 use ralphy_daemon::{router_with_engines, StorePaths};
 use serde_json::{json, Value};
 use tower::ServiceExt as _;
+
+/// Moves only the clock of the daemon: an engine is a real process.
+async fn later(seconds: u64) {
+    tokio::time::pause();
+    tokio::time::advance(Duration::from_secs(seconds)).await;
+    tokio::time::resume();
+}
 
 const DAEMON_ID: &str = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
 
@@ -45,6 +57,8 @@ impl Fake {
             fixtures.into(),
             "--log".into(),
             log.path().join("calls.log").into(),
+            "--events".into(),
+            log.path().join("events.log").into(),
             "--api".into(),
             api.into(),
         ];
@@ -57,13 +71,37 @@ impl Fake {
     }
 
     fn place(&self) -> Place {
-        let program = PathBuf::from(env!("CARGO_BIN_EXE_daemon_engine_test_child"));
-        Place::tunnel(TunnelCommand::new(program, self.arguments.clone()))
+        Place::tunnel(self.command())
+    }
+
+    fn command(&self) -> TunnelCommand {
+        self.run_by(Path::new(env!("CARGO_BIN_EXE_daemon_engine_test_child")))
+    }
+
+    /// The same engine behind another name of the fake.
+    fn run_by(&self, program: &Path) -> TunnelCommand {
+        TunnelCommand::new(program, self.arguments.clone())
     }
 
     /// Everything the engine saw, a new connection included.
     fn log(&self) -> String {
         std::fs::read_to_string(self.log.path().join("calls.log")).unwrap_or_default()
+    }
+
+    /// Sends `lines` on the event streams that are open.
+    fn say(&self, lines: &[&str]) {
+        let events = self.log.path().join("events.log");
+        let mut text = std::fs::read_to_string(&events).unwrap_or_default();
+        for line in lines {
+            text.push_str(line);
+            text.push('\n');
+        }
+        std::fs::write(events, text).expect("the event file is written");
+    }
+
+    /// How often `line` is in the log.
+    fn count(&self, line: &str) -> usize {
+        self.log().lines().filter(|found| *found == line).count()
     }
 
     /// How many requests of `path` the engine got.
@@ -83,14 +121,26 @@ struct Daemon {
 
 impl Daemon {
     fn new(places: impl IntoIterator<Item = Place>, auth: Arc<AuthState>) -> Self {
-        let store = tempfile::tempdir().expect("this test needs a temp dir");
-        let (stop, stopped) = tokio::sync::watch::channel(false);
+        Self::with_limits(places, auth, Limits::default())
+    }
+
+    fn with_limits(
+        places: impl IntoIterator<Item = Place>,
+        auth: Arc<AuthState>,
+        limits: Limits,
+    ) -> Self {
         // Longer than the fake takes to start on a busy machine.
         let limits = Limits {
             search: Duration::from_secs(30),
             tunnel_health: Duration::from_secs(30),
-            ..Limits::default()
+            ..limits
         };
+        Self::searching(EngineSearch::of(places, limits), auth)
+    }
+
+    fn searching(search: EngineSearch, auth: Arc<AuthState>) -> Self {
+        let store = tempfile::tempdir().expect("this test needs a temp dir");
+        let (stop, stopped) = tokio::sync::watch::channel(false);
         let identity = Identity {
             id: DAEMON_ID.parse().expect("the test id parses"),
             name: "anvil".to_owned(),
@@ -101,7 +151,7 @@ impl Daemon {
             store.path().join("repos.toml"),
             (PathBuf::from("does-not-exist"), StorePaths::default()),
             (Instant::now(), stopped),
-            (auth, EngineSearch::of(places, limits)),
+            (auth, search),
         );
         Self {
             router,
