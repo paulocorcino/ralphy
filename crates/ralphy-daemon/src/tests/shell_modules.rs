@@ -32,6 +32,10 @@ pub(super) const SHELL_FAMILY: &[(&str, &str)] = &[
         include_str!("../../assets/ui/wb-automatic-sleep.ts"),
     ),
     (
+        "wb-automatic-start.ts",
+        include_str!("../../assets/ui/wb-automatic-start.ts"),
+    ),
+    (
         "wb-board-store.ts",
         include_str!("../../assets/ui/wb-board-store.ts"),
     ),

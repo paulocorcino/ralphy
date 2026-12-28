@@ -30,19 +30,21 @@ impl Root {
 
 impl Custody {
     /// The start-up pass: end each orphaned root that `live` proves is still
-    /// the same process, then mark every entry ended. An entry with no desk
-    /// record is removed: no window can bring its console back. A shell in a
-    /// container stays until it is cleaned up, unless the system restarted. While the daemon that
-    /// wrote the record lives, its consoles are not orphans: the pass ends
-    /// nothing and leaves the record as it is.
+    /// the same process, then mark every entry ended, and each agent that was
+    /// active still to start. An entry with no desk record is removed: no
+    /// window can bring its console back. A shell in a container stays until it
+    /// is cleaned up, unless the system restarted. While the daemon that wrote
+    /// the record lives, its consoles are not orphans: the pass ends nothing
+    /// and leaves the record as it is.
     pub(in crate::session::manager) fn end_orphans_at_start(
         &self,
         live: impl Fn(u32) -> Option<Root>,
     ) {
         if self.written_in_another_boot() {
             tracing::info!("the system restarted since the custody record was written");
+            self.starts.begin_after_reboot();
             let mut entries = self.entries();
-            entries.iter_mut().for_each(|e| e.ended = true);
+            entries.iter_mut().for_each(Entry::end_at_start);
             entries.retain(|e| e.record.is_some());
             drop(entries);
             self.write();
@@ -55,6 +57,7 @@ impl Custody {
             );
             return;
         }
+        self.starts.begin();
         let mut entries = self.entries();
         if entries.is_empty() && !self.found_a_file() {
             return;
@@ -74,7 +77,7 @@ impl Custody {
     }
 
     /// Whether the start found a record on disk, whole or set aside.
-    fn found_a_file(&self) -> bool {
+    pub(super) fn found_a_file(&self) -> bool {
         self.path
             .as_ref()
             .is_some_and(|p| p.exists() || p.with_extension("json.bad").exists())
@@ -87,7 +90,7 @@ impl Custody {
 pub(super) fn end_orphans(entries: &mut [Entry], live: impl Fn(u32) -> Option<Root>) -> Vec<Root> {
     let mut ended = Vec::new();
     for entry in entries.iter_mut().filter(|e| !e.ended) {
-        entry.ended = true;
+        entry.end_at_start();
         let Some(root) = &entry.root else { continue };
         if live(root.pid).is_some_and(|now| root.matches(&now)) {
             end_root(root.pid);

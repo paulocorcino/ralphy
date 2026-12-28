@@ -1,5 +1,5 @@
 /* ---------------------------------------------------------------------------
-   Settings → Automatic sleep: this daemon puts an idle agent console to sleep
+   Settings → Sleep and start: this daemon puts an idle agent console to sleep
    (ADR-0083 amendment 2026-12-23 (2)), and an idle time in words.
 
    The daemon keeps the setting. The page reads it each time the section
@@ -20,23 +20,35 @@ export function timeText(minutes: number): string {
 
 type Change = { on: boolean; minutes?: number };
 
-async function command(
-  verb: "consoles.automatic-sleep" | "consoles.automatic-sleep.status",
-  payload: Partial<Change>,
-) {
+type SettingVerb =
+  | "consoles.automatic-sleep"
+  | "consoles.automatic-sleep.status"
+  | "consoles.automatic-start"
+  | "consoles.automatic-start.status";
+
+/** The daemon's reply to `verb`; an error with the reason when it refused. */
+export async function askSetting<V extends SettingVerb>(verb: V, payload: Partial<Change>) {
   const res = await apiFetch("POST /api/command", {
     body: JSON.stringify({ id: 1, verb, payload }),
     headers: { "content-type": "application/json" },
     what: verb,
   });
   if (!res.ok) throw new Error(`the daemon answered ${res.status}`);
-  const reply = await commandReply<typeof verb>(res);
+  const reply = await commandReply<V>(res);
   if (reply.status !== "ok") throw new Error(reply.message ?? "the daemon refused it");
+  return reply;
+}
+
+async function command(
+  verb: "consoles.automatic-sleep" | "consoles.automatic-sleep.status",
+  payload: Partial<Change>,
+) {
+  const reply = await askSetting(verb, payload);
   return { on: reply.on === true, minutes: reply.minutes ?? 60 };
 }
 
-// The cause `e` as the end of a sentence. A daemon message can end with a period.
-function reason(e: unknown) {
+/** The cause `e` as the end of a sentence. A daemon message can end with a period. */
+export function reason(e: unknown) {
   const text = e instanceof Error ? e.message : String(e);
   return text.replace(/\.?$/u, ".");
 }

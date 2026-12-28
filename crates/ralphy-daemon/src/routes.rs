@@ -264,7 +264,7 @@ fn build_router(
     // routes and the setup gate share it.
     let setup_key = SetupKey::mint();
     let guard_state = guard_state(&shared, &setup_key);
-    spawn_start_always_on(&shared);
+    spawn_automatic_start(&shared);
     let router = area_routes(&shared, setup_key, quota_tick)
         .fallback(ui_asset)
         // Inside the guard: only requests the guard let through are recorded.

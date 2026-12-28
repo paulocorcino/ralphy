@@ -395,7 +395,8 @@ fn session_query_name_is_cut_to_40_and_empty_is_absent() {
         net: None,
         net_rtt: None,
         net_down: None,
-        background: false,
+        automatic: None,
+        continue_only: false,
     };
     let long = "é".repeat(40);
     assert_eq!(query(Some("é".repeat(41))).name(), Some(long.as_str()));
