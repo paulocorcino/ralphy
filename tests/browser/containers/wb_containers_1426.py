@@ -49,6 +49,7 @@ from playwright.sync_api import sync_playwright
 
 import detail_scenarios as detail
 import hosts_scenarios as hosts
+import dialog_scenarios as dialogs
 import objects_scenarios as lists
 import tabs_scenarios as tabs
 
@@ -319,10 +320,12 @@ def run_lists(browser, page, base):
 
     open_tab(page)
     lists.run(page, check, SHOTS, docker)
+    dialogs.run(page, check, SHOTS)
     context = browser.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
     phone = context.new_page()
     open_tab(phone)
     lists.run_phone(phone, check, SHOTS)
+    dialogs.run(phone, check, SHOTS, "phone-")
     context.close()
 
 

@@ -187,6 +187,8 @@ def run(page, check, shots, docker):
     scenario_image(page, check, shots, "")
     scenario_sizes(page, check, shots, "")
     scenario_network(page, check, shots, "")
+    page.locator(".containers-object-detail .containers-detail-close").click()
+    shot(page, shots, "networks")
 
 
 def run_phone(page, check, shots):

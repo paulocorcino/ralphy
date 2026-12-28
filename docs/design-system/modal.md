@@ -114,6 +114,41 @@ are dimmed (`.is-queued`), the name of the row being removed is in `--live`
 (`.is-removing`), and every Remove button is off. At the end, a
 [Toast](./toast.md) says how many trees were removed.
 
+The two dialogs of the Containers tab are `min(440px, 96vw)` wide and at most
+92% of the screen high, and their body scrolls.
+
+**Removal** (`containers-removal-modal`, `wb-containers-removal.part.html`,
+`containers/13-remove-container.png`, `containers/14-remove-project.png`), for
+a container, a compose project or an image. It opens from the `⋯` menu of a
+container pane or of a project row, and from Remove on an image pane. It is an
+`alertdialog`. Its head is the title and the host and engine; one line says
+what happens first. Then:
+
+- **The list:** one row for each object that goes or stays, a checkbox, the
+  name and one short note. A locked box is ticked when the object always goes
+  (the target, or what goes with a ticked object) and empty when it stays, and
+  the note says why.
+- **Danger box** (`.containers-removal-data`): the named volumes, with a
+  `--danger` border, the title "Volumes with data" and the line "The data of a
+  removed volume is lost." No box in it is ticked when the dialog opens.
+- **Summary:** `Will be removed: …`, made from the ticks.
+- **Foot:** a `.foot-note`, Cancel, and one `.btn.danger`: Remove, or Remove
+  project. The focus starts on Cancel, so Enter removes nothing. Remove is
+  disabled until the list is read, and while the removal runs.
+- **Result:** when something stays, the dialog stays open: what is gone, each
+  object that was kept with its reason and [More detail](./more-detail.md),
+  and what may be gone. Only Close is left, so a new removal starts from a new
+  list. When all is gone, the dialog closes and a [Toast](./toast.md) is not
+  needed. Closing the dialog during a removal does not stop it; a toast says
+  the result.
+
+**Pull** (`containers-pull-modal`, `wb-containers-pull.part.html`,
+`containers/15-pull-image.png`): a [text field](./text-field.md) for the image,
+one line that says if the name is valid, a select of the engine only when there
+is more than one, one hint, Cancel and `.btn.accent` Pull. Pull is disabled for
+a name that is not valid and when the engine's program is missing, with a line
+that says which. Pull closes the dialog and opens a console.
+
 ## States
 
 | State    | What the code does                                                                                                                                            |

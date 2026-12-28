@@ -75,7 +75,14 @@ export function wbContainersObjects() {
       this.tally();
       if (next !== null) void this.read(next);
     },
-    // The containers were read again, after a change or a Refresh.
+    pullShown() {
+      return this.list === "images";
+    },
+    openPull() {
+      sendWindow(window, "workbench:containers-pull-open");
+    },
+    // The containers were read again, after a change or a Refresh, or this page changed
+    // what an engine holds: a removal, or a pull that ended.
     listed() {
       if (this.list !== null) void this.read(this.list);
     },

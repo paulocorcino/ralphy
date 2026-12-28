@@ -77,6 +77,19 @@ export function actionsOf(state: ContainerState | null, doing: Operation | null)
 /** What the Shell button of a container says: `reason` is why it is disabled, or "". */
 export type ShellButton = { shown: boolean; reason: string };
 
+/** Why the program of the engine cannot be run, in one line, or "". `null` when the engine did
+ * not say whether it can. */
+export function programOf(
+  daemons: readonly DaemonContainers[],
+  daemon: string | null | undefined,
+  engine: string | undefined,
+): string | null {
+  const row = daemons.find((one) => one.daemon === daemon);
+  const offer = row?.engines.find(({ id }) => id !== null && id === engine)?.shell;
+  if (offer === undefined) return null;
+  return offer.state === "ready" ? "" : `${offer.program} is not installed on this computer.`;
+}
+
 /** The Shell button for `target`, by the last list. An engine that did not say whether it
  * can open one has no button. */
 export function shellOf(
@@ -84,11 +97,8 @@ export function shellOf(
   state: ContainerState | null,
   daemons: readonly DaemonContainers[],
 ): ShellButton {
-  const row = daemons.find(({ daemon }) => daemon === target?.daemon);
-  const offer = row?.engines.find(({ id }) => id !== null && id === target?.engine)?.shell;
-  if (state !== "running" || offer === undefined) return { shown: false, reason: "" };
-  const reason =
-    offer.state === "ready" ? "" : `${offer.program} is not installed on this computer.`;
+  const reason = programOf(daemons, target?.daemon, target?.engine);
+  if (state !== "running" || reason === null) return { shown: false, reason: "" };
   return { shown: true, reason };
 }
 

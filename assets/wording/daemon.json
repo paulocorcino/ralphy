@@ -281,7 +281,7 @@
       "note": "A shell in a container was asked for, and the engine found no shell program in it. Nothing was started. The text of the engine is beside it, for the operator only."
     },
     "containers-not-sent": {
-      "cause": "nothing was sent to the container",
+      "cause": "the request was not sent",
       "remedy": "{why}",
       "note": "A start, a stop, a restart, a removal or a pull for a connected computer. That computer did not answer before the operation was sent, or refused the request. The remedy is the state of the computer, in whole sentences."
     },

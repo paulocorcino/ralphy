@@ -64,6 +64,18 @@ async fn a_pull_runs_the_program_in_a_console_of_its_own() {
 
 #[tokio::test]
 async fn a_bad_image_reference_starts_nothing() {
+    // The ADE reads the same table, so a name that its dialog takes opens a console.
+    let table = include_str!("../../ui-tests/fixtures/containers/image-references.json");
+    let table: Value = serde_json::from_str(table).expect("the table is JSON");
+    for (list, fits) in [("good", true), ("bad", false)] {
+        let names = table[list].as_array().expect("a list of names");
+        assert!(!names.is_empty(), "{list}");
+        for name in names {
+            let name = name.as_str().expect("a name is a text");
+            let parsed = ralphy_containers::ImageReference::parse(name);
+            assert_eq!(parsed.is_some(), fits, "{name:?}");
+        }
+    }
     let engine = Fake::new("docker", "1.44");
     let daemon = Daemon::searching(search(&engine), AuthState::localhost());
     let port = listen(&daemon).await;

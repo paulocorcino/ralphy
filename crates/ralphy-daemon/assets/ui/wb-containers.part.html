@@ -81,13 +81,18 @@
                       </div>
                       <template x-for="g in e.groups" :key="g.key">
                         <div>
-                          <button class="container-group" :aria-expanded="opened(g.key)" @click="toggle(g.key)">
-                            <i class="bi" :class="foldIcon(g.key)"></i>
-                            <i class="bi" :class="g.icon"></i>
-                            <span x-text="g.name"></span>
-                            <span class="chip" x-show="g.compose">compose</span>
-                            <span class="container-group-count" x-text="g.count"></span>
-                          </button>
+                          <div class="container-group-line">
+                            <button class="container-group" :aria-expanded="opened(g.key)" @click="toggle(g.key)">
+                              <i class="bi" :class="foldIcon(g.key)"></i>
+                              <i class="bi" :class="g.icon"></i>
+                              <span x-text="g.name"></span>
+                              <span class="chip" x-show="g.compose">compose</span>
+                              <span class="container-group-count" x-text="g.count"></span>
+                            </button>
+                            <button type="button" class="head-act container-group-more" x-show="g.compose"
+                                    title="More actions" aria-label="More actions" aria-haspopup="menu"
+                                    @click.stop="openMenu(h, e, g)"><svg x-icon="'ellipsis'"></svg></button>
+                          </div>
                           <div x-show="opened(g.key)">
                             <template x-for="c in g.rows" :key="c.key">
                               <button type="button" class="container-row" :class="rowClass(h, e, c)" @click="select(h, e, c)">

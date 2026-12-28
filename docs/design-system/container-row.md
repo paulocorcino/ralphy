@@ -46,6 +46,8 @@ From `wb-containers.part.html`:
   [More detail](./more-detail.md) beside it has the text of the engine.
 - **Group row:** a chevron, the compose project with the chip `compose` and
   `4 / 4 running`, or `Single containers` with its count. A click folds it.
+  A compose group has a `⋯` icon button (`.container-group-more`) beside it,
+  with `Remove project…`.
 - **Container row:** a dot, the name, CPU, memory, the published ports, and
   the status.
   A click opens its [detail pane](./detail-pane.md).
@@ -60,6 +62,7 @@ The header switches between four lists with a small
 `Volumes 3`, `Networks 3`. A number that an engine did not give in time is not
 shown; it is never 0. The numbers of images, volumes and networks come after
 the containers show, and an old number stays until the new one comes. Images and volumes have `All` and `Unused` beside it.
+Images has the button `Pull image` above the list.
 The mockups are [Images](./containers/06-images.png),
 [Volumes](./containers/07-volumes.png) and
 [Networks](./containers/08-networks.png).

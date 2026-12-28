@@ -8,13 +8,13 @@ The container writes one numbered line a second and counts its starts in its vol
 that is lost, twice or out of order shows. On TERM it waits 2 s and writes a last line.
 """
 
-import json
 import re
 import traceback
 from dataclasses import dataclass, field
 from datetime import datetime
 
 import detail_scenarios as detail
+import page_scenarios as paged
 import removal_scenarios as ending
 import removed_scenarios as removed
 import tabs_scenarios as tabs
@@ -82,6 +82,8 @@ class Case:
     errors: list
     frames: list = field(default_factory=list)
     audited: int = 0
+    # The removals that the page asked: (verb, target).
+    removed: list = field(default_factory=list)
 
     @property
     def key(self):
@@ -455,7 +457,7 @@ STEPS = [
     ("4 logs", step_logs), ("5 operations", step_operations), ("6 shell", step_shell),
     ("7 stats", step_stats), ("7 origin", step_origin), ("7 network", step_network),
     ("8 values", step_values), ("9 errors", step_errors),
-    ("9 with --rm", removed.step_removed), ("10 removal", ending.step_removal),
+    ("9 with --rm", removed.step_removed), *paged.STEPS, ("10 removal", ending.step_removal),
     ("11 traces", ending.step_traces),
 ]
 

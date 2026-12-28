@@ -1,18 +1,17 @@
-"""The end of the life of the container in the ADE, for `cycle_scenarios.py`: the removal,
-and what the steps before it left in the audit log, the log and the stores.
+"""The end of the life of the container in the ADE, for `cycle_scenarios.py`: its removal by
+the program of the engine, and what the steps before it left in the audit log, the log and the stores.
 """
 
 import json
 
 import cycle_scenarios as cycle
+import page_scenarios as paged
 import removed_scenarios as removed
 import tabs_scenarios as tabs
 
 
 def step_removal(case):
-    """With the program of the engine. The removal from the page (phase F) goes here, before
-    it, on the `-ends` container: its button, the list before the confirmation, the row that
-    goes, and one more verb in `step_traces`."""
+    """With the program of the engine: the page hears it, with no click of its own."""
     page, name = case.page, case.named()
     tabs.pick(page, name)
     cycle.view(page, "Overview")
@@ -26,10 +25,15 @@ def step_removal(case):
 def step_traces(case):
     main, busy, ends, gone = (case.named(part) for part in ("", "-port", "-ends", removed.PART))
     lines = [json.loads(line) for line in case.daemon.audit()[case.audited:]]
-    did = [(e["verb"].rsplit(".", 1)[1], e.get("target")) for e in lines if "engine.container" in (e.get("verb") or "")]
+    verbs = [(e.get("verb") or "", e.get("target")) for e in lines]
+    removals = [(verb, target) for verb, target in verbs if verb.endswith(".remove")]
+    case.check("one audit line for each removal from the page", case.removed, removals)
+    did = [(v.rsplit(".", 1)[1], t) for v, t in verbs if "engine.container" in v and not v.endswith(".remove")]
     expected = [("stop", main), ("start", main), ("restart", main), *[("reveal", main)] * 3, ("start", busy), ("start", ends)] + [(verb, gone) for verb in removed.VERBS]
     case.check("one audit line for each operation and reveal", expected, did)
-    shells = [e for e in lines if e["event"] == "console_launch"]
+    launched = [e for e in lines if e["event"] == "console_launch"]
+    shells = [e for e in launched if e.get("target") != paged.PULLED]
+    case.check("one audit line for the pull", 1, len(launched) - len(shells))
     case.check("one audit line for each shell", 2, len(shells))
     case.check("the audit log has no value", False, cycle.MARKER in json.dumps(lines))
     log = case.daemon.log()

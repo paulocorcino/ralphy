@@ -12,6 +12,7 @@
 import { component } from "./wb-alpine.ts";
 import type { AlpineMagics } from "./wb-alpine.ts";
 import { apiFetch } from "./wb-api.ts";
+import { programOf } from "./wb-containers-actions.ts";
 import { queryOf } from "./wb-containers-facts.ts";
 import {
   iconOf,
@@ -21,10 +22,12 @@ import {
   unreadText,
 } from "./wb-containers-object-pane.ts";
 import type { ObjectPane, PaneFact } from "./wb-containers-object-pane.ts";
+import { containerName } from "./wb-containers-objects-view.ts";
 import type { ObjectSelection, ObjectShown } from "./wb-containers-objects.ts";
 import { openFile, projectName } from "./wb-containers-origin.ts";
+import { isImageReference } from "./wb-containers-pull.ts";
 import type { DaemonContainers, ObjectDetailReply } from "./wb-containers-wire.d.ts";
-import { sendWindow } from "./wb-events.ts";
+import { sendDocument, sendWindow } from "./wb-events.ts";
 import { drawMoreDetail } from "./wb-more-detail.ts";
 
 const noPane = (): ObjectPane | null => null;
@@ -36,6 +39,7 @@ type Reading = {
   reply: ObjectDetailReply | null;
 };
 type Paned = { target: ObjectSelection | null; pane(): ObjectPane | null };
+type Removing = { inUse(): boolean };
 
 export function wbContainersObjectDetail() {
   // Only the last read that was asked is shown.
@@ -48,6 +52,8 @@ export function wbContainersObjectDetail() {
     size: null as number | null,
     /** The daemon of the page, which is the first row of the list of the containers. */
     own: "",
+    /** The last list, which says whether an engine has its program. */
+    daemons: [] as DaemonContainers[],
     reply: null as ObjectDetailReply | null,
     notice: "",
     noticeText: "",
@@ -67,6 +73,7 @@ export function wbContainersObjectDetail() {
     },
     listed({ daemons }: { daemons: DaemonContainers[] }) {
       this.own = daemons[0]?.daemon ?? "";
+      this.daemons = daemons;
       if (this.target !== null) void this.read(this.target);
     },
     async read(target: ObjectSelection) {
@@ -131,6 +138,45 @@ export function wbContainersObjectDetail() {
     },
     tables(this: AlpineMagics & Paned) {
       return this.pane()?.tables ?? [];
+    },
+    isImage(this: AlpineMagics & Paned) {
+      return this.target?.kind === "images" && this.pane() !== null;
+    },
+    /** The first tag of the image, which "Pull again" pulls, or "". */
+    pullable() {
+      const tag = this.reply?.state === "ready" ? this.reply.image?.tags[0] : undefined;
+      return tag !== undefined && isImageReference(tag) ? tag : "";
+    },
+    pullMissing() {
+      return programOf(this.daemons, this.target?.daemon, this.target?.engine) ?? "";
+    },
+    pullOff() {
+      return this.pullMissing() !== "";
+    },
+    pullAgain() {
+      const reference = this.pullable();
+      if (this.target === null || reference === "" || this.pullOff()) return;
+      const { daemon, engine } = this.target;
+      sendDocument(document, "workbench:containers-pull", { daemon, engine, reference });
+    },
+    /** The containers that use the image, by name, or "". */
+    users() {
+      const image = this.reply?.state === "ready" ? this.reply.image : undefined;
+      return (image?.containers ?? []).map((one) => containerName(one)).join(", ");
+    },
+    inUse() {
+      return this.users() !== "";
+    },
+    usersTitle() {
+      return this.inUse() ? `Used by ${this.users()}` : "";
+    },
+    removeImage(this: AlpineMagics & Paned & Removing) {
+      const { target } = this;
+      if (target === null || this.inUse()) return;
+      const { daemon, engine, id, where } = target;
+      const name = this.pane()?.name ?? target.name;
+      const image = { kind: "image" as const, daemon, engine, id, name, place: where };
+      sendWindow(window, "workbench:containers-remove", { target: image });
     },
     leftOut(this: AlpineMagics & Paned) {
       return this.pane()?.truncated === true;

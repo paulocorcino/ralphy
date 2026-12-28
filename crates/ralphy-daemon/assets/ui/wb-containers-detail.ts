@@ -237,6 +237,16 @@ export function wbContainersDetail() {
     shellOff() {
       return this.working() || this.shell().reason !== "";
     },
+    canRemove() {
+      return this.detail !== null;
+    },
+    openMenu(anchor: HTMLElement) {
+      if (this.target === null) return;
+      const { daemon, engine, id, host, engineName } = this.target;
+      const place = [host, engineName].filter(Boolean).join(" · ");
+      const target = { kind: "container" as const, daemon, engine, id, name: this.name(), place };
+      sendWindow(window, "workbench:containers-menu", { target, anchor });
+    },
     openShell() {
       if (this.target === null || this.shellOff()) return;
       const { daemon, engine, id } = this.target;

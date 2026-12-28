@@ -238,10 +238,10 @@ consoles of the open project. Its marks, states and gestures are not built yet.
 
 | Component                                                          | Class                                | Used in  |
 | ------------------------------------------------------------------ | ------------------------------------ | -------- |
-| [Button](./design-system/button.md)                                | `.btn`                               | 21 parts |
-| [Modal](./design-system/modal.md)                                  | `.modal`                             | 13 parts |
+| [Button](./design-system/button.md)                                | `.btn`                               | 23 parts |
+| [Modal](./design-system/modal.md)                                  | `.modal`                             | 15 parts |
 | [Date and time](./design-system/date-time.md)                      | none (`wb-time.ts`)                  | All      |
-| [Dropdown menu](./design-system/dropdown.md)                       | `.dropdown`                          | 7 parts  |
+| [Dropdown menu](./design-system/dropdown.md)                       | `.dropdown`                          | 8 parts  |
 | [Text field](./design-system/text-field.md)                        | `.set-input`, `.host-input`          | 6 parts  |
 | [Segmented control](./design-system/segmented-control.md)          | `.seg`                               | 4 parts  |
 | [Container rows](./design-system/container-row.md)                 | `.container-row`                     | 1 part   |

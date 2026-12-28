@@ -30,7 +30,7 @@ import { segmentsOf, unusedLabels } from "./wb-containers-objects-view.ts";
 import type { ListName, Tally } from "./wb-containers-objects-view.ts";
 import { loadHistory } from "./wb-containers-sparks.ts";
 import { allOff, counts, hostLoadText, hostsView } from "./wb-containers-view.ts";
-import type { EngineView, Filter, HostView, RowView } from "./wb-containers-view.ts";
+import type { EngineView, Filter, GroupView, HostView, RowView } from "./wb-containers-view.ts";
 import type {
   ContainersLoad,
   DaemonContainers,
@@ -38,7 +38,9 @@ import type {
   ObjectKind,
 } from "./wb-containers-wire.d.ts";
 import { sendWindow } from "./wb-events.ts";
+import type { Group } from "./wb-fleet.ts";
 import { drawMoreDetail } from "./wb-more-detail.ts";
+import type { ProjectsStore } from "./wb-projects-store.ts";
 
 const TAB = "containers";
 const UNREAD = "Could not read the containers.";
@@ -59,6 +61,12 @@ export type Selection = {
   host: string;
   engineName: string;
 };
+
+/** The name of a host as the sidebar writes it, with that of its daemon when it has one. */
+function hostName(projects: ProjectsStore, group: Group, daemonName: string): string {
+  const label = projects.groupHostPrefix(group) + projects.groupLabel(group);
+  return [label, daemonName].filter(Boolean).join(" ");
+}
 
 export function wbContainers(history = loadHistory()) {
   let channel: { close: () => void } | null = null;
@@ -338,15 +346,25 @@ export function wbContainers(history = loadHistory()) {
         engine: e.id,
         id: c.key,
         name: c.name,
-        host:
-          group === null
-            ? ""
-            : [projects.groupHostPrefix(group) + projects.groupLabel(group), h.daemonName]
-                .filter(Boolean)
-                .join(" "),
+        host: group === null ? "" : hostName(projects, group, h.daemonName),
         engineName: `${e.name} ${e.system}`,
       };
       tellSelected(this.selected);
+    },
+    /** The "⋯" of the row of a compose project: the whole project is its target. */
+    openMenu(this: AlpineMagics & { $el: HTMLElement }, h: HostView, e: EngineView, g: GroupView) {
+      if (e.id === null) return;
+      const { group, daemonName } = h;
+      const host = group === null ? "" : hostName(this.$store.projects, group, daemonName);
+      const target = {
+        kind: "project" as const,
+        daemon: h.key === "local" ? null : h.key,
+        engine: e.id,
+        id: g.name,
+        name: g.name,
+        place: [host, `${e.name} ${e.system}`].filter(Boolean).join(" · "),
+      };
+      sendWindow(window, "workbench:containers-menu", { target, anchor: this.$el });
     },
     deselect() {
       this.selected = null;

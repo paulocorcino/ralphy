@@ -55,6 +55,9 @@ export async function openPage(t) {
     detail: fixture("api-containers-detail"),
     origin: fixture("api-containers-origin"),
     reads: [],
+    // The plan of a removal, and the reads that asked for it.
+    plan: fixture("api-containers-removal"),
+    planned: [],
     // The replies of the images, volumes and networks, and the reads that asked for them.
     objects: Object.fromEntries(["images", "volumes", "networks"].map((k) => [k, fixture(`api-containers--${k}`)])),
     asked: [],
@@ -66,6 +69,10 @@ export async function openPage(t) {
   };
   swapFetch(t, async (url, init) => {
     if (String(url) === "/api/command") return reply(await page.command(JSON.parse(init.body)));
+    if (String(url).startsWith("/api/containers/removal")) {
+      page.planned.push(String(url));
+      return reply(await page.plan);
+    }
     if (String(url).startsWith("/api/containers/detail")) {
       page.sent.push(String(url));
       return reply(await page.detail);

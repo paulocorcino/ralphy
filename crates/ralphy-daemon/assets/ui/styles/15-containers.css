@@ -391,3 +391,111 @@ button.container-row {
     display: none;
   }
 }
+
+/* The "⋯" of a compose project is beside its row: a button cannot hold a button. */
+.container-group-line {
+  display: flex;
+  align-items: center;
+}
+.container-group-line .container-group {
+  flex: 1;
+  min-width: 0;
+}
+.container-group-more,
+.containers-more {
+  flex: none;
+}
+.container-group-more {
+  margin-right: var(--space-6);
+}
+.containers-object-bar {
+  padding: var(--space-4) var(--space-6) 0;
+}
+.dropdown.containers-menu {
+  position: fixed;
+  min-width: 190px;
+}
+.containers-menu .menu-item.danger {
+  color: var(--danger);
+}
+
+/* The removal and the pull dialogs (docs/design-system/modal.md). */
+.modal.containers-removal-modal,
+.modal.containers-pull-modal {
+  width: min(440px, 96vw);
+  display: flex;
+  flex-direction: column;
+  max-height: 92vh;
+}
+.containers-removal-body,
+.containers-pull-body {
+  padding: var(--space-6);
+  overflow-y: auto;
+  min-height: 0;
+}
+.containers-removal-body p,
+.containers-pull-body p {
+  margin: 0 0 var(--space-4);
+}
+.containers-removal-lead,
+.containers-pull-hint,
+.containers-removal-note {
+  color: var(--text-muted);
+}
+.containers-removal-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-4);
+  padding: var(--space-2) 0;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.containers-removal-row input {
+  flex: none;
+  align-self: center;
+}
+.containers-removal-note {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-sm);
+}
+.containers-removal-data {
+  margin: var(--space-4) 0;
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius);
+}
+.containers-removal-data p {
+  margin-bottom: var(--space-2);
+}
+.containers-removal-danger {
+  color: var(--danger);
+  font-size: var(--fs-sm);
+  text-transform: uppercase;
+}
+.containers-removal-summary {
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow-wrap: anywhere;
+}
+.containers-removal-result p {
+  overflow-wrap: anywhere;
+}
+.containers-removal-unknown {
+  color: var(--warn);
+}
+.containers-removal-failure,
+.containers-pull-refused,
+.containers-pull-missing {
+  color: var(--danger);
+}
+.containers-pull-valid {
+  color: var(--text-muted);
+}
+.containers-pull-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}

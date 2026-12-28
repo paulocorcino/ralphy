@@ -1,8 +1,13 @@
         <div class="containers-object-list" x-data="wbContainersObjects" x-show="shown()" :class="listClass()"
              @workbench:containers-list.window="show($event.detail)"
              @workbench:containers-listed.window="listed()"
+             @workbench:containers-operated.window="listed()"
              @workbench:containers-object-deselect.window="deselect()">
           <p class="containers-note containers-object-note" x-show="note()" x-text="note()"></p>
+          <div class="containers-object-bar" x-show="pullShown()">
+            <button type="button" class="btn containers-pull-image" @click="openPull()">
+              <i class="bi bi-cloud-download" aria-hidden="true"></i> Pull image</button>
+          </div>
           <div class="containers-object-head" aria-hidden="true">
             <template x-for="h in heads()" :key="h.text"><span :class="h.classes" x-text="h.text"></span></template>
           </div>
