@@ -144,13 +144,13 @@ async fn api_spend_serves_one_projects_priced_summary_without_the_ledger() {
         summary.tokens.total, 700,
         "the other project's 50k must not be in it; got: {body}"
     );
-    assert_eq!(summary.tokens.meter, "↑700 ⚡0 ❄0 ↓0");
+    assert_eq!(summary.tokens.input, 700);
     // `unknown` with no session_id: unpriceable and unrecoverable.
     assert!(
         summary.floor,
         "an unpriceable line makes it a floor: {body}"
     );
-    assert_eq!(summary.total, "~$?", "never `$0`; got: {body}");
+    assert_eq!(summary.usd, None, "never `$0`; got: {body}");
     assert_eq!(
         summary
             .unpriced

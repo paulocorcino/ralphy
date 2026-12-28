@@ -32,10 +32,15 @@ Choose by what the reader does with the number.
 | Compares an amount with its whole                   | `gigabytes`     | `6.0 of 16.0 GB`           |
 | Reads a speed                                       | `rateParts`     | `22.8 MB/s`                |
 | Reads an estimate in the bar of the editor          | `shortCount`    | `2.4k`, `150k`             |
+| Reads a volume of tokens in the Spend tab           | `tokenCount`    | `8.4k`, `184.0k`           |
+| Reads a part of a whole in the Spend tab            | `share`         | `38.2%`, `—`               |
+| Reads a cost                                        | `money`         | `$2,350.59+`, `~$?`        |
 
 - The three sizes are three rules. A file keeps one decimal, a cell that
   changes every few seconds keeps whole megabytes, and an amount and its whole
   keep one unit.
+- A cost with no known price is `~$?`, never `$0`. A `+` says that the cost is a
+  floor: some volume had no price.
 - A count that can pass 999 goes through `count`. A whole percentage from 0 to
   100 can stay a template text.
 - The lint rule `local-number-in-one-module` refuses `toFixed`,

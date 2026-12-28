@@ -92,3 +92,18 @@ export function shortCount(n: number) {
 
 // One decimal under 10, none from there: `2.4`, `150`.
 const shortDecimal = (v: number) => (v < 10 ? decimal(v) : count(v));
+
+/** A volume of tokens: `912`, `12.4k`, `1.2M`. The steps are those of the terminal. */
+export function tokenCount(n: number) {
+  if (n < 1000) return count(n);
+  return n < 1_000_000 ? `${decimal(n / 1000)}k` : `${decimal(n / 1_000_000)}M`;
+}
+
+/** A part from 0 to 1 as a percentage: `38.2%`; `—` when there is nothing to divide by. */
+export const share = (part: number | null | undefined) =>
+  part == null ? "—" : `${decimal(part * 100)}%`;
+
+/** A cost: `$2,350.59`, with a `+` when it is only a floor. A cost with no known price is
+ * `~$?`, never `$0`, which would hide the spend (ADR-0034 D3). */
+export const money = (usd: number | null | undefined, floor = false) =>
+  usd == null ? "~$?" : `$${decimal(usd, 2)}${floor ? "+" : ""}`;

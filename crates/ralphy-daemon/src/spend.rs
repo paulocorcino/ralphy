@@ -10,9 +10,10 @@
 //!
 //! **The number is honest by construction.** USD is a read-time projection and
 //! is never stored (ADR-0008 D2). A model the table cannot price contributes
-//! `~$?`, never `$0` (ADR-0034 D3), and never silently drops out — its tokens
-//! land in [`Unpriced`], so a total carrying any of them renders as a **floor**
-//! (`$2,350.59+`). The unpriced volume splits by cause, because one shrinks with
+//! `None`, never `$0` (ADR-0034 D3), and never silently drops out — its tokens
+//! land in [`Unpriced`], so a total carrying any of them is a **floor**.
+//! Every figure leaves here as a number: the page writes it (`wb-number.ts`).
+//! The unpriced volume splits by cause, because one shrinks with
 //! work and the other never will (ADR-0053 D4): a line with a `session_id` is
 //! *recoverable*, a line without one is *lost*, and a real model absent from the
 //! table is neither — it is one `pricing.toml` entry away.
@@ -26,14 +27,13 @@ pub mod activity;
 pub mod deliveries;
 #[cfg(test)]
 pub(crate) mod fixtures;
-pub mod format;
 pub mod gap;
 pub mod meter;
 pub mod models;
 pub mod period;
 pub(crate) mod rows;
+pub(crate) mod share;
 
-use format::fmt_total;
 use gap::Gap;
 use meter::Counts;
 
@@ -86,9 +86,6 @@ pub struct SpendSummary {
     /// `true` when the total omits volume it could not price — so the figure is
     /// a lower bound and must be rendered as one.
     pub floor: bool,
-    /// The total, already rendered: `$2,350.59+`, `$18.40`, or `~$?`. Formatted
-    /// here so the money vocabulary has one implementation, not one per client.
-    pub total: String,
     pub tokens: TokenMeter,
     pub unpriced: Unpriced,
     /// The window every figure above is scoped to — echoed so the client renders
@@ -154,7 +151,6 @@ pub fn summarize(input: &SpendInput<'_>) -> SpendSummary {
     let deliveries = deliveries::fold(&classified);
     SpendSummary {
         project: input.project.to_owned(),
-        total: fmt_total(usd, floor),
         usd,
         floor,
         tokens: meter.render(),

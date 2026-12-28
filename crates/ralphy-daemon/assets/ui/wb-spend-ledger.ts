@@ -4,6 +4,7 @@
 import type { MissingUsage, SpendRecord } from "./wb-spend-types.d.ts";
 import { CAUSE_COPY, EMPTY, ERROR, LOADING, READY } from "./wb-spend-copy.ts";
 import { textOr } from "./wb-fleet.ts";
+import { count } from "./wb-number.ts";
 import { exactTime, fullTime } from "./wb-time.ts";
 
 // The words a Ledger row shows for its kind and its unpriced cause. The row
@@ -26,9 +27,7 @@ function localTime(ts: string | null | undefined): string {
 // Every dimension the ledger record carries, plus the four token counts in the
 // canonical meter order (PRD #355 story 29). Not `project`: the daemon serves
 // only the open project's rows, and the pane head already names it. The four
-// counts are RAW: they are per-row, and the daemon's `k`/`M` abbreviation is a
-// summary vocabulary — a grid whose whole purpose is the detailed read must
-// not round.
+// counts are exact: a grid whose whole purpose is the detailed read must not round.
 export const LEDGER_COLUMNS = [
   { key: "kind", label: "Kind" },
   { key: "issue", label: "Issue" },
@@ -76,11 +75,10 @@ function boundNote(lowerBound: boolean): string {
 // `0` — that would claim a measurement nobody made.
 function counts(tokens: SpendRecord["tokens"], lowerBound: boolean) {
   if (tokens == null) return { input: NONE, cache_read: NONE, cache_creation: NONE, output: NONE };
-  const at = (key: string) =>
-    boundMark(
-      tokens[key] === undefined || tokens[key] === null ? NONE : String(tokens[key]),
-      lowerBound,
-    );
+  const at = (key: string) => {
+    const n = tokens[key];
+    return boundMark(n == null ? NONE : count(n), lowerBound);
+  };
   return {
     input: at("input"),
     cache_read: at("cache_read"),

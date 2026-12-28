@@ -3,7 +3,7 @@
 One Playwright pass over a REAL daemon proving the thin path through every layer
 carries one honest number: the icon rail opens a Spend CANVAS TAB, the tab says
 what to do when no project is open, and with a project open it shows that
-project's total and its `token_meter` split — both rendered by the daemon.
+project's total and its `token_meter` split — both computed by the daemon.
 
 The ledger fixture is built so the total CANNOT be exact: one line is priced
 (`claude-opus-4-8`), one is `unknown` WITH a session id (recoverable) and one is
@@ -19,9 +19,9 @@ Scenario b  with no project open the tab tells the operator to open one — the
 Scenario c  with the project open the tab shows its total and the token meter
 Scenario d  the total is a FLOOR (`+`), and says in words that it is one
 Scenario e  the unpriced volume is on screen, split into recoverable and lost
-Scenario f  every figure on screen is the daemon's: the strings the tab renders
-            are byte-identical to `/api/spend`'s, so no client-side `k`/`M`
-            abbreviation crept back in
+Scenario f  every figure on screen is a number of `/api/spend`, written by the
+            page in the format of the browser
+Scenario g  a browser in Portuguese shows the same figures in its own format
 Plus        the tab closes like any other tab and leaves Consoles alone; the
             summary response never ships ledger rows.
 
@@ -315,7 +315,7 @@ def main():
 
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True, args=["--disable-webgl", "--disable-gpu"])
-            ctx = browser.new_context(viewport={"width": 1440, "height": 900})
+            ctx = browser.new_context(viewport={"width": 1440, "height": 900}, locale="en-US")
             page = ctx.new_page()
             thrown = []
             page.on("pageerror", lambda e: thrown.append(str(e)))
@@ -514,30 +514,32 @@ def main():
             )
 
             # --- scenario f · every figure is the daemon's --------------------
-            # Fetched IN-PAGE, from the same origin the tab reads. Byte-identical
-            # strings are the proof the client abbreviates nothing itself.
+            # Fetched IN-PAGE, from the same origin the tab reads. The daemon sends
+            # numbers, and the page writes them in the format of the browser (#1570).
             doc = page.evaluate(
                 "(s) => fetch('/api/spend?project=' + encodeURIComponent(s)).then(r => r.json())",
                 arg=slug,
             )
             check(
-                "the total on screen is the daemon's string, verbatim",
-                doc["total"] == pane["figure"],
-                "api={} screen={}".format(doc["total"], pane["figure"]),
+                "the total on screen is the daemon's number, in the format of the browser",
+                doc["usd"] == 15.0 and pane["figure"] == "$15.00+",
+                "api={} screen={}".format(doc["usd"], pane["figure"]),
             )
             check(
-                "…and so is the meter, so no k/M abbreviation lives in JavaScript",
-                doc["tokens"]["meter"] == pane["meterLine"],
-                "api={} screen={}".format(doc["tokens"]["meter"], pane["meterLine"]),
+                "…and so is the meter",
+                doc["tokens"]["total"] == 1_750_000 and pane["meterLine"] == "↑1.8M ⚡0 ❄0 ↓0",
+                "api={} screen={}".format(doc["tokens"]["total"], pane["meterLine"]),
             )
             check(
-                "…and so is every percentage, so no rounding lives there either",
-                [p["share_label"] for p in doc["tokens"]["parts"]]
+                "…and so is every percentage",
+                ["{:.1f}%".format(p["share"] * 100) for p in doc["tokens"]["parts"]]
                 == [r["share"] for r in pane["meterRows"]],
-                "api={} screen={}".format(
-                    [p["share_label"] for p in doc["tokens"]["parts"]],
-                    [r["share"] for r in pane["meterRows"]],
-                ),
+                "screen={}".format([r["share"] for r in pane["meterRows"]]),
+            )
+            check(
+                "…and the document carries no written figure",
+                "total" not in doc and "label" not in doc["tokens"],
+                "keys={}".format(sorted(doc)),
             )
             by_key = {c["key"]: c for c in doc["unpriced"]["causes"]}
             check(
@@ -568,7 +570,6 @@ def main():
                     "period",
                     "project",
                     "tokens",
-                    "total",
                     "unpriced",
                     "usd",
                 ]
@@ -588,6 +589,27 @@ def main():
                 "titles={}".format(titles),
             )
 
+            # --- scenario g · the same page in a Portuguese browser -----------
+            other = browser.new_context(viewport={"width": 1440, "height": 900}, locale="pt-BR").new_page()
+            other.goto(BASE)
+            # The first-setup page covers the canvas in the picture.
+            other.add_style_tag(content=".setup-page { display: none !important; }")
+            other.wait_for_function("() => Alpine.store('projects').projects.length === 1", timeout=15000)
+            other.evaluate(f"(s) => {SH}.toggle(s)", arg=slug)
+            other.evaluate(
+                "() => [...document.querySelectorAll('.rail button')]"
+                "  .find(b => (b.getAttribute('title') || '').startsWith('Spend')).click()"
+            )
+            other.locator(".spend-tab .spend-figure").wait_for(state="visible", timeout=15000)
+            pane = other.evaluate(PANE)
+            shown = (pane["figure"], pane["meterLine"], (pane["unpricedShare"] or "")[:5])
+            check(
+                "a Portuguese browser shows the figures in its own format",
+                shown == ("$15,00+", "↑1,8M ⚡0 ❄0 ↓0", "42,9%"),
+                "shown={}".format(shown),
+            )
+            other.screenshot(path=os.path.join(SHOT_DIR, "1570-pt-BR-spend.png"))
+
             check("no page errors were thrown", not thrown, "got={}".format(thrown))
             browser.close()
     finally:
@@ -595,7 +617,7 @@ def main():
 
     print(f"\n{sum(results)}/{len(results)} checks passed", flush=True)
     # A deleted scenario must not silently shrink the suite (#339 trap).
-    check_floor = 32
+    check_floor = 34
     if len(results) != check_floor:
         print(f"[FAIL] the suite ran {len(results)} checks, expected {check_floor}", flush=True)
         sys.exit(1)

@@ -16,6 +16,7 @@ import {
   plain,
   rateParts,
   shortCount,
+  tokenCount,
 } from "../assets/ui/wb-number.ts";
 import { folderContents, folderSize } from "../assets/ui/wb-properties-format.ts";
 import { interfaceFacts } from "../assets/ui/wb-resources-network.ts";
@@ -116,4 +117,9 @@ test("a count reads short in the bar", () => {
   assert.equal(shortCount(2473), "2.5k");
   assert.equal(shortCount(150_000), "150k");
   assert.equal(shortCount(1_250_000), "1.3M");
+});
+
+test("a volume of tokens keeps one decimal, as in the terminal", () => {
+  const texts = [0, 912, 8400, 184_000, 1_240_000].map((n) => tokenCount(n));
+  assert.deepEqual(texts, ["0", "912", "8.4k", "184.0k", "1.2M"]);
 });

@@ -2,18 +2,23 @@
 // (PRD #355, tracer bullet #358). Pure: no DOM, no fetch — the fetch and the
 // rendering live in app.ts/index.html, exactly as `wb-changes.ts` splits them.
 //
-// This module COMPUTES NOTHING NUMERIC. Every figure on screen — the total
-// (`$2,350.59+`), the `token_meter` (`↑12.4k ⚡184k ❄8.1k ↓3.2k`), each volume
-// and each percentage — arrives already rendered by the daemon, so the `k`/`M`
-// abbreviation and the money vocabulary have one implementation instead of one
-// per client. What lives here is which STATE the pane is in and the explanatory
-// COPY for each unpriced cause: decisions and words, never arithmetic.
+// This module COMPUTES NO FIGURE. The daemon sends each total, volume and share as a
+// number, and `wb-number.ts` writes it in the format of the browser. What lives here is
+// which STATE the pane is in and the explanatory COPY for each unpriced cause.
 
 import type { SpendDoc, TitledIssue, Tokens, Unpriced } from "./wb-spend-types.d.ts";
 import { CAUSE_COPY, EMPTY, ERROR, LOADING, READY } from "./wb-spend-copy.ts";
 import { textOr } from "./wb-fleet.ts";
+import { count, money, share, tokenCount } from "./wb-number.ts";
 import { calendarDay, calendarDayShort } from "./wb-time.ts";
 import { LEDGER_CAP, LEDGER_COLUMNS, boundMark, ledger } from "./wb-spend-ledger.ts";
+
+// A volume of an unpriced marker: a bucket with nothing in it shows no marker at all.
+const volume = (tokens: number | undefined) =>
+  tokens === undefined || tokens === 0 ? "" : tokenCount(tokens);
+
+// A share that a sparse document can leave out.
+const knownShare = (part: number | undefined) => (part === undefined ? "" : share(part));
 
 // A daemon cause row plus its copy. An unknown key (a future fourth cause)
 // renders under its own name rather than vanishing — the gap must never get
@@ -24,17 +29,15 @@ function causes(unpriced: Unpriced) {
     key: c.key,
     title: textOr(CAUSE_COPY[c.key]?.title, c.key),
     hint: CAUSE_COPY[c.key]?.hint ?? "",
-    value: c.label,
-    share: c.share_label,
-    // The daemon's `0.0..=1.0`, as the CSS width it is drawn at. This is a
-    // unit conversion for a bar, not a figure the operator reads — every
-    // number they READ is a string the daemon rendered.
+    value: tokenCount(c.tokens ?? 0),
+    share: share(c.share ?? 0),
+    // The daemon's `0.0..=1.0`, as the CSS width it is drawn at.
     width: pct(c.share),
   }));
 }
 
-function pct(share: number | null | undefined): string {
-  return Math.max(0, Math.min(100, (share ?? 0) * 100)) + "%";
+function pct(part: number | null | undefined): string {
+  return Math.max(0, Math.min(100, (part ?? 0) * 100)) + "%";
 }
 
 // The token split as bar rows, in the daemon's canonical order. Each row's bar
@@ -57,8 +60,8 @@ function meterRows(tokens: Tokens) {
     key: p.key,
     glyph: p.glyph,
     name: PART_NAME[p.key] ?? p.name,
-    value: p.label,
-    share: p.share_label,
+    value: tokenCount(p.tokens),
+    share: share(p.share ?? 0),
     width: peak > 0 ? pct((p.tokens || 0) / peak) : "0%",
     // A kind with nothing in it is dimmed, never dropped: an absent `⚡` would
     // read as "there is no cache column" rather than "nothing was reused".
@@ -66,16 +69,15 @@ function meterRows(tokens: Tokens) {
   }));
 }
 
-// The five tiles, in the order PRD #355 fixes them. Every `value` is a string
-// the daemon rendered; the only thing decided here is which label sits above
-// it and which note sits below.
+// The five tiles, in the order PRD #355 fixes them. The only thing decided here
+// is which label sits above a value and which note sits below.
 function tiles(doc: SpendDoc) {
   const k = doc.kpis ?? {};
   return [
     {
       key: "total",
       label: "Total cost",
-      value: textOr(doc.total, "~$?"),
+      value: money(doc.usd, doc.floor),
       note: "",
       primary: true,
       floor: doc.floor === true,
@@ -83,32 +85,30 @@ function tiles(doc: SpendDoc) {
     {
       key: "deliveries",
       label: "Deliveries",
-      // The ONE figure on this page that is a count rather than money, so it
-      // is the one place a client-side `String()` is not an arithmetic.
-      value: String(k.deliveries ?? 0),
+      value: count(k.deliveries ?? 0),
       note: "Issues worked on in this period",
       floor: false,
     },
     {
       key: "cost_per_delivery",
       label: "Cost per delivery",
-      value: textOr(k.cost_per_delivery_median_label, "~$?"),
+      value: money(k.cost_per_delivery_median, k.cost_per_delivery_floor),
       // The mean rides in the note, not in a sixth tile: the pair is one
       // reading — the typical issue, and how far the tail pulls the average.
-      note: "Median · mean " + textOr(k.cost_per_delivery_mean_label, "~$?"),
+      note: "Median · mean " + money(k.cost_per_delivery_mean, k.cost_per_delivery_floor),
       floor: k.cost_per_delivery_floor === true,
     },
     {
       key: "retry_burn",
       label: "Retry burn",
-      value: textOr(k.retry_burn_label, "—"),
+      value: share(k.retry_burn_share),
       note: "Share of spend on issues not delivered",
       floor: k.retry_burn_floor === true,
     },
     {
       key: "cache_hit",
       label: "Cache hit",
-      value: textOr(k.cache_hit_label, "—"),
+      value: share(k.cache_hit_share),
       note: "Share of prompt tokens read from cache",
       floor: false,
     },
@@ -129,11 +129,11 @@ function deliveryRows(doc: SpendDoc, issues: (TitledIssue | null)[] | null | und
     issue: d.issue,
     label: "#" + d.issue,
     title: titles.get(d.issue) ?? "",
-    value: d.total,
+    value: money(d.usd, d.floor),
     floor: d.floor === true,
     attempts: d.attempts ?? 0,
-    tokens: d.tokens_label ?? "",
-    share: d.share_label ?? "",
+    tokens: tokenCount(d.tokens ?? 0),
+    share: share(d.share ?? 0),
     // Against the costliest row, so the smaller rows stay comparable instead
     // of collapsing into slivers — the same rule the meter rows use.
     width: peak > 0 ? pct((d.share ?? 0) / peak) : "0%",
@@ -148,10 +148,11 @@ function modelRows(doc: SpendDoc) {
   return rows.map((r) => ({
     key: r.model,
     model: r.model,
-    value: r.total,
+    value: money(r.usd, r.floor),
     floor: r.floor === true,
-    share: r.share_label ?? "",
-    tokens: r.tokens_label ?? "",
+    // A row with no cost has no share, which is not `0.0%`.
+    share: share(r.usd == null ? null : r.share),
+    tokens: tokenCount(r.tokens ?? 0),
     priced: r.priced === true,
     width: peak > 0 ? pct((r.share ?? 0) / peak) : "0%",
   }));
@@ -167,21 +168,21 @@ function overheadLines(doc: SpendDoc) {
     {
       key: "deliveries",
       label: "Deliveries",
-      value: textOr(o.deliveries_total, "~$?"),
+      value: money(o.deliveries_usd, o.deliveries_floor),
       floor: o.deliveries_floor === true,
       note: "",
     },
     {
       key: "interactive",
       label: "Interactive",
-      value: textOr(o.interactive_total, "~$?"),
+      value: money(o.interactive_usd, o.interactive_floor),
       floor: o.interactive_floor === true,
-      note: sessions === 1 ? "1 session" : sessions + " sessions",
+      note: sessions === 1 ? "1 session" : count(sessions) + " sessions",
     },
     {
       key: "consolidation",
       label: "Consolidation",
-      value: textOr(o.consolidation_total, "~$?"),
+      value: money(o.consolidation_usd, o.consolidation_floor),
       floor: o.consolidation_floor === true,
       note: "Cost of the run itself, not of one issue",
     },
@@ -199,14 +200,14 @@ function band(doc: SpendDoc) {
       key: d.date,
       date: d.date,
       short: calendarDayShort(d.date) || d.date,
-      value: textOr(d.usd_label, "~$?"),
+      value: money(d.usd, d.floor),
       usdHeight: pct(d.usd_share),
       deliveries: d.deliveries || 0,
       title:
-        `${calendarDay(d.date) || d.date} · ${textOr(d.usd_label, "~$?")} · ` +
-        (d.deliveries === 1 ? "1 delivery" : (d.deliveries || 0) + " deliveries"),
+        `${calendarDay(d.date) || d.date} · ${money(d.usd, d.floor)} · ` +
+        (d.deliveries === 1 ? "1 delivery" : count(d.deliveries || 0) + " deliveries"),
       deliveriesHeight: pct(d.deliveries_share),
-      quiet: !(d.usd > 0) && !(d.deliveries > 0),
+      quiet: !((d.usd ?? 0) > 0) && !(d.deliveries > 0),
     })),
   };
 }
@@ -274,8 +275,7 @@ function readyState(project: string, doc: SpendDoc, issues: TitledIssue[] | null
     modelRows: modelRows(doc),
     overheadLines: overheadLines(doc),
     band: band(doc),
-    // Pre-rendered by the daemon — never recomputed here.
-    total: textOr(doc.total, "~$?"),
+    total: money(doc.usd, doc.floor),
     // A floor is a claim about the number, so it is stated beside it rather
     // than left to the reader to infer from the trailing `+`.
     floor: doc.floor === true,
@@ -300,8 +300,9 @@ function docPeriodLabel(doc: SpendDoc) {
 // The token meter of the pane, with its defaults.
 function tokenFields(tokens: Tokens) {
   return {
-    meter: tokens.meter ?? "",
-    tokensTotal: textOr(tokens.label, "0"),
+    // One line in the vocabulary of the terminal: `↑12.4k ⚡184k ❄8.1k ↓3.2k`.
+    meter: (tokens.parts ?? []).map((p) => (p.glyph ?? "") + tokenCount(p.tokens)).join(" "),
+    tokensTotal: tokenCount(tokens.total ?? 0),
     tokensRaw: tokens.total ?? 0,
     meterRows: meterRows(tokens),
   };
@@ -315,10 +316,10 @@ function coverageOf(unpriced: Unpriced) {
     // already said.
     show: (unpriced.tokens ?? 0) > 0,
     priced: pct(unpriced.priced_share),
-    pricedLabel: unpriced.priced_share_label ?? "",
-    pricedVolume: unpriced.priced_label ?? "",
+    pricedLabel: knownShare(unpriced.priced_share),
+    pricedVolume: volume(unpriced.priced),
     unpriced: pct(unpriced.share),
-    unpricedLabel: unpriced.share_label ?? "",
+    unpricedLabel: knownShare(unpriced.share),
   };
 }
 
@@ -326,8 +327,8 @@ function coverageOf(unpriced: Unpriced) {
 function unpricedOf(unpriced: Unpriced) {
   return {
     any: (unpriced.tokens ?? 0) > 0 || (unpriced.unmetered_sessions ?? 0) > 0,
-    label: unpriced.label ?? "",
-    share: unpriced.share_label ?? "",
+    label: volume(unpriced.tokens),
+    share: knownShare(unpriced.share),
     causes: causes(unpriced),
     // Sessions whose vendor keeps no token count anywhere: real spend of
     // unmeasurable size, so it is reported as a count of sessions rather
@@ -342,14 +343,14 @@ function unpricedOf(unpriced: Unpriced) {
 // leaves no tokens to name, so a note about "unpriced volume" would be false.
 function floorNote(doc: SpendDoc, unpriced: Unpriced): string {
   if (doc.floor !== true) return "";
-  const volume = unpriced.tokens ?? 0;
+  const tokens = unpriced.tokens ?? 0;
   const sessions = unpriced.unmetered_sessions ?? 0;
-  if (volume > 0) {
+  if (tokens > 0) {
     return (
       "The real cost can be higher. " +
-      unpriced.label +
+      volume(tokens) +
       " tokens (" +
-      unpriced.share_label +
+      share(unpriced.share ?? 0) +
       ") could not be priced." +
       (sessions > 0 ? " Some sessions have no token count." : "")
     );

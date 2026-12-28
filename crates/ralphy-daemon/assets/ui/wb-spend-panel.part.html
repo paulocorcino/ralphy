@@ -117,7 +117,7 @@
                           <span class="delivery-issue" x-text="d.label"></span>
                           <span class="delivery-title" x-text="d.title" x-show="d.title"></span>
                           <span class="delivery-attempts" x-show="d.attempts > 0"
-                                :title="deliveryAttemptsTitle(d.attempts)">⟳<span x-text="d.attempts"></span></span>
+                                :title="deliveryAttemptsTitle(d.attempts)">⟳<span x-text="countText(d.attempts)"></span></span>
                           <span class="delivery-value" :class="{ floor: d.floor }" x-text="d.value"></span>
                           <span class="delivery-share" x-text="d.share"></span>
                         </div>
@@ -126,7 +126,7 @@
                     </template>
                   </ul>
                   <p class="delivery-truncated" x-show="spendModel.deliveriesTruncated > 0">
-                    <span x-text="spendModel.deliveriesTruncated"></span>
+                    <span x-text="countText(spendModel.deliveriesTruncated)"></span>
                     more issue(s) not listed. Totals include them.
                   </p>
 
@@ -205,7 +205,7 @@
                     </template>
                   </ul>
                   <p class="cause-unmetered" x-show="spendModel.unpriced.unmetered > 0">
-                    <span x-text="spendModel.unpriced.unmetered"></span>
+                    <span x-text="countText(spendModel.unpriced.unmetered)"></span>
                     interactive session(s) with no token count. Their cost is unknown.
                   </p>
                 </section>
@@ -275,10 +275,10 @@
               No rows.
             </p>
             <p class="ledger-note" x-show="ledgerModel.truncated > 0">
-              <span x-text="ledgerModel.truncated"></span> older rows not shown. Totals include them.
+              <span x-text="countText(ledgerModel.truncated)"></span> older rows not shown. Totals include them.
             </p>
             <p class="ledger-note" x-show="ledgerModel.peers > 0">
-              <span x-text="ledgerModel.peers"></span> rows from another daemon. Not counted in “Overview”.
+              <span x-text="countText(ledgerModel.peers)"></span> rows from another daemon. Not counted in “Overview”.
             </p>
             <p class="ledger-note" x-show="ledgerModel.anyLowerBound">A value with “&#8805;” means that the real cost is at least this amount.</p>
           </section>

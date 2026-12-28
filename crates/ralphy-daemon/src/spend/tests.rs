@@ -1,5 +1,4 @@
 use super::fixtures::{table, InteractiveRow, LedgerRow, OPUS};
-use super::format::fmt_tokens;
 use super::*;
 
 /// The annotator is the Ledger grid's whole filter: a row it fails to mark is
@@ -129,15 +128,6 @@ fn cause(summary: &SpendSummary, key: &str) -> u64 {
         .map_or(0, |c| c.tokens)
 }
 
-fn cause_label(summary: &SpendSummary, key: &str) -> String {
-    summary
-        .unpriced
-        .causes
-        .iter()
-        .find(|c| c.key == key)
-        .map_or(String::new(), |c| c.label.clone())
-}
-
 fn summarize_rows(
     records: &[serde_json::Value],
     recovered: &BTreeMap<String, String>,
@@ -166,16 +156,17 @@ fn a_fully_priced_project_totals_exactly_and_is_not_a_floor() {
     // 2M input @15 + 1M output @75 = 30 + 75.
     assert_eq!(summary.usd.map(|v| (v * 100.0).round()), Some(10_500.0));
     assert!(!summary.floor, "nothing was unpriceable");
-    assert_eq!(summary.total, "$105.00");
     assert_eq!(summary.tokens.total, 3_000_000);
-    assert_eq!(summary.tokens.meter, "↑2.0M ⚡0 ❄0 ↓1.0M");
+    assert_eq!(
+        (summary.tokens.input, summary.tokens.output),
+        (2_000_000, 1_000_000)
+    );
     assert_eq!(summary.unpriced.tokens, 0);
-    assert_eq!(summary.unpriced.label, "");
     assert!(
         summary.unpriced.causes.is_empty(),
         "an empty cause is dropped, not rendered as a permanent zero"
     );
-    assert_eq!(summary.unpriced.priced_share_label, "100.0%");
+    assert_eq!(summary.unpriced.priced_share, 1.0);
 }
 
 /// The slice's marquee case (ADR-0034 D3 + ADR-0053 D4): an `unknown` model
@@ -195,15 +186,11 @@ fn an_unknown_model_produces_a_floor_total_and_the_recoverable_lost_split() {
     let summary = summarize_rows(&rows, &BTreeMap::new());
 
     assert!(summary.floor, "unpriceable volume makes the total a floor");
-    assert_eq!(summary.total, "$15.00+", "the floor carries its `+`");
     assert_eq!(summary.usd, Some(15.0), "only the priced share is summed");
     assert_eq!(cause(&summary, "recoverable"), 500_000);
     assert_eq!(cause(&summary, "lost"), 250_000);
     assert_eq!(cause(&summary, "no_price"), 60_000);
     assert_eq!(summary.unpriced.tokens, 810_000);
-    assert_eq!(cause_label(&summary, "recoverable"), "500.0k");
-    assert_eq!(cause_label(&summary, "lost"), "250.0k");
-    assert_eq!(cause_label(&summary, "no_price"), "60.0k");
     // The causes are ordered by what the operator can DO about them, and a
     // cause's share is of the GAP — the question a cause row answers.
     assert_eq!(
@@ -215,10 +202,9 @@ fn an_unknown_model_produces_a_floor_total_and_the_recoverable_lost_split() {
             .collect::<Vec<_>>(),
         ["recoverable", "no_price", "lost"]
     );
-    assert_eq!(summary.unpriced.causes[2].share_label, "30.9%");
+    assert_eq!(summary.unpriced.causes[2].share, 250_000.0 / 810_000.0);
     // The priced complement is carried, so coverage is shown, not inferred.
     assert_eq!(summary.unpriced.priced, 1_000_000);
-    assert_eq!(summary.unpriced.priced_label, "1.0M");
     // The unpriced tokens stay in the meter: they were spent either way.
     assert_eq!(summary.tokens.total, 1_810_000);
     assert!(
@@ -237,13 +223,11 @@ fn a_recovered_model_prices_and_leaves_the_unpriced_split() {
     let map = BTreeMap::from([("s2".to_owned(), OPUS.to_owned())]);
 
     let before = summarize_rows(&rows, &BTreeMap::new());
-    assert_eq!(before.total, "~$?", "nothing priced is never `$0`");
-    assert_eq!(before.usd, None);
+    assert_eq!(before.usd, None, "nothing priced is never `$0`");
     assert_eq!(cause(&before, "recoverable"), 1_000_000);
 
     let after = summarize_rows(&rows, &map);
     assert_eq!(after.usd, Some(15.0));
-    assert_eq!(after.total, "$15.00");
     assert!(!after.floor, "the gap closed, so the total is exact");
     assert_eq!(after.unpriced.tokens, 0);
 }
@@ -316,7 +300,7 @@ fn interactive_overhead_joins_the_total_and_carries_the_scans_caveats() {
         summary.floor,
         "a session the vendor never counted makes the total a floor"
     );
-    assert_eq!(summary.total, "$15.00+");
+    assert_eq!(summary.usd, Some(15.0));
 }
 
 /// A `lower_bound` record's counts are a FLOOR, not the bill (ADR-0043 D10),
@@ -339,7 +323,7 @@ fn a_lower_bound_record_makes_a_fully_priced_total_a_floor() {
         since: None,
     });
     assert!(summary.floor);
-    assert_eq!(summary.total, "$15.00+");
+    assert_eq!(summary.usd, Some(15.0));
     assert_eq!(
         summary.unpriced.tokens, 0,
         "the counts are known, just partial"
@@ -352,9 +336,7 @@ fn a_lower_bound_record_makes_a_fully_priced_total_a_floor() {
 fn an_empty_project_reads_as_a_gap_not_as_zero() {
     let summary = summarize_rows(&[], &BTreeMap::new());
     assert_eq!(summary.usd, None);
-    assert_eq!(summary.total, "~$?");
     assert_eq!(summary.tokens.total, 0);
-    assert_eq!(summary.tokens.meter, "↑0 ⚡0 ❄0 ↓0");
     assert!(!summary.floor);
     assert!((summary.unpriced.share - 0.0).abs() < f64::EPSILON);
 }
@@ -373,28 +355,19 @@ fn malformed_rows_are_skipped_not_fatal() {
     assert!(!summary.floor, "a zero-token line forces no floor marker");
 }
 
-/// Half this slice's honesty rules live in HTML/JS that no Rust gate
-/// compiles: deleting the floor note, or reintroducing a `k`/`M` abbreviation
-/// in JavaScript, leaves the suite green while the operator reads a floor as
-/// a total. Pins both, the way `usage.rs`'s lower-bound test pins its label.
-// pin: the Spend tab shows the daemon's labels and its floor note —
+/// Half this slice's honesty rules live in HTML/JS that no Rust gate compiles:
+/// deleting the floor note leaves the suite green while the operator reads a
+/// floor as a total. Pins it, the way `usage.rs`'s lower-bound test pins its label.
+// pin: the Spend tab shows its figures and its floor note —
 // node runs no Alpine over the markup, so only its text shows it.
 #[test]
-fn the_spend_tab_renders_the_servers_figures_and_formats_none_of_its_own() {
+fn the_spend_tab_shows_the_total_the_meter_and_the_gap() {
     let js = [
         include_str!("../../assets/ui/wb-spend.ts"),
         include_str!("../../assets/ui/wb-spend-copy.ts"),
         include_str!("../../assets/ui/wb-spend-ledger.ts"),
     ]
     .concat();
-    assert!(
-        !js.contains("1e6") && !js.contains("1000000"),
-        "the wb-spend modules must not abbreviate a token count — the daemon renders it"
-    );
-    assert!(
-        js.contains("c.label") && js.contains("c.share_label") && js.contains("p.label"),
-        "the wb-spend modules must read the daemon's pre-rendered labels and shares"
-    );
     for cause in ["recoverable", "no_price", "lost"] {
         assert!(
             js.contains(&format!("{cause}: {{")),
@@ -405,12 +378,12 @@ fn the_spend_tab_renders_the_servers_figures_and_formats_none_of_its_own() {
     let html = crate::tests::INDEX_HTML;
     assert!(
         html.contains("spendModel.total") && html.contains("spendModel.meter"),
-        "index.html must render the daemon's total and meter verbatim"
+        "index.html must show the total and the meter"
     );
     assert!(
         html.contains("spendModel.floorNote"),
         "index.html must say IN WORDS what the floor marker means — the `+` \
-             the daemon appends teaches nobody on its own"
+             teaches nobody on its own"
     );
     assert!(
         html.contains("spendModel.unpriced.any") && html.contains("c.hint"),
@@ -459,15 +432,9 @@ fn the_spend_tab_renders_the_servers_figures_and_formats_none_of_its_own() {
     );
 }
 
-/// The meter is the terminal's vocabulary, spelled once on the server. If a
-/// glyph or an abbreviation moves here, the web and the CLI stop agreeing —
-/// and the client is forbidden from reimplementing either.
+/// The glyphs are the terminal's vocabulary, in its order.
 #[test]
 fn meter_is_the_cli_vocabulary() {
-    assert_eq!(fmt_tokens(912), "912");
-    assert_eq!(fmt_tokens(8_400), "8.4k");
-    assert_eq!(fmt_tokens(1_240_000), "1.2M");
-
     let summary = summarize(&SpendInput {
         records: &[row(OPUS, Some("s1"), 12_400, 3_200)],
         interactive: &[],
@@ -477,8 +444,12 @@ fn meter_is_the_cli_vocabulary() {
         window: Window::All,
         since: None,
     });
+    let parts = summary.tokens.parts.iter();
     assert_eq!(
-        summary.tokens.meter, "↑12.4k ⚡0 ❄0 ↓3.2k",
+        parts
+            .map(|p| (p.glyph.as_str(), p.tokens))
+            .collect::<Vec<_>>(),
+        [("↑", 12_400), ("⚡", 0), ("❄", 0), ("↓", 3_200)],
         "↑ input, ⚡ cache-read, ❄ cache-write, ↓ output"
     );
 }
