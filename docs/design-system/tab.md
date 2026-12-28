@@ -50,7 +50,7 @@ The close button is 16 × 16px in every mode. The same size on touch, on purpose
 | Active                          | `--bg` ground, `--text`, a 2px gold line at the top                                                                                |
 | Pinned                          | A gold pin icon and a 2px gold line at the bottom                                                                                  |
 | Fixed                           | No close button                                                                                                                    |
-| Shell in a container            | The title is `<container> · shell`. Its bar has a badge: `Not saved · closes with the tab`                                         |
+| Shell in a container            | The title is `<container> · shell`                                                                                                 |
 | Focus                           | The tab is in the Tab order (`tabindex="0"`, `role="tab"`). Enter or Space opens it. Its close and `+` buttons show the focus ring |
 | Disabled, empty, error, loading | Not used                                                                                                                           |
 

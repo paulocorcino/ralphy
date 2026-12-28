@@ -70,6 +70,9 @@ From `wb-containers-detail.part.html`:
 
 - **Header:** the state dot, the name, the badges of state and health, and on
   its own line the host, the engine, the compose project and the short ID.
+- **Expand:** `.containers-detail-wide`, beside Close. The pane covers the
+  list at the full width of the tab, and the button then says `Show the list`.
+  Close brings the list back. Up to 700px of the tab there is no such button.
 - **Actions:** `.containers-detail-actions`, default buttons on the last line
   of the header, and only those that the state offers: Start, or Restart and
   Stop. A running container has Shell too, an accent button. When the program
@@ -118,7 +121,8 @@ From `wb-containers-detail.part.html`:
 - **Log:** `.containers-log`, on `--window-bg`, the lines as text nodes. A
   line of an error is in `--danger`. Above it: `All` and `Errors`, the
   checkboxes `Follow` and `Time`, and the number of lines. With `Errors` on,
-  one line says which lines it keeps.
+  one line says which lines it keeps. It fills the rest of the pane, 16rem or
+  more, and scrolls in its own box.
 
 ## States
 

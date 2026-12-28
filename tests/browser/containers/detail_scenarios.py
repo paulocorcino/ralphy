@@ -24,6 +24,7 @@ PORT = "ralphy-check-port"
 FAILS = "ralphy-check-fails"
 NO_SHELL = "ralphy-check-no-shell"
 LOGS = """
+seq 1 200 | sed 's,^,GET /start/,'
 echo "[web] listening on :80"
 i=0
 while :; do
@@ -126,6 +127,30 @@ def check_list(page, check, where):
     check(f"{where} no column of the list is cut", not cut)
 
 
+def check_log_box(page, check, shots):
+    """The log scrolls in its own box, at its end, and the pane expands over the list."""
+    scrolls, at_end, pane_scrolls = page.evaluate(
+        """() => {
+          const log = document.querySelector(".containers-log");
+          const pane = document.querySelector(".containers-detail");
+          const left = log.scrollHeight - log.scrollTop - log.clientHeight;
+          return [log.scrollHeight > log.clientHeight, left <= 4, pane.scrollHeight > pane.clientHeight];
+        }"""
+    )
+    check("h the log scrolls in its own box", scrolls and not pane_scrolls, f"{scrolls} {pane_scrolls}")
+    check("h Follow keeps the log at its end", at_end)
+    widths = lambda: page.evaluate(  # noqa: E731
+        "() => ['.containers-detail', '.containers-view'].map((s) => document.querySelector(s).clientWidth)"
+    )
+    page.locator(".containers-detail-wide").click()
+    pane, tab = widths()
+    check("h the pane expands over the list", pane == tab, f"{pane} {tab}")
+    page.screenshot(path=str(shots / "containers-logs-wide.png"))
+    page.locator(".containers-detail-wide").click()
+    pane, tab = widths()
+    check("h and the list comes back", pane < tab, f"{pane} {tab}")
+
+
 def scenario_detail(page, check, shots):
     select(page, WEB)
     check_list(page, check, "h")
@@ -139,6 +164,7 @@ def scenario_detail(page, check, shots):
     log = page.locator(".containers-log")
     grown = until(page, lambda: "ERROR duplicate" in log.inner_text() and "GET /health" in log.inner_text())
     check("h the log has both streams", grown, log.inner_text()[-200:])
+    check_log_box(page, check, shots)
     page.locator(".containers-logs-times").check()
     until(page, lambda: page.locator(".containers-log-time").count() > 0)
     check("h Time adds the time", page.locator(".containers-log-time").count() > 0)

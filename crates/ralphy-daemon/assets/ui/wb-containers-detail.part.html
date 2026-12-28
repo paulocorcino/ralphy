@@ -1,10 +1,14 @@
-        <aside class="containers-detail" x-data="wbContainersDetail" x-show="target" x-cloak aria-label="Container detail"
+        <aside class="containers-detail" :class="{ wide }" x-data="wbContainersDetail" x-show="target" x-cloak aria-label="Container detail"
                @workbench:containers-select.window="select($event.detail)"
                @workbench:containers-listed.window="listed($event.detail)"
                @workbench:containers-holding.window="hold($event.detail)"
                @workbench:containers-log-ended.window="logEnded()"
                @visibilitychange.document="visibility()">
           <header class="containers-detail-head">
+            <button type="button" class="containers-detail-wide" @click="toggleWide()"
+                    :title="wideLabel()" :aria-label="wideLabel()">
+              <i class="bi" :class="wideIcon()" aria-hidden="true"></i>
+            </button>
             <button type="button" class="containers-detail-close" @click="back()" title="Close" aria-label="Close">
               <i class="bi bi-arrow-left" aria-hidden="true"></i>
               <i class="bi bi-x-lg" aria-hidden="true"></i>

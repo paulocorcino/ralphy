@@ -47,15 +47,26 @@
   color: var(--danger);
   overflow-wrap: anywhere;
 }
-.containers-detail-close {
+/* The pane over the list, at the full width of the tab. */
+.containers-detail.wide {
+  grid-area: 3 / 1 / auto / -1;
+  z-index: 1;
+  width: auto;
+  border-left: 0;
+}
+.containers-detail-close,
+.containers-detail-wide {
   order: 1;
-  margin-left: auto;
   padding: var(--space-2) var(--space-4);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: none;
   color: var(--text);
   cursor: pointer;
+}
+.containers-detail-wide,
+.containers-object-detail .containers-detail-close {
+  margin-left: auto;
 }
 .containers-detail-close .bi-arrow-left {
   display: none;
@@ -114,17 +125,19 @@
   font-weight: normal;
   color: var(--text-muted);
 }
+/* It takes the rest of the pane and no more, so the log scrolls in its own box. */
 .containers-logs-host {
   display: flex;
   flex: 1;
   flex-direction: column;
+  min-height: 16rem;
 }
 .containers-logs {
   display: flex;
   flex: 1;
   flex-direction: column;
   gap: var(--space-4);
-  min-height: 16rem;
+  min-height: 0;
 }
 .containers-logs-bar {
   display: flex;
@@ -172,9 +185,13 @@
     width: auto;
     border-left: 0;
   }
-  .containers-detail-close {
+  .containers-detail .containers-detail-close,
+  .containers-object-detail .containers-detail-close {
     order: -1;
     margin-left: 0;
+  }
+  .containers-detail-wide {
+    display: none;
   }
   .containers-detail-close .bi-arrow-left {
     display: inline;

@@ -62,6 +62,8 @@ export function wbContainersDetail() {
     detail: null as ContainerDetail | null,
     notice: "",
     running: false,
+    /** Whether the pane covers the list. */
+    wide: false,
     /** Whether the tab keeps its channel. */
     holding: false,
     /** The operation that runs on each container, by `keyOf`. */
@@ -252,7 +254,17 @@ export function wbContainersDetail() {
       const { daemon, engine, id } = this.target;
       WBConsole.openShell({ daemon, engine, container: id, name: this.name() });
     },
+    toggleWide() {
+      this.wide = !this.wide;
+    },
+    wideLabel() {
+      return this.wide ? "Show the list" : "Expand";
+    },
+    wideIcon() {
+      return this.wide ? "bi-fullscreen-exit" : "bi-fullscreen";
+    },
     back() {
+      this.wide = false;
       sendWindow(window, "workbench:containers-deselect");
     },
     showTab(view: DetailView) {

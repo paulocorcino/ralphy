@@ -324,7 +324,6 @@ test("an ended shell offers no start again", (t) => {
   assert.equal(shell.classList.contains("ended"), true);
   assert.deepEqual(offers(shell), [0, false, false]);
   assert.deepEqual(offers(plain), [2, true, true], "a free console offers them");
-  assert.equal(shell.querySelector(".badge").textContent, "Not saved · closes with the tab");
   page.tabs.closeTab(page.tabs.active);
   assert.deepEqual([page.asked, page.wins.size], [[], 1], "nothing is left to end");
 });

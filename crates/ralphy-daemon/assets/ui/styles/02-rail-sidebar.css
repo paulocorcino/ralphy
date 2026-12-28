@@ -407,9 +407,16 @@
   color: var(--text);
   opacity: 0.75;
 }
+/* The marks at the right edge: the machine meter, then the state glyph. */
+.env-marks {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-4);
+  margin-left: auto;
+}
 /* The state glyph (plugged / unplug); its word is in the tooltip. */
 .env-group .peer-state {
-  margin-left: auto;
   display: inline-flex;
   align-items: center;
 }

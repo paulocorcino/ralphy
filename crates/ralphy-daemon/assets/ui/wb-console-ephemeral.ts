@@ -23,7 +23,6 @@ import type { ConsoleWin, SpawnCarry } from "./wb-types.d.ts";
 
 const { sessionIdOf, watchingOf } = WBWindowState;
 
-const NOTE = "Not saved · closes with the tab";
 const MAY_STILL_RUN = "The shell may still run in the container.";
 const NOT_ENDED: Record<Kind, string> = {
   shell: "Could not close the shell. It ends by itself in 15 minutes.",
@@ -74,10 +73,6 @@ function dress(win: ConsoleWin) {
   win._relaunchIn = null;
   win._colBtn = null;
   for (const button of win.querySelectorAll(".session-new, .session-column")) button.remove();
-  const note = document.createElement("span");
-  note.className = "badge";
-  note.textContent = NOTE;
-  win.querySelector(".session-actions")?.prepend(note);
 }
 
 /** The strip with the words of the engine, over a shell that did not open or did not end. */
