@@ -4,8 +4,8 @@ Status: accepted
 Kind: structural
 Protects: operability
 
-Amended 2026-12-20 (the user opens Ralphy, not a daemon): see the
-amendment at the end.
+Amended 2026-12-20 (the user opens Ralphy, not a daemon) and 2026-12-28 (a
+cancelled shutdown of Windows): see the amendments at the end.
 
 ## Context
 
@@ -295,3 +295,26 @@ Considered options:
 - **The login start stays a choice at install time.** A person who does not
   use a terminal never sees that choice. The menu item of D21 is where they
   can find it.
+
+## Amendment 2026-12-28 — a cancelled shutdown of Windows
+
+Changes D5. The rules not named here stay. Issue #1589.
+
+**Context.** When a program blocks a shutdown and the user cancels it, Windows
+has already ended the daemon. The measurements are in ADR-0083, amendment
+2026-12-28 (3).
+
+**D5, changed. One exception.** On Windows, the tray starts the daemon again when
+it is gone and its store has the mark of a shutdown (ADR-0083 D6). While the
+shutdown is open, Windows refuses each start, so the tray tries again until one
+works. A daemon that stops for any other reason is shown as off, as before.
+
+**D5, added. The tray has a low shutdown level**, set with
+`SetProcessShutdownParameters`. In the measurement, a process at the level 0x100
+outlived the cancel, and six windows at the normal level did not.
+
+**Compliance, added.**
+
+- D5, 2026-12-28: not checked by code: the level needs a person who cancels a
+  shutdown. The rule of the mark is behavior, pinned by the tests of the
+  controller.

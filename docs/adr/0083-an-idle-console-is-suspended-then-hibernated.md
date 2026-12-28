@@ -1426,3 +1426,111 @@ first start of the new version still removes it.
 
 - D6, the desk of another daemon: not checked by code: behavior, pinned by the
   tests of the start-up pass, of the list, and of two daemons.
+
+## Amendment 2026-12-28 (3) — what a real shutdown does
+
+Answers the question that D6 left open, and changes one of its rules.
+Issue #1587.
+
+**What was measured on 2026-12-28.** Each case used a daemon with its own store
+and three stand-ins for Claude Code, once per row. The Windows build was main
+`81b844e1e`; the Linux and macOS builds were `b01362ca4`.
+
+*Windows 11, build 26300.* "Gap" is the time from the end of the first
+`console-launcher` to the end of the daemon.
+
+| Case | Ends first | Gap | Marked ended | Screens saved |
+| --- | --- | --- | --- | --- |
+| Restart | the agents | 48 ms | 0 of 3 | 0 |
+| Sign out | the agents | 344 ms | 2 of 3 | 2 |
+| Restart, cancelled by the operator | the agents | 19 ms | 0 of 3 | 0 |
+| Restart, cancelled, second run | the agents | 13 ms | 0 of 3 | 0 |
+| Restart that Windows forced after a program refused | the agents | 17 ms | 0 of 3 | 0 |
+
+- The daemon got no request to stop in any case. A console is marked ended when
+  the daemon lives long enough to see its agent end. A console marked ended does
+  not come back by itself, so the result depends on some milliseconds.
+- The operator's own daemon and tray kept running in both cancelled restarts. In
+  the first one its two real Claude Code agents ended, and were marked ended; in
+  the second one its agent kept running. Why they ended differently from the
+  processes of the measurement is not known.
+- A hidden window gets `WM_QUERYENDSESSION` and `WM_ENDSESSION`. At the level
+  0x3FF of `SetProcessShutdownParameters` it got them 39 ms to 92 ms before the
+  first agent ended (19 ms in the forced restart). In the sign out it did not return from `WM_ENDSESSION`:
+  Windows waited 5.0 s, and the daemon and the agents ran during that time.
+- Windows sends both messages to one level before it asks the next one. In the
+  cancelled restart, the window at 0x3FF was told that the session ends before a
+  window at the normal level (0x280) refused. It was not told of the cancel, and
+  Windows ended its process.
+- The windows of one level do not wait for each other. In the second cancelled
+  restart, six more windows at 0x280 were told that the session ends while the
+  one that refused still blocked it, and Windows ended all six processes.
+- A process at a low level (0x100) was alive after both cancels. In the second
+  one it started the daemon again. While the shutdown was open, 5.2 s, each start
+  failed with 0xC000026B; the first try after the cancel worked, and the three
+  consoles came back with their marks still in place.
+
+*Linux and macOS, a restart of the service.* Linux is WSL2 with Ubuntu 22.04 and
+systemd 249; macOS is 12.7.6 on Intel. In every row the daemon logged a clean
+stop, no console was marked ended before the daemon had gone, every screen was
+saved, and every console came back with its conversation.
+
+| Case | Consoles | Agents gone | Daemon gone |
+| --- | --- | --- | --- |
+| `systemctl --user restart`, `KillMode=mixed` | 3 | 2304 ms | 2356 ms |
+| `systemctl --user restart`, no `KillMode` | 3 | 4 to 8 ms | 31 ms |
+| `launchctl kickstart -k` | 3 | 80 to 131 ms | 136 ms |
+| `launchctl kickstart -k`, again | 3 | 69 to 119 ms | 123 ms |
+
+So `kickstart -k` is a clean stop: launchd sends SIGTERM. It started the new
+daemon 8 to 9 seconds later, which fits the 10 seconds that launchd keeps
+between two starts of a service.
+
+*Many consoles that come back together*, from the restart or the start of the
+daemon to the last console. The agents are stand-ins, so this is the time of
+Ralphy only: a real agent takes longer, and most of the memory is its own.
+
+| System | 10 consoles | 30 consoles |
+| --- | --- | --- |
+| Windows, after the daemon was killed | 0.5 s | 0.8 s |
+| Linux, `systemctl --user restart` | 2.4 s | 0.9 s |
+| macOS, `launchctl kickstart -k` | 8.6 s | not measured |
+
+On Windows, 30 consoles without their agents used about 160 MB of private
+memory: the daemon 75 MB, and a launcher and a `conhost` 3 MB for each console.
+
+**D6, changed. The daemon must listen for the shutdown of Windows.** The agents
+end first, so the rule of the amendment 2026-12-28 applies: #1589 is built. The
+window has a level above the normal one; at the normal level the agents can end
+before it hears anything.
+
+**The automatic sleep and Codex.** A real Codex CLI 0.179.0 on Windows continued
+after a restart of the daemon and got no new prompt. It sends no event before
+the next prompt, so the blocker `unknown_state` holds it: with an idle time of 10
+minutes it still ran after 14. It does not go to sleep by itself.
+
+**D6, changed. After a cancelled shutdown, the tray starts the daemon again.**
+The rule "when a shutdown is cancelled, the daemon marks ended each entry that
+has no live session" is withdrawn: it needs a daemon that still runs and hears of
+the cancel, and at a high level it has neither. Instead, on Windows:
+
+- The daemon leaves a mark in its store when the window hears that the session
+  ends. The next start of the daemon removes it.
+- The tray runs at a low level, so it outlives a cancel. When the daemon is gone
+  and the mark is there, the tray starts it, and tries again until a start works
+  (ADR-0097 D5). A daemon that the operator stopped leaves no mark, and stays off.
+- The automatic start (D13) brings the consoles back.
+- *A limit.* Without the tray, the daemon stays off after a cancelled shutdown
+  until somebody starts it. The conversations are kept.
+
+**Considered option, added.** *A process of its own that watches the daemon.* It
+would also serve the operator who does not run the tray. A cancelled shutdown is
+rare and loses no conversation, so it is not worth one more process.
+
+**Not measured.** A restart of a Linux computer; a restart and a sign out of
+macOS; the time and the memory of many real agents.
+
+**Compliance, added.**
+
+- D6, 2026-12-28 (3): not checked by code: the measurements need a person who
+  restarts the computer.
