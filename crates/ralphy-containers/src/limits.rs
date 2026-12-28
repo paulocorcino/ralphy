@@ -26,6 +26,12 @@ pub struct Limits {
     pub sampled: usize,
     /// The bytes of one detail answer.
     pub detail: usize,
+    /// The images, the volumes or the networks of one list answer; the rest is counted.
+    pub objects: usize,
+    /// The newest images whose histories say which is built on which.
+    pub compared: usize,
+    /// The measure of the volume sizes, which the engine takes seconds for.
+    pub volume_sizes: Duration,
     /// A part of an origin answer that the answer can go without, as the files that a
     /// container changed.
     pub extra: Duration,
@@ -85,6 +91,9 @@ impl Default for Limits {
             containers: 2_000,
             sampled: 50,
             detail: 1024 * 1024,
+            objects: 2_000,
+            compared: 200,
+            volume_sizes: Duration::from_secs(30),
             extra: Duration::from_secs(5),
             changes: 16 * 1024 * 1024,
             log_tail: 500,

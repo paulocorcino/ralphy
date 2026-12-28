@@ -8,6 +8,8 @@ import { flush, pageSockets } from "./wb-daemon-fixture.mjs";
 
 export const LIST = partMarkup("wb-containers.part.html");
 export const PANE = partMarkup("wb-containers-detail.part.html");
+export const OBJECTS = partMarkup("wb-containers-objects.part.html");
+export const OBJECT_PANE = partMarkup("wb-containers-object-detail.part.html");
 
 // The value of `attr` on the first tag of `markup` whose class list has `cls`.
 export function binding(markup, cls, attr) {
@@ -53,11 +55,24 @@ export async function openPage(t) {
     detail: fixture("api-containers-detail"),
     origin: fixture("api-containers-origin"),
     reads: [],
+    // The plan of a removal, and the reads that asked for it.
+    plan: fixture("api-containers-removal"),
+    planned: [],
+    // The replies of the images, volumes and networks, and the reads that asked for them.
+    objects: Object.fromEntries(["images", "volumes", "networks"].map((k) => [k, fixture(`api-containers--${k}`)])),
+    asked: [],
+    // The reply of the counts, and how many reads asked for it.
+    counts: fixture("api-containers--counts"),
+    countReads: 0,
     tails: [],
     command: () => ({}),
   };
   swapFetch(t, async (url, init) => {
     if (String(url) === "/api/command") return reply(await page.command(JSON.parse(init.body)));
+    if (String(url).startsWith("/api/containers/removal")) {
+      page.planned.push(String(url));
+      return reply(await page.plan);
+    }
     if (String(url).startsWith("/api/containers/detail")) {
       page.sent.push(String(url));
       return reply(await page.detail);
@@ -65,6 +80,15 @@ export async function openPage(t) {
     if (String(url).startsWith("/api/containers/origin")) {
       page.reads.push(String(url));
       return reply(await page.origin);
+    }
+    const kind = new URL(String(url), "http://page").searchParams.get("kind");
+    if (kind === "counts") {
+      page.countReads += 1;
+      return reply(page.counts);
+    }
+    if (String(url).startsWith("/api/containers") && kind !== null) {
+      page.asked.push(kind);
+      return reply(await page.objects[kind]);
     }
     if (String(url).startsWith("/api/containers")) return reply(page.list);
     return reply({}, 404);
@@ -77,6 +101,9 @@ export async function openPage(t) {
   listen(shell.window, PANE.split("containers-detail-head")[0], pane);
   shell.window.addEventListener("workbench:containers-deselect", () => {
     runIn(tab, binding(LIST, "containers-tab", "@workbench:containers-deselect.window"));
+  });
+  shell.window.addEventListener("workbench:containers-operated", () => {
+    runIn(tab, binding(LIST, "containers-tab", "@workbench:containers-operated.window"));
   });
   shell.window.addEventListener("workbench:containers-tail", (e) => page.tails.push(e.detail));
   await tab.load();
@@ -112,4 +139,41 @@ export async function openPage(t) {
     shell.window.WBDaemon = real;
   };
   return Object.assign(page, { tab, pane, shell, window: shell.window });
+}
+
+// The tab on the list `kind`, with the components of the lists and of their pane beside it.
+export async function objectsPage(t, kind) {
+  const page = await openPage(t);
+  page.list = fixture("api-containers--objects");
+  page.shell.state.$store.tabs.active = "containers";
+  const lists = loadComponent("wbContainersObjects", { from: page.shell }).scope;
+  const paned = loadComponent("wbContainersObjectDetail", { from: page.shell }).scope;
+  listen(page.window, OBJECTS, lists);
+  listen(page.window, OBJECT_PANE, paned);
+  listen(page.window, LIST.split("containers-bar")[0].replace(/@workbench:containers-deselect[^\n]*/u, ""), page.tab);
+  await page.tab.load();
+  await flush();
+  const button = LIST.split("<").find((tag) => tag.includes('@click="showList('));
+  // Click the segment of the list `name`.
+  const show = async (name) => {
+    const s = valueIn(page.tab, "segments()").find((one) => one.list === name);
+    runIn(withLocals(page.tab, { s }), button.match(/@click="([^"]*)"/u)[1]);
+    await flush();
+  };
+  if (kind) await show(kind);
+  const sections = () => valueIn(lists, "sections()");
+  // The rows of the first host, as their texts.
+  const rows = () =>
+    sections()[0].rows.map((r) => [r.name, ...r.cells.map((c) => c.text || c.chips.map((x) => x.text).join(" "))]);
+  const choose = async (name) => {
+    const s = sections()[0];
+    const r = s.rows.find((row) => row.name === name);
+    runIn(withLocals(lists, { s, r }), binding(OBJECTS, "containers-object-row", "@click"));
+    await flush();
+  };
+  const table = (title) =>
+    valueIn(paned, "tables()")
+      .find((one) => one.title === title)
+      ?.rows.map((row) => row.cells.map((c) => c.text));
+  return Object.assign(page, { lists, paned, show, sections, rows, choose, table });
 }

@@ -14,7 +14,7 @@
             <span class="badge containers-detail-state" x-show="stateWord()" x-text="stateWord()"></span>
             <span class="badge containers-detail-health" x-show="healthWord()" x-text="healthWord()"></span>
             <p class="containers-detail-place" x-text="place()"></p>
-            <div class="containers-detail-actions" x-show="actions().length">
+            <div class="containers-detail-actions" x-show="canRemove()">
               <template x-for="a in actions()" :key="a.operation">
                 <button type="button" class="btn containers-action" :disabled="working()" :aria-busy="a.doing"
                         @click="operate(a.operation)"><svg x-icon="a.icon" aria-hidden="true"></svg> <span x-text="a.label"></span></button>
@@ -23,6 +23,8 @@
                       :title="shell().reason" @click="openShell()"><svg x-icon="'square-terminal'" aria-hidden="true"></svg> Shell</button>
               <a class="btn containers-open" x-show="openHref()" :href="openHref()" target="_blank" rel="noopener noreferrer">
                 <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i> <span x-text="openLabel()"></span></a>
+              <button type="button" class="head-act containers-more" title="More actions" aria-label="More actions"
+                      aria-haspopup="menu" @click.stop="openMenu($el)"><svg x-icon="'ellipsis'"></svg></button>
             </div>
           </header>
           <div class="more-line" x-show="failure">

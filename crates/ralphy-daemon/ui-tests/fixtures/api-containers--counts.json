@@ -1,0 +1,52 @@
+{
+  "daemons": [
+    {
+      "daemon": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      "engines": [
+        {
+          "containers": [],
+          "counts": {
+            "images": 5,
+            "networks": 3,
+            "volumes": 3
+          },
+          "cpus": 12,
+          "experimental": false,
+          "id": "11111111-2222-4333-8444-555555555555",
+          "kind": "wsl-containers",
+          "limited": false,
+          "memory": 16729772032,
+          "more": 0,
+          "runs_here": true,
+          "state": "ready",
+          "version": "25.0.3"
+        }
+      ],
+      "state": "on"
+    },
+    {
+      "daemon": "01ARZ3NDEKTSV4RRFFQ69G5FB1",
+      "engines": [
+        {
+          "containers": [],
+          "counts": {
+            "images": 5,
+            "networks": 3,
+            "volumes": 3
+          },
+          "cpus": 12,
+          "experimental": false,
+          "id": "11111111-2222-4333-8444-555555555555",
+          "kind": "wsl-containers",
+          "limited": false,
+          "memory": 16729772032,
+          "more": 0,
+          "runs_here": true,
+          "state": "ready",
+          "version": "25.0.3"
+        }
+      ],
+      "state": "on"
+    }
+  ]
+}

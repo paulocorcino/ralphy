@@ -19,15 +19,19 @@ mod feed;
 mod fleet;
 mod followed;
 mod ids;
+mod objects;
 mod one;
 mod operate;
 mod origin;
+mod pull;
 mod reader;
+mod removal;
 mod said;
 mod setting;
 mod shell;
 #[cfg(test)]
 mod tests;
+mod turns;
 mod values;
 
 pub(crate) use ending::Ending;
@@ -40,8 +44,11 @@ use feed::Subscription;
 pub(crate) use feed::{EngineId, Load, News};
 pub(crate) use fleet::{PageFeed, PeerNews, Told};
 pub(crate) use ids::{EngineKey, ObjectId};
+pub(crate) use objects::ListKind;
 pub(crate) use one::{LogEnd, OneRead};
 pub(crate) use operate::{NotDone, Why};
+pub(crate) use removal::confirmed;
+pub use removal::TargetKind;
 pub(crate) use said::with_engine_text;
 pub(crate) use setting::set_enabled;
 use setting::Setting;
@@ -70,6 +77,7 @@ pub(crate) struct Containers {
     /// The last read of each of these peers.
     peer_reads: fleet::PeerReads,
     ending: Ending,
+    turns: turns::Turns,
 }
 
 /// Which search a read uses.
@@ -125,6 +133,7 @@ impl Containers {
             peers,
             peer_reads: fleet::PeerReads::default(),
             ending,
+            turns: turns::Turns::default(),
         })
     }
 
@@ -194,13 +203,16 @@ impl Containers {
         if !self.enabled() {
             return Ok(View::Off([]));
         }
-        let found = self.found_by(which).await?;
-        let answers = followed::rows(&found, &self.followed())
-            .into_iter()
-            .map(followed::Row::read);
+        let answers = self.rows(which).await?.into_iter().map(followed::Row::read);
         let answers = join_all(answers).await;
         self.names.keep(&answers);
         Ok(View::On(answers))
+    }
+
+    /// The engines of one read.
+    async fn rows(&self, which: Search) -> anyhow::Result<Vec<followed::Row>> {
+        let found = self.found_by(which).await?;
+        Ok(followed::rows(&found, &self.followed()))
     }
 }
 

@@ -16,6 +16,8 @@ pub struct EngineError {
     text: Option<EngineText>,
     /// A restart stopped the container, and did not start it again.
     left_stopped: bool,
+    /// The name of the container that a read of several ones failed on.
+    container: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -63,6 +65,7 @@ impl From<EngineCause> for EngineError {
             cause,
             text: None,
             left_stopped: false,
+            container: None,
         }
     }
 }
@@ -70,9 +73,8 @@ impl From<EngineCause> for EngineError {
 impl EngineError {
     pub(crate) fn of(error: &ClientError) -> Self {
         Self {
-            cause: EngineCause::of(error),
             text: text_of(error),
-            left_stopped: false,
+            ..EngineCause::of(error).into()
         }
     }
 
@@ -97,6 +99,19 @@ impl EngineError {
     /// Whether a restart stopped the container and did not start it again.
     pub fn is_left_stopped(&self) -> bool {
         self.left_stopped
+    }
+
+    /// The container that could not be read, when a read of several ones failed on it.
+    pub fn container(&self) -> Option<&str> {
+        self.container.as_deref()
+    }
+
+    /// The same error, of the read of the container with this name.
+    pub(crate) fn of_container(self, name: String) -> Self {
+        Self {
+            container: Some(name),
+            ..self
+        }
     }
 
     /// The same error, of a start that came after a stop.

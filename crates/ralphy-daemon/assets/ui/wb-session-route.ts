@@ -9,15 +9,29 @@
 type SessionOpenOpts = { link?: LinkFacts | undefined } & (
   | ReattachOpts
   | ShellOpts
+  | PullOpts
   | ConsoleOpts
   | LaunchOpts
 );
 /** The container a shell opens in; the daemon makes the command (ADR-0105 D15). */
 export type EngineShell = { engine: string; container: string };
+/** The image a console pulls into an engine; the daemon makes the command. */
+export type EnginePull = { engine: string; reference: string };
 type ShellOpts = {
   id?: null | undefined;
   console: true;
   engineShell: EngineShell;
+  enginePull?: undefined;
+  daemon?: string | undefined;
+  holder?: string | undefined;
+  gzip?: boolean | undefined;
+  attempt?: number | undefined;
+};
+type PullOpts = {
+  id?: null | undefined;
+  console: true;
+  engineShell?: undefined;
+  enginePull: EnginePull;
   daemon?: string | undefined;
   holder?: string | undefined;
   gzip?: boolean | undefined;
@@ -38,6 +52,7 @@ type ConsoleOpts = {
   id?: null | undefined;
   console: true;
   engineShell?: undefined;
+  enginePull?: undefined;
   repo?: string | undefined;
   command?: string | undefined;
   record?: string | undefined;
@@ -66,7 +81,9 @@ export type LinkFacts = { effectiveType?: string; rtt?: number; downlink?: numbe
 
 // The open payload of a console channel: the fields of the daemon's session
 // query (`SessionQuery`), each with the type it reads. `1` is a flag that is on.
-export type SessionPayload = { [field: string]: string | number | EngineShell };
+export type SessionPayload = {
+  [field: string]: string | number | EngineShell | EnginePull;
+};
 
 // What one connect of a terminal asks for, before it is one of the shapes
 // above: `id` set is a reattach, `console` a free console, else an agent launch.
@@ -79,6 +96,8 @@ export type SessionRequest = {
   command?: string | undefined;
   /** On a free console: a shell in this container. */
   engineShell?: EngineShell | undefined;
+  /** On a free console: the pull of this image. */
+  enginePull?: EnginePull | undefined;
   checkout?: string | null | undefined;
   name?: string | null | undefined;
   record?: string | undefined;
@@ -203,6 +222,7 @@ export const WBSessionRoute = (function () {
   function kindFields(opts: SessionOpenOpts) {
     if (opts.id != null) return reattachFields(opts);
     if (opts.console === true) {
+      if (opts.enginePull) return pullFields(opts);
       return opts.engineShell ? shellFields(opts) : consoleFields(opts);
     }
     return launchFields(opts);
@@ -232,6 +252,13 @@ export const WBSessionRoute = (function () {
   // No desk record is named: the console ends with its page.
   function shellFields(opts: ShellOpts): SessionPayload {
     const out: SessionPayload = { console: 1, engine_shell: opts.engineShell };
+    if (opts.daemon !== undefined) out["daemon"] = opts.daemon;
+    return { ...out, ...holderFields(opts.holder, opts.attempt) };
+  }
+
+  // As a shell: no desk record.
+  function pullFields(opts: PullOpts): SessionPayload {
+    const out: SessionPayload = { console: 1, engine_pull: opts.enginePull };
     if (opts.daemon !== undefined) out["daemon"] = opts.daemon;
     return { ...out, ...holderFields(opts.holder, opts.attempt) };
   }
@@ -328,15 +355,15 @@ export const WBSessionRoute = (function () {
     };
   }
 
-  // A free console, or a shell in a container.
+  // A free console, a shell in a container, or the pull of an image.
   function consoleOpts(
     req: SessionRequest,
     tab: Pick<ConsoleOpts, "holder" | "gzip" | "attempt">,
-  ): ShellOpts | ConsoleOpts {
-    const { engineShell, command, record } = req;
-    if (engineShell) {
-      return { console: true, engineShell, daemon: req.daemon ?? undefined, ...tab };
-    }
+  ): ShellOpts | PullOpts | ConsoleOpts {
+    const { engineShell, enginePull, command, record } = req;
+    const daemon = req.daemon ?? undefined;
+    if (engineShell) return { console: true, engineShell, daemon, ...tab };
+    if (enginePull) return { console: true, enginePull, daemon, ...tab };
     return { console: true, repo: req.repo ?? undefined, command, record, ...tab };
   }
 

@@ -79,6 +79,27 @@ test("an operation shows its progress and its error", async (t) => {
   assert.equal(failure(page), "", "another selection takes it away too");
 });
 
+test("an operation of the pane asks for the counts again", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const page = await openPage(t);
+  page.front();
+  await page.tab.load();
+  await flush();
+  t.mock.timers.tick(5000);
+  await flush();
+  await page.select("shop-db-1");
+  const before = page.countReads;
+  assert.ok(before > 0);
+  t.mock.timers.tick(5000);
+  await flush();
+  assert.equal(page.countReads, before, "no change, no read");
+
+  page.command = () => REPLIES["engine.container.stop"];
+  click(page, "Stop");
+  await flush();
+  assert.equal(page.countReads, before + 1);
+});
+
 test("a restart that did not start the container again says that it is stopped", async (t) => {
   const page = await openPage(t);
   await page.select("shop-db-1");

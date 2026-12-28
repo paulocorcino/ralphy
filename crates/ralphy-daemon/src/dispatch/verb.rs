@@ -3,6 +3,8 @@
 mod all;
 mod class;
 
+use super::{EngineAction, TargetKind};
+
 /// The effect class of a verb (ADR-0036 §2): `Native` runs in-daemon,
 /// `Observe`/`Query` read state, `Spawn` launches a detached `ralphy` child,
 /// `Mutate` writes daemon-owned state, `Engine` changes a container engine.
@@ -260,14 +262,8 @@ pub enum Verb {
     ConsolesAutomaticSleep,
     /// The automatic sleep setting of this daemon (Native).
     ConsolesAutomaticSleepStatus,
-    /// Start a container (Engine).
-    EngineContainerStart,
-    /// Stop a container: the engine asks its program to end, then ends it (Engine).
-    EngineContainerStop,
-    /// Stop a container and start it again (Engine).
-    EngineContainerRestart,
-    /// Show the values of a container that its detail has a mark for (Engine).
-    EngineContainerReveal,
+    /// Change an engine, or show what only the operator reads (Engine).
+    Engine(EngineAction),
 }
 
 impl Verb {
@@ -370,10 +366,21 @@ impl Verb {
             "consoles.survey.status" => Some(Verb::ConsolesSurveyStatus),
             "consoles.automatic-sleep" => Some(Verb::ConsolesAutomaticSleep),
             "consoles.automatic-sleep.status" => Some(Verb::ConsolesAutomaticSleepStatus),
-            "engine.container.start" => Some(Verb::EngineContainerStart),
-            "engine.container.stop" => Some(Verb::EngineContainerStop),
-            "engine.container.restart" => Some(Verb::EngineContainerRestart),
-            "engine.container.reveal" => Some(Verb::EngineContainerReveal),
+            _ => Self::engine(value).map(Verb::Engine),
+        }
+    }
+
+    fn engine(value: &str) -> Option<EngineAction> {
+        use ralphy_containers::ContainerOperation::{Restart, Start, Stop};
+        match value {
+            "engine.container.start" => Some(EngineAction::Operate(Start)),
+            "engine.container.stop" => Some(EngineAction::Operate(Stop)),
+            "engine.container.restart" => Some(EngineAction::Operate(Restart)),
+            "engine.container.reveal" => Some(EngineAction::Reveal),
+            "engine.volume.size" => Some(EngineAction::VolumeSizes),
+            "engine.container.remove" => Some(EngineAction::Remove(TargetKind::Container)),
+            "engine.compose.remove" => Some(EngineAction::Remove(TargetKind::Project)),
+            "engine.image.remove" => Some(EngineAction::Remove(TargetKind::Image)),
             _ => None,
         }
     }

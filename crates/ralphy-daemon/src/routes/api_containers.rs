@@ -4,9 +4,15 @@
 //! asks for this daemon only. `fresh=1` asks for a new search, and `only=state` for
 //! the switch of this daemon alone, with no engine.
 //!
+//! `kind=images|volumes|networks` asks for those in place of the containers, and
+//! `kind=counts` for how many of each there are.
+//!
 //! `GET /api/containers/detail?daemon=&engine=&id=`: one container of this daemon,
-//! or of the peer that `daemon` names. `GET /api/containers/origin`, with the same
-//! query, answers where it comes from and what it reaches.
+//! or of the peer that `daemon` names; with `kind`, one object of that kind.
+//! `GET /api/containers/origin`, with the same query, answers where a container
+//! comes from and what it reaches.
+//! `GET /api/containers/removal?daemon=&engine=&target=container|project|image&id=`
+//! answers what a removal of that target can take.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -16,15 +22,19 @@ use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Extension, Json, Router};
+use ralphy_containers::ObjectKind;
 
 use super::{Caller, RouterShared};
-use crate::containers::{Containers, EngineKey, ObjectId, OneRead, Search, View};
+use crate::containers::{
+    Containers, EngineKey, ListKind, ObjectId, OneRead, Search, TargetKind, View,
+};
 use crate::peer::client::RELAYED_DEVICE;
 use crate::peer::join::name_unanswered;
 use crate::wording::{failure_reply, DaemonFailure};
 
 mod hosts;
 mod on_peer;
+mod removal;
 
 use hosts::{under_owners, Host, HostState};
 use on_peer::Peers;
@@ -34,6 +44,8 @@ struct ContainersQuery {
     local: Option<u32>,
     fresh: Option<u32>,
     only: Option<Only>,
+    /// What to list in place of the containers.
+    kind: Option<ListKind>,
 }
 
 /// The one part of the reply that a caller can ask alone.
@@ -65,6 +77,10 @@ struct DetailQuery {
     engine: String,
     #[serde(default)]
     id: String,
+    /// What `id` is of, for a detail; `None` is a container.
+    kind: Option<ObjectKind>,
+    /// What `id` is of, for a removal.
+    target: Option<TargetKind>,
 }
 
 /// What is read of one container.
@@ -125,7 +141,10 @@ async fn view(containers: &Containers, query: &ContainersQuery) -> anyhow::Resul
     };
     match query.only {
         Some(Only::State) => Ok(containers.switch()),
-        None => containers.read(search).await,
+        None => match query.kind {
+            Some(what) => containers.read_listed(search, what).await,
+            None => containers.read(search).await,
+        },
     }
 }
 
@@ -157,7 +176,7 @@ async fn joined(
     let peers = &shared.peers;
     let (own, others) = tokio::join!(
         own_row(shared, query, headers),
-        peers.hosts(query.fresh == Some(1), device)
+        peers.hosts((query.fresh == Some(1), query.kind), device)
     );
     let own = own.and_then(|row| Ok(serde_json::from_value(serde_json::to_value(row)?)?));
     // The rows of the peers are there also when this daemon could not read its own.
@@ -206,9 +225,18 @@ async fn own_part(
     (engine, id): (EngineKey, ObjectId),
     headers: &HeaderMap,
 ) -> Response {
+    let what = query.kind;
     let asked = (peers.daemon_id.clone(), query);
     match part {
-        Part::Detail => one_reply(containers.detail(&engine, &id).await, asked, headers),
+        Part::Detail => match what {
+            Some(what) => {
+                let detail = containers
+                    .object_detail(&engine, (what, &id), registry)
+                    .await;
+                one_reply(detail, asked, headers)
+            }
+            None => one_reply(containers.detail(&engine, &id).await, asked, headers),
+        },
         Part::Origin => {
             let origin = containers.origin(&engine, &id, registry).await;
             one_reply(origin, asked, headers)
@@ -262,6 +290,7 @@ pub(crate) fn containers_routes(s: &RouterShared) -> Router {
         .route("/api/containers", get(get_list))
         .route("/api/containers/detail", one(Part::Detail))
         .route("/api/containers/origin", one(Part::Origin))
+        .route("/api/containers/removal", get(removal::get_plan))
         .with_state(state)
 }
 
@@ -296,7 +325,11 @@ async fn get_part(
     caller: Option<Extension<Caller>>,
     headers: HeaderMap,
 ) -> Response {
-    let ids = (EngineKey::parse(&query.engine), ObjectId::parse(&query.id));
+    let id = match (part, query.kind) {
+        (Part::Detail, Some(what)) => ObjectId::of_kind(what, &query.id),
+        (Part::Detail, None) | (Part::Origin, _) => ObjectId::parse(&query.id),
+    };
+    let ids = (EngineKey::parse(&query.engine), id);
     let is_own = query.daemon.is_none() || query.daemon == shared.peers.daemon_id;
     if !is_own && !is_operator(&headers) {
         return bad_target(StatusCode::NOT_FOUND);
@@ -307,6 +340,9 @@ async fn get_part(
     if is_own {
         return own_part(part, &shared, query, (engine, id), &headers).await;
     }
-    let answer = shared.peers.part(part, &query, &device_of(caller)).await;
+    let answer = shared
+        .peers
+        .part(part.path(), &query, &device_of(caller))
+        .await;
     answer.unwrap_or_else(|| bad_target(StatusCode::NOT_FOUND))
 }

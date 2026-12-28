@@ -3,8 +3,10 @@
 //! container (ADR-0105 D15) is spawned here, or relayed to the peer of its engine.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use axum::http::StatusCode;
+use ralphy_containers::TunnelCommand;
 
 use super::peer_console::PeerConsole;
 use super::refuse::Refusal;
@@ -12,10 +14,22 @@ use super::upgrade::{Launched, Open, Opened, Placement};
 use super::{EngineShell, SessionLabels};
 use crate::containers::{EngineKey, NoShell, NotDone, ObjectId, Why};
 use crate::routes::not_done_failure;
-use crate::{session, DaemonFailure};
+use crate::session::{self, Attachment, SessionId, SessionSpec};
+use crate::DaemonFailure;
 
 impl Open {
-    pub(super) async fn console(mut self) -> Opened {
+    /// A new console: of an engine, or a free one.
+    pub(super) async fn new_console(mut self) -> Opened {
+        if let Some(asked) = self.query.engine_shell.take() {
+            return self.container_shell(asked).await;
+        }
+        if let Some(asked) = self.query.engine_pull.take() {
+            return self.image_pull(asked).await;
+        }
+        self.console().await
+    }
+
+    async fn console(mut self) -> Opened {
         let command = self
             .query
             .command
@@ -90,7 +104,7 @@ impl Open {
 
     /// Open a shell in the container that `asked` names. No desk record is read: the
     /// console ends with its page.
-    pub(super) async fn container_shell(mut self, asked: EngineShell) -> Opened {
+    async fn container_shell(mut self, asked: EngineShell) -> Opened {
         // Only an operator session may change a container (ADR-0105 D12).
         if !self.who.is_operator() {
             return failed(DaemonFailure::ContainersOperatorOnly);
@@ -101,27 +115,32 @@ impl Open {
         };
         let other = self.query.daemon.take();
         if let Some(daemon) = other.filter(|daemon| *daemon != self.daemon_id) {
-            return self.shell_on_peer(&daemon, asked).await;
+            self.query.engine_shell = Some(asked.clone());
+            let target = (asked.engine.as_str(), asked.container.as_str());
+            return self.engine_on_peer(&daemon, target).await;
         }
         let (shell, command) = match self.containers.shell(&engine, &id).await {
             Ok(opened) => opened,
-            Err(NoShell::NoProgram(program)) => {
-                let failure = DaemonFailure::ContainersNoProgram;
-                let failure = failure.failure(&[("program", program)]);
-                return Opened::Refused(Refusal::Fail(failure, None));
-            }
-            Err(NoShell::NoneThere(text)) => {
-                let failure = DaemonFailure::ContainersNoShell.failure(&[]);
-                return Opened::Refused(Refusal::Fail(failure, Some(text)));
-            }
-            Err(NoShell::NotDone(not_done)) => return not_opened(not_done),
+            Err(refused) => return no_client(refused),
         };
-        let (program, args) = command.into_parts();
-        let cwd = session::console_cwd(None);
-        let mut spec = session::fixed_spec((program.into(), args), cwd, (24, 80));
         let name = self.containers.name_of(&id);
         let name = name.unwrap_or_else(|| asked.container.clone());
         self.query.engine_shell = Some(asked);
+        let sessions = Arc::clone(&self.sessions);
+        let spawn = move |spec| sessions.spawn_shell(shell, spec);
+        self.client(command, name, spawn).await
+    }
+
+    /// Opens the console `name` that runs `command`, a program of an engine.
+    pub(super) async fn client(
+        self,
+        command: TunnelCommand,
+        name: String,
+        spawn: impl FnOnce(SessionSpec) -> anyhow::Result<(SessionId, Attachment)>,
+    ) -> Opened {
+        let (program, args) = command.into_parts();
+        let cwd = session::console_cwd(None);
+        let mut spec = session::fixed_spec((program.into(), args), cwd, (24, 80));
         spec.name = Some(name.clone());
         let permit = self.sessions.admit(self.query.start_priority()).await;
         let launched = Launched {
@@ -132,13 +151,28 @@ impl Open {
                 ..SessionLabels::default()
             },
         };
-        let spawned = self.sessions.spawn_shell(shell, spec);
-        self.open_spawned(spawned, permit, launched)
+        self.open_spawned(spawn(spec), permit, launched)
     }
 }
 
 pub(super) fn failed(failure: DaemonFailure) -> Opened {
     Opened::Refused(Refusal::Fail(failure.failure(&[]), None))
+}
+
+/// Why no program of an engine was started.
+pub(super) fn no_client(refused: NoShell) -> Opened {
+    match refused {
+        NoShell::NoProgram(program) => {
+            let failure = DaemonFailure::ContainersNoProgram;
+            let failure = failure.failure(&[("program", program)]);
+            Opened::Refused(Refusal::Fail(failure, None))
+        }
+        NoShell::NoneThere(text) => {
+            let failure = DaemonFailure::ContainersNoShell.failure(&[]);
+            Opened::Refused(Refusal::Fail(failure, Some(text)))
+        }
+        NoShell::NotDone(not_done) => not_opened(not_done),
+    }
 }
 
 fn not_opened(NotDone { why, text, .. }: NotDone) -> Opened {

@@ -1,0 +1,30 @@
+{
+  "Id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "Name": "/shop-db-1",
+  "Config": {
+    "Env": [
+      "PASSWORD=forbidden-env"
+    ]
+  },
+  "Mounts": [
+    {
+      "Type": "volume",
+      "Name": "shop_data",
+      "Source": "/var/lib/docker/volumes/shop_data/_data",
+      "Destination": "/var/lib/postgresql/data",
+      "RW": true
+    }
+  ],
+  "NetworkSettings": {
+    "Networks": {
+      "shop_default": {
+        "NetworkID": "7777777777777777777777777777777777777777777777777777777777777777",
+        "IPAddress": "172.20.0.2",
+        "Aliases": [
+          "db",
+          "shop-db-1"
+        ]
+      }
+    }
+  }
+}

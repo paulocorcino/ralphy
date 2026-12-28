@@ -2,7 +2,7 @@
 //! host has. A label is written by who made the image, so its path is only answered
 //! as a file of a registered project.
 
-use std::path::{Component, Path, Prefix};
+use std::path::{Component, Path, PathBuf, Prefix};
 use std::time::Duration;
 
 use ralphy_containers::{Change, ContainerNetwork, ContainerOrigin};
@@ -49,16 +49,16 @@ struct Compose {
 
 /// A file as a project of this host and a path inside it.
 #[derive(Debug, PartialEq, Eq, serde::Serialize)]
-struct ProjectFile {
+pub(super) struct ProjectFile {
     repo: String,
     path: String,
 }
 
 /// The files that the labels of a container lead to.
 #[derive(Debug, Default)]
-struct Files {
-    compose: Option<ProjectFile>,
-    dockerfile: Option<ProjectFile>,
+pub(super) struct Files {
+    pub(super) compose: Option<ProjectFile>,
+    pub(super) dockerfile: Option<ProjectFile>,
 }
 
 impl Origin {
@@ -91,12 +91,16 @@ impl Containers {
     ) -> anyhow::Result<OneRead<Origin>> {
         let read = self.read_one(engine, async |kind, client| {
             let (origin, paths) = client.origin(kind, id.as_str()).await?;
-            let registry = registry.to_owned();
-            let files = found_within(FILES_LIMIT, move || files(&registry, &paths)).await;
+            let files = files_of(registry.to_owned(), paths).await;
             Ok(Origin::with(origin, files))
         });
         read.await
     }
+}
+
+/// The files that `paths` lead to in the projects of `registry`.
+pub(super) async fn files_of(registry: PathBuf, paths: LabelPaths) -> Files {
+    found_within(FILES_LIMIT, move || files(&registry, &paths)).await
 }
 
 /// What `find` finds on a thread of its own, or no file after `limit`.

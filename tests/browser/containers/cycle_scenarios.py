@@ -8,13 +8,14 @@ The container writes one numbered line a second and counts its starts in its vol
 that is lost, twice or out of order shows. On TERM it waits 2 s and writes a last line.
 """
 
-import json
 import re
 import traceback
 from dataclasses import dataclass, field
 from datetime import datetime
 
 import detail_scenarios as detail
+import page_scenarios as paged
+import removal_scenarios as ending
 import removed_scenarios as removed
 import tabs_scenarios as tabs
 
@@ -81,6 +82,8 @@ class Case:
     errors: list
     frames: list = field(default_factory=list)
     audited: int = 0
+    # The removals that the page asked: (verb, target).
+    removed: list = field(default_factory=list)
 
     @property
     def key(self):
@@ -449,44 +452,13 @@ def step_errors(case):
     case.check("View logs opens its lines", ["cannot go on", "third line 1"], sorted(log_lines(page)))
 
 
-def step_removal(case):
-    """With the program of the engine. The removal from the page (phase F) goes here, before
-    it, on the `-ends` container: its button, the list before the confirmation, the row that
-    goes, and one more verb in `step_traces`."""
-    page, name = case.page, case.named()
-    tabs.pick(page, name)
-    view(page, "Overview")
-    case.objects.remove_main()
-    case.within(case.want["seconds"], "the row goes by itself", 0, lambda: row(page, name).count())
-    note = page.locator(".containers-detail > .more-line .containers-detail-note")
-    case.within(10, "the open pane says so", "This container was removed.", lambda: note.inner_text())
-    case.check("and offers no button", [], buttons(page))
-
-
-def step_traces(case):
-    main, busy, ends, gone = (case.named(part) for part in ("", "-port", "-ends", removed.PART))
-    lines = [json.loads(line) for line in case.daemon.audit()[case.audited:]]
-    did = [(e["verb"].rsplit(".", 1)[1], e.get("target")) for e in lines if "engine.container" in (e.get("verb") or "")]
-    expected = [("stop", main), ("start", main), ("restart", main), *[("reveal", main)] * 3, ("start", busy), ("start", ends)] + [(verb, gone) for verb in removed.VERBS]
-    case.check("one audit line for each operation and reveal", expected, did)
-    shells = [e for e in lines if e["event"] == "console_launch"]
-    case.check("one audit line for each shell", 2, len(shells))
-    case.check("the audit log has no value", False, MARKER in json.dumps(lines))
-    log = case.daemon.log()
-    case.check("the log is at the debug level", True, " DEBUG " in log)
-    case.check("no file of a store holds the marker", [], case.daemon.holding(MARKER))
-    case.objects.remove()
-    case.check("nothing of the check is left in the engine", [], case.objects.left())
-    # The page asks `/api/setup`, which a named daemon answers with 401.
-    case.check("the page logs no error", [], [e for e in case.errors if "401" not in e])
-
-
 STEPS = [
     ("1 created", step_created), ("2 load", step_load), ("3 overview", step_overview),
     ("4 logs", step_logs), ("5 operations", step_operations), ("6 shell", step_shell),
     ("7 stats", step_stats), ("7 origin", step_origin), ("7 network", step_network),
     ("8 values", step_values), ("9 errors", step_errors),
-    ("9 with --rm", removed.step_removed), ("10 removal", step_removal), ("11 traces", step_traces),
+    ("9 with --rm", removed.step_removed), *paged.STEPS, ("10 removal", ending.step_removal),
+    ("11 traces", ending.step_traces),
 ]
 
 

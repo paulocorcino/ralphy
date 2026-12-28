@@ -1,0 +1,21 @@
+{
+  "Id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "Name": "/shop-api-1",
+  "Config": {
+    "Env": [
+      "PASSWORD=forbidden-env"
+    ]
+  },
+  "Mounts": [],
+  "NetworkSettings": {
+    "Networks": {
+      "shop_default": {
+        "NetworkID": "7777777777777777777777777777777777777777777777777777777777777777",
+        "IPAddress": "172.20.0.3",
+        "Aliases": [
+          "api"
+        ]
+      }
+    }
+  }
+}

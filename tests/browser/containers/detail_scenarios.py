@@ -288,8 +288,8 @@ def scenario_errors(page, check, port, shot_of):
     more.click()
     check("l and it closes", page.locator(".containers-detail .more-detail-text:visible").count() == 0)
 
-    if page.locator(".containers-detail-close").is_visible():
-        page.locator(".containers-detail-close").click()
+    if page.locator(".containers-detail .containers-detail-close").is_visible():
+        page.locator(".containers-detail .containers-detail-close").click()
     select(page, FAILS)
     page.locator(".containers-detail-tabs .seg-btn", has_text="Overview").click()
     ended = page.locator(".containers-detail-ended")
@@ -345,7 +345,7 @@ def scenario_phone(browser, base, check, shots, wait_ready, port):
     check("k the shell opens on a phone", until(page, lambda: "#" in screen(page)), screen(page)[-200:])
     page.screenshot(path=str(shots / "phone-shell.png"))
     page.locator(".tab.active .tab-close").click()
-    page.locator(".containers-detail-close").click()
+    page.locator(".containers-detail .containers-detail-close").click()
     check("k Back returns to the list", until(page, page.locator(".containers-detail").is_hidden))
     scenario_errors(page, check, port, lambda name: page.screenshot(path=str(shots / f"phone-{name}.png")))
     wide = page.evaluate("() => document.documentElement.scrollWidth")

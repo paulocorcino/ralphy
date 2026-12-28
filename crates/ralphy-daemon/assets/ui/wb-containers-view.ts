@@ -82,9 +82,9 @@ export type HostView = {
   engines: EngineView[];
 };
 
-type Kind = { name: string; system: "Linux" | "Windows"; icon: string };
+export type Kind = { name: string; system: "Linux" | "Windows"; icon: string };
 
-const KINDS: Record<EngineKind, Kind> = {
+export const KINDS: Record<EngineKind, Kind> = {
   "docker-linux": { name: "Docker", system: "Linux", icon: "bi-box" },
   "docker-windows": { name: "Docker", system: "Windows", icon: "bi-windows" },
   podman: { name: "Podman", system: "Linux", icon: "bi-box" },
@@ -313,7 +313,7 @@ function nameOf({ id, kind, endpoint }: EngineAnswer): string {
 }
 
 /** One key per engine. Two that have the same name are told apart by their order. */
-function engineKeys(host: string, engines: EngineAnswer[]): string[] {
+export function engineKeys(host: string, engines: EngineAnswer[]): string[] {
   const names = engines.map((engine) => nameOf(engine));
   return names.map((name, at) => {
     const before = names.slice(0, at).filter((other) => other === name).length;
@@ -321,7 +321,7 @@ function engineKeys(host: string, engines: EngineAnswer[]): string[] {
   });
 }
 
-function noteOf({ state }: DaemonContainers): string {
+export function noteOf({ state }: DaemonContainers): string {
   switch (state) {
     case "on":
       return "";
@@ -342,7 +342,7 @@ function noteOf({ state }: DaemonContainers): string {
   }
 }
 
-const daemonNameOf = (group: Group | null) => (group?.showName === true ? group.name : "");
+export const daemonNameOf = (group: Group | null) => (group?.showName === true ? group.name : "");
 
 function elsewhereText({ engine, group }: Elsewhere): string {
   const { name, system } = KINDS[engine.kind];

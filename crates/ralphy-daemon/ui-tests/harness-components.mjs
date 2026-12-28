@@ -9,8 +9,12 @@ import { quotaSetting } from "../assets/ui/wb-quota-setting.ts";
 import { wbContainers } from "../assets/ui/wb-containers.ts";
 import { wbContainersDetail } from "../assets/ui/wb-containers-detail.ts";
 import { wbContainersLogs } from "../assets/ui/wb-containers-logs.ts";
+import { wbContainersObjectDetail } from "../assets/ui/wb-containers-object-detail.ts";
+import { wbContainersObjects } from "../assets/ui/wb-containers-objects.ts";
 import { wbContainersOrigin } from "../assets/ui/wb-containers-origin.ts";
+import { wbContainersPull } from "../assets/ui/wb-containers-pull.ts";
 import { containersRail } from "../assets/ui/wb-containers-rail.ts";
+import { wbContainersRemoval } from "../assets/ui/wb-containers-removal.ts";
 import { containersSetting } from "../assets/ui/wb-containers-setting.ts";
 import { wbContainersStats } from "../assets/ui/wb-containers-stats.ts";
 import { automaticSleep } from "../assets/ui/wb-automatic-sleep.ts";
@@ -65,8 +69,12 @@ export const MODULE_COMPONENTS = {
   wbContainers,
   wbContainersDetail,
   wbContainersLogs,
+  wbContainersObjectDetail,
+  wbContainersObjects,
   wbContainersOrigin,
+  wbContainersPull,
   wbContainersRail: containersRail,
+  wbContainersRemoval,
   wbContainersSetting: containersSetting,
   wbContainersStats,
   wbAutomaticSleep: automaticSleep,

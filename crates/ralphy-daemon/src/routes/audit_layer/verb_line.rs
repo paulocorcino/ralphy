@@ -1,6 +1,7 @@
 //! The line that a verb of the command socket writes in the audit log (ADR-0074
 //! D12): which verb writes one, and what it names.
 
+use super::EngineNamed;
 use crate::audit::{self, Actor, Event, EventKind};
 use crate::device::DeviceId;
 use crate::dispatch::{EffectClass, Verb};
@@ -52,15 +53,14 @@ fn verb_event(cmd: &Command, device: Option<DeviceId>, actor: Actor, ip: Option<
 /// it changes; a request that is refused before it has a `target` names none.
 pub(super) fn engine_event(
     cmd: &Command,
-    target: Option<(&str, &str)>,
+    target: Option<EngineNamed>,
     device: Option<DeviceId>,
     actor: Actor,
     ip: Option<String>,
 ) -> Event {
     let mut e = verb_event(cmd, device, actor, ip);
-    if let Some((engine, container)) = target {
-        e.engine = Some(audit::clip(engine));
-        e.target = Some(audit::clip(container));
+    if let Some(named) = target {
+        named.write_in(&mut e);
     }
     e
 }

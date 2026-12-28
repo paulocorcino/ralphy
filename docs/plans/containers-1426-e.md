@@ -609,7 +609,7 @@ Review: `reports/containers-1426-e_reviewer_001.md`, `pass-with-fixes` after two
 `f28515e59`. At `3e17fdae2` the Final gates (suite 5868), the doctests, `verify-all` and the browser check (163/163) are green.
 
 The whole life of a container, through the page, on Docker, `wslc` and Podman (`tests/browser/containers/wb_containers_cycle.py`):
-309/309, two runs in a row. It found four defects that no fake engine showed. The operator's `sqlserver_dev` was read only: its
+309/309, two runs in a row. It found four defects that no fake engine showed. A real database of the operator was read only: its
 password is in no answer, log, audit line or stored file, and Show values gives it.
 
 Not measured: Windows containers. No engine for them runs on this machine.

@@ -293,7 +293,7 @@ async fn an_operation_that_is_not_sent_says_so() {
     let reply = stop(&main, "/api/command", on(PEER), &[]).await;
     assert_eq!(reply["failure"]["code"], "containers-not-sent", "{reply}");
     let said = reply["message"].as_str().expect("a person reads why");
-    let start = "nothing was sent to the container. Linux: peer did not answer";
+    let start = "the request was not sent. Linux: peer did not answer";
     assert!(said.starts_with(start), "{said}");
     let lines = audit_lines(&main);
     let [line] = lines.as_slice() else {

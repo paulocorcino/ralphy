@@ -4,7 +4,8 @@
    One partial of the workbench stylesheet, linked after 15-containers.css.
    --------------------------------------------------------------------- */
 
-.containers-detail {
+.containers-detail,
+.containers-object-detail {
   grid-area: 3 / 2;
   display: flex;
   flex-direction: column;
@@ -67,7 +68,8 @@
   font-size: var(--fs-sm);
   color: var(--text-muted);
 }
-.containers-overview h3 {
+.containers-overview h3,
+.containers-object-section h3 {
   margin: var(--space-8) 0 var(--space-4);
   font-size: var(--fs-2xs);
   font-weight: normal;
@@ -163,7 +165,8 @@
 
 /* A narrow tab gives the pane the place of the list, and Close becomes Back. */
 @container containers (max-width: 700px) {
-  .containers-detail {
+  .containers-detail,
+  .containers-object-detail {
     grid-area: 3 / 1 / auto / -1;
     z-index: 1;
     width: auto;
@@ -274,15 +277,32 @@ pre.containers-code,
 .containers-port-open {
   text-decoration: none;
 }
+/* The rows of a carded table as cards, which only a phone shows. */
+.containers-object-cards {
+  display: none;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.containers-member .sec-card-title {
+  overflow-wrap: anywhere;
+}
 /* On a phone a table of the Network tab scrolls sideways: a word is never cut. */
 @container containers (max-width: 480px) {
-  .containers-network .containers-mounts {
+  .containers-network .containers-mounts,
+  .containers-object-table {
     display: block;
     overflow-x: auto;
     white-space: nowrap;
   }
-  .containers-network .containers-mounts :is(th, td) {
+  .containers-network .containers-mounts :is(th, td),
+  .containers-object-table :is(th, td) {
     padding-inline: var(--space-2);
+  }
+  .containers-object-table.carded {
+    display: none;
+  }
+  .containers-object-cards {
+    display: flex;
   }
 }
 .containers-layer-size {
@@ -379,4 +399,8 @@ pre.containers-code,
   overflow: hidden;
   font-size: var(--fs-xs);
   color: var(--text-muted);
+}
+.containers-object-table .container-dot {
+  display: inline-block;
+  margin-right: 6px;
 }

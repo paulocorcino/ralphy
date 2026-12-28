@@ -1,5 +1,6 @@
-//! The ephemeral console (ADR-0105 D15): a shell in a container. It ends with its
-//! page, and then the processes it left in the container are ended too.
+//! The ephemeral console (ADR-0105 D15): a shell in a container, or the pull of an
+//! image. It ends with its page, and then the processes that a shell left in the
+//! container are ended too. A pull leaves none.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock, Weak};
@@ -9,7 +10,7 @@ use anyhow::{Context as _, Result};
 use futures_util::future::BoxFuture;
 use ralphy_containers::EngineText;
 use serde::{Deserialize, Serialize};
-use tokio::sync::watch;
+use tokio::sync::{watch, OwnedSemaphorePermit, Semaphore};
 
 use super::kept::publish;
 use super::spawn::Labels;
@@ -27,6 +28,8 @@ const TRY_AGAIN: [Duration; 3] = [
 ];
 /// The later tries, one for each answer of the engine.
 const MORE_TRIES: u32 = 10;
+/// The pulls of one daemon at the same time.
+const MOST_PULLS: usize = 4;
 const MAY_STILL_RUN: &str = "The shell may still run in the container.";
 
 /// A shell in a container, as the custody record keeps it. The token marks its
@@ -73,11 +76,35 @@ pub(crate) struct ShellCleanup {
 }
 
 /// How the shells of one manager end.
-#[derive(Default)]
 pub(super) struct Shells {
     cleanup: Option<ShellCleanup>,
     /// How many are not at their end, their cleanup included.
     open: watch::Sender<usize>,
+    pulls: Arc<Semaphore>,
+}
+
+impl Default for Shells {
+    fn default() -> Self {
+        Self {
+            cleanup: None,
+            open: watch::Sender::default(),
+            pulls: Arc::new(Semaphore::new(MOST_PULLS)),
+        }
+    }
+}
+
+/// The place of one pull among [`MOST_PULLS`].
+pub(crate) struct PullPlace {
+    _held: OwnedSemaphorePermit,
+}
+
+/// What the client of an ephemeral console does.
+enum Client {
+    Shell(ContainerShell),
+    /// Its program does all of it, so nothing is left after its end.
+    Pull {
+        _place: PullPlace,
+    },
 }
 
 impl Shells {
@@ -88,9 +115,9 @@ impl Shells {
     }
 }
 
-/// What a session that is a shell in a container has beside its client.
+/// What an ephemeral console has beside its process.
 pub(super) struct Ephemeral {
-    shell: ContainerShell,
+    client: Client,
     /// How many pages are attached.
     pages: watch::Sender<usize>,
     open: watch::Sender<usize>,
@@ -99,10 +126,10 @@ pub(super) struct Ephemeral {
 }
 
 impl Ephemeral {
-    fn new(shell: ContainerShell, open: &watch::Sender<usize>) -> Self {
+    fn new(client: Client, open: &watch::Sender<usize>) -> Self {
         open.send_modify(|open| *open += 1);
         Self {
-            shell,
+            client,
             pages: watch::Sender::default(),
             open: open.clone(),
             engine_text: OnceLock::new(),
@@ -151,11 +178,36 @@ impl SessionManager {
     ) -> Result<(SessionId, Attachment)> {
         let id = self.issue_id();
         self.custody.note_shell(id, &shell);
-        let ephemeral = Ephemeral::new(shell, &self.shells.open);
+        self.spawn_ephemeral(id, ("shell", Client::Shell(shell)), spec)
+    }
+
+    /// A place for one more pull, or `None` when the most run.
+    pub(crate) fn pull_place(&self) -> Option<PullPlace> {
+        let place = Arc::clone(&self.shells.pulls).try_acquire_owned();
+        place.ok().map(|held| PullPlace { _held: held })
+    }
+
+    /// Start `spec`, which pulls an image, as an ephemeral console, and attach.
+    pub(crate) fn spawn_pull(
+        self: &Arc<Self>,
+        place: PullPlace,
+        spec: SessionSpec,
+    ) -> Result<(SessionId, Attachment)> {
+        let client = Client::Pull { _place: place };
+        self.spawn_ephemeral(self.issue_id(), ("pull", client), spec)
+    }
+
+    fn spawn_ephemeral(
+        self: &Arc<Self>,
+        id: SessionId,
+        (agent, client): (&str, Client),
+        spec: SessionSpec,
+    ) -> Result<(SessionId, Attachment)> {
+        let ephemeral = Ephemeral::new(client, &self.shells.open);
         let pages = ephemeral.pages.subscribe();
         let labels = Labels {
             repo: "~".to_owned(),
-            agent: "shell".to_owned(),
+            agent: agent.to_owned(),
             kind: "console".to_owned(),
             ..Labels::default()
         };
@@ -231,14 +283,22 @@ pub(super) async fn finish(sess: &ManagedSession, manager: &Weak<SessionManager>
     let Some(ephemeral) = &sess.ephemeral else {
         return;
     };
-    if let Err(left) = clean_up(manager, &ephemeral.shell).await {
+    let shell = match &ephemeral.client {
+        Client::Shell(shell) => shell,
+        Client::Pull { .. } => {
+            if let Some(manager) = manager.upgrade() {
+                manager.custody.forget(sess.info.id);
+            }
+            return evict_all(sess, EndReason::ChildExited);
+        }
+    };
+    if let Err(left) = clean_up(manager, shell).await {
         let line = format!("\r\n{MAY_STILL_RUN}\r\n");
         publish(&sess.kept, &sess.tx, line.into_bytes());
         if let Some(text) = &left.text {
             ephemeral.engine_text.get_or_init(|| text.clone());
         }
-        let shell = ephemeral.shell.clone();
-        tokio::spawn(try_again(Weak::clone(manager), shell, left));
+        tokio::spawn(try_again(Weak::clone(manager), shell.clone(), left));
     }
     evict_all(sess, EndReason::ChildExited);
 }

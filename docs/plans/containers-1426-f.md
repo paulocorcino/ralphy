@@ -297,6 +297,38 @@ What the investigation found, and what this phase does about it:
   plain remove. A container that does not stop is not removed.
 - **"Remove unused"** and a bulk prune are not in the issues and are not built.
 
+Rulings of the parent after phases C to E (2026-12-27), where they changed what this plan was written on:
+- **WSL containers: measure before the code.** A start through the engine's API inside the VM left `wslc` with a wrong state
+  (ADR-0105 D4, research part F). Before Stage 3 writes a removal, measure on a check object what an API removal of a container,
+  an image, a volume and a network leaves in the lists of `wslc`, and if the name and the port can be used again. Where the two
+  disagree, the removal runs the `wslc` program with a fixed argv, as `wslc start` does. The same for the lists of Stage 1.
+- **A removal never takes what the dialog did not show.** An anonymous volume is offered only when the container being removed
+  owns it and no other container mounts it; a bind mount is never offered. The engine's flag that removes volumes with a
+  container is not used: each volume goes by its own name, after the check.
+- **Podman 3.4.4** differs from Docker in replies: its image in use, its pods (a pod's infra container is not offered alone) and
+  its missing sizes are measured, not assumed.
+- **`engine_text` and "More detail"** serve each new verb and each item that was kept; a bearer gets none (D17).
+- **Peers:** the new reads and verbs go through the relay of phase D, with 55 s for a verb. A removal with many items that would
+  pass the limit says what is known: gone, kept, unknown. An operation goes on when the page goes away (phase E).
+- **Hidden values:** the history of an image goes through the same code as Origin (D17 with its limits), never a second one.
+- **The whole cycle:** `tests/browser/containers/cycle_scenarios.py` gets the removal of the container and of its image from the
+  page, in the place `step_removal` marks, on Docker, `wslc` and Podman. It is the operator's request.
+- **Real engines hold objects of the operator,** anonymous volumes among them. A check makes named objects with the check label,
+  removes only what has the name and the label, by ID, and compares the lists before and after. A database of the operator is read only.
+
+Rulings after Stage 1 (measurements: `containers-1426-f-stage-1-report.md`):
+- **The four counts** come from the lists that the read of Stage 1 gives, never from `/system/df`. A count that an engine did not
+  give in time is absent, and the header shows no number for it, not 0. They are a read of their own, `kind=counts`, that the page
+  asks for after it shows the containers: with the counts inside, the containers read went from 20 ms to 130 ms on Docker (its
+  image list takes 95 ms). This replaces step 2 of Stage 2.
+- **A volume's mount point** shows only when it is the engine's own `volumes/<name>/_data` folder. ADR-0105 D17 gets that line in
+  Stage 2.
+- **Label and option values stay hidden** (D17 wins over mockup 07); the compose project is a field of its own.
+- **Aliases of a neighbor:** Docker's container list has none, so the Network tab of phase E showed none. Stage 2 reads them as the
+  network detail of Stage 1 does, one rule for both, with a limit on the neighbors it asks for.
+- **`wslc list -a` does not show a container made through the API inside the VM.** Stage 3 measures if `wslc` can remove such a
+  container, and removes it through the API when it cannot.
+
 ## Swept (requirements the source did not state)
 Each theme resolves to the check ids that cover it, to `existing: <where the
 code already enforces it>`, or to `not in scope — <why>`. Every theme gets an
@@ -600,6 +632,21 @@ list it for a person.
 ## End-to-end summary (parent fills after final stage)
 | Stage | Title | Tier | Effort | Model used | Checks proven | Commit SHA | Status | Report |
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
+| 1 | The images, volumes and networks of an engine | standard | standard | sonnet | 6/6 | `a7eb0ba51` | integrated | stage-1-report |
+| 2 | The Images, Volumes and Networks lists | standard | standard | sonnet | 5/5 | `92c709bea` | integrated | stage-2-report |
+| 3 | Removal verbs and the pull console | critical | extended | opus | 9/9 | `3b9d39c7f` | integrated | stage-3-report |
+| 4 | The removal and pull dialogs | standard | standard | sonnet | 6/6 | `04614da0a` | integrated | stage-4-report |
+
+Review: `reports/containers-1426-f_reviewer_001.md`, `pass-with-fixes` after a first `fail`; fixes in `c0ac7cf44`, `d693690c3`,
+`e32cae5d4` and `ff22b815b`. At `6fdd37013` the Final gates (suite 5945), the doctests, `verify-all` and the browser check (216/216)
+are green.
+
+The whole life of a container, with removal and pull, on Docker, `wslc` and Podman 3.4.4: 436/436, two runs in a row. A real Podman
+showed that it removes a volume by the start of its name; on the operator's word (2026-12-28) the exact name is looked at right before
+and after the call.
+
+Not measured: Windows containers, and Apple container (issue #1574).
+
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
 
@@ -693,6 +740,16 @@ Verify script: `docs/plans/containers-1426-f-verify-stage-1.py`
 - `crates/ralphy-daemon/assets/ui/globals.d.ts` - the verb's reply
 - `crates/ralphy-daemon/assets/ui/main.ts` - the component
 - `crates/ralphy-daemon/assets/ui/styles/15-containers.css` - the lists
+- `crates/ralphy-daemon/src/containers.rs` - the four counts
+- `crates/ralphy-daemon/src/containers/` - the same
+- `crates/ralphy-daemon/tests/containers/` - the counts
+- `crates/ralphy-daemon/ui-tests/fixtures/` - the goldens that change
+- `crates/ralphy-containers/` - the aliases of the neighbors
+- `docs/adr/0105-the-ade-shows-the-containers-of-each-host.md` - D17, the mount point
+- `crates/ralphy-daemon/assets/ui/` - the component of the pane, the sizes, and what they share with the containers
+- `crates/ralphy-daemon/src/routes/api_containers.rs` - `kind=counts`
+- `crates/ralphy-daemon/src/routes/api_containers/` - the same
+- `tests/browser/containers/` - the three lists
 - `crates/ralphy-daemon/src/tests/shell_modules.rs` - `SHELL_FAMILY`
 - `crates/ralphy-daemon/ui-tests/` - `wb-containers-objects.test.mjs`, the barrel and the harness lists
 - `crates/xtask/tests/ratchets/peer_reply_pin.rs` - the new hash
@@ -733,7 +790,7 @@ Verify script: `docs/plans/containers-1426-f-verify-stage-2.py`
 must be the same list.
 <!-- STAGE 3: size -->
 **Size:** ~44k tokens (a floor: brief, listed files, `Read also`; ~24k of it is code the stages before this one write)
-**Depends on:** Stage 1
+**Depends on:** Stage 1, Stage 2
 <!-- STAGE 3: items -->
 **Items:** #1440, #1441
 <!-- STAGE 3: scope -->

@@ -4,9 +4,9 @@ use serde::Serialize;
 
 use crate::place::Reached;
 use crate::state::Failure;
-use crate::{ContainerList, Engine, EngineContainer, EngineFacts, EngineKind};
+use crate::{ContainerList, Engine, EngineContainer, EngineFacts, EngineKind, ListCounts};
 use crate::{EngineError, EngineReason, EngineState, EngineText, Place, Programs};
-use crate::{ShellOffer, Transport, TunnelCommand};
+use crate::{ObjectKind, Objects, ShellOffer, Transport, TunnelCommand};
 
 /// An engine of this machine, or why there is none at its address.
 #[derive(Debug, Clone)]
@@ -22,7 +22,7 @@ pub struct FoundEngine {
 #[derive(Debug, Clone)]
 enum Standing {
     Reached(Box<Reached>),
-    Failed(EngineAnswer),
+    Failed(Box<EngineAnswer>),
 }
 
 /// One engine with its containers, or the reason they cannot be read.
@@ -55,8 +55,14 @@ pub struct EngineAnswer {
     /// it runs on lists it.
     pub runs_here: bool,
     pub containers: Vec<EngineContainer>,
-    /// The containers over the limit of one answer.
+    /// The containers, or the objects, over the limit of one answer.
     pub more: usize,
+    /// Only of a read of the counts that the engine answered.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub counts: Option<ListCounts>,
+    /// The images, the volumes or the networks, when the read asked for them.
+    #[serde(flatten)]
+    pub objects: Option<Objects>,
     /// `None` for an engine that did not answer.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shell: Option<ShellOffer>,
@@ -78,7 +84,7 @@ impl FoundEngine {
             ..EngineAnswer::without_facts(place.expected_kind(), failure)
         };
         Self {
-            standing: Standing::Failed(answer),
+            standing: Standing::Failed(Box::new(answer)),
             ways: place.transport().into_iter().collect(),
             program: None,
         }
@@ -166,7 +172,7 @@ impl FoundEngine {
     /// The engine and its containers now.
     pub async fn read(&self) -> EngineAnswer {
         match &self.standing {
-            Standing::Failed(answer) => answer.clone(),
+            Standing::Failed(answer) => answer.as_ref().clone(),
             Standing::Reached(reached) => match reached.engine.containers(reached.facts.kind).await
             {
                 Ok(list) => EngineAnswer {
@@ -178,10 +184,38 @@ impl FoundEngine {
         }
     }
 
+    /// The engine and the counts of its images, volumes and networks now.
+    pub async fn read_counts(&self) -> EngineAnswer {
+        match &self.standing {
+            Standing::Failed(answer) => answer.as_ref().clone(),
+            Standing::Reached(reached) => EngineAnswer {
+                counts: Some(reached.engine.counts().await),
+                ..EngineAnswer::unread(&reached.facts, Failure::NONE)
+            },
+        }
+    }
+
+    /// The engine and its objects of the kind `what` now.
+    pub async fn read_objects(&self, what: ObjectKind) -> EngineAnswer {
+        match &self.standing {
+            Standing::Failed(answer) => answer.as_ref().clone(),
+            Standing::Reached(reached) => {
+                match reached.engine.objects(reached.facts.kind, what).await {
+                    Ok((objects, more)) => EngineAnswer {
+                        objects: Some(objects),
+                        more,
+                        ..EngineAnswer::unread(&reached.facts, Failure::NONE)
+                    },
+                    Err(error) => self.unread(error),
+                }
+            }
+        }
+    }
+
     /// This engine with the reason `error` that it does not answer now.
     pub fn unread(&self, error: EngineError) -> EngineAnswer {
         match &self.standing {
-            Standing::Failed(answer) => answer.clone(),
+            Standing::Failed(answer) => answer.as_ref().clone(),
             Standing::Reached(reached) => {
                 EngineAnswer::unread(&reached.facts, error.after_the_search().into())
             }
@@ -207,6 +241,8 @@ impl EngineAnswer {
             runs_here: true,
             containers: Vec::new(),
             more: 0,
+            counts: None,
+            objects: None,
             shell: None,
         }
     }

@@ -305,3 +305,207 @@ button.container-row {
   background: var(--surface);
   border-bottom: 1px solid var(--border);
 }
+
+/* The Images, Volumes and Networks lists. */
+.containers-object-list {
+  grid-area: 3 / 1;
+  min-height: 0;
+  overflow: auto;
+  container: containers-objects / inline-size;
+}
+.containers-object-head,
+.containers-object-row {
+  display: grid;
+  gap: var(--space-6);
+  align-items: center;
+  padding: var(--space-2) var(--space-6);
+}
+.images :is(.containers-object-head, .containers-object-row) {
+  grid-template-columns: minmax(8rem, 2fr) 5rem 6rem minmax(8rem, 2fr);
+}
+.volumes :is(.containers-object-head, .containers-object-row) {
+  grid-template-columns: minmax(8rem, 2fr) 5rem minmax(8rem, 2fr) 5rem;
+}
+.networks :is(.containers-object-head, .containers-object-row) {
+  grid-template-columns: minmax(8rem, 2fr) 5rem minmax(8rem, 2fr) 6rem;
+}
+.containers-object-head {
+  font-size: var(--fs-2xs);
+  text-transform: uppercase;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border);
+}
+.containers-object-row {
+  width: 100%;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.containers-object-row:hover,
+.containers-object-row.selected {
+  background: var(--chrome);
+}
+.containers-object-row.selected {
+  box-shadow: inset 2px 0 0 var(--console-text);
+}
+.containers-object-name,
+.containers-object-cell {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.containers-object-name {
+  color: var(--text-strong);
+}
+.containers-object-name.muted {
+  color: var(--text-muted);
+}
+.containers-object-cell .chip {
+  margin-right: var(--space-2);
+}
+:is(.containers-object-head, .containers-object-row) > .right {
+  text-align: right;
+}
+.containers-measure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-6);
+  padding: var(--space-6);
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+/* A narrow list keeps the name and one number. */
+@container containers-objects (max-width: 560px) {
+  .containers-object-list :is(.containers-object-head, .containers-object-row) {
+    grid-template-columns: minmax(0, 1fr) 6rem;
+  }
+  .containers-object-head > span:not(.kept),
+  .containers-object-cell:not(.kept) {
+    display: none;
+  }
+}
+
+/* The "⋯" of a compose project is beside its row: a button cannot hold a button. */
+.container-group-line {
+  display: flex;
+  align-items: center;
+}
+.container-group-line .container-group {
+  flex: 1;
+  min-width: 0;
+}
+.container-group-more,
+.containers-more {
+  flex: none;
+}
+.container-group-more {
+  margin-right: var(--space-6);
+}
+.containers-object-bar {
+  padding: var(--space-4) var(--space-6) 0;
+}
+.dropdown.containers-menu {
+  position: fixed;
+  min-width: 190px;
+}
+.containers-menu .menu-item.danger {
+  color: var(--danger);
+}
+
+/* The removal and the pull dialogs (docs/design-system/modal.md). */
+.modal.containers-removal-modal,
+.modal.containers-pull-modal {
+  width: min(440px, 96vw);
+  display: flex;
+  flex-direction: column;
+  max-height: 92vh;
+}
+.containers-removal-body,
+.containers-pull-body {
+  padding: var(--space-6);
+  overflow-y: auto;
+  min-height: 0;
+}
+.containers-pull-modal .modal-foot {
+  justify-content: flex-end;
+}
+.containers-removal-body p,
+.containers-pull-body p {
+  margin: 0 0 var(--space-4);
+}
+.containers-removal-lead,
+.containers-pull-hint,
+.containers-removal-note {
+  color: var(--text-muted);
+}
+.containers-removal-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  column-gap: var(--space-4);
+  padding: var(--space-2) 0;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.containers-removal-row.stays {
+  color: var(--text-muted);
+  cursor: default;
+}
+.containers-removal-note {
+  grid-column: 2;
+  font-size: var(--fs-sm);
+}
+.containers-removal-data {
+  margin: var(--space-4) 0;
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius);
+}
+.containers-removal-data p {
+  margin-bottom: var(--space-2);
+}
+.containers-removal-danger {
+  color: var(--danger);
+  font-size: var(--fs-sm);
+  text-transform: uppercase;
+}
+/* Under the part that scrolls, so it is in view beside Remove. */
+.containers-removal-summary {
+  flex: none;
+  max-height: 20vh;
+  margin: 0;
+  overflow-y: auto;
+  padding: var(--space-4) var(--space-6);
+  border-top: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.containers-removal-result p {
+  overflow-wrap: anywhere;
+}
+.containers-removal-unchecked,
+.containers-removal-unknown {
+  color: var(--warn);
+}
+.containers-removal-failure,
+.containers-removal-lost-too,
+.containers-removal-refused,
+.containers-pull-refused,
+.containers-pull-missing {
+  color: var(--danger);
+}
+.containers-pull-valid {
+  color: var(--text-muted);
+}
+.containers-pull-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}

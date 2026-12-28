@@ -1,0 +1,82 @@
+{
+  "daemon": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+  "engine": "11111111-2222-4333-8444-555555555555",
+  "id": "2222222222222222222222222222222222222222222222222222222222222222",
+  "image": {
+    "compose": {
+      "project": "shop",
+      "service": "api"
+    },
+    "containers": [
+      {
+        "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "name": "shop-api-1",
+        "state": "running",
+        "status": "Up 2 hours"
+      }
+    ],
+    "created": 1798000000,
+    "id": "2222222222222222222222222222222222222222222222222222222222222222",
+    "images": [],
+    "labels": [
+      {
+        "key": "com.docker.compose.project",
+        "value": {
+          "masked": true
+        }
+      },
+      {
+        "key": "com.docker.compose.service",
+        "value": {
+          "masked": true
+        }
+      },
+      {
+        "key": "maintainer",
+        "value": {
+          "masked": true
+        }
+      }
+    ],
+    "layers": [
+      {
+        "size": 0,
+        "text": "CMD [\"node\", •••]"
+      },
+      {
+        "size": 0,
+        "text": "ENV API_TOKEN=•••"
+      },
+      {
+        "size": 193000000,
+        "text": "FROM node:22-slim"
+      }
+    ],
+    "rebuilt": {
+      "lines": [
+        {
+          "lost": true,
+          "text": "# Earlier build stages are not kept in an image."
+        },
+        {
+          "lost": false,
+          "text": "FROM node:22-slim"
+        },
+        {
+          "lost": false,
+          "text": "ENV API_TOKEN=•••"
+        },
+        {
+          "lost": false,
+          "text": "CMD [\"node\", •••]"
+        }
+      ]
+    },
+    "size": 412000000,
+    "tags": [
+      "shop-api:dev"
+    ],
+    "truncated": false
+  },
+  "state": "ready"
+}

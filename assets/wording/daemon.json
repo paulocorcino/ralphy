@@ -238,6 +238,16 @@
       "remedy": "It may still do it.",
       "note": "An engine gave no answer to a start within 20 seconds, or to a stop or a restart within the stop time of the container and 10 seconds more, at most 50 in all. The operation may still end well: it is what the engine was asked to do. A restart on Podman and of a WSL container is a stop and then a start: 10 of the 50 seconds are for the start, and when the stop is late the container is not started."
     },
+    "containers-nothing-sent": {
+      "cause": "the engine did not answer in time",
+      "remedy": "No removal was sent to it.",
+      "note": "A removal reads what the engine has before it changes anything, and that read had no answer. Nothing was stopped or removed."
+    },
+    "containers-removal-runs": {
+      "cause": "another removal runs on this engine",
+      "remedy": "Nothing was removed.",
+      "note": "One removal at a time runs on an engine. This one waited up to 40 seconds for its turn, and the other one still ran. Nothing was asked of the engine."
+    },
     "containers-engine-not-reachable": {
       "cause": "the engine does not answer",
       "note": "The engine is stopped, or the call to it failed. Refresh reads its state again."
@@ -260,25 +270,35 @@
     },
     "containers-daemon-stops": {
       "cause": "Ralphy is stopping",
-      "note": "A start, a stop, a restart or a shell came while the daemon stops. It was not begun."
+      "note": "A start, a stop, a restart, a removal, a shell or a pull came while the daemon stops. It was not begun."
     },
     "containers-no-program": {
       "cause": "{program} is not installed on this computer",
-      "note": "A shell in a container was asked for. The command-line program of its engine (docker, podman or wslc) opens it, and it is not on the PATH of the daemon. No engine was asked."
+      "note": "A shell in a container or the pull of an image was asked for. The command-line program of its engine (docker, podman or wslc) opens it, and it is not on the PATH of the daemon. No engine was asked."
+    },
+    "containers-bad-image": {
+      "cause": "this is not the name of an image",
+      "remedy": "Write a name such as postgres:17 or ghcr.io/owner/app:1.0.",
+      "note": "A pull was asked for with a text that is not host/path:tag@digest. A name with a user and a password in it is refused too. No program was started, and the text is not in the log."
+    },
+    "containers-too-many-pulls": {
+      "cause": "too many images are being pulled",
+      "remedy": "Wait for one of them to end.",
+      "note": "Four pull consoles are open in the daemon of the engine. No program was started."
     },
     "containers-no-shell": {
       "cause": "this container has no shell",
       "note": "A shell in a container was asked for, and the engine found no shell program in it. Nothing was started. The text of the engine is beside it, for the operator only."
     },
     "containers-not-sent": {
-      "cause": "nothing was sent to the container",
+      "cause": "the request was not sent",
       "remedy": "{why}",
-      "note": "A start, a stop or a restart for a container of a connected computer. That computer did not answer before the operation was sent, or refused the request. The remedy is the state of the computer, in whole sentences."
+      "note": "A start, a stop, a restart, a removal or a pull for a connected computer. That computer did not answer before the operation was sent, or refused the request. The remedy is the state of the computer, in whole sentences."
     },
     "containers-result-unknown": {
       "cause": "the result is unknown, because {env} did not answer",
       "remedy": "It may still do it.",
-      "note": "A start, a stop or a restart was sent to a connected computer, and no reply came within 55 seconds, or the connection was lost. Ralphy does not send it again."
+      "note": "A start, a stop, a restart or a removal was sent to a connected computer, and no reply came within 55 seconds, or the connection was lost. Ralphy does not send it again."
     },
     "containers-setting-not-saved": {
       "cause": "Ralphy could not save the containers setting",

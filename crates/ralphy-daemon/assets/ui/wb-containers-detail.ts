@@ -222,6 +222,7 @@ export function wbContainersDetail() {
       this.told(null);
       this.doing[key] = operation;
       const failure = await operate(target, operation);
+      sendWindow(window, "workbench:containers-operated");
       if (sameContainer(this.target, target)) {
         this.told(failure);
         // The end after a stop is the one that the user asked for.
@@ -235,6 +236,16 @@ export function wbContainersDetail() {
     },
     shellOff() {
       return this.working() || this.shell().reason !== "";
+    },
+    canRemove() {
+      return this.detail !== null;
+    },
+    openMenu(anchor: HTMLElement) {
+      if (this.target === null) return;
+      const { daemon, engine, id, host, engineName } = this.target;
+      const place = [host, engineName].filter(Boolean).join(" · ");
+      const target = { kind: "container" as const, daemon, engine, id, name: this.name(), place };
+      sendWindow(window, "workbench:containers-menu", { target, anchor });
     },
     openShell() {
       if (this.target === null || this.shellOff()) return;

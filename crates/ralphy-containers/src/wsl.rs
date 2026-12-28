@@ -116,12 +116,28 @@ pub(crate) async fn start_container(
     if !is_whole_id(id) {
         return Err(EngineCause::Refused { status: 404 }.into());
     }
-    let output = match output_of(&program.clone().and(["start", id]), limit).await {
+    ask(program.clone().and(["start", id]), limit).await
+}
+
+/// Removes the `network` with the ID `id`, or the `volume` with that name. The caller
+/// checked `id`: it never starts with `-`.
+pub(crate) async fn remove_object(
+    program: &TunnelCommand,
+    object: &str,
+    id: &str,
+    limit: Duration,
+) -> Result<(), EngineError> {
+    ask(program.clone().and([object, "remove", id]), limit).await
+}
+
+/// Runs `command`, which changes one thing and prints nothing that is read.
+async fn ask(command: TunnelCommand, limit: Duration) -> Result<(), EngineError> {
+    let output = match output_of(&command, limit).await {
         Ok(output) => output,
         Err(OutputError::TooSlow) => return Err(EngineCause::TimedOut.into()),
         Err(OutputError::Io(error)) => return Err(of_io(&error).into()),
         Err(error @ OutputError::TooMuch) => {
-            log::warn!("the start of a WSL container {error}");
+            log::warn!("a command of WSL containers {error}");
             return Err(EngineCause::NotReachable.into());
         }
     };

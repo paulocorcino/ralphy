@@ -1,0 +1,27 @@
+{
+  "Id": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+  "Name": "/keycloak",
+  "Config": {
+    "Env": [
+      "PASSWORD=forbidden-env"
+    ]
+  },
+  "Mounts": [
+    {
+      "Type": "volume",
+      "Name": "kc-data",
+      "Source": "/var/lib/docker/volumes/kc-data/_data",
+      "Destination": "/opt/data",
+      "RW": true
+    }
+  ],
+  "NetworkSettings": {
+    "Networks": {
+      "lab": {
+        "NetworkID": "lab",
+        "IPAddress": "10.89.0.2",
+        "Aliases": null
+      }
+    }
+  }
+}

@@ -65,7 +65,7 @@ def host(page, label):
 
 
 def pick(page, label, name):
-    close = page.locator(".containers-detail-close")
+    close = page.locator(".containers-detail .containers-detail-close")
     if close.is_visible():
         close.click()
     host(page, label).locator(".container-row", has=page.get_by_text(name, exact=True)).click()
@@ -148,7 +148,7 @@ def scenario_actions(page, check, peer, main_store, shots):
 
 def scenario_lost(page, check, daemon, stop, shots):
     page.locator('.rail button[title="Containers"]').click()
-    close = page.locator(".containers-detail-close")
+    close = page.locator(".containers-detail .containers-detail-close")
     if close.is_visible():
         close.click()
     stop(daemon)

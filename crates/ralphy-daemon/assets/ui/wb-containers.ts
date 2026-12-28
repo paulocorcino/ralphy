@@ -11,6 +11,9 @@
    hears the switch through `workbench:containers-state`.
    `wb-containers-view.ts` builds the list.
 
+   Its header says which list shows: the containers, or the images, volumes or
+   networks, which `wb-containers-objects.ts` draws.
+
    It also holds the selected container. The detail pane beside it
    (`wb-containers-detail.ts`) is another component, which hears of the
    selection, of each read of the list and of the channel as events.
@@ -20,18 +23,30 @@
 import { component, emptyRecord } from "./wb-alpine.ts";
 import type { AlpineMagics } from "./wb-alpine.ts";
 import { apiFetch } from "./wb-api.ts";
+import { countsReader } from "./wb-containers-counts.ts";
 import { heardAt, noEngineAnywhere } from "./wb-containers-hosts.ts";
 import type { Heard } from "./wb-containers-hosts.ts";
+import { segmentsOf, unusedLabels } from "./wb-containers-objects-view.ts";
+import type { ListName, Tally } from "./wb-containers-objects-view.ts";
+import { readsInTurn } from "./wb-containers-reads.ts";
 import { loadHistory } from "./wb-containers-sparks.ts";
 import { allOff, counts, hostLoadText, hostsView } from "./wb-containers-view.ts";
-import type { EngineView, Filter, HostView, RowView } from "./wb-containers-view.ts";
-import type { ContainersLoad, DaemonContainers } from "./wb-containers-wire.d.ts";
+import type { EngineView, Filter, GroupView, HostView, RowView } from "./wb-containers-view.ts";
+import type {
+  ContainersLoad,
+  DaemonContainers,
+  ListCounts,
+  ObjectKind,
+} from "./wb-containers-wire.d.ts";
 import { sendWindow } from "./wb-events.ts";
+import type { Group } from "./wb-fleet.ts";
 import { drawMoreDetail } from "./wb-more-detail.ts";
+import type { ProjectsStore } from "./wb-projects-store.ts";
 
 const TAB = "containers";
 const UNREAD = "Could not read the containers.";
 const everyContainer = (): Filter => "all";
+const containersList = (): ListName => "containers";
 /** How long a hidden page keeps its channel: a short look at another app ends nothing. */
 const HIDDEN_CLOSE_MS = 30000;
 /** How often the age of a list is written again. */
@@ -48,13 +63,19 @@ export type Selection = {
   engineName: string;
 };
 
+/** The name of a host as the sidebar writes it, with that of its daemon when it has one. */
+function hostName(projects: ProjectsStore, group: Group, daemonName: string): string {
+  const label = projects.groupHostPrefix(group) + projects.groupLabel(group);
+  return [label, daemonName].filter(Boolean).join(" ");
+}
+
 export function wbContainers(history = loadHistory()) {
   let channel: { close: () => void } | null = null;
   let hidden: ReturnType<typeof setTimeout> | undefined;
   let clock: number | undefined;
-  // Whether a read is wanted, and whether it searches for engines again.
-  let wanted: boolean | null = null;
-  let reading: Promise<void> | null = null;
+  // One question asks for a new search of the engines when one of the joined ones did.
+  const reads = readsInTurn<boolean>((held, next) => held || next);
+  const counted = countsReader();
   // With the channel: a pane that started after `hold` did not hear of it.
   const tellSelected = (selected: Selection | null) => {
     const facts = { selected, holding: channel !== null };
@@ -82,6 +103,14 @@ export function wbContainers(history = loadHistory()) {
     here: false,
     filter: everyContainer(),
     query: "",
+    /** Which list shows. */
+    list: containersList(),
+    /** Only the images or the volumes that no container uses. */
+    unused: false,
+    /** The numbers of the list that shows, which its component tells. */
+    tally: null as Tally | null,
+    /** The numbers of images, volumes and networks of each engine. */
+    numbers: emptyRecord<ListCounts>(),
     /** The engines and groups that are folded, by key. */
     folded: emptyRecord<boolean>(),
 
@@ -108,6 +137,9 @@ export function wbContainers(history = loadHistory()) {
       clock = window.setInterval(() => {
         this.now = Date.now();
       }, AGE_MS);
+      counted.hold((numbers) => {
+        this.numbers = numbers;
+      });
       channel = window.WBDaemon.subscribeContainers({
         onDirty: () => {
           void this.load();
@@ -143,6 +175,7 @@ export function wbContainers(history = loadHistory()) {
       window.clearInterval(clock);
       channel?.close();
       channel = null;
+      counted.drop();
       sendWindow(window, "workbench:containers-holding", { on: false });
       this.lost();
     },
@@ -160,17 +193,7 @@ export function wbContainers(history = loadHistory()) {
     // Reads never overlap: a call during a read makes one more after it.
     // `fresh` asks the daemon to search for engines again.
     load(fresh = false): Promise<void> {
-      wanted = wanted === true || fresh;
-      reading ??= this.drain();
-      return reading;
-    },
-    async drain() {
-      while (wanted !== null) {
-        const fresh = wanted;
-        wanted = null;
-        await this.readList(fresh);
-      }
-      reading = null;
+      return reads.ask(fresh, (asked) => this.readList(asked));
     },
     async readList(fresh: boolean) {
       this.loading = true;
@@ -188,10 +211,13 @@ export function wbContainers(history = loadHistory()) {
         sendWindow(window, "workbench:containers-state", { on: daemons[0]?.state !== "off" });
         // The pane reads its container again with each new list.
         sendWindow(window, "workbench:containers-listed", { daemons, fresh });
+        // After the containers show: the counts must not hold them back.
+        counted.containersRead(daemons);
+        if (!allOff(daemons)) counted.ask();
       } catch {
         this.error = UNREAD;
       }
-      this.loading = wanted !== null;
+      this.loading = reads.waits();
       if (fresh) this.refreshing = false;
     },
     // The Refresh button: the only read that does not take the daemon's kept search.
@@ -209,6 +235,52 @@ export function wbContainers(history = loadHistory()) {
     },
     listShown() {
       return this.daemons !== null && !allOff(this.daemons);
+    },
+    containersShown() {
+      return this.list === "containers" && this.listShown();
+    },
+    segments() {
+      return segmentsOf(this.daemons ?? [], this.numbers);
+    },
+    listRead({ list, daemons }: { list: ObjectKind; daemons: DaemonContainers[] }) {
+      counted.listRead(list, daemons);
+    },
+    // An operation of this page can change what the engines hold.
+    operated() {
+      counted.ask();
+    },
+    showList(list: ListName) {
+      if (list === this.list) return;
+      this.list = list;
+      this.unused = false;
+      this.query = "";
+      this.deselect();
+      this.tellList();
+    },
+    tellList() {
+      const { list, unused, query } = this;
+      sendWindow(window, "workbench:containers-list", { list, unused, query });
+    },
+    counted(tally: Tally) {
+      this.tally = tally;
+    },
+    unusedShown() {
+      return this.listShown() && (this.list === "images" || this.list === "volumes");
+    },
+    allObjectsLabel() {
+      return unusedLabels(this.tally, this.list).all;
+    },
+    unusedLabel() {
+      return unusedLabels(this.tally, this.list).unused;
+    },
+    setUnused(unused: boolean) {
+      this.unused = unused;
+      this.tellList();
+    },
+    searchHint() {
+      return this.list === "containers"
+        ? "Filter containers by name, image, port or project"
+        : `Filter ${this.list} by name`;
     },
     note() {
       if (this.error !== "") return this.error;
@@ -264,15 +336,25 @@ export function wbContainers(history = loadHistory()) {
         engine: e.id,
         id: c.key,
         name: c.name,
-        host:
-          group === null
-            ? ""
-            : [projects.groupHostPrefix(group) + projects.groupLabel(group), h.daemonName]
-                .filter(Boolean)
-                .join(" "),
+        host: group === null ? "" : hostName(projects, group, h.daemonName),
         engineName: `${e.name} ${e.system}`,
       };
       tellSelected(this.selected);
+    },
+    /** The "⋯" of the row of a compose project: the whole project is its target. */
+    openMenu(this: AlpineMagics & { $el: HTMLElement }, h: HostView, e: EngineView, g: GroupView) {
+      if (e.id === null) return;
+      const { group, daemonName } = h;
+      const host = group === null ? "" : hostName(this.$store.projects, group, daemonName);
+      const target = {
+        kind: "project" as const,
+        daemon: h.key === "local" ? null : h.key,
+        engine: e.id,
+        id: g.name,
+        name: g.name,
+        place: [host, `${e.name} ${e.system}`].filter(Boolean).join(" · "),
+      };
+      sendWindow(window, "workbench:containers-menu", { target, anchor: this.$el });
     },
     deselect() {
       this.selected = null;

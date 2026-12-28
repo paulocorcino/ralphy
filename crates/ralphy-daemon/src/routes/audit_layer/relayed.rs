@@ -1,10 +1,10 @@
-//! Who asked, when another daemon relays an Engine verb or a shell in a container for
+//! Who asked, when another daemon relays an Engine verb or a console of an engine for
 //! one of its pages (ADR-0105 D11): the operator's rights, and the names in the line.
 
 use axum::http::HeaderMap;
 
 use super::verb_line::engine_event;
-use super::{console_event, ConsoleRecord, SocketAudit};
+use super::{console_event, ConsoleRecord, EngineNamed, SocketAudit};
 use crate::audit::{self, Actor, Event};
 use crate::device::DeviceId;
 use crate::peer::client::{ForPage, RELAYED_BY, RELAYED_DEVICE};
@@ -59,19 +59,19 @@ impl SocketAudit {
         (self.actor != Actor::Bearer).then(|| ForPage::new(self.device, own))
     }
 
-    /// Record an Engine verb: `target` is the engine and the container.
-    pub(crate) fn record_engine(&self, cmd: &Command, target: Option<(&str, &str)>) {
+    /// Record an Engine verb.
+    pub(crate) fn record_engine(&self, cmd: &Command, target: Option<EngineNamed>) {
         self.record_verb(self.engine_line(cmd, target));
     }
 
     /// Record an Engine verb that did not reach the peer `peer`, which has no line of it.
-    pub(crate) fn record_not_sent(&self, cmd: &Command, target: (&str, &str), peer: &str) {
+    pub(crate) fn record_not_sent(&self, cmd: &Command, target: EngineNamed, peer: &str) {
         let mut event = self.engine_line(cmd, Some(target));
         event.peer = Some(peer.to_owned());
         self.record_verb(event);
     }
 
-    fn engine_line(&self, cmd: &Command, target: Option<(&str, &str)>) -> Event {
+    fn engine_line(&self, cmd: &Command, target: Option<EngineNamed>) -> Event {
         let mut event = engine_event(cmd, target, self.device, self.actor, self.ip.clone());
         if let Some(relayed) = &self.relayed {
             relayed.name_in(&mut event);
@@ -79,9 +79,9 @@ impl SocketAudit {
         event
     }
 
-    /// Record a shell that did not reach its peer: `target` is the engine and the
-    /// container.
-    pub(crate) fn shell_not_sent(&self, record: &ConsoleRecord, target: (&str, &str)) {
+    /// Record a console of an engine that did not reach its peer: `target` is the engine,
+    /// and the container or the image.
+    pub(crate) fn engine_not_sent(&self, record: &ConsoleRecord, target: (&str, &str)) {
         let mut event = console_event(record, self.device, self.actor, self.ip.clone());
         event.engine = Some(audit::clip(target.0));
         event.target = Some(audit::clip(target.1));
@@ -90,7 +90,21 @@ impl SocketAudit {
 
     /// Record the launch of a shell in a container.
     pub(crate) fn container_shell(&self, record: &ConsoleRecord) {
+        self.record_of_engine(record, None);
+    }
+
+    /// Record the pull of an image: `target` is the engine and the name of the image,
+    /// which has no user name and no password by its grammar.
+    pub(crate) fn image_pull(&self, record: &ConsoleRecord, target: (&str, &str)) {
+        self.record_of_engine(record, Some(target));
+    }
+
+    fn record_of_engine(&self, record: &ConsoleRecord, target: Option<(&str, &str)>) {
         let mut event = console_event(record, self.device, self.actor, self.ip.clone());
+        if let Some((engine, named)) = target {
+            event.engine = Some(audit::clip(engine));
+            event.target = Some(audit::clip(named));
+        }
         if let Some(relayed) = &self.relayed {
             relayed.name_in(&mut event);
         }

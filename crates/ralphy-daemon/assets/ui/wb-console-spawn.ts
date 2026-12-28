@@ -384,7 +384,8 @@ export function createSpawn(deps: SpawnDeps) {
     return win._deskId;
   }
 
-  const shells = createEphemeral({ wins, budget, applyExtent, changed, toast, spawnWindow });
+  const onPage = { document, wins, budget, applyExtent, changed, toast, spawnWindow };
+  const shells = createEphemeral(onPage);
 
   return { spawnWindow, recordBirth, recordSession, deskOf, open, ...shells };
 }

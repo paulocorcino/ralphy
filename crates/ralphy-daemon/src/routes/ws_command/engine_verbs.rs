@@ -1,18 +1,20 @@
 //! The Engine verbs on the `spawn` channel and `POST /api/command` (ADR-0105
-//! D10, D12): start, stop or restart a container, or show its values. The daemon calls
-//! its own engine itself, and no repo is involved. The verb for a container of a peer is relayed to
-//! that peer, which never routes it again (D11).
+//! D10, D12): start, stop, restart or remove a container, show its values, or measure
+//! the volumes of an engine. The daemon calls its own engine itself, and no repo is involved.
+//! The verb for an engine of a peer is relayed to that peer, which never routes it again
+//! (D11).
 
+use ralphy_containers::{RemovalReport, RemovalTarget};
 use ralphy_wording::Failure;
 
 use super::CommandCtx;
 use crate::audit::Actor;
-use crate::containers::{with_engine_text, Containers, NotDone, Why};
-use crate::dispatch::{EngineAction, EngineTarget};
+use crate::containers::{with_engine_text, Containers, NotDone, ObjectId, Why};
+use crate::dispatch::{EngineAction, EngineTarget, EngineTask};
 use crate::peer::client::{self, ForPage, NoReply, SelfRef};
 use crate::peer::read_peer_store;
 use crate::protocol::Command;
-use crate::routes::audit_layer::SocketAudit;
+use crate::routes::audit_layer::{EngineNamed, SocketAudit};
 use crate::wording::failure_reply;
 use crate::DaemonFailure;
 
@@ -32,14 +34,14 @@ pub(super) async fn answer(
     if let Some(failure) = in_clear(action, ctx.secret_ok) {
         return not_served(cmd, who, failure);
     }
-    let Some(target) = EngineTarget::of(&cmd.payload) else {
+    let Some(target) = EngineTarget::of(action, &cmd.payload) else {
         return not_served(cmd, who, DaemonFailure::ContainersBadTarget);
     };
     match &target.daemon {
         Some(daemon) if Some(daemon) != ctx.daemon_id.as_ref() => {
             on_peer(ctx, cmd, (daemon, &target), who).await
         }
-        Some(_) | None => here(&ctx.containers, cmd, (&target, action), who).await,
+        Some(_) | None => here(&ctx.containers, cmd, &target, who).await,
     }
 }
 
@@ -48,7 +50,10 @@ pub(super) async fn answer(
 fn in_clear(action: EngineAction, secret_ok: bool) -> Option<DaemonFailure> {
     match action {
         EngineAction::Reveal if !secret_ok => Some(DaemonFailure::VaultSecretInClear),
-        EngineAction::Reveal | EngineAction::Operate(_) => None,
+        EngineAction::Reveal
+        | EngineAction::Operate(_)
+        | EngineAction::VolumeSizes
+        | EngineAction::Remove(_) => None,
     }
 }
 
@@ -66,31 +71,78 @@ pub(crate) async fn answer_a_relay(
     if let Some(failure) = in_clear(action, secret_ok) {
         return not_served(cmd, who, failure);
     }
-    let target = EngineTarget::of(&cmd.payload);
+    let target = EngineTarget::of(action, &cmd.payload);
     let target = target.filter(|target| target.daemon.is_none() || target.daemon.as_deref() == own);
     match target {
-        Some(target) => here(containers, cmd, (&target, action), who).await,
+        Some(target) => here(containers, cmd, &target, who).await,
         None => not_served(cmd, who, DaemonFailure::ContainersBadTarget),
     }
+}
+
+/// What the audit line says: the engine, what the verb is of, and what a removal takes.
+fn audited(containers: &Containers, target: &EngineTarget) -> EngineNamed {
+    let engine = target.engine.as_str();
+    let named = EngineNamed::new(engine, &target_name(containers, &target.task));
+    match &target.task {
+        EngineTask::Remove(of, items) => named.removing(of, items),
+        EngineTask::Operate(..) | EngineTask::Reveal(_) | EngineTask::VolumeSizes => named,
+    }
+}
+
+/// A container, by its name when the last list had it, a compose project, the ID of an
+/// image, or all volumes. The page says which tags an image has, so none is its name here.
+fn target_name(containers: &Containers, task: &EngineTask) -> String {
+    let named = |id: &ObjectId| {
+        let name = containers.name_of(id);
+        name.unwrap_or_else(|| id.as_str().to_owned())
+    };
+    match task {
+        EngineTask::Operate(_, id) | EngineTask::Reveal(id) => named(id),
+        EngineTask::Remove(target, _) => match target {
+            RemovalTarget::Container(id) => ObjectId::parse(id).map_or_default(|id| named(&id)),
+            RemovalTarget::Project(name) | RemovalTarget::Image(name) => name.clone(),
+        },
+        EngineTask::VolumeSizes => "volumes".to_owned(),
+    }
+}
+
+/// The reply of a removal: the report of the engine as it is.
+#[derive(serde::Serialize)]
+struct Removal {
+    status: &'static str,
+    #[serde(flatten)]
+    report: RemovalReport,
 }
 
 async fn here(
     containers: &Containers,
     cmd: &Command,
-    (EngineTarget { engine, id, .. }, action): (&EngineTarget, EngineAction),
+    target: &EngineTarget,
     who: &SocketAudit,
 ) -> serde_json::Value {
-    let name = containers.name_of(id);
-    let container = name.as_deref().unwrap_or(id.as_str());
-    who.record_engine(cmd, Some((engine.as_str(), container)));
-    let done = match action {
-        EngineAction::Operate(operation) => {
-            let done = containers.operate(engine, id, operation).await;
+    who.record_engine(cmd, Some(audited(containers, target)));
+    let EngineTarget { engine, task, .. } = target;
+    let done = match task {
+        EngineTask::Operate(operation, id) => {
+            let done = containers.operate(engine, id, *operation).await;
             done.map(|()| serde_json::json!({ "status": "ok" }))
         }
-        EngineAction::Reveal => {
+        EngineTask::Reveal(id) => {
             let values = containers.reveal(engine, id).await;
             values.map(|values| serde_json::json!({ "status": "ok", "values": values }))
+        }
+        EngineTask::VolumeSizes => {
+            let sizes = containers.volume_sizes(engine).await;
+            sizes.map(|sizes| serde_json::json!({ "status": "ok", "sizes": sizes }))
+        }
+        EngineTask::Remove(target, items) => {
+            let report = containers.remove(engine, target, items).await;
+            report.map(|report| {
+                serde_json::json!(Removal {
+                    status: "ok",
+                    report
+                })
+            })
         }
     };
     match done {
@@ -99,9 +151,10 @@ async fn here(
             why,
             text,
             left_stopped,
+            container,
         }) => {
-            let reply = failure_reply(&not_done_failure(why));
-            left_stopped_in(with_engine_text(reply, text.as_ref()), left_stopped)
+            let reply = with_engine_text(failure_reply(&not_done_failure(why)), text.as_ref());
+            with_container(left_stopped_in(reply, left_stopped), container)
         }
     }
 }
@@ -110,6 +163,14 @@ async fn here(
 fn left_stopped_in(mut reply: serde_json::Value, left_stopped: bool) -> serde_json::Value {
     if let Some(fields) = reply.as_object_mut().filter(|_| left_stopped) {
         fields.insert("left_stopped".to_owned(), true.into());
+    }
+    reply
+}
+
+/// `reply` of a removal that failed, with the container that could not be read.
+fn with_container(mut reply: serde_json::Value, container: Option<String>) -> serde_json::Value {
+    if let (Some(fields), Some(name)) = (reply.as_object_mut(), container) {
+        fields.insert("container".to_owned(), name.into());
     }
     reply
 }
@@ -138,7 +199,7 @@ async fn on_peer(
     match client::operate(peer, me, &relayed, &ForPage::new(who.device, own)).await {
         Ok(reply) => reply,
         Err(NoReply::NotSent(why)) => {
-            who.record_not_sent(cmd, (target.engine.as_str(), target.id.as_str()), daemon);
+            who.record_not_sent(cmd, audited(&ctx.containers, target), daemon);
             failure_reply(&DaemonFailure::ContainersNotSent.failure(&[("why", &why)]))
         }
         Err(NoReply::Unknown) => {
@@ -163,6 +224,8 @@ pub(crate) fn not_done_failure(why: Why) -> Failure {
         Why::NoContainer => plain(DaemonFailure::ContainersNoContainer),
         Why::PortInUse => plain(DaemonFailure::ContainersPortInUse),
         Why::TimedOut => plain(DaemonFailure::ContainersEngineLate),
+        Why::NothingSent => plain(DaemonFailure::ContainersNothingSent),
+        Why::RemovalRuns => plain(DaemonFailure::ContainersRemovalRuns),
         Why::NotReachable => plain(DaemonFailure::ContainersEngineNotReachable),
         Why::ProgramFailed => plain(DaemonFailure::ContainersProgramFailed),
         Why::RemovedAtStop => plain(DaemonFailure::ContainersRemovedAtStop),

@@ -120,6 +120,10 @@ pub enum DaemonFailure {
     ContainersPortInUse,
     /// The engine did not answer an operation in time.
     ContainersEngineLate,
+    /// An engine gave no answer before a removal sent anything that changes it.
+    ContainersNothingSent,
+    /// Another removal ran on the engine for the whole time of this one.
+    ContainersRemovalRuns,
     /// The engine gave no answer that can be read.
     ContainersEngineNotReachable,
     /// The engine answered an operation with an error status.
@@ -136,6 +140,10 @@ pub enum DaemonFailure {
     ContainersNoProgram,
     /// A shell was asked for in a container that has none.
     ContainersNoShell,
+    /// A pull was asked for with a text that is no image name.
+    ContainersBadImage,
+    /// A pull was asked for while the most pulls run.
+    ContainersTooManyPulls,
     /// An operation did not reach the peer of the container.
     ContainersNotSent,
     /// The peer got an operation, or may have, and gave no reply.
@@ -210,6 +218,8 @@ impl FailureSet for DaemonFailure {
             Self::ContainersNoContainer,
             Self::ContainersPortInUse,
             Self::ContainersEngineLate,
+            Self::ContainersNothingSent,
+            Self::ContainersRemovalRuns,
             Self::ContainersEngineNotReachable,
             Self::ContainersEngineRefused,
             Self::ContainersProgramFailed,
@@ -218,6 +228,8 @@ impl FailureSet for DaemonFailure {
             Self::ContainersDaemonStops,
             Self::ContainersNoProgram,
             Self::ContainersNoShell,
+            Self::ContainersBadImage,
+            Self::ContainersTooManyPulls,
             Self::ContainersNotSent,
             Self::ContainersResultUnknown,
             Self::SurveyBadOptions,
@@ -283,6 +295,8 @@ impl FailureSet for DaemonFailure {
             Self::ContainersNoContainer => "containers-no-container",
             Self::ContainersPortInUse => "containers-port-in-use",
             Self::ContainersEngineLate => "containers-engine-late",
+            Self::ContainersNothingSent => "containers-nothing-sent",
+            Self::ContainersRemovalRuns => "containers-removal-runs",
             Self::ContainersEngineNotReachable => "containers-engine-not-reachable",
             Self::ContainersEngineRefused => "containers-engine-refused",
             Self::ContainersProgramFailed => "containers-program-failed",
@@ -291,6 +305,8 @@ impl FailureSet for DaemonFailure {
             Self::ContainersDaemonStops => "containers-daemon-stops",
             Self::ContainersNoProgram => "containers-no-program",
             Self::ContainersNoShell => "containers-no-shell",
+            Self::ContainersBadImage => "containers-bad-image",
+            Self::ContainersTooManyPulls => "containers-too-many-pulls",
             Self::ContainersNotSent => "containers-not-sent",
             Self::ContainersResultUnknown => "containers-result-unknown",
             Self::SurveyBadOptions => "survey-bad-options",
@@ -356,12 +372,16 @@ impl FailureSet for DaemonFailure {
             | Self::ContainersNoContainer
             | Self::ContainersPortInUse
             | Self::ContainersEngineLate
+            | Self::ContainersNothingSent
+            | Self::ContainersRemovalRuns
             | Self::ContainersEngineNotReachable
             | Self::ContainersProgramFailed
             | Self::ContainersRemovedAtStop
             | Self::ContainersRemovalUnknown
             | Self::ContainersDaemonStops
             | Self::ContainersNoShell
+            | Self::ContainersBadImage
+            | Self::ContainersTooManyPulls
             | Self::SurveyBadOptions
             | Self::SurveySettingNotSaved
             | Self::AutomaticSleepBadOptions

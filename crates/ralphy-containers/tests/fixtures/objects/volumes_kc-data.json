@@ -1,0 +1,15 @@
+{
+  "Name": "kc-data",
+  "Driver": "local",
+  "Mountpoint": "/var/lib/docker/volumes/kc-data/_data",
+  "CreatedAt": "2026-11-02T10:00:00Z",
+  "Labels": {
+    "owner": "forbidden-label"
+  },
+  "Options": {
+    "type": "cifs",
+    "device": "//forbidden-host/share",
+    "o": "username=forbidden-user,password=forbidden-password"
+  },
+  "Scope": "local"
+}

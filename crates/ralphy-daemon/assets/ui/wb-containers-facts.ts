@@ -26,6 +26,12 @@ const SOON_S = 10;
 /** `logs`: the row has a button that opens the log. */
 export type Fact = { label: string; text: string; logs: boolean };
 
+/** The size of a volume, an image or one of its layers, which can be of some bytes. */
+export const sizeText = (bytes: number | null) => {
+  if (bytes === null) return DASH;
+  return bytes < 1024 ? `${bytes} B` : memorySize(bytes);
+};
+
 export const word = (text: string) => text.slice(0, 1).toUpperCase() + text.slice(1);
 
 const when = (seconds: number | null) => (seconds === null ? "" : fullTime(seconds * 1000));
@@ -37,7 +43,9 @@ export const sameContainer = (a: Selection | null, b: Selection | null) =>
 
 export const keyOf = ({ daemon, engine, id }: Selection) => `${daemon ?? ""}/${engine}/${id}`;
 
-export function queryOf({ daemon, engine, id }: Selection): Record<string, string> {
+type Asked = Pick<Selection, "daemon" | "engine" | "id">;
+
+export function queryOf({ daemon, engine, id }: Asked): Record<string, string> {
   return daemon === null ? { engine, id } : { daemon, engine, id };
 }
 

@@ -118,7 +118,7 @@ class Objects:
 
 def pick(page, name):
     """Select the container `name`; on a phone, go back to the list first."""
-    close = page.locator(".containers-detail-close")
+    close = page.locator(".containers-detail .containers-detail-close")
     if page.viewport_size["width"] < 700 and close.is_visible():
         close.click()
     page.locator(f".container-row:has(.container-name:text-is('{name}'))").first.click()

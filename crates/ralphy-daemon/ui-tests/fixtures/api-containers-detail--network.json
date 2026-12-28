@@ -1,0 +1,76 @@
+{
+  "daemon": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+  "engine": "11111111-2222-4333-8444-555555555555",
+  "id": "7777777777777777777777777777777777777777777777777777777777777777",
+  "network": {
+    "compose": {
+      "project": "shop",
+      "service": null
+    },
+    "containers": [
+      {
+        "address": null,
+        "aliases": [],
+        "id": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "name": "restore",
+        "ports": [],
+        "state": "exited"
+      },
+      {
+        "address": "172.20.0.3",
+        "aliases": [
+          "api"
+        ],
+        "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "name": "shop-api-1",
+        "ports": [],
+        "state": "running"
+      },
+      {
+        "address": "172.20.0.2",
+        "aliases": [
+          "db",
+          "shop-db-1"
+        ],
+        "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "name": "shop-db-1",
+        "ports": [
+          {
+            "ip": null,
+            "private": 5432,
+            "protocol": "tcp",
+            "public": null
+          }
+        ],
+        "state": "running"
+      }
+    ],
+    "created": 1793613600,
+    "driver": "bridge",
+    "gateway": "172.20.0.1",
+    "id": "7777777777777777777777777777777777777777777777777777777777777777",
+    "internal": false,
+    "ipv6": false,
+    "labels": [
+      {
+        "key": "com.docker.compose.project",
+        "value": {
+          "masked": true
+        }
+      },
+      {
+        "key": "note",
+        "value": {
+          "masked": true
+        }
+      }
+    ],
+    "name": "shop_default",
+    "scope": "local",
+    "subnets": [
+      "172.20.0.0/16"
+    ],
+    "truncated": false
+  },
+  "state": "ready"
+}

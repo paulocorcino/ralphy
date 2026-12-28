@@ -98,10 +98,7 @@ impl Verb {
             | Verb::HostAdd
             | Verb::HostInstall
             | Verb::HostRemove => EffectClass::Spawn,
-            Verb::EngineContainerStart
-            | Verb::EngineContainerStop
-            | Verb::EngineContainerRestart
-            | Verb::EngineContainerReveal => EffectClass::Engine,
+            Verb::Engine(_) => EffectClass::Engine,
         }
     }
 

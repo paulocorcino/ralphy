@@ -1,0 +1,154 @@
+{
+  "daemons": [
+    {
+      "daemon": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      "engines": [
+        {
+          "containers": [],
+          "cpus": 12,
+          "experimental": false,
+          "id": "11111111-2222-4333-8444-555555555555",
+          "kind": "wsl-containers",
+          "limited": false,
+          "memory": 16729772032,
+          "more": 0,
+          "networks": [
+            {
+              "containers": [
+                {
+                  "id": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                  "name": "restore",
+                  "state": "exited",
+                  "status": "Exited (0) 2 days ago"
+                },
+                {
+                  "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                  "name": "shop-api-1",
+                  "state": "running",
+                  "status": "Up 2 hours"
+                },
+                {
+                  "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "name": "shop-db-1",
+                  "state": "running",
+                  "status": "Up 2 hours"
+                }
+              ],
+              "driver": "bridge",
+              "id": "7777777777777777777777777777777777777777777777777777777777777777",
+              "name": "shop_default",
+              "project": "shop",
+              "subnets": [
+                "172.20.0.0/16"
+              ]
+            },
+            {
+              "containers": [
+                {
+                  "id": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+                  "name": "keycloak",
+                  "state": "running",
+                  "status": "Up 2 hours"
+                }
+              ],
+              "driver": "bridge",
+              "id": "8888888888888888888888888888888888888888888888888888888888888888",
+              "name": "lab",
+              "project": null,
+              "subnets": [
+                "10.89.0.0/24"
+              ]
+            },
+            {
+              "containers": [],
+              "driver": "host",
+              "id": "9999999999999999999999999999999999999999999999999999999999999999",
+              "name": "host",
+              "project": null,
+              "subnets": []
+            }
+          ],
+          "runs_here": true,
+          "state": "ready",
+          "version": "25.0.3"
+        }
+      ],
+      "state": "on"
+    },
+    {
+      "daemon": "01ARZ3NDEKTSV4RRFFQ69G5FB1",
+      "engines": [
+        {
+          "containers": [],
+          "cpus": 12,
+          "experimental": false,
+          "id": "11111111-2222-4333-8444-555555555555",
+          "kind": "wsl-containers",
+          "limited": false,
+          "memory": 16729772032,
+          "more": 0,
+          "networks": [
+            {
+              "containers": [
+                {
+                  "id": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                  "name": "restore",
+                  "state": "exited",
+                  "status": "Exited (0) 2 days ago"
+                },
+                {
+                  "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                  "name": "shop-api-1",
+                  "state": "running",
+                  "status": "Up 2 hours"
+                },
+                {
+                  "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "name": "shop-db-1",
+                  "state": "running",
+                  "status": "Up 2 hours"
+                }
+              ],
+              "driver": "bridge",
+              "id": "7777777777777777777777777777777777777777777777777777777777777777",
+              "name": "shop_default",
+              "project": "shop",
+              "subnets": [
+                "172.20.0.0/16"
+              ]
+            },
+            {
+              "containers": [
+                {
+                  "id": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+                  "name": "keycloak",
+                  "state": "running",
+                  "status": "Up 2 hours"
+                }
+              ],
+              "driver": "bridge",
+              "id": "8888888888888888888888888888888888888888888888888888888888888888",
+              "name": "lab",
+              "project": null,
+              "subnets": [
+                "10.89.0.0/24"
+              ]
+            },
+            {
+              "containers": [],
+              "driver": "host",
+              "id": "9999999999999999999999999999999999999999999999999999999999999999",
+              "name": "host",
+              "project": null,
+              "subnets": []
+            }
+          ],
+          "runs_here": true,
+          "state": "ready",
+          "version": "25.0.3"
+        }
+      ],
+      "state": "on"
+    }
+  ]
+}

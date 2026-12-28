@@ -1,17 +1,20 @@
 /* ---------------------------------------------------------------------------
-   The ephemeral console (ADR-0105 D15): a shell in a container. It is a free
-   console in a tab of its own, and it ends when the tab closes. The desk never
+   The ephemeral console (ADR-0105 D15): a shell in a container, or the pull of an
+   image. It is a free console in a tab of its own, and it ends when the tab closes. The desk never
    keeps it: `isEphemeral` is the one test, and every reader of the session list
    and every writer of a desk record asks it.
 
-   `createEphemeral(deps)` opens a shell, and shows again one that still runs when
-   the page loads. The tab carries `end`, which `closeTab` of the store `tabs`
-   calls. `createSpawn` (`wb-console-spawn.ts`) builds it.
+   `createEphemeral(deps)` opens a shell, hears `workbench:containers-pull` from the
+   time the consoles boot, and shows again a console that still runs when the page
+   loads. When a pull ends, `workbench:containers-operated` makes the lists be read
+   again. The tab carries `end`, which `closeTab` of the store `tabs` calls.
+   `createSpawn` (`wb-console-spawn.ts`) builds it.
    --------------------------------------------------------------------------- */
 import { closeOnDaemon } from "./wb-console-close.ts";
 import { consoleTab, consoleTabId } from "./wb-console-tabs.ts";
 import { takeOffStage } from "./wb-console-take-down.ts";
 import type { TakeDownDeps } from "./wb-console-take-down.ts";
+import { sendWindow } from "./wb-events.ts";
 import { WBFail } from "./wb-fail.ts";
 import { drawMoreDetail } from "./wb-more-detail.ts";
 import { WBWindowState } from "./wb-window-state.ts";
@@ -22,11 +25,14 @@ const { sessionIdOf, watchingOf } = WBWindowState;
 
 const NOTE = "Not saved · closes with the tab";
 const MAY_STILL_RUN = "The shell may still run in the container.";
-const NOT_ENDED = "Could not close the shell. It ends by itself in 15 minutes.";
+const NOT_ENDED: Record<Kind, string> = {
+  shell: "Could not close the shell. It ends by itself in 15 minutes.",
+  pull: "Could not close the pull. It ends by itself in 15 minutes.",
+};
 // A tab gives the window its box, so the window has none of its own.
 const NO_BOX = { left: 0, top: 0, width: 0, height: 0 };
 
-/** Whether a session, or the window or the record of one, is a shell in a container. */
+/** Whether a session, or the window or the record of one, is of this kind. */
 export function isEphemeral(of: { ephemeral?: boolean; _ephemeral?: boolean }): boolean {
   return of.ephemeral === true || of._ephemeral === true;
 }
@@ -40,7 +46,16 @@ export type ShellTarget = {
   name: string;
 };
 
+/** The image to pull, and the engine that gets it: the `detail` of
+ * `workbench:containers-pull`. */
+export type PullTarget = { daemon: string | null; engine: string; reference: string };
+
+/** What runs in the console. */
+type Kind = "shell" | "pull";
+
 export type EphemeralDeps = TakeDownDeps & {
+  /** Where `workbench:containers-pull` is heard. */
+  document: Document;
   changed: () => void;
   toast: (opts: { text: string }) => void;
   spawnWindow: (
@@ -80,7 +95,7 @@ function showEngineText(win: ConsoleWin, refusal: string | null, engineText: str
 }
 
 export function createEphemeral(deps: EphemeralDeps) {
-  const { wins, changed, toast, spawnWindow } = deps;
+  const { document: page, wins, changed, toast, spawnWindow } = deps;
 
   function remove(win: ConsoleWin) {
     win._term?.dispose("window-closed");
@@ -91,47 +106,46 @@ export function createEphemeral(deps: EphemeralDeps) {
 
   // The tab closed. A shell that another page drives keeps running, as a console
   // does; one that the daemon has not announced ends when it does.
-  function end(win: ConsoleWin) {
+  function end(win: ConsoleWin, kind: Kind) {
     win._ending = true;
     const over = win.classList.contains("ended") || watchingOf(win);
     const id = sessionIdOf(win);
     if (!over && id === null) return;
     if (!over && id !== null) {
       void closeOnDaemon(win, id).then((closed) => {
-        if (!closed) toast({ text: NOT_ENDED });
+        if (!closed) toast({ text: NOT_ENDED[kind] });
         return null;
       });
     }
     remove(win);
   }
 
-  function spawn(asked: TerminalOpts, carry: SpawnCarry) {
+  function spawn(kind: Kind, asked: TerminalOpts, carry: SpawnCarry) {
     const late = () => {
-      if (win._ending) end(win);
+      if (win._ending) end(win, kind);
     };
     const onEnded: TerminalOpts["onEnded"] = (_announced, refusal, facts) => {
       showEngineText(win, refusal, facts?.engineText ?? "");
+      if (kind === "pull") sendWindow(window, "workbench:containers-operated");
       late();
     };
     const wired = { ...asked, onSession: late, onEnded };
     const shell = { ...carry, ephemeral: true, kind: "console", rect: NO_BOX };
     const win: ConsoleWin = spawnWindow(wired, "shell", asked.repo ?? undefined, shell);
     dress(win);
-    const title = `${carry.consoleName ?? ""} · shell`;
+    const title = `${carry.consoleName ?? ""} · ${kind}`;
     const tab = consoleTab(consoleTabId(win._deskId), win._deskId, title, [[win._deskId]]);
     tabs().addTab({
       ...tab,
       end: () => {
-        end(win);
+        end(win, kind);
       },
     });
     return { win, tab: tab.id };
   }
 
-  /** Open a shell, and bring its tab to the front. */
-  function openShell({ daemon, engine, container, name }: ShellTarget) {
-    const asked = { console: true, engineShell: { engine, container }, daemon };
-    const { win, tab } = spawn(asked, { consoleName: name });
+  function openInFront(kind: Kind, asked: TerminalOpts, name: string) {
+    const { win, tab } = spawn(kind, asked, { consoleName: name });
     tabs().activate(tab);
     // After the store put the window into its tab.
     void window.Alpine.nextTick(() => {
@@ -139,17 +153,38 @@ export function createEphemeral(deps: EphemeralDeps) {
     });
   }
 
-  /** Show the shell `session`, which ran before this page: a tab, not in front. */
+  /** Open a shell, and bring its tab to the front. */
+  function openShell({ daemon, engine, container, name }: ShellTarget) {
+    const asked = { console: true, engineShell: { engine, container }, daemon };
+    openInFront("shell", asked, name);
+  }
+
+  /** Pull an image in a console, and bring its tab to the front. */
+  function openPull({ daemon, engine, reference }: PullTarget) {
+    const asked = { console: true, enginePull: { engine, reference }, daemon };
+    openInFront("pull", asked, reference);
+  }
+
+  /** Show the shell or the pull `session`, which ran before this page: a tab, not in
+   * front. */
   function showShell(session: HostedSession) {
     const { id, repo, daemon_id: daemonId, environment } = session;
     const same = (win: ConsoleWin) => sessionIdOf(win) === id && win._deskDaemonId === daemonId;
     if ([...wins].some((win) => isEphemeral(win) && same(win))) return;
     spawn(
+      session.agent === "pull" ? "pull" : "shell",
       { id, repo, daemon: daemonId },
       { consoleName: session.name ?? "", daemonId, environment },
     );
     tabs().placeConsoleTabs();
   }
 
-  return { openShell, showShell };
+  // The dialog of the pull is a component: it says what to pull as an event.
+  function hearPulls() {
+    page.addEventListener("workbench:containers-pull", (e) => {
+      openPull(e.detail);
+    });
+  }
+
+  return { openShell, showShell, hearPulls };
 }

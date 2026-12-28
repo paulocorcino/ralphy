@@ -1,0 +1,25 @@
+{
+  "Id": "7777777777777777777777777777777777777777777777777777777777777777",
+  "Name": "shop_default",
+  "Driver": "bridge",
+  "Scope": "local",
+  "Created": "2026-11-02T10:00:00Z",
+  "Internal": false,
+  "EnableIPv6": false,
+  "IPAM": {
+    "Driver": "default",
+    "Config": [
+      {
+        "Subnet": "172.20.0.0/16",
+        "Gateway": "172.20.0.1"
+      }
+    ]
+  },
+  "Options": {
+    "com.docker.network.driver.opt": "forbidden-option"
+  },
+  "Labels": {
+    "com.docker.compose.project": "shop",
+    "note": "forbidden-label"
+  }
+}

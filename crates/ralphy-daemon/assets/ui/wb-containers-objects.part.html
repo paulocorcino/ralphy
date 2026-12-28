@@ -1,0 +1,55 @@
+        <div class="containers-object-list" x-data="wbContainersObjects" x-show="shown()" :class="listClass()"
+             @workbench:containers-list.window="show($event.detail)"
+             @workbench:containers-listed.window="listed()"
+             @workbench:containers-operated.window="operated()"
+             @workbench:containers-object-deselect.window="deselect()">
+          <p class="containers-note containers-object-note" x-show="note()" x-text="note()"></p>
+          <div class="containers-object-bar" x-show="pullShown()">
+            <button type="button" class="btn containers-pull-image" @click="openPull()">
+              <i class="bi bi-cloud-download" aria-hidden="true"></i> Pull image</button>
+          </div>
+          <div class="containers-object-head" aria-hidden="true">
+            <template x-for="h in heads()" :key="h.text"><span :class="h.classes" x-text="h.text"></span></template>
+          </div>
+          <template x-for="s in sections()" :key="s.key">
+            <div class="containers-object-section">
+              <div class="env-group">
+                <span class="os-icon" aria-hidden="true">
+                  <i class="bi bi-windows" x-show="$store.projects.osOf(s.group) === 'windows'"></i>
+                  <i class="bi bi-apple" x-show="$store.projects.osOf(s.group) === 'macos'"></i>
+                  <svg x-show="$store.projects.osOf(s.group) === 'linux'"><use href="#os-linux"></use></svg>
+                  <span x-show="$store.projects.osOf(s.group) === 'other'"><svg x-icon="'monitor'"></svg></span>
+                </span>
+                <span class="env-label"><span class="env-host" x-text="$store.projects.groupHostPrefix(s.group)"></span><span class="env-os" x-text="$store.projects.groupLabel(s.group)"></span></span>
+                <span class="env-daemon" x-show="s.daemonName" x-text="s.daemonName"></span>
+                <span class="containers-count" x-text="s.title"></span>
+              </div>
+              <div class="more-line engine-said" x-show="s.reason">
+                <p class="containers-reason containers-object-reason" x-text="s.reason"></p>
+                <span class="more-detail" x-effect="more($el, s.engineText)"></span>
+              </div>
+              <template x-for="r in s.rows" :key="r.key">
+                <button type="button" class="containers-object-row" :class="rowClass(s, r)" @click="select(s, r)">
+                  <span class="containers-object-name" :class="r.tone" x-text="r.name" :title="r.title"></span>
+                  <template x-for="c in r.cells" :key="c.key">
+                    <span class="containers-object-cell" :class="c.classes">
+                      <span class="containers-object-text" x-text="c.text"></span>
+                      <template x-for="chip in c.chips" :key="chip.key"><span class="chip" x-text="chip.text"></span></template>
+                    </span>
+                  </template>
+                </button>
+              </template>
+            </div>
+          </template>
+          <div class="containers-measure" x-show="measurable()">
+            <span class="containers-measure-note" x-text="measureNote()"></span>
+            <button type="button" class="btn containers-measure-sizes" :disabled="isMeasuring()" @click="measure()">
+              <i class="bi bi-rulers" aria-hidden="true"></i> Measure sizes</button>
+          </div>
+          <template x-for="f in failures" :key="f.key">
+            <div class="more-line engine-said">
+              <p class="containers-reason containers-measure-error" role="alert" x-text="f.cause"></p>
+              <span class="more-detail" x-effect="more($el, f.engineText)"></span>
+            </div>
+          </template>
+        </div>

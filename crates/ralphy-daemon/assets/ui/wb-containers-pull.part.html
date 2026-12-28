@@ -1,0 +1,34 @@
+    <div class="containers-pull" x-data="wbContainersPull"
+         @workbench:containers-pull-open.window="openDialog()"
+         @workbench:containers-listed.window="listed($event.detail)">
+    <div class="modal-scrim" x-cloak x-bind="$store.modals.scrim('pullOpen', () => close())">
+      <div class="modal containers-pull-modal" role="dialog" aria-modal="true" aria-label="Pull an image">
+        <div class="modal-head">
+          <i class="bi bi-cloud-download"></i>
+          <span class="modal-title">Pull an image</span>
+          <span class="spacer"></span>
+          <button class="modal-x" @click="close()" title="Close"><i class="bi bi-x-lg"></i></button>
+        </div>
+        <div class="containers-pull-body">
+          <label class="containers-pull-field">Image
+            <input class="text-field containers-pull-reference" type="text" x-ref="pullReference" x-model="reference"
+                   @keydown.enter="pull()" autocomplete="off" autocapitalize="off" spellcheck="false"
+                   placeholder="For example ghcr.io/owner/app:1.0" />
+          </label>
+          <p class="containers-pull-valid" role="status" x-show="valid()"><i class="bi bi-check-lg" aria-hidden="true"></i> A valid image name.</p>
+          <p class="containers-pull-refused" role="alert" x-show="refused()">This is not the name of an image.</p>
+          <label class="containers-pull-field" x-show="severalEngines()">Engine
+            <select class="text-field containers-pull-engine" :value="pickedKey()" @change="pick($event.target.value)">
+              <template x-for="e in engines()" :key="e.key"><option :value="e.key" x-text="e.label"></option></template>
+            </select>
+          </label>
+          <p class="containers-pull-missing" role="status" x-show="missing()" x-text="missing()"></p>
+          <p class="containers-pull-hint">A console runs the pull with your registry logins.</p>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn" @click="close()">Cancel</button>
+          <button type="button" class="btn accent containers-pull-go" :disabled="pullOff()" @click="pull()">Pull</button>
+        </div>
+      </div>
+    </div>
+    </div>

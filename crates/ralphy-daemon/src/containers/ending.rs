@@ -29,15 +29,19 @@ impl Ending {
         *self.stop.borrow()
     }
 
+    /// Ends when the stop begins, and never when nothing can ask for one any more.
+    pub(super) async fn begun(&mut self) {
+        if self.stop.wait_for(|stop| *stop).await.is_err() {
+            std::future::pending::<()>().await;
+        }
+    }
+
     /// What `operation` gives. `None` when it still ran [`CONTAINERS_WAIT`] after the stop
     /// began: it is dropped then, and its program ends with it.
     pub(super) async fn or_cut<T>(mut self, operation: impl Future<Output = T>) -> Option<T> {
         let _running = self.running.hold();
         let cut = async {
-            if self.stop.wait_for(|stop| *stop).await.is_err() {
-                // Nothing can ask for a stop any more.
-                std::future::pending::<()>().await;
-            }
+            self.begun().await;
             tokio::time::sleep(CONTAINERS_WAIT).await;
         };
         tokio::select! {

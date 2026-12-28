@@ -67,6 +67,12 @@ async fn cut_restart(lines: Lines) {
     );
     let failure = reply.pointer("/failure/code");
     assert_eq!(failure, Some(&json!("containers-engine-late")), "{reply}");
+    let left_stopped = reply.pointer("/left_stopped");
+    assert_eq!(
+        left_stopped,
+        Some(&json!(true)),
+        "its stop was done: {reply}"
+    );
     let text = lines.text();
     let cut: Vec<&str> = text.lines().filter(|line| line.contains("cut")).collect();
     assert_eq!(cut.len(), 1, "one line for the cut restart: {text}");

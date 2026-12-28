@@ -1,10 +1,11 @@
 //! The networks of a container, and the containers it reaches on each of them.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
-use bollard::models::{ContainerSummary, EndpointSettings, Network};
+use bollard::models::{ContainerInspectResponse, ContainerSummary, EndpointSettings, Network};
 use serde::Serialize;
 
+use crate::aliases::{names_of, Aliases};
 use crate::shown::own_name;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -29,13 +30,33 @@ pub struct Neighbor {
     pub aliases: Vec<String>,
 }
 
+/// The networks of a container, by name.
+pub(crate) fn own_networks(
+    inspected: &ContainerInspectResponse,
+) -> HashMap<String, EndpointSettings> {
+    let settings = inspected.network_settings.as_ref();
+    let networks = settings.and_then(|settings| settings.networks.clone());
+    networks.unwrap_or_default()
+}
+
+/// The containers of `listed` that the container `id` reaches on its networks `own`.
+pub(crate) fn neighbor_ids(
+    id: &str,
+    own: HashMap<String, EndpointSettings>,
+    listed: &[ContainerSummary],
+) -> BTreeSet<String> {
+    let found = networks(id, own, &[], (listed, &Aliases::new()));
+    let neighbors = found.into_iter().flat_map(|network| network.neighbors);
+    neighbors.map(|neighbor| neighbor.id).collect()
+}
+
 /// The networks `own` of the container `id`, by name. `every` are the networks of the
-/// engine, and `listed` its containers.
+/// engine, `listed` its containers, and `named` the aliases of those.
 pub(super) fn networks(
     id: &str,
     own: HashMap<String, EndpointSettings>,
     every: &[Network],
-    listed: &[ContainerSummary],
+    (listed, named): (&[ContainerSummary], &Aliases),
 ) -> Vec<ContainerNetwork> {
     let network = |(name, own): (String, EndpointSettings)| {
         let id_of = own.network_id.as_deref().filter(|id| !id.is_empty());
@@ -47,8 +68,8 @@ pub(super) fn networks(
             driver: same.next().and_then(|one| one.driver.clone()),
             address: address(&own),
             gateway: given(own.gateway.as_ref()).or_else(|| given(own.ipv6_gateway.as_ref())),
-            aliases: aliases(&own),
-            neighbors: neighbors(id, (&name, &own), listed),
+            aliases: names_of(&own),
+            neighbors: neighbors(id, (&name, &own), (listed, named)),
             name,
         }
     };
@@ -60,7 +81,7 @@ pub(super) fn networks(
 fn neighbors(
     id: &str,
     (name, own): (&str, &EndpointSettings),
-    listed: &[ContainerSummary],
+    (listed, named): (&[ContainerSummary], &Aliases),
 ) -> Vec<Neighbor> {
     let neighbor = |one: &ContainerSummary| {
         let other = one.id.as_ref().filter(|other| *other != id)?;
@@ -77,7 +98,11 @@ fn neighbors(
             id: other.clone(),
             name: one.names.as_deref().and_then(own_name),
             address: address(there)?,
-            aliases: aliases(there),
+            aliases: named
+                .get(other)
+                .and_then(|networks| networks.get(name))
+                .cloned()
+                .unwrap_or_else(|| names_of(there)),
         })
     };
     let mut neighbors: Vec<Neighbor> = listed.iter().filter_map(neighbor).collect();
@@ -92,11 +117,4 @@ fn address(endpoint: &EndpointSettings) -> Option<String> {
 /// The engine writes an empty text for what is not there.
 fn given(text: Option<&String>) -> Option<String> {
     text.filter(|text| !text.is_empty()).cloned()
-}
-
-fn aliases(endpoint: &EndpointSettings) -> Vec<String> {
-    let mut aliases = endpoint.aliases.clone().unwrap_or_default();
-    aliases.sort();
-    aliases.dedup();
-    aliases
 }

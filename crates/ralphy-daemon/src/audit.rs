@@ -339,7 +339,7 @@ pub(crate) mod logins;
 pub(crate) mod normalize;
 pub(crate) mod read;
 mod server;
-pub(crate) use event::{Actor, Event, EventKind, LoginFailure};
+pub(crate) use event::{Actor, Event, EventKind, LoginFailure, RemovedCounts};
 pub(crate) use server::{clip, ServerFacts};
 
 #[cfg(test)]

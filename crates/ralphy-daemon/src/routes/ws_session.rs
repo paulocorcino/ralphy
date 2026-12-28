@@ -13,6 +13,7 @@ mod console_launch;
 mod join;
 mod outbound;
 mod peer_console;
+mod pull;
 mod reattach;
 mod refuse;
 mod relay;
@@ -58,6 +59,9 @@ pub(crate) struct SessionQuery {
     /// The container of a `console: 1` launch that is a shell in a container
     /// (ADR-0105 D15). Ignored on every other path.
     pub(crate) engine_shell: Option<EngineShell>,
+    /// The image of a `console: 1` launch that is a pull (ADR-0105 D15). Ignored on
+    /// every other path.
+    pub(crate) engine_pull: Option<EnginePull>,
     /// The browser tab's holder id, on a launch or a writer reattach: a
     /// reattach naming the holder that claimed the slot reclaims it without
     /// `takeover` (ADR-0051 §9 amendment 2026-09-22). Ignored on `watch: 1`.
@@ -106,6 +110,13 @@ pub(crate) struct SessionQuery {
 pub(crate) struct EngineShell {
     engine: String,
     container: String,
+}
+
+/// The image to pull into an engine. The daemon makes the command line.
+#[derive(Clone, serde::Deserialize)]
+pub(crate) struct EnginePull {
+    engine: String,
+    reference: String,
 }
 
 /// The shape of a `holder` and of a `record`: 1–64 ASCII letters, digits, `-`

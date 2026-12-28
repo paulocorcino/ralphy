@@ -15,7 +15,7 @@ import { component } from "./wb-alpine.ts";
 import type { AlpineMagics } from "./wb-alpine.ts";
 import { apiFetch } from "./wb-api.ts";
 import type { DetailView } from "./wb-containers-detail.ts";
-import { keyOf, noticeOf, queryOf, READING, UNREAD } from "./wb-containers-facts.ts";
+import { keyOf, sizeText, noticeOf, queryOf, READING, UNREAD } from "./wb-containers-facts.ts";
 import { networkRows, publishedPorts, reachesOf, withRunning } from "./wb-containers-network.ts";
 import type { PublishedPort } from "./wb-containers-network.ts";
 import type {
@@ -28,8 +28,6 @@ import type {
 } from "./wb-containers-wire.d.ts";
 import type { Selection } from "./wb-containers.ts";
 import { classify } from "./wb-file-paths.ts";
-import { memorySize } from "./wb-machine-load.ts";
-import { DASH } from "./wb-machine-reason.ts";
 import { drawMoreDetail } from "./wb-more-detail.ts";
 import { copyText } from "./wb-port-action.ts";
 
@@ -125,11 +123,6 @@ function originReader() {
   };
 }
 
-const layerSize = (bytes: number | null) => {
-  if (bytes === null) return DASH;
-  return bytes < 1024 ? `${bytes} B` : memorySize(bytes);
-};
-
 const counted = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
 const CHANGES: Record<FileChange["kind"], { kind: string; tone: string }> = {
@@ -159,19 +152,22 @@ function composeRowsOf(origin: OriginFacts, nameOf: (repo: string) => string) {
 type Origin = Reader;
 type Shell = Origin & AlpineMagics;
 
+/** What opens a file of a project: the daemon that answered, and whether it is the page's. */
+export type Opener = AlpineMagics & { target: { daemon: string | null } | null; local: boolean };
+
 // The ref of a project of the daemon that answered: a peer's has its composite key.
-function refOf({ target, local }: Origin, repo: string): string {
+function refOf({ target, local }: Opener, repo: string): string {
   const daemon = target?.daemon ?? "";
   return local || daemon === "" ? repo : `${daemon}/${repo}`;
 }
 
-function projectName(shell: Shell, repo: string): string {
+export function projectName(shell: Opener, repo: string): string {
   const ref = refOf(shell, repo);
   const { projects } = shell.$store;
   return projects.projects.find((p) => projects.repoRef(p) === ref)?.name ?? repo;
 }
 
-function openFile(shell: Shell, file: ProjectFile | undefined) {
+export function openFile(shell: Opener, file: ProjectFile | undefined) {
   if (shell.target === null || file === undefined) return;
   const title = file.path.slice(file.path.lastIndexOf("/") + 1);
   const project = refOf(shell, file.repo);
@@ -252,7 +248,7 @@ export function wbContainersOrigin() {
       return (this.origin?.layers ?? []).map(({ text, size }, key) => ({
         key,
         text,
-        size: layerSize(size),
+        size: sizeText(size),
       }));
     },
     imageName(this: Origin) {
@@ -261,7 +257,7 @@ export function wbContainersOrigin() {
     imageFacts(this: Origin) {
       const layers = this.origin?.layers ?? [];
       const size = layers.reduce((sum, layer) => sum + (layer.size ?? 0), 0);
-      return `${layerSize(size)} · ${counted(layers.length, "layer")}`;
+      return `${sizeText(size)} · ${counted(layers.length, "layer")}`;
     },
     run(this: Origin) {
       return this.origin?.run ?? "";

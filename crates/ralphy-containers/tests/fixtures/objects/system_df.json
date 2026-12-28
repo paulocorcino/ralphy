@@ -1,0 +1,35 @@
+{
+  "LayersSize": 0,
+  "Volumes": [
+    {
+      "Name": "shop_data",
+      "Driver": "",
+      "Mountpoint": "",
+      "Options": null,
+      "UsageData": {
+        "RefCount": 1,
+        "Size": 1400000000
+      }
+    },
+    {
+      "Name": "kc-data",
+      "Driver": "",
+      "Mountpoint": "",
+      "Options": null,
+      "UsageData": {
+        "RefCount": 1,
+        "Size": 310000000
+      }
+    },
+    {
+      "Name": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "Driver": "",
+      "Mountpoint": "",
+      "Options": null,
+      "UsageData": {
+        "RefCount": 1,
+        "Size": -1
+      }
+    }
+  ]
+}

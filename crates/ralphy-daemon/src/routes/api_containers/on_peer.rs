@@ -10,7 +10,8 @@ use serde::de::IgnoredAny;
 use tokio::time::Instant;
 
 use super::hosts::{Host, HostState};
-use super::{DetailQuery, Part};
+use super::DetailQuery;
+use crate::containers::{ListKind, TargetKind};
 use crate::peer::client::{self, PeerStatus, SelfRef};
 use crate::peer::{read_peer_store, PeerDescriptor};
 use crate::routes::encode_query_value;
@@ -40,15 +41,16 @@ struct PeerReply {
 impl Peers {
     /// The row of each peer, also of one that did not answer. The answers are not
     /// kept as those of `PeerJoin` are: a page reads again because a list changed.
-    pub(super) async fn hosts(&self, fresh: bool, device: &str) -> Vec<Host> {
-        let path = if fresh {
-            "/api/containers?local=1&fresh=1"
-        } else {
-            "/api/containers?local=1"
-        };
+    pub(super) async fn hosts(
+        &self,
+        (fresh, what): (bool, Option<ListKind>),
+        device: &str,
+    ) -> Vec<Host> {
+        let fresh = if fresh { "&fresh=1" } else { "" };
+        let path = format!("/api/containers?local=1{fresh}{}", kind_query(what));
         let (peers, _rejected) = read_peer_store(self.store.clone()).await;
         join_all(peers.iter().map(async |peer| {
-            let host = self.list(peer, path, device).await;
+            let host = self.list(peer, &path, device).await;
             let host = host.unwrap_or_else(|state| Host::without_engines(None, state));
             Host {
                 daemon: Some(peer.daemon_id.clone()),
@@ -94,19 +96,23 @@ impl Peers {
     /// such peer.
     pub(super) async fn part(
         &self,
-        part: Part,
+        path: &str,
         query: &DetailQuery,
         device: &str,
     ) -> Option<Response> {
         let daemon = query.daemon.as_deref()?;
         let (peers, _rejected) = read_peer_store(self.store.clone()).await;
         let peer = peers.iter().find(|peer| peer.daemon_id == daemon)?;
+        let target = query.target.map(TargetKind::as_str);
+        let target = target.map_or_else(String::new, |target| format!("&target={target}"));
         let path = format!(
-            "{}?daemon={}&engine={}&id={}",
-            part.path(),
+            "{}?daemon={}&engine={}&id={}{}{}",
+            path,
             encode_query_value(daemon),
             encode_query_value(&query.engine),
             encode_query_value(&query.id),
+            kind_query(query.kind.map(ListKind::from)),
+            target,
         );
         Some(match self.ask(peer, &path, device).await {
             Ok((status, body)) => passed_on(status, body),
@@ -135,6 +141,17 @@ impl Peers {
                 Err(client::transport_failed(peer, why).await)
             }
         }
+    }
+}
+
+/// The `kind` of a query to a peer, after its other parameters.
+fn kind_query(what: Option<ListKind>) -> &'static str {
+    match what {
+        None => "",
+        Some(ListKind::Images) => "&kind=images",
+        Some(ListKind::Volumes) => "&kind=volumes",
+        Some(ListKind::Networks) => "&kind=networks",
+        Some(ListKind::Counts) => "&kind=counts",
     }
 }
 

@@ -1,0 +1,15 @@
+{
+  "kept": [],
+  "removed": [
+    {
+      "id": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "kind": "container"
+    },
+    {
+      "id": "7777777777777777777777777777777777777777777777777777777777777777",
+      "kind": "network"
+    }
+  ],
+  "status": "ok",
+  "unknown": []
+}

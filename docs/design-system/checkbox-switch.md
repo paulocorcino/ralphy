@@ -44,6 +44,7 @@ Measured in Chromium on 2026-11-14. Checkbox 16 Ã— 16px, radius 3px. Switch 38 Ã
 | Checked               | Gold box and gold tick                        | Gold track, knob `--console-text`, moved 18px    |
 | Focus                 | 1px `--focus-ring` outline, offset 2px        | The same ring on the track                       |
 | Disabled              | `opacity: 0.5`                                | Track at `opacity: 0.5`, cursor `not-allowed`    |
+| Disabled, not checked | Filled with `--border-focus`, with a bar      | As disabled                                      |
 | Empty, error, loading | Not used                                      | Not used                                         |
 
 ## Files

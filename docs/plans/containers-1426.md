@@ -96,9 +96,14 @@ containers, which stay "experimental" because nobody has measured them.
 ## Program summary (parent fills after the last phase)
 | Phase | Plan | Closing commit | Status |
 |---|---|---|---|
-| A | `containers-1426-a.md` | | |
-| B | `containers-1426-b.md` | | |
-| C | `containers-1426-c.md` | | |
-| D | `containers-1426-d.md` | | |
-| E | `containers-1426-e.md` | | |
-| F | `containers-1426-f.md` | | |
+| A | `containers-1426-a.md` | `400f0aec7` | closed |
+| B | `containers-1426-b.md` | `98fc6aee8` | closed |
+| C | `containers-1426-c.md` | `c4f7610e9` | closed |
+| D | `containers-1426-d.md` | `793c693d2` | closed |
+| E | `containers-1426-e.md` | `336f72018` | closed |
+| F | `containers-1426-f.md` | the commit of this row | closed |
+
+Pull requests: one for each phase, merged in the order A to F. `main` was merged into E and F first (the time format of the browser).
+
+Left for a person: accept ADR-0105 and ADR-0106, look at the view on a phone and with a WSL peer after both daemons run this version,
+and the spike for Apple container (issue #1574). Windows containers are experimental: no engine for them was measured.

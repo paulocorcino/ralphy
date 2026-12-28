@@ -1,0 +1,17 @@
+{
+  "Id": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+  "Config": {
+    "Env": [
+      "API_TOKEN=forbidden-build"
+    ],
+    "Cmd": [
+      "node",
+      "server.js"
+    ],
+    "Labels": {
+      "com.docker.compose.project": "shop",
+      "com.docker.compose.service": "api",
+      "maintainer": "forbidden-label"
+    }
+  }
+}

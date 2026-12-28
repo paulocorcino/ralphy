@@ -94,6 +94,7 @@ export function buildConsoleApi(parts: ConsoleParts) {
     boot: () => {
       dormancy.followPageResume();
       desk.boot();
+      spawn.hearPulls();
     },
     open: spawn.open,
     // A shell in a container, in a tab of its own (ADR-0105 D15).

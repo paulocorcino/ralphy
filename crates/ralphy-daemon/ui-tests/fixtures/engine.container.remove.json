@@ -1,0 +1,25 @@
+{
+  "kept": [
+    {
+      "id": "1111111111111111111111111111111111111111111111111111111111111111",
+      "kind": "image",
+      "why": "changed"
+    }
+  ],
+  "removed": [
+    {
+      "id": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "kind": "container"
+    },
+    {
+      "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "kind": "volume"
+    },
+    {
+      "id": "other",
+      "kind": "volume"
+    }
+  ],
+  "status": "ok",
+  "unknown": []
+}

@@ -1,0 +1,230 @@
+{
+  "daemons": [
+    {
+      "daemon": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      "engines": [
+        {
+          "containers": [
+            {
+              "command": {
+                "arguments": {
+                  "masked": true
+                },
+                "program": "serve"
+              },
+              "compose": {
+                "project": "shop",
+                "service": "db"
+              },
+              "created": 1798000000,
+              "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "image": "shop-db-1",
+              "name": "shop-db-1",
+              "networks": [
+                "shop_default"
+              ],
+              "ports": [
+                {
+                  "ip": null,
+                  "private": 5432,
+                  "protocol": "tcp",
+                  "public": null
+                }
+              ],
+              "state": "running",
+              "status": "Up 2 hours"
+            },
+            {
+              "command": {
+                "arguments": {
+                  "masked": true
+                },
+                "program": "serve"
+              },
+              "compose": {
+                "project": "shop",
+                "service": "api"
+              },
+              "created": 1798000000,
+              "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "image": "shop-api-1",
+              "name": "shop-api-1",
+              "networks": [
+                "shop_default"
+              ],
+              "ports": [],
+              "state": "running",
+              "status": "Up 2 hours"
+            },
+            {
+              "command": {
+                "arguments": {
+                  "masked": true
+                },
+                "program": "serve"
+              },
+              "compose": null,
+              "created": 1798000000,
+              "id": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "image": "restore",
+              "name": "restore",
+              "networks": [
+                "shop_default"
+              ],
+              "ports": [],
+              "state": "exited",
+              "status": "Exited (0) 2 days ago"
+            },
+            {
+              "command": {
+                "arguments": {
+                  "masked": true
+                },
+                "program": "serve"
+              },
+              "compose": null,
+              "created": 1798000000,
+              "id": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+              "image": "keycloak",
+              "name": "keycloak",
+              "networks": [
+                "lab"
+              ],
+              "ports": [],
+              "state": "running",
+              "status": "Up 2 hours"
+            }
+          ],
+          "cpus": 12,
+          "experimental": false,
+          "id": "11111111-2222-4333-8444-555555555555",
+          "kind": "wsl-containers",
+          "limited": false,
+          "memory": 16729772032,
+          "more": 0,
+          "runs_here": true,
+          "shell": {
+            "program": "wslc",
+            "state": "no-program"
+          },
+          "state": "ready",
+          "version": "25.0.3"
+        }
+      ],
+      "state": "on"
+    },
+    {
+      "daemon": "01ARZ3NDEKTSV4RRFFQ69G5FB1",
+      "engines": [
+        {
+          "containers": [
+            {
+              "command": {
+                "arguments": {
+                  "masked": true
+                },
+                "program": "serve"
+              },
+              "compose": {
+                "project": "shop",
+                "service": "db"
+              },
+              "created": 1798000000,
+              "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "image": "shop-db-1",
+              "name": "shop-db-1",
+              "networks": [
+                "shop_default"
+              ],
+              "ports": [
+                {
+                  "ip": null,
+                  "private": 5432,
+                  "protocol": "tcp",
+                  "public": null
+                }
+              ],
+              "state": "running",
+              "status": "Up 2 hours"
+            },
+            {
+              "command": {
+                "arguments": {
+                  "masked": true
+                },
+                "program": "serve"
+              },
+              "compose": {
+                "project": "shop",
+                "service": "api"
+              },
+              "created": 1798000000,
+              "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "image": "shop-api-1",
+              "name": "shop-api-1",
+              "networks": [
+                "shop_default"
+              ],
+              "ports": [],
+              "state": "running",
+              "status": "Up 2 hours"
+            },
+            {
+              "command": {
+                "arguments": {
+                  "masked": true
+                },
+                "program": "serve"
+              },
+              "compose": null,
+              "created": 1798000000,
+              "id": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "image": "restore",
+              "name": "restore",
+              "networks": [
+                "shop_default"
+              ],
+              "ports": [],
+              "state": "exited",
+              "status": "Exited (0) 2 days ago"
+            },
+            {
+              "command": {
+                "arguments": {
+                  "masked": true
+                },
+                "program": "serve"
+              },
+              "compose": null,
+              "created": 1798000000,
+              "id": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+              "image": "keycloak",
+              "name": "keycloak",
+              "networks": [
+                "lab"
+              ],
+              "ports": [],
+              "state": "running",
+              "status": "Up 2 hours"
+            }
+          ],
+          "cpus": 12,
+          "experimental": false,
+          "id": "11111111-2222-4333-8444-555555555555",
+          "kind": "wsl-containers",
+          "limited": false,
+          "memory": 16729772032,
+          "more": 0,
+          "runs_here": true,
+          "shell": {
+            "program": "wslc",
+            "state": "no-program"
+          },
+          "state": "ready",
+          "version": "25.0.3"
+        }
+      ],
+      "state": "on"
+    }
+  ]
+}

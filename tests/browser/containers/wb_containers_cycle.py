@@ -30,19 +30,18 @@ import html
 import json
 import re
 import shutil
-import socket
 import subprocess
 import sys
 import tempfile
-import time
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
 import cycle_scenarios as cycle
+from cycle_engines import Engine, Objects, run
 import hosts_scenarios as hosts
 import tabs_scenarios as tabs
-from wb_containers_1426 import LABEL, SHOTS, labels, ready
+from wb_containers_1426 import SHOTS, ready
 from wb_resources_popup_1455 import REPO_ROOT, baptize, errors_of, free_port, scratch_env, stop, wait_listening
 
 ENGINES = ("docker", "wslc", "podman")
@@ -55,150 +54,6 @@ export RALPHY_USAGE_DIR=$store/none RALPHY_CLAUDE_PROJECTS_DIR=$store/none RALPH
 export RALPHY_KIMI_DIR=$store/none RALPHY_KIMI_CODE_DIR=$store/none RALPHY_OPENCODE_DB=$store/none/none.db
 exec {exe} daemon --port {port} > "$store/daemon.log" 2>&1 < /dev/null
 """
-
-
-def run(argv, **options):
-    return subprocess.run(argv, capture_output=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL, **options)
-
-
-class Engine:
-    """The own program of one engine, for what the page does not do."""
-
-    def __init__(self, key, distro):
-        self.key = key
-        # `-e` starts no shell, so nothing in the arguments is expanded.
-        self.linux = ["wsl", "-d", distro, "--cd", "~", "-e"]
-        self.argv = [*self.linux, "podman"] if key == "podman" else [key]
-
-    def missing(self, peer_exe):
-        """Why the engine is not here, or ""."""
-        if shutil.which(self.argv[0]) is None:
-            return f"{self.argv[0]} is not installed"
-        if self.key == "podman" and not peer_exe:
-            return "no --peer-exe was given"
-        answer = run([*self.argv, "ps", "-q"] if self.key != "wslc" else ["wslc", "list", "-q"])
-        return "" if answer.returncode == 0 else f"the engine does not answer (exit {answer.returncode})"
-
-    def run(self, *args):
-        done = run([*self.argv, *args])
-        if done.returncode != 0:
-            raise RuntimeError(f"{self.key} {args[0]} ended with {done.returncode}: {done.stderr.strip()[-300:]}")
-        return done.stdout.strip()
-
-    def inspect(self, ref, *kind):
-        """The facts of an object, or `None` when it is not there."""
-        done = run([*self.argv, *kind, "inspect", ref])
-        found = json.loads(done.stdout or "[]") if done.returncode == 0 else []
-        return found[0] if found else None
-
-    def processes(self, container):
-        """The command lines in the container; a `Z` is dead, and `sleep 1` comes and goes."""
-        # `wslc exec` refuses a container that it does not know as running, so the engine is asked.
-        argv = ["wslc", "system", "session", "run", "docker"] if self.key == "wslc" else self.argv
-        done = run([*argv, "exec", container, "ps", "-o", "stat,args"], check=True)
-        rows = [line.split(None, 1) for line in done.stdout.splitlines()[1:]]
-        short = ("ps -o stat,args", "sleep 1", "sleep 2")
-        return [args.strip() for stat, args in rows if stat[0] != "Z" and args.strip() not in short]
-
-    def usable(self, container):
-        """Whether the own program of the engine runs something in the container."""
-        return run([*self.argv, "exec", container, "true"]).returncode == 0
-
-    def recover(self, container):
-        """Stops the container in its engine and starts it with the engine's own program."""
-        run([*(["wslc", "system", "session", "run", "docker"] if self.key == "wslc" else self.argv), "stop", container])
-        self.run("start", container)
-
-    def reach(self, port):
-        """What the container says on its published port, on the machine of the engine."""
-        said = ""
-        for _ in range(10):
-            try:
-                if self.key == "podman":
-                    said = run([*self.linux, "nc", "-w", "2", "127.0.0.1", str(port)]).stdout.strip()
-                else:
-                    with socket.create_connection(("127.0.0.1", port), timeout=2) as link:
-                        said = link.recv(100).decode().strip()
-            except OSError as problem:
-                said = f"no answer: {type(problem).__name__}"
-            if said and not said.startswith("no answer"):
-                break
-            time.sleep(0.5)
-        return said
-
-
-class Objects:
-    """What the check makes in one engine."""
-
-    def __init__(self, engine):
-        self.engine, self.made, self.image = engine, [], cycle.EXPECTED[engine.key]["image"]
-        self.prefix = f"ralphy-check-cycle-{engine.key}"
-        # What a run that was killed left.
-        for part in ("", "-neighbor", "-port", "-ends", "-rm"):
-            self.remove_one("container", f"{self.prefix}{part}")
-        self.remove_one("network", f"{self.prefix}-net")
-        self.remove_one("volume", f"{self.prefix}-data")
-        self.pulled = engine.inspect(self.image, "image") is None
-        if self.pulled:
-            engine.run("pull", self.image)
-
-    def facts(self, kind, ref):
-        """(ID, name, labels) of an object, or `None`."""
-        found = self.engine.inspect(ref, *([] if kind == "container" else [kind]))
-        if found is None:
-            return None
-        name = (found.get("Name") or found.get("name")).lstrip("/")
-        made = found.get("Config", {}).get("Labels") or found.get("Labels") or found.get("args", {}).get("podman_labels")
-        return found.get("Id") or name, name, made or {}
-
-    def remove_one(self, kind, ref):
-        facts = self.facts(kind, ref)
-        if facts is None:
-            return
-        ident, name, made = facts
-        key, value = LABEL.split("=")
-        if not name.startswith("ralphy-check-") or made.get(key) != value:
-            raise RuntimeError(f"{kind} {name} is not of this check: it stays")
-        self.engine.run(*(["rm", "-f"] if kind == "container" else [kind, "rm"]), ident)
-
-    def create(self, name, options, command, verb=("create",)):
-        ident = self.engine.run(*verb, "--name", name, *labels(), *options, self.image, *command)
-        self.made.append(("container", ident.splitlines()[-1]))
-
-    def ground(self):
-        """The network, the volume and the neighbor."""
-        net, volume = f"{self.prefix}-net", f"{self.prefix}-data"
-        made = self.engine.run("network", "create", *labels(), net)
-        self.made.append(("network", net))
-        if self.engine.key == "podman":
-            # Podman 3.4.4 of Ubuntu 22.04 writes version 1.0.0, which its plugins refuse.
-            run([*self.engine.linux, "sed", "-i", "s/\"cniVersion\": \"1.0.0\"/\"cniVersion\": \"0.4.0\"/", made])
-        self.engine.run("volume", "create", *labels(), volume)
-        self.made.append(("volume", volume))
-        self.create(f"{self.prefix}-neighbor", ["--network", net], ["sleep", "1800"], ("run", "-d"))
-
-    def main(self, name, script, ports, variable):
-        web, base = ports
-        options = [
-            "--label", f"ralphy.note={variable[1]}", "-e", "=".join(variable),
-            "-v", f"{self.prefix}-data:/data", "--network", f"{self.prefix}-net", "--network-alias", "cycle",
-            "-p", f"127.0.0.1:{web}:8080", "-p", f"127.0.0.1:{base}:5432",
-        ]
-        self.create(name, options, ["sh", "-c", script, "cycle", variable[1]], ("run", "-d"))
-
-    def remove_main(self):
-        self.remove_one("container", self.prefix)
-
-    def remove(self):
-        # The containers first: they use the volume and the network.
-        for kind, ref in sorted(self.made, key=lambda one: one[0]):
-            self.remove_one(kind, ref)
-        if self.pulled:
-            run([*self.engine.argv, "rmi", self.image])
-            self.pulled = False
-
-    def left(self):
-        return [ref for kind, ref in self.made if self.facts(kind, ref) is not None]
 
 
 class Daemon:
@@ -329,7 +184,8 @@ def one_engine(browser, engine, board, daemon, peer):
 
 
 def engine_lines(lines):
-    return [line for line in lines if "engine.container" in line or "console_launch" in line]
+    words = ("engine.container", "engine.compose", "engine.image", "console_launch")
+    return [line for line in lines if any(word in line for word in words)]
 
 
 def masked(browser, board, daemon, name):

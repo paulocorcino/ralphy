@@ -2,6 +2,7 @@
 //! log gives it.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
 
 use ralphy_containers::{ContainerOperation, Engine, EngineAnswer};
@@ -19,6 +20,8 @@ pub(crate) struct NotDone {
     pub(crate) text: Option<EngineText>,
     /// A restart stopped the container and did not start it again.
     pub(crate) left_stopped: bool,
+    /// The name of the container that a removal could not read.
+    pub(crate) container: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -40,6 +43,12 @@ pub(crate) enum Why {
     /// The engine may still do it.
     #[error("the engine did not answer in time")]
     TimedOut,
+    /// The first read of a removal had no answer, so nothing was sent that changes it.
+    #[error("the engine did not answer before a removal")]
+    NothingSent,
+    /// Another removal ran on the engine for the whole time.
+    #[error("another removal runs on the engine")]
+    RemovalRuns,
     #[error("the engine does not answer")]
     NotReachable,
     #[error("the program of the engine reported an error")]
@@ -60,6 +69,7 @@ impl From<Why> for NotDone {
             why,
             text: None,
             left_stopped: false,
+            container: None,
         }
     }
 }
@@ -70,6 +80,7 @@ impl From<EngineError> for NotDone {
             why: error.cause().into(),
             text: error.text().cloned(),
             left_stopped: error.is_left_stopped(),
+            container: error.container().map(str::to_owned),
         }
     }
 }
@@ -141,9 +152,9 @@ impl Containers {
         });
         let done = done.await.unwrap_or_else(|stopped| {
             tracing::warn!(%stopped, "an operation on a container stopped");
-            Err(EngineCause::NotReachable.into())
+            Err(Why::NotReachable.into())
         });
-        Ok(done?)
+        done
     }
 
     /// Whether something new may be done in a container now.
@@ -163,9 +174,8 @@ impl Containers {
         match self.client(id).await {
             Ok(Some((row, Ok(client)))) => Ok((row, client)),
             Ok(Some((_, Err(failure)))) => Err(NotDone {
-                why: Why::NotReachable,
                 text: failure.engine_text,
-                left_stopped: false,
+                ..Why::NotReachable.into()
             }),
             Ok(None) => Err(Why::NoEngine.into()),
             Err(error) => {
@@ -183,10 +193,12 @@ async fn to_its_end(
     (engine, id): (&str, &ObjectId),
     operation: ContainerOperation,
     ending: Ending,
-) -> Result<(), EngineError> {
+) -> Result<(), NotDone> {
     let is_ending = || ending.has_begun();
-    let doing = Box::pin(row.operate(id, operation, &is_ending));
+    let left_stopped = AtomicBool::new(false);
+    let doing = Box::pin(row.operate(id, operation, &is_ending, &left_stopped));
     let done = ending.clone().or_cut(doing).await;
+    let done = done.map(|done| done.map_err(NotDone::from));
     done.unwrap_or_else(|| {
         let container = id.as_str();
         tracing::warn!(
@@ -195,6 +207,9 @@ async fn to_its_end(
             ?operation,
             "the stop of the daemon cut an operation"
         );
-        Err(EngineCause::TimedOut.into())
+        Err(NotDone {
+            left_stopped: left_stopped.load(Ordering::Relaxed),
+            ..Why::TimedOut.into()
+        })
     })
 }

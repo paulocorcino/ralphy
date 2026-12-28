@@ -1,0 +1,12 @@
+{
+  "alike_unchecked": true,
+  "kept": [],
+  "removed": [
+    {
+      "id": "shop_data",
+      "kind": "volume"
+    }
+  ],
+  "status": "ok",
+  "unknown": []
+}

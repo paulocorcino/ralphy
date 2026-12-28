@@ -1,6 +1,7 @@
 // The names a module reads on `window` or bare (ADR-0075 D9): the page instances
 // and the event bus, each with only what a module calls. Vendored types:
-// `globals-vendor.d.ts`. The gestures of `WB.emit`: `globals-actions.d.ts`.
+// `globals-vendor.d.ts`. The gestures of `WB.emit`: `globals-actions.d.ts`. The files
+// that a pane opens: `globals-files.d.ts`.
 
 /** A value JSON can carry. */
 type JsonValue =
@@ -145,6 +146,11 @@ interface DaemonReplies {
   "engine.container.start": import("./wb-containers-wire.d.ts").OperationReply;
   "engine.container.stop": import("./wb-containers-wire.d.ts").OperationReply;
   "engine.container.restart": import("./wb-containers-wire.d.ts").OperationReply;
+  "engine.volume.size": import("./wb-containers-wire.d.ts").VolumeSizesReply;
+  /** What the operator confirmed, and what became of each item. */
+  "engine.container.remove": import("./wb-containers-removal-wire.d.ts").RemovalReply;
+  "engine.compose.remove": import("./wb-containers-removal-wire.d.ts").RemovalReply;
+  "engine.image.remove": import("./wb-containers-removal-wire.d.ts").RemovalReply;
   /** The values that the detail of a container marks; refused on a plain connection. */
   "engine.container.reveal": import("./wb-containers-wire.d.ts").RevealReply;
   /** The setting the daemon now keeps. */
@@ -240,29 +246,6 @@ interface Window {
     createElement(node: LucideNode): SVGElement;
   };
 }
-
-/** A file a pane can reopen anywhere, a tab or a detached popup, with its
- * current content (`descOf` in `wb-file-viewer.ts`). */
-type FileDescriptor = {
-  project: string;
-  label: string;
-  path: string;
-  ftype: string;
-  content: string;
-  checkout: string | null;
-  encoding?: string;
-  bom: boolean;
-};
-
-/** A repo file a rendered markdown link asks to open. `as: "bytes"`: the file
- * is not a note, and opens as a file. */
-type OpenRequest = {
-  project: string | null;
-  path: string;
-  checkout: string | null;
-  fragment?: string | undefined;
-  as?: "bytes";
-};
 
 // The `workbench:*` events (#633): every name a module or a page sends or hears,
 // with its `detail` (`null` for none). `src/tests/` fails on a name not listed here.
@@ -387,6 +370,32 @@ interface WindowEventMap {
     /** The user asked for this read with Refresh. */
     fresh: boolean;
   }>;
+  /** Which list of the Containers tab shows, and what its header filters. */
+  "workbench:containers-list": CustomEvent<import("./wb-containers-objects.ts").ListShown>;
+  /** The object of those lists that the pane shows, or none. */
+  "workbench:containers-object": CustomEvent<import("./wb-containers-objects.ts").ObjectShown>;
+  /** That pane closes itself. */
+  "workbench:containers-object-deselect": CustomEvent<null>;
+  /** The numbers of the list that shows, for the header. */
+  "workbench:containers-tally": CustomEvent<import("./wb-containers-objects-view.ts").Tally>;
+  /** A list of images, volumes or networks was read. */
+  "workbench:containers-list-read": CustomEvent<{
+    list: import("./wb-containers-wire.d.ts").ObjectKind;
+    daemons: import("./wb-containers-wire.d.ts").DaemonContainers[];
+  }>;
+  /** The detail pane ended an operation on a container. */
+  "workbench:containers-operated": CustomEvent<null>;
+  /** A "⋯" of the Containers tab asks for its menu under `anchor`. */
+  "workbench:containers-menu": CustomEvent<{
+    target: import("./wb-containers-removal-view.ts").RemovalTarget;
+    anchor: HTMLElement;
+  }>;
+  /** Open the removal dialog. */
+  "workbench:containers-remove": CustomEvent<{
+    target: import("./wb-containers-removal-view.ts").RemovalTarget;
+  }>;
+  /** Open the dialog that pulls an image. */
+  "workbench:containers-pull-open": CustomEvent<null>;
   /** Whether the Containers tab keeps its channel. */
   "workbench:containers-holding": CustomEvent<{ on: boolean }>;
   /** The container whose log to follow, or none, and whether it runs. */
@@ -420,6 +429,8 @@ interface WindowEventMap {
 interface DocumentEventMap {
   /** A gesture, for the daemon door and the shell. */
   "workbench:action": CustomEvent<WorkbenchAction>;
+  /** Pull an image in a console (wb-console-ephemeral.ts). */
+  "workbench:containers-pull": CustomEvent<import("./wb-console-ephemeral.ts").PullTarget>;
   "workbench:open-request": CustomEvent<OpenRequest>;
   "workbench:detach-request": CustomEvent<FileDescriptor>;
   "workbench:reattach-request": CustomEvent<FileDescriptor>;

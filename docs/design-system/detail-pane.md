@@ -76,6 +76,9 @@ From `wb-containers-detail.part.html`:
   that opens the shell is missing, the button is disabled and its title names
   the program. `Open :8080` is a link for the first published port that a
   browser on this page can open: the rule of the Ports sub-tab of Resources.
+  A `⋯` icon button (`.containers-more`) opens a [menu](./dropdown.md) with
+  `Remove…`. An image pane has `Pull again`, and a `.btn.danger` `Remove` that
+  is disabled while a container uses the image, with the names in its title.
 - **Tabs:** a segmented control with `role="tablist"`. Show only the tabs
   that exist.
 - **Key and value list:** `.containers-kv`, the key in `--text-muted`, the

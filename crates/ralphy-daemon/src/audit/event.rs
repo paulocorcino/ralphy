@@ -62,6 +62,15 @@ pub(crate) enum LoginFailure {
     Throttled,
 }
 
+/// The objects of a removal, by kind.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub(crate) struct RemovedCounts {
+    pub container: usize,
+    pub network: usize,
+    pub volume: usize,
+    pub image: usize,
+}
+
 /// One line of the audit log. A line never holds a request body, a query
 /// string, a cookie or an `Authorization` value (D4).
 #[derive(Clone, Debug, Serialize)]
@@ -136,9 +145,21 @@ pub(crate) struct Event {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub engine: Option<String>,
     /// On the same line: the name of the container, or its ID when this daemon
-    /// has not listed it.
+    /// has not listed it; the name of the project, or the ID of the image.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub target: Option<String>,
+    /// On the line of a removal of an image: its tags, as the page showed them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
+    /// On the line of a removal: how many objects the operator confirmed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub items: Option<RemovedCounts>,
+    /// On the same line: the name of each confirmed volume.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub volumes: Vec<String>,
+    /// On the line of a removal of a container or a project: the ID of each confirmed image.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<String>,
     /// On the line of an Engine verb or of a shell in a container that another daemon
     /// relayed: the ID of that daemon, or `unknown` (ADR-0105 D11). `device` is then
     /// the device of its page.
@@ -183,6 +204,10 @@ impl Event {
             result: None,
             engine: None,
             target: None,
+            tags: Vec::new(),
+            items: None,
+            volumes: Vec::new(),
+            images: Vec::new(),
             relayed_by: None,
             changed: Vec::new(),
             normalized: None,

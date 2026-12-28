@@ -1,13 +1,14 @@
 //! The engines that this daemon follows while a page shows them (ADR-0105 D5,
 //! D7). A search that does not find one of them does not take it away.
 
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use ralphy_containers::{ContainerOperation, Engine, EngineAnswer};
 use ralphy_containers::{EngineError, EngineKind, FoundEngine, IsEnding};
 
 use super::engines::Engines;
-use super::ObjectId;
+use super::{ListKind, ObjectId};
 
 /// An engine that was reached, and whether its reader still reaches it.
 #[derive(Debug)]
@@ -119,6 +120,17 @@ impl Row {
         }
     }
 
+    /// The engine and what `what` asks of it now, as [`Row::read`].
+    pub(super) async fn read_listed(self, what: ListKind) -> EngineAnswer {
+        if let Some(failure) = self.lost() {
+            return failure;
+        }
+        match what.objects() {
+            Some(objects) => Box::pin(self.engine.read_objects(objects)).await,
+            None => self.engine.read_counts().await,
+        }
+    }
+
     /// The client of the engine `id`, or the last failure of one that is lost.
     /// `None` when this is another engine.
     pub(super) fn client_of(&self, id: &str) -> Option<Result<Engine, Box<EngineAnswer>>> {
@@ -140,8 +152,10 @@ impl Row {
         id: &ObjectId,
         operation: ContainerOperation,
         is_ending: IsEnding<'_>,
+        left_stopped: &AtomicBool,
     ) -> Result<(), EngineError> {
-        let done = self.engine.operate(id.as_str(), operation, is_ending);
+        let engine = &self.engine;
+        let done = engine.operate(id.as_str(), operation, is_ending, left_stopped);
         done.await
     }
 

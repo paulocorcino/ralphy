@@ -33,7 +33,10 @@ D17 (build arguments, the reveal on a peer, the network facts) and D18 (the
 Dockerfile, for which there is no label); and with a container made with `--rm`:
 D10 (what a restart refuses, the time of its start, and the stop of the daemon),
 D4 (the end of `wslc start`), D17 (a later commit) and D19 (a port that Windows
-chose).
+chose). Revised 2026-12-28 with the measurements of a removal (part G of the
+spike): D4, D10, D15, D16 and D21; and after a review of the removal (G8 to G11
+of the spike): D10, D16 and D21; and, as a decision of the operator, D16 (a volume on
+Podman whose name is the start of another one is offered).
 
 ## Context
 
@@ -177,6 +180,15 @@ with the operation when the daemon stops (D10). It reads the exit code
 and the error code: `WSAEADDRINUSE` is a port in use, and
 `WSLC_E_CONTAINER_NOT_FOUND` a container that is gone. The output is only in
 `engine_text` (D17).
+
+*Amendment of 2026-12-28: a WSL network and a WSL volume are removed by `wslc`.*
+After a removal by the API, the service of Windows keeps the name of a network in
+use until the session VM starts again, and it keeps the file of a `vhd` volume
+(part G). So the daemon runs `wslc network remove <full ID>` and
+`wslc volume remove <name>`. A name that is not `[a-zA-Z0-9][a-zA-Z0-9_.-]*` is
+never given to the program, and that volume is kept. The program does not know a
+network that the API made, and ends with no error code: only then the API removes
+it. Containers and images are removed by the API.
 
 The crate runs no `docker` or `podman` program on the host to read or to
 change an engine; it builds a `docker`, `podman` or `wslc` argv on the host
@@ -323,6 +335,31 @@ always names the time. Docker reads it from the container.
   cut: the log names its engine and its container, and its `wslc start` is
   ended. A restart that is cut can leave its container stopped.
 
+*Amendment of 2026-12-28: the verbs that remove.* The page sends the `target` (the
+ID of a container, the name of a project or the ID of an image) and the `items`
+that the operator confirmed: at most 500, each with its kind and its ID, and an
+image with the tags that the plan showed. An item twice, of an unknown kind, or
+with an ID of a wrong form is refused before any engine is asked. The reply has
+three lists: `removed`, `kept` with the reason of each, and `unknown`.
+
+- The removal goes on when the page goes away. When the daemon stops, no new step
+  begins. The step that runs has the 5 s of the other operations. An item whose
+  step has no answer is in `unknown`, never in the other two lists.
+- One line in the audit log names the engine and the target, for each verb. The
+  target of an image is its ID. Its tags are beside it as the page sent them, and only
+  in the form of an image name: the page can be wrong about them, and the ID not. The
+  line has the number of confirmed items of each kind (`items`), and the name of each
+  confirmed volume (`volumes`), so that the removal of a volume whose data is missed can
+  be found. The line of a container or a project also has the ID of each confirmed image
+  (`images`). Each of these lists has at most 50 names, and then how many more there are.
+- A volume of the plan has `created`, the time that the engine gives. The page sends it
+  back, and a volume with another time is kept as changed (D16).
+- An item in `unknown` also says that its container was stopped, and which tags of the
+  image are gone. When the engine gives no answer before the first step, the reply says
+  that no removal was sent.
+- A restart that the stop of the daemon cuts after the stop of the container says
+  `left_stopped`.
+
 **D11. An Engine verb for a peer is relayed** on the peer link, through
 `/api/peer/command`, as the registry verbs are (ADR-0036 amendment of
 2026-09-30). The control is the peer's bearer token: a peer daemon is
@@ -414,6 +451,12 @@ process registry like any console (ADR-0088). Its argv comes from
 then `cmd` on Windows. The pull runs `<cli> pull <reference>`, so the
 engine's CLI uses the operator's own registry logins; the daemon never reads
 them. The reference is checked against the image reference grammar first.
+The page names the engine and the reference, and the daemon makes the argv. A
+reference with a user name and a password in it does not fit the grammar, and a
+reference that does not fit is written nowhere. At most four pulls run at the same
+time in one daemon. A pull leaves nothing behind, so its end has no cleanup; it
+ends with its page and with the daemon, as a shell does. On a peer the open is
+relayed (D11).
 When the engine's CLI is not on the `PATH`, the button is disabled and says
 why. `exec -it` asks the terminal for the cursor position before it starts
 the shell; the ADE's terminal answers, so no change is needed there.
@@ -483,6 +526,102 @@ carry the label of the compose project, so it works when the compose file is
 gone. An image that a container uses cannot be removed: the view names the
 containers, and offers no force.
 
+*Amendment of 2026-12-28, after the measurements of part G.* Nothing brings back
+what a removal takes. So in doubt an object is kept, and the reply says why.
+
+- **The plan** (`GET /api/containers/removal`) has every object that can go. Each
+  item says if it is offered, if it is selected, and why it is not offered. It is
+  a read, but a caller with a bearer is refused, as for the verbs.
+- **A volume that the engine made** has no name of its own. On Docker and `wslc` it
+  is one that the settings of the container do not name, and that has the label
+  `com.docker.volume.anonymous` or a name of 64 hex digits. On Podman, `Anonymous`
+  says it. A name of 64 hex digits alone is no proof: an operator can choose one.
+  Such a volume is selected only when no other container mounts it, also a stopped
+  one. With
+  `--volumes-from` nobody can tell for whom it was made, so it is not selected. On Podman
+  the settings name every volume, so an anonymous volume that the operator gave to a
+  second container looks the same. It is older than that container, and Podman makes its
+  own ones after theirs: an older one is not selected (G10).
+- **A container made with `--rm`** loses such a volume at its stop. The volume is
+  in the plan as one that goes with the container, not as a choice. When it is not
+  confirmed, the container is kept and nothing is stopped. On Podman every anonymous
+  volume goes this way, whoever gave it to the container, and the plan says so. A volume
+  that goes with the stop is unknown as long as the container is: it is never reported as
+  kept then.
+- **When nothing says if a stop removes the container** (a WSL container with no label of
+  `wslc`), the volumes that could go must be confirmed too. If the container is still
+  there 10 s after its stop, it is removed as any other. If the engine then keeps it, the
+  reply says that it is stopped.
+- **An image** goes with all its tags, and the plan shows each of them. It is not
+  offered when a container uses it, also a stopped one, or when another image is
+  built on it: the history of the other one goes on from its own, as in the Images list
+  (D18), or the engine names it as the parent. When one history cannot be read within the
+  5 s of an extra read, no image is offered, and the row of the image says why; the rest of
+  the plan stays usable. Podman removes the parents with no tag together with an image:
+  they are in the plan, and when one is not confirmed the image is kept.
+- **A container that another one needs**, and the infra container of a pod, are not
+  offered. "Needs" is on every engine a network, IPC, process, UTS or user namespace of it
+  (`container:<id>`), and on Podman also all that its own API lists as `Dependencies`: a
+  cgroup namespace and `--requires` too. Podman stops such a container and only then refuses
+  the removal. Docker and `wslc` remove it, and the other one cannot start again. Containers
+  that go together do not hold back each other: the one that needs goes first.
+- **A volume on Podman goes only by its exact name.** Podman has no ID for a volume, and its
+  removal takes "the full name or a unique partial name"
+  ([documentation](https://docs.podman.io/en/latest/markdown/podman-volume-rm.1.html)): when
+  the exact name is gone, it removes the only volume whose name starts with it (G8). Its
+  [issue 23943](https://github.com/podman-container-tools/podman/issues/23943) is open, and
+  the change that would end it,
+  [PR 24027](https://github.com/podman-container-tools/podman/pull/24027), was closed and not
+  merged. Names such as `app` and `app_data` are common, so such a volume is offered as any
+  other. Right before the call, with nothing between, the daemon lists the volumes and
+  compares the name and the time. When the volume is gone, it sends nothing, and the volume
+  counts as removed. A few milliseconds remain between that list and the call, in which
+  another program can remove the volume. So the daemon lists the volumes again after the
+  call. When one that Podman can take in its place is gone too, the reply names it (`gone_too`), the dialog says
+  "Volume … is gone too.", and the log has a warning. Nobody can know who removed it, so
+  nothing says it. When that second list fails, or the time ends before it, the reply says
+  so (`alike_unchecked`), and what became of the confirmed volume is still in it. After a
+  `DELETE` with no answer in time, the few milliseconds become as long as Podman takes:
+  while that `DELETE` is unanswered and its volume is still listed, a second removal of the
+  volume can take the one whose name starts with it. That comparison ignores the case, and `_` is any character, because later
+  releases ask their database that way.
+- **A project** is matched by the exact value of its label. The networks that the
+  engine made for itself are in no plan.
+- **One removal at a time** runs on an engine in a daemon. A second one waits up to 40 s
+  of its 50 s, and then says that nothing was removed.
+- **The removal** goes in the order containers, networks, volumes, images. Before
+  each step the daemon reads again what this step decides on, and keeps an item that
+  changed, that got a new user, or that was not confirmed. It never uses force,
+  `v=1` or a prune, and removes an image with `noprune=true`. An object that is
+  gone already counts as removed.
+- **What only that second read protects:** the engines remove a network that only
+  stopped containers use, and a tag that moved to another image. Between the read
+  and the removal there is a short time in which another program can change them.
+- **What a step reads:** always the containers, which use all the rest; for a network, a
+  volume or an image also the list of its kind; for a container the volumes, when its stop
+  can take one. What an engine never changes for an ID, as the settings of a container and
+  the history of an image, is read once in a removal.
+- **What Ralphy does not prevent or does not know:**
+  - A removal that ends early leaves what it did not reach: networks, volumes and images
+    whose containers are gone. The reply names each one. The networks and the volumes of a
+    project that has no container any more are in the lists of D9, not in a plan of the
+    container.
+  - Another program, or a second daemon that reaches the same engine, can remove at the same
+    time. The turn of one removal is inside one daemon.
+  - An engine also takes a full ID for a name. An object whose name is the 64 hex digits of
+    the ID of another one could be found for it when that one is gone (read in the source,
+    not measured).
+  - No engine says that a container uses the mount namespace of another one. The time of a
+    volume is in whole seconds: two volumes with one name in one second look the same.
+    When the engine or the driver of a volume gives no `CreatedAt`, a volume that was made
+    again with the confirmed name is not told apart.
+  - A container that cannot be inspected holds back the removals: nothing says what it uses
+    or needs. The message names the container when it is known.
+  - A network has no time that is checked. Podman can make the ID of a network from its
+    name, so a network that was made again with the same name has the same ID there.
+- **A project whose containers name two folders** may be two projects with one name. The
+  dialog says that its containers come from different folders.
+
 ### What the view shows
 
 **D17. Secrets are removed by the daemon of the host, before it answers,
@@ -491,7 +630,9 @@ fields of that list: names, IDs, image references, states, times, sizes,
 ports, networks, mount destinations, the names of environment variables,
 the keys of labels, the values of the labels that D9 and D18 need (the
 compose project, service and working folder, the build context), and the
-program of `Cmd` and `Entrypoint`. Every other value is replaced by a mark:
+program of `Cmd` and `Entrypoint`, and the mount point of a volume when it is
+the engine's own `volumes/<name>/_data` folder (any other folder is a mount
+source). Every other value is replaced by a mark:
 the values of the environment, the arguments of `Cmd` and `Entrypoint`, the
 health check, the other label values, mount sources, the values in the
 `ENV` and `ARG` lines of an image history and of a rebuilt Dockerfile, and
@@ -625,6 +766,9 @@ nor "Copy address".
 **D21. Every read and stream has a constant** (ADR-0072 D11):
 
 - 2,000 containers per engine;
+- the counts of images, volumes and networks are a read of their own, `kind=counts`,
+  so that they do not hold back the containers: each of the three lists of an engine
+  has the 5 s of an extra read, and a page asks at most once every 5 s;
 - a log follow starts at the last 500 lines, and a frame holds at most
   64 KiB; the page keeps the last 5,000 lines, and at most 8 MiB of text;
 - the page follows a log again by itself when its container runs again, with at
@@ -640,6 +784,10 @@ nor "Copy address".
 - a start and an exec have 20 s; a stop and a restart have the stop time of the
   container and 10 s more, and at most 50 s in all, below the 60 s in which the
   page gets a reply; a start that comes after a stop has at least 10 s of them;
+- a removal has 50 s for all its steps, and up to 40 s of them for its turn (D16); an
+  item whose step did not begin is kept.
+  It has at most 500 items, and an image at most 100 tags (D10);
+- at most four pulls run at the same time in a daemon (D15);
 - the stop of the daemon waits 5 s for the operations that run (D10);
 - the text of an error is at most 4 KiB (D17);
 - an engine tunnel must be healthy within 5 s (D2); an endpoint answers within 2 s
@@ -776,7 +924,8 @@ The spike of slice 0 answered the rest. Still open:
 - The first `wslc` call after the session's virtual machine stops.
 - An endpoint whose engine is starting or does not answer.
 - A current Podman release, and Podman with a systemd user session.
-- Apple container on macOS 26, through socktainer and through its CLI.
+- Apple container on macOS 26, through socktainer and through its CLI:
+  issue #1574 has the script and the checks for a person with a Mac.
 
 Measured on 2026-12-26 (spike results, T6, T7 and D8):
 
@@ -838,12 +987,21 @@ Measured on 2026-12-27 (spike results, B2):
 - D14, the budget: not checked by code; measured again with the `bench`
   probe of the spike (docs/research/containers-spike-0105.md, B1) when the
   transport of a read changes.
+- D16: checked through the fake of D23, whose objects can go:
+  `a_named_volume_is_never_selected`, `a_removal_takes_only_what_was_confirmed`,
+  `podman_never_removes_a_volume_that_only_looks_like_the_confirmed_one`,
+  `a_volume_that_goes_between_the_check_and_the_call_is_told`,
+  `a_look_for_the_others_that_ends_early_is_told` and
+  `each_object_is_looked_at_again_before_it_goes`
+  (`crates/ralphy-containers/tests/engine/removal/`), and
+  `each_removal_writes_one_audit_line` and `one_removal_at_a_time_runs_on_an_engine`
+  (`crates/ralphy-daemon/tests/containers/removal.rs`).
 - D21: not checked by code: each limit is a named constant, reviewed in the
   PR.
 - D3, D7: checked by tests through the fake of D23.
 - D23: checked by review: a test of `ralphy-containers` that reaches a real
   engine is an `#[ignore]` probe.
-- D5, D9, D11, D13, D14, D15, D16, D18, D19, D22: not checked by code:
+- D5, D9, D11, D13, D14, D15, D18, D19, D22: not checked by code:
   behavior, pinned by the tests of each slice.
 - D8, and the effect class of D10: not checked by code: manual, reviewed in
   the PR (the verb half of ADR-0036 §1 has no check yet,
