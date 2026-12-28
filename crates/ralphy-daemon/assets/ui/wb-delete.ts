@@ -68,7 +68,8 @@ function report(entries: Entry[], refusals: Refusal[]): string {
   }
   if (entries.length === 1) return first.text;
   const done = entries.length - failed.length;
-  return `${count(done)} of ${count(entries.length)} items deleted. ${nameOf(first.entry)}: ${first.text}`;
+  const deleted = `${count(done)} of ${count(entries.length)} items deleted.`;
+  return `${deleted} ${nameOf(first.entry)}: ${first.text}`;
 }
 
 /** Ask once, delete each entry, and flash one line for the whole gesture. */
