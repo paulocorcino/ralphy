@@ -130,6 +130,8 @@ pub fn spawn_argv(verb: Verb, payload: &serde_json::Value) -> Result<Vec<String>
         | Verb::ConsolesSurveyStatus
         | Verb::ConsolesAutomaticSleep
         | Verb::ConsolesAutomaticSleepStatus
+        | Verb::ConsolesAutomaticStart
+        | Verb::ConsolesAutomaticStartStatus
         | Verb::Engine(_) => Err(ArgvError::BadParam("verb")),
     }
 }

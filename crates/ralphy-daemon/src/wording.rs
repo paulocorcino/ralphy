@@ -157,6 +157,14 @@ pub enum DaemonFailure {
     AutomaticSleepBadOptions,
     /// The automatic sleep setting could not be written to `daemon.toml`.
     AutomaticSleepNotSaved,
+    /// `consoles.automatic-start` came with no `on` that is true or false.
+    AutomaticStartBadOptions,
+    /// The automatic start setting could not be written to `daemon.toml`.
+    AutomaticStartNotSaved,
+    /// A start that only continues found no conversation that can.
+    ConsoleCannotContinue,
+    /// The console left the desk while its automatic start waited.
+    ConsoleClosed,
 }
 
 impl FailureSet for DaemonFailure {
@@ -236,6 +244,10 @@ impl FailureSet for DaemonFailure {
             Self::SurveySettingNotSaved,
             Self::AutomaticSleepBadOptions,
             Self::AutomaticSleepNotSaved,
+            Self::AutomaticStartBadOptions,
+            Self::AutomaticStartNotSaved,
+            Self::ConsoleCannotContinue,
+            Self::ConsoleClosed,
         ]
     }
 
@@ -313,6 +325,10 @@ impl FailureSet for DaemonFailure {
             Self::SurveySettingNotSaved => "survey-setting-not-saved",
             Self::AutomaticSleepBadOptions => "automatic-sleep-bad-options",
             Self::AutomaticSleepNotSaved => "automatic-sleep-not-saved",
+            Self::AutomaticStartBadOptions => "automatic-start-bad-options",
+            Self::AutomaticStartNotSaved => "automatic-start-not-saved",
+            Self::ConsoleCannotContinue => "console-cannot-continue",
+            Self::ConsoleClosed => "console-closed",
         }
     }
 
@@ -385,7 +401,11 @@ impl FailureSet for DaemonFailure {
             | Self::SurveyBadOptions
             | Self::SurveySettingNotSaved
             | Self::AutomaticSleepBadOptions
-            | Self::AutomaticSleepNotSaved => &[],
+            | Self::AutomaticSleepNotSaved
+            | Self::AutomaticStartBadOptions
+            | Self::AutomaticStartNotSaved
+            | Self::ConsoleCannotContinue
+            | Self::ConsoleClosed => &[],
         }
     }
 }

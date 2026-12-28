@@ -156,6 +156,8 @@ interface DaemonReplies {
   /** The setting the daemon now keeps. */
   "consoles.automatic-sleep": DaemonReply & { on?: boolean; minutes?: number };
   "consoles.automatic-sleep.status": DaemonReply & { on?: boolean; minutes?: number };
+  "consoles.automatic-start": DaemonReply & { on?: boolean };
+  "consoles.automatic-start.status": DaemonReply & { on?: boolean };
   "dir.list": DaemonReply & {
     entries?: { name: string; repo: boolean; added: boolean; error?: string }[];
     /** How many folders the list left out. */

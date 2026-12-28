@@ -322,6 +322,23 @@
       "cause": "Ralphy could not save the automatic sleep setting",
       "remedy": "The daemon log has the cause.",
       "note": "The consoles.automatic-sleep verb could not write its keys of the consoles table to the daemon.toml of this daemon."
+    },
+    "automatic-start-bad-options": {
+      "cause": "the automatic start needs a value of on or off",
+      "note": "The consoles.automatic-start verb came with no boolean on in its payload."
+    },
+    "automatic-start-not-saved": {
+      "cause": "Ralphy could not save the automatic start setting",
+      "remedy": "The daemon log has the cause.",
+      "note": "The consoles.automatic-start verb could not write its key of the consoles table to the daemon.toml of this daemon."
+    },
+    "console-cannot-continue": {
+      "cause": "this console has no conversation that can continue",
+      "note": "A start that must only continue, by the daemon itself or by ralphy console continue, found no conversation of the desk record that its agent can continue."
+    },
+    "console-closed": {
+      "cause": "the console was closed",
+      "note": "The daemon was to start the console by itself, and the operator closed it while the start waited for its turn."
     }
   },
   "retired": ["scripts-on-a-peer"]

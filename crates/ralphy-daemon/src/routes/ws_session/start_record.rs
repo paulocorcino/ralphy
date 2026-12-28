@@ -11,7 +11,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::{Json, Router};
 
-use super::always_on::{is_local, query_for};
+use super::automatic_start::{is_local, query_for};
 use super::refuse::Refusal;
 use super::upgrade::{Open, Opened};
 use super::{SessionHost, SessionQuery};
@@ -61,7 +61,10 @@ impl Starter {
             (MainAction::Continue, Some(_)) => return Ok(()),
             (MainAction::Continue, None) => {
                 self.check_can_continue(&record.id).await?;
-                clicked(&record)
+                SessionQuery {
+                    continue_only: true,
+                    ..query_for(&record)
+                }
             }
             (MainAction::StartNew, live) => {
                 if let Some(id) = live {
@@ -69,7 +72,7 @@ impl Starter {
                 }
                 SessionQuery {
                     new: Some(1),
-                    ..clicked(&record)
+                    ..query_for(&record)
                 }
             }
         };
@@ -133,14 +136,6 @@ impl Starter {
             Some(MainAction::Continue) => Ok(()),
             Some(MainAction::StartNew) | None => Err(NotStarted::CannotContinue),
         }
-    }
-}
-
-/// The launch of `record`, in front of the daemon's own starts.
-fn clicked(record: &DeskRecord) -> SessionQuery {
-    SessionQuery {
-        background: false,
-        ..query_for(record)
     }
 }
 

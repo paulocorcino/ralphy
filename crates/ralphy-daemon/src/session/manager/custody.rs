@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 mod orphans;
 mod screens;
 mod shells;
+mod starts;
 
 #[cfg(test)]
 use orphans::end_orphans;
@@ -37,6 +38,10 @@ pub(super) struct Entry {
     screen: bool,
     #[serde(default)]
     ended: bool,
+    /// The console was active when the daemon stopped, and the daemon still has
+    /// to start it (ADR-0083 amendment 2026-12-28).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    to_start: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     conversation: Option<Conversation>,
     /// The idle time, in minutes, after which the daemon ended the console by
@@ -86,6 +91,9 @@ struct File {
     /// the boot (Linux); `None` elsewhere.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     boot: Option<String>,
+    /// The last starts of the daemon that did not settle, one after the other.
+    #[serde(default)]
+    unsettled_starts: u32,
     consoles: Vec<Entry>,
 }
 
@@ -97,6 +105,7 @@ pub(super) struct Custody {
     path: Option<PathBuf>,
     writer: Option<Writer>,
     boot: Option<String>,
+    starts: starts::Starts,
     consoles: Mutex<Vec<Entry>>,
 }
 
@@ -104,14 +113,15 @@ impl Custody {
     /// The record at `path`. A file that does not parse is renamed to
     /// `custody.json.bad`, and the record starts empty.
     pub(super) fn load(path: PathBuf) -> Self {
-        let (writer, boot, consoles) =
-            read_file(&path).map_or((None, None, Vec::new()), |f| (f.daemon, f.boot, f.consoles));
-        Self {
-            path: Some(path),
-            writer,
-            boot,
-            consoles: Mutex::new(consoles),
+        let mut custody = Self::default();
+        if let Some(file) = read_file(&path) {
+            custody.writer = file.daemon;
+            custody.boot = file.boot;
+            custody.starts = starts::Starts::after(file.unsettled_starts);
+            custody.consoles = Mutex::new(file.consoles);
         }
+        custody.path = Some(path);
+        custody
     }
 
     fn entries(&self) -> std::sync::MutexGuard<'_, Vec<Entry>> {
@@ -140,6 +150,7 @@ impl Custody {
             root,
             screen: false,
             ended: false,
+            to_start: false,
             conversation,
             idle_minutes: None,
             shell,
@@ -281,6 +292,7 @@ impl Custody {
             version: VERSION,
             daemon: Writer::this_process(),
             boot: ralphy_proc_util::pid::boot_id(),
+            unsettled_starts: self.starts.unsettled(),
             consoles: self.entries().clone(),
         };
         if let Err(error) = write_file(path, &file) {

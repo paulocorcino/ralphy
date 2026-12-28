@@ -6,8 +6,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 mod agent_launch;
-mod always_on;
 mod antigravity_root;
+mod automatic_start;
 mod bridge;
 mod console_launch;
 mod join;
@@ -21,7 +21,7 @@ mod start_record;
 mod traffic;
 mod upgrade;
 
-pub(crate) use always_on::spawn_start_always_on;
+pub(crate) use automatic_start::spawn_automatic_start;
 pub(crate) use bridge::*;
 pub(crate) use relay::*;
 pub(crate) use start_record::start_routes;
@@ -99,10 +99,15 @@ pub(crate) struct SessionQuery {
     pub(crate) net: Option<String>,
     pub(crate) net_rtt: Option<String>,
     pub(crate) net_down: Option<String>,
-    /// The daemon's own start of an Always on console: it waits behind clicks.
+    /// On the daemon's own start of a console, the desk file that has it: the
+    /// start waits behind clicks, and ends when the desk has the console no more.
     /// Never read from a page.
     #[serde(skip)]
-    pub(crate) background: bool,
+    pub(crate) automatic: Option<PathBuf>,
+    /// The launch continues the conversation of its record, or is refused.
+    /// Never read from a page.
+    #[serde(skip)]
+    pub(crate) continue_only: bool,
 }
 
 /// The container to open a shell in. The daemon makes the command line.
@@ -131,7 +136,7 @@ fn well_formed_key(key: &str) -> bool {
 impl SessionQuery {
     /// Where a NEW launch of this query waits in the start queue.
     pub(crate) fn start_priority(&self) -> session::StartPriority {
-        if self.background {
+        if self.automatic.is_some() {
             session::StartPriority::Background
         } else {
             session::StartPriority::Clicked

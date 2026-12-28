@@ -18,6 +18,7 @@ import { wbContainersRemoval } from "../assets/ui/wb-containers-removal.ts";
 import { containersSetting } from "../assets/ui/wb-containers-setting.ts";
 import { wbContainersStats } from "../assets/ui/wb-containers-stats.ts";
 import { automaticSleep } from "../assets/ui/wb-automatic-sleep.ts";
+import { automaticStart } from "../assets/ui/wb-automatic-start.ts";
 import { idleAgents } from "../assets/ui/wb-idle-agents.ts";
 import { securityDialog } from "../assets/ui/wb-security-dialog.ts";
 import { releaseDialogs } from "../assets/ui/wb-release-dialogs.ts";
@@ -78,6 +79,7 @@ export const MODULE_COMPONENTS = {
   wbContainersSetting: containersSetting,
   wbContainersStats,
   wbAutomaticSleep: automaticSleep,
+  wbAutomaticStart: automaticStart,
   wbIdleAgents: idleAgents,
   wbSecurityDialog: securityDialog,
   wbReleaseDialogs: releaseDialogs,

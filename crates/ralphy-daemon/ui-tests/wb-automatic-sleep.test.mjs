@@ -1,29 +1,14 @@
-// Unit tests for Settings → Automatic sleep (wb-automatic-sleep.ts), over the shared replies
+// Unit tests for Settings → Sleep and start (wb-automatic-sleep.ts), over the shared replies
 // `consoles.automatic-sleep` and `consoles.automatic-sleep.status`, and for a time in words.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bindingNames, fixture, loadComponent, partMarkup, swapFetch } from "./harness.mjs";
+import { bindingNames, fixture, loadComponent, openSetting, partMarkup } from "./harness.mjs";
 import { timeText } from "../assets/ui/wb-automatic-sleep.ts";
 
 const STATUS = fixture("consoles.automatic-sleep.status");
 
-// The section, loaded, with a daemon that answers each command with the next reply.
-async function openSection(t, ...replies) {
-  const sent = [];
-  swapFetch(t, (url, init = {}) => {
-    if (url !== "/api/command") return Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) });
-    const { verb, payload } = JSON.parse(init.body);
-    sent.push([verb, payload]);
-    const body = replies.shift();
-    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
-  });
-  const { scope } = loadComponent("wbAutomaticSleep");
-  await scope.load();
-  return { s: scope, sent };
-}
-
 test("the section shows the daemon's setting and sends each change", async (t) => {
-  const { s, sent } = await openSection(t, STATUS, fixture("consoles.automatic-sleep"));
+  const { s, sent } = await openSetting(t, "wbAutomaticSleep", STATUS, fixture("consoles.automatic-sleep"));
   assert.deepEqual([s.loaded, s.on, s.minutes], [true, false, 60]);
   s.on = true;
   await s.setMinutes({ valueAsNumber: 90 });
@@ -36,7 +21,7 @@ test("the section shows the daemon's setting and sends each change", async (t) =
 
 test("a refused change puts the control back and says why", async (t) => {
   const refused = { status: "error", message: "it could not be saved. The daemon log has the cause." };
-  const { s } = await openSection(t, STATUS, refused, refused);
+  const { s } = await openSetting(t, "wbAutomaticSleep", STATUS, refused, refused);
   const box = { checked: true };
   await s.turn(box);
   assert.deepEqual([box.checked, s.on], [false, false]);

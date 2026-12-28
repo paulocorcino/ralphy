@@ -202,7 +202,10 @@ fn retire(
             // Before the removal: a reader that sees the list without it sees the
             // end, and the inactive console shows its last screen (ADR-0083 D8).
             manager.save_screen_of(sess.info.id);
-            manager.custody.record_end(sess.info.id);
+            // A shutdown ends the agents too, and that end is not the operator's.
+            if !manager.is_stopping() {
+                manager.custody.record_end(sess.info.id);
+            }
             let mut map = manager
                 .sessions
                 .lock()

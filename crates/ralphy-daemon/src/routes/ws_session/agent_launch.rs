@@ -10,7 +10,7 @@ use super::refuse::Refusal;
 use super::upgrade::{Launched, Open, Opened};
 use super::SessionLabels;
 use crate::routes::blocking_read;
-use crate::{agent_state, auth, checkout, registry, session};
+use crate::{agent_state, auth, checkout, registry, session, DaemonFailure};
 
 /// The query value of the removed Gemini CLI agent, still named by saved desks.
 const REMOVED_GEMINI: &str = "gemini";
@@ -163,6 +163,21 @@ impl Open {
         Some(id)
     }
 
+    /// Why the launch must not go on, read when its turn in the queue came.
+    async fn refused_after_the_wait(&self, continues: bool) -> Option<Opened> {
+        if self.query.continue_only && !continues {
+            return Some(not_started(DaemonFailure::ConsoleCannotContinue));
+        }
+        let (desk, record) = (self.query.automatic.clone()?, self.record.clone()?);
+        let closed = blocking_read(move || {
+            // An unreadable desk closes no console.
+            crate::desk::load_from(&desk)
+                .is_ok_and(|desk| desk.windows.iter().all(|w| w.id != record))
+        });
+        let closed = closed.await.unwrap_or(false);
+        closed.then(|| not_started(DaemonFailure::ConsoleClosed))
+    }
+
     async fn spawn_agent(self, launch: SettledLaunch) -> Opened {
         let SettledLaunch {
             agent_str,
@@ -183,6 +198,11 @@ impl Open {
             return joined;
         }
         let permit = self.sessions.admit(self.query.start_priority()).await;
+        let checkout_name = checkout.as_ref().map(checkout::ConfinedCheckout::name);
+        let continued = self.conversation_to_continue(agent, checkout_name);
+        if let Some(refused) = self.refused_after_the_wait(continued.is_some()).await {
+            return refused;
+        }
         let id = self.sessions.reserve_id();
         let status = match agent_state::state_source(agent) {
             agent_state::StateSource::Hooks => auth::store_dir()
@@ -195,10 +215,6 @@ impl Open {
         let project = registry::project_name(&project, &path);
         let root = PathBuf::from(&path);
         let console = self.query.name().map(str::to_owned);
-        let continued = self.conversation_to_continue(
-            agent,
-            checkout.as_ref().map(checkout::ConfinedCheckout::name),
-        );
         // Off the worker: a Claude spec waits on `claude --version`, up to the
         // read limit, and a tokio worker must not wait on a child process.
         let built = tokio::task::spawn_blocking(move || {
@@ -253,6 +269,10 @@ impl Open {
         };
         self.open_spawned(spawned, permit, launched)
     }
+}
+
+fn not_started(why: DaemonFailure) -> Opened {
+    Opened::Refused(Refusal::Fail(why.failure(&[]), None))
 }
 
 /// Write the status hooks into the home Ralphy owns for Kimi. `Err` is the

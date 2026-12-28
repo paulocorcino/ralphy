@@ -91,6 +91,8 @@ impl Verb {
         Verb::ConsolesSurveyStatus,
         Verb::ConsolesAutomaticSleep,
         Verb::ConsolesAutomaticSleepStatus,
+        Verb::ConsolesAutomaticStart,
+        Verb::ConsolesAutomaticStartStatus,
         Verb::VaultSecrets,
         Verb::VaultReveal,
         Verb::VaultSecretSave,

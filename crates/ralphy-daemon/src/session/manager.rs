@@ -4,6 +4,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::PoisonError;
 use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
@@ -184,6 +185,8 @@ pub struct SessionManager {
     /// The idle-time trigger, while the operator turns it on.
     auto_sleep: AutoSleep,
     shells: Shells,
+    /// Whether the daemon was asked to stop.
+    stopping: AtomicBool,
 }
 
 impl std::fmt::Debug for SessionManager {
@@ -238,7 +241,19 @@ impl SessionManager {
             survey: Survey::default(),
             auto_sleep: AutoSleep::default(),
             shells: Shells::default(),
+            stopping: AtomicBool::new(false),
         }
+    }
+
+    /// The daemon was asked to stop: from now on, a console that ends stays
+    /// active in the custody record (ADR-0083 amendment 2026-12-28).
+    pub(crate) fn begin_stop(&self) {
+        self.stopping.store(true, Ordering::SeqCst);
+        self.settle_start();
+    }
+
+    fn is_stopping(&self) -> bool {
+        self.stopping.load(Ordering::SeqCst)
     }
 
     /// The same manager, whose consoles start through `launcher` (the

@@ -1,4 +1,4 @@
-// Unit tests for Settings → Automatic sleep → Idle agents now (wb-idle-agents.ts), over the
+// Unit tests for Settings → Sleep and start → Idle agents now (wb-idle-agents.ts), over the
 // shared replies `api-sessions-idle` and `api-sessions-idle-deactivate`.
 import { test } from "node:test";
 import assert from "node:assert/strict";

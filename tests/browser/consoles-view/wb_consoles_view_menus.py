@@ -81,7 +81,7 @@ def labels(page):
 
 def open_automatic_sleep(page):
     page.locator('button[title="Settings"]').click()
-    page.locator(".settings-navitem", has_text="Automatic sleep").click()
+    page.locator(".settings-navitem", has_text="Sleep and start").click()
 
 
 def automatic_sleep(page):

@@ -192,7 +192,8 @@ ralphy update --check
 - `ralphy daemon add`, `ralphy daemon remove`: add a repo to the daemon, or remove it.
 - `ralphy daemon install`, `ralphy daemon uninstall`: start the daemon when you log in, or not.
   `--allowed-host <name>` opens it by the domain of a proxy, and then requires a login.
-- `ralphy daemon restart`, `ralphy daemon stop`: restart or stop the daemon; its consoles close.
+- `ralphy daemon restart`, `ralphy daemon stop`: restart or stop the daemon; its consoles
+  close, and the next start continues the agents that ran.
 - `ralphy daemon require-token on|off`, `ralphy daemon rotate-token`: the access token.
 - `ralphy daemon hide-from-neighbors on|off`: hide the daemon from the other accounts, or not.
 - `ralphy tray`: the tray icon, which starts the daemon and opens the ADE.

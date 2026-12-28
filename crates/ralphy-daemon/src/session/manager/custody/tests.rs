@@ -79,6 +79,24 @@ async fn the_custody_record_follows_spawn_and_end() {
     assert!(entry.screen, "an end keeps the last screen");
 }
 
+/// The child ends by itself after the stop request, as in a shutdown.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_console_that_ends_during_a_stop_stays_active() {
+    let (_dir, ids) = store();
+    let manager = Arc::new(SessionManager::continuing(ids.clone()));
+    let id = spawn(&manager);
+    let sess = Arc::clone(&manager.sessions.lock().expect("sessions")[&id]);
+    wait_for("the first output", || *sess.started.borrow());
+    let (stop, _stopped) = tokio::sync::watch::channel(false);
+    crate::serve::announce_stop(Some(&manager), &stop);
+    sess.session.lock().expect("session").close();
+    drop(sess);
+    wait_for("the end", || manager.list().is_empty());
+    let entry = read_record(&ids).consoles.remove(0);
+    assert!(!entry.ended, "the stop ended it, not the operator");
+    assert!(entry.screen, "its last screen is kept");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn closing_a_console_forgets_its_custody_entry() {
     let (_dir, ids) = store();
@@ -157,6 +175,7 @@ fn orphan(pid: u32, created: u64) -> Entry {
         }),
         screen: false,
         ended: false,
+        to_start: false,
         conversation: None,
         idle_minutes: None,
         shell: None,
@@ -262,6 +281,7 @@ fn a_live_daemon_keeps_its_consoles_from_a_second_start() {
     let mut daemon = helper_child();
     let mut root = helper_child();
     let file = File {
+        unsettled_starts: 0,
         version: VERSION,
         daemon: Some(Writer {
             pid: daemon.id(),
@@ -295,6 +315,7 @@ fn the_start_pass_keeps_each_console_with_a_desk_record() {
     named.conversation = Some(talk("c1", true));
     let path = custody_file(&ids);
     let file = File {
+        unsettled_starts: 0,
         version: VERSION,
         daemon: None,
         boot: None,
@@ -385,6 +406,7 @@ fn a_record_of_another_boot_ends_nothing_and_keeps_its_consoles() {
     let (_dir, ids) = store();
     let mut root = helper_child();
     let file = File {
+        unsettled_starts: 0,
         version: VERSION,
         daemon: None,
         boot: Some("an earlier boot".to_owned()),

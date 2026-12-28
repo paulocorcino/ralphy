@@ -9,6 +9,11 @@ fn the_console_settings_are_native_verbs() {
         ("consoles.survey", Verb::ConsolesSurvey),
         ("consoles.survey.status", Verb::ConsolesSurveyStatus),
         ("consoles.automatic-sleep", Verb::ConsolesAutomaticSleep),
+        ("consoles.automatic-start", Verb::ConsolesAutomaticStart),
+        (
+            "consoles.automatic-start.status",
+            Verb::ConsolesAutomaticStartStatus,
+        ),
         (
             "consoles.automatic-sleep.status",
             Verb::ConsolesAutomaticSleepStatus,
@@ -133,8 +138,8 @@ fn verb_effect_classes() {
     }
     assert_eq!(
         Verb::ALL.len(),
-        99,
-        "the registry holds exactly ninety-six verbs"
+        101,
+        "the registry holds exactly one hundred and one verbs"
     );
 }
 
@@ -362,7 +367,7 @@ fn takes_checkout_cwd_is_exactly_the_git_backed_family() {
         }
     }
     assert_eq!(count, 14, "the family is the 14 git-backed verbs");
-    assert_eq!(Verb::ALL.len(), 99, "Verb::ALL grew — revisit the family");
+    assert_eq!(Verb::ALL.len(), 101, "Verb::ALL grew — revisit the family");
 
     for &v in Verb::ALL {
         if matches!(

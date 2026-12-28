@@ -262,6 +262,11 @@ pub enum Verb {
     ConsolesAutomaticSleep,
     /// The automatic sleep setting of this daemon (Native).
     ConsolesAutomaticSleepStatus,
+    /// Turn on or off the start of the consoles that were active when this
+    /// daemon stopped (Native: in-daemon, never spawns).
+    ConsolesAutomaticStart,
+    /// Whether that start is on (Native).
+    ConsolesAutomaticStartStatus,
     /// Change an engine, or show what only the operator reads (Engine).
     Engine(EngineAction),
 }
@@ -366,6 +371,8 @@ impl Verb {
             "consoles.survey.status" => Some(Verb::ConsolesSurveyStatus),
             "consoles.automatic-sleep" => Some(Verb::ConsolesAutomaticSleep),
             "consoles.automatic-sleep.status" => Some(Verb::ConsolesAutomaticSleepStatus),
+            "consoles.automatic-start" => Some(Verb::ConsolesAutomaticStart),
+            "consoles.automatic-start.status" => Some(Verb::ConsolesAutomaticStartStatus),
             _ => Self::engine(value).map(Verb::Engine),
         }
     }

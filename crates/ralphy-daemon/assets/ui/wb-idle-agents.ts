@@ -1,5 +1,5 @@
 /* ---------------------------------------------------------------------------
-   Settings → Automatic sleep → Idle agents now: the operator reads the list of
+   Settings → Sleep and start → Idle agents now: the operator reads the list of
    this daemon's idle agent consoles and puts them all to sleep, also while the
    automatic sleep is off (ADR-0083 amendment 2026-12-23 (3)).
 

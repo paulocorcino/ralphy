@@ -32,7 +32,9 @@ impl Verb {
             | Verb::ConsolesSurvey
             | Verb::ConsolesSurveyStatus
             | Verb::ConsolesAutomaticSleep
-            | Verb::ConsolesAutomaticSleepStatus => EffectClass::Native,
+            | Verb::ConsolesAutomaticSleepStatus
+            | Verb::ConsolesAutomaticStart
+            | Verb::ConsolesAutomaticStartStatus => EffectClass::Native,
             Verb::TreeList
             | Verb::TreeFind
             | Verb::TreeGrep
