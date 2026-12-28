@@ -4,6 +4,7 @@
 import { ageText } from "./wb-attention.ts";
 import { numberKey } from "./wb-containers-counts.ts";
 import type { Numbers } from "./wb-containers-counts.ts";
+import { sizeText } from "./wb-containers-facts.ts";
 import { hasNoEngine, hostKey, placed } from "./wb-containers-hosts.ts";
 import type { Placed } from "./wb-containers-hosts.ts";
 import { daemonNameOf, engineKeys, KINDS, noteOf, stateText } from "./wb-containers-view.ts";
@@ -18,7 +19,6 @@ import type {
   UsingContainer,
 } from "./wb-containers-wire.d.ts";
 import type { Group } from "./wb-fleet.ts";
-import { memorySize } from "./wb-machine-load.ts";
 import { DASH } from "./wb-machine-reason.ts";
 import { fullTime } from "./wb-time.ts";
 
@@ -27,8 +27,9 @@ export type ListName = "containers" | ObjectKind;
 /** A segment of the header. */
 export type Segment = { list: ListName; label: string };
 
-/** The numbers of the list that shows. */
-export type Tally = { list: ObjectKind; all: number; unused: number };
+/** The numbers of the list that shows. A long list is cut, and only the objects that are in
+ * the reply can be `unused`. */
+export type Tally = { list: ObjectKind; all: number; shown: number; unused: number };
 
 const LISTS: Record<ListName, string> = {
   containers: "Containers",
@@ -78,9 +79,11 @@ export function segmentsOf(daemons: DaemonContainers[], numbers: Numbers): Segme
 /** "All 23" and "Unused 4", with no number before the list was read. */
 export function unusedLabels(tally: Tally | null, list: ListName) {
   const own = tally?.list === list ? tally : null;
+  const unused = numbered("Unused", own?.unused ?? null);
+  const isCut = own !== null && own.shown < own.all;
   return {
     all: numbered("All", own?.all ?? null),
-    unused: numbered("Unused", own?.unused ?? null),
+    unused: isCut ? `${unused} of ${own.shown} shown` : unused,
   };
 }
 
@@ -171,8 +174,6 @@ function usedCell(users: UsingContainer[], otherwise: string): Cell {
   const chips = users.map((user) => ({ key: user.id, text: containerName(user) }));
   return cell("used", chips.length === 0 ? otherwise : "", "", chips);
 }
-
-export const sizeText = (bytes: number | null) => (bytes === null ? DASH : memorySize(bytes));
 
 /** "3d ago", from a time of the engine in seconds. */
 export function sinceText(seconds: number | null, now: number): string {
@@ -353,9 +354,15 @@ export function sectionsOf(daemons: DaemonContainers[], listing: Listing): Secti
 
 /** How many objects of the kind `list` there are, and how many of them are unused. */
 export function tallyOf(daemons: DaemonContainers[], list: ObjectKind): Tally {
-  const engines = daemons.flatMap((row) => row.engines);
-  const items = engines.flatMap((engine) => itemsOf(engine, list) ?? []);
-  return { list, all: items.length, unused: items.filter((item) => isUnused(item)).length };
+  const read = daemons
+    .flatMap((row) => row.engines)
+    .flatMap((engine) => {
+      const items = itemsOf(engine, list);
+      return items === null ? [] : [{ items, more: engine.more }];
+    });
+  const items = read.flatMap((one) => one.items);
+  const all = read.reduce((sum, { more }) => sum + more, items.length);
+  return { list, all, shown: items.length, unused: items.filter((item) => isUnused(item)).length };
 }
 
 const HEADS: Record<ObjectKind, [string, string][]> = {

@@ -128,27 +128,40 @@ different folders. Then:
 - **The list:** one row for each object that goes or stays, a checkbox, the
   name and, on its own line under the name, one short note. A locked box is
   ticked when the object always goes (the target, or what goes with a ticked
-  object) and empty when it stays, and the note says why.
-- **Danger box** (`.containers-removal-data`): the named volumes, with a
-  `--danger` border, the title "Volumes with data" and the line "The data of a
-  removed volume is lost." No box in it is ticked when the dialog opens.
-- **Summary:** `Will be removed: …`, made from the ticks.
+  object). A box of an object that stays is [disabled and not
+  checked](./checkbox-switch.md#states), its row is in `--text-muted`, and the
+  note starts with "Stays:" and the reason. An anonymous volume has the note
+  "No name. Its data is lost." while it is ticked. Every box is locked while the
+  removal runs and after a failure.
+- **Danger box** (`.containers-removal-data`): "Named volumes", with a
+  `--danger` border and the line "The data of a removed volume is lost." It has
+  each volume with a name, and each one with no name when its maker is not known;
+  its note says so. No box in it is ticked when the dialog opens.
+- **Summary** (`.containers-removal-summary`): `Will be removed: …`, made from the
+  ticks, with the number of named volumes. It is between the body and the foot, so
+  it is in view also when the list scrolls.
 - **Foot:** a `.foot-note`, Cancel, and one `.btn.danger`: Remove, or Remove
   project. The focus starts on Cancel, so Enter removes nothing. Remove is
-  disabled until the list is read, and while the removal runs.
+  disabled until the list is read, while the removal runs, and when the list
+  has something that the page does not know.
+- **Failure:** a line in `--danger`, no summary, and "Read again" in place of
+  Remove: it reads a new list for a new confirmation.
 - **Result:** when something stays, the dialog stays open: what is gone, each
   object that was kept with its reason and [More detail](./more-detail.md),
-  and what may be gone. Only Close is left, so a new removal starts from a new
-  list. When all is gone, the dialog closes and a [Toast](./toast.md) is not
-  needed. Closing the dialog during a removal does not stop it; a toast says
-  the result.
+  and what may be gone. A volume that nobody confirmed and that is gone too has
+  its own line in `--danger`. Only Close is left, so a new removal starts from a
+  new list. When all is gone, the dialog closes and a [Toast](./toast.md) is not
+  needed. Closing the dialog during a removal does not stop it; a toast says the
+  name and the counts, and the dialog shows the result once when it opens again
+  for the same target.
 
 **Pull** (`containers-pull-modal`, `wb-containers-pull.part.html`,
 `containers/15-pull-image.png`): a [text field](./text-field.md) for the image,
 one line that says if the name is valid, a select of the engine only when there
-is more than one, one hint, Cancel and `.btn.accent` Pull. Pull is disabled for
-a name that is not valid and when the engine's program is missing, with a line
-that says which. Pull closes the dialog and opens a console.
+is more than one, one hint, and at the right Cancel and `.btn.accent` Pull. Spaces
+around the name do not count. The chosen engine stays when a list does not have it.
+Pull is disabled for a name that is not valid, when the engine does not answer and
+when its program is missing, with a line that says which. Pull closes the dialog and opens a console.
 
 ## States
 

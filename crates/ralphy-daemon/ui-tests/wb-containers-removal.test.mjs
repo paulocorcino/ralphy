@@ -2,79 +2,10 @@
 // the replies of the daemon, on the real markup of the part and of the panes that open it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fixture, loadComponent, partMarkup, runIn, valueIn } from "./harness.mjs";
-import { LIST, OBJECT_PANE, PANE, binding, listen, objectsPage, openPage, withLocals } from "./wb-containers-page.mjs";
+import { fixture, runIn, valueIn } from "./harness.mjs";
+import { LIST, OBJECT_PANE, binding, objectsPage, openPage, withLocals } from "./wb-containers-page.mjs";
+import { HEX, IMAGE, NET, PARENT, PART, anchor, containerPlan, dialogOn, openOnContainer, planned } from "./wb-containers-removal-page.mjs";
 import { flush } from "./wb-daemon-fixture.mjs";
-
-const PART = partMarkup("wb-containers-removal.part.html");
-const HEX = "a".repeat(64);
-const PARENT = "9".repeat(64);
-const NET = "7".repeat(64);
-const IMAGE = "1".repeat(64);
-const anchor = { getBoundingClientRect: () => ({ bottom: 40, right: 300 }) };
-
-// The removal component on `page`, hearing what its part hears.
-function dialogOn(page) {
-  const focused = [];
-  page.shell.state.$refs.removalCancel = { focus: () => focused.push("cancel") };
-  const magics = { $nextTick: (fn) => Promise.resolve().then(fn), $refs: page.shell.state.$refs };
-  const removal = loadComponent("wbContainersRemoval", { from: page.shell, magics }).scope;
-  listen(page.window, PART.split('class="dropdown')[0], removal);
-  const toasts = [];
-  page.shell.state.$store.modals.toast = (text) => toasts.push(text);
-  const sent = [];
-  page.command = (command) => {
-    sent.push(command);
-    return page.answer ?? { status: "ok", removed: [], kept: [], unknown: [] };
-  };
-  const on = (cls, attr) => valueIn(removal, binding(PART, cls, attr));
-  const click = async (cls) => {
-    runIn(removal, binding(PART, cls, "@click"));
-    await flush();
-  };
-  const confirmOff = () => on("containers-removal-confirm", ":disabled");
-  const rows = (name = "rows()") =>
-    valueIn(removal, name).map((r) => `${r.ticked ? "[x]" : "[ ]"}${r.locked ? "!" : ""} ${r.label}${r.note && ` · ${r.note}`}`);
-  const tick = (label) => {
-    const row = [...valueIn(removal, "rows()"), ...valueIn(removal, "dataRows()")].find((r) => r.label === label);
-    assert.ok(row && !row.locked, `there is a box to click at ${label}`);
-    runIn(withLocals(removal, { row }), 'toggle(row)');
-  };
-  return { removal, sent, toasts, focused, on, click, confirmOff, rows, tick };
-}
-
-// The page with the pane of the container shop-db-1, its "⋯" menu clicked, and the dialog.
-async function openOnContainer(t, plan) {
-  const page = await openPage(t);
-  await page.select("shop-db-1");
-  const dialog = dialogOn(page);
-  const { id } = fixture("api-containers-detail");
-  page.plan = plan ?? containerPlan(id);
-  const more = async () => {
-    runIn(withLocals(page.pane, { $el: anchor }), binding(PANE, "containers-more", "@click.stop"));
-    await flush();
-    await dialog.click("containers-menu-remove");
-  };
-  return { page, id, more, ...dialog };
-}
-
-const planned = (kind, id, name, more = {}) => ({ kind, id, name, offered: true, selected: false, ...more });
-
-function containerPlan(id) {
-  return {
-    state: "ready",
-    items: [
-      planned("container", id, "shop-db-1", { selected: true }),
-      planned("network", NET, "shop_default", { offered: false, why: "used-by", used_by: ["shop-api-1"] }),
-      planned("volume", HEX, HEX, { selected: true }),
-      planned("volume", "b".repeat(64), "b".repeat(64), { selected: true, offered: false, why: "goes-with-container", goes_with: id }),
-      planned("volume", "shop_data", "shop_data", { created: "2026-12-28T06:00:00Z" }),
-      planned("volume", "shop", "shop", { offered: false, why: "named-alike", used_by: ["shop_data"] }),
-      planned("image", IMAGE, "app:1", { size: 2_000_000, tags: ["app:1", "app:latest"] }),
-      planned("image", PARENT, "<none>", { offered: false, why: "goes-with-image", goes_with: IMAGE }),
-    ],
-  };
-}
 
 test("the removal dialog names what goes", async (t) => {
   const d = await openOnContainer(t);
@@ -84,25 +15,31 @@ test("the removal dialog names what goes", async (t) => {
   await d.more();
   assert.equal(valueIn(d.removal, "removalOpen"), true);
   assert.equal(d.confirmOff(), true, "no Remove before the plan is there");
-  assert.deepEqual(d.focused, ["cancel"], "Enter on the focused button removes nothing");
+  assert.deepEqual(d.focused, ["menu", "cancel"], "Enter on the focused button removes nothing");
   d.arrive(containerPlan(d.id));
   await flush();
   assert.equal(d.confirmOff(), false);
   assert.deepEqual(d.rows(), [
     "[x]! Container shop-db-1",
-    "[ ]! Network shop_default · used by shop-api-1",
-    "[x] Volume aaaa…aaaaaa",
-    "[x]! Volume bbbb…bbbbbb · goes with the container",
+    "[ ]! Network shop_default · Stays: used by shop-api-1",
+    "[x] Volume aaaa…aaaaaa · No name. Its data is lost.",
+    "[x]! Volume bbbb…bbbbbb · goes with the container · No name. Its data is lost.",
     "[ ] Image app:1, app:latest · 2 MB · no other container uses it",
     "[ ]! Image <none> 999999999999 · goes with the image",
   ]);
-  assert.deepEqual(d.rows("dataRows()"), ["[ ] Volume shop_data", "[ ]! Volume shop · shop_data has a similar name"], "a named volume is apart and not ticked");
+  assert.deepEqual(d.rows("dataRows()"), ["[ ] Volume shop_data", "[ ]! Volume shop · Stays: used by a, b, c and 1 more"], "a named volume is apart and not ticked");
   assert.equal(valueIn(d.removal, "severalFolders"), false);
-  const summary = () => valueIn(d.removal, "summary()");
-  assert.equal(summary(), "container shop-db-1, 2 anonymous volumes.");
+  assert.deepEqual([...valueIn(d.removal, "rows()"), ...valueIn(d.removal, "dataRows()")].filter((r) => r.classes === "stays").map((r) => r.label), [
+    "Network shop_default",
+    "Image <none> 999999999999",
+    "Volume shop",
+  ], "a locked box without a tick does not look like a free one");
+  assert.equal(d.summary(), "container shop-db-1, 2 anonymous volumes.");
   d.tick("Image app:1, app:latest");
   d.tick("Volume shop_data");
-  assert.equal(summary(), "container shop-db-1, 2 anonymous volumes, volume shop_data, image app:1, app:latest, image <none> 999999999999.");
+  assert.equal(d.summary(), "container shop-db-1, 2 anonymous volumes, 1 named volume (shop_data), image app:1, app:latest, image <none> 999999999999.");
+  d.tick("Volume aaaa…aaaaaa");
+  assert.equal(d.rows()[2], "[ ] Volume aaaa…aaaaaa · No name.");
   assert.equal(d.page.planned.length, 1, "the dialog works from the plan it showed");
 });
 
@@ -152,8 +89,15 @@ test("a second click sends nothing, and closing does not stop the removal", asyn
   await d.click("containers-removal-cancel");
   d.answered(fixture("engine.container.remove"));
   await flush();
-  assert.equal(d.toasts.length, 1);
-  assert.match(d.toasts[0], /was kept: it changed\./u);
+  assert.deepEqual(d.toasts, ["shop-db-1: 3 removed, 1 kept."]);
+
+  // What the toast counts shows once more; the next dialog has a new plan.
+  await d.more();
+  assert.deepEqual([valueIn(d.removal, "kept()").length, d.page.planned.length], [1, 1]);
+  assert.equal(valueIn(d.removal, "confirmShown()"), false);
+  await d.click("containers-removal-cancel");
+  await d.more();
+  assert.deepEqual([valueIn(d.removal, "kept()").length, d.page.planned.length], [0, 2]);
 });
 
 test("what stays shows why, and what is unknown may be gone", async (t) => {

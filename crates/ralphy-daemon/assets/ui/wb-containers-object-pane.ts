@@ -1,6 +1,6 @@
 /* What the pane of an image, a volume or a network writes (ADR-0105 D9, D17). Pure: no
    Alpine and no page. */
-import { joined, layerSize, MASK, word } from "./wb-containers-facts.ts";
+import { joined, sizeText, MASK, word } from "./wb-containers-facts.ts";
 import { containerName, imageName, volumeName } from "./wb-containers-objects-view.ts";
 import { stateText } from "./wb-containers-view.ts";
 import type {
@@ -14,7 +14,6 @@ import type {
   UsingContainer,
   VolumeDetail,
 } from "./wb-containers-wire.d.ts";
-import { memorySize } from "./wb-machine-load.ts";
 import { DASH } from "./wb-machine-reason.ts";
 import { fullTime } from "./wb-time.ts";
 
@@ -159,7 +158,7 @@ function imagePane(image: ImageDetail, files: Files): ObjectPane {
     icon: WORDS.images.icon,
     name: imageName(image.tags),
     badges: [
-      image.size === null ? "" : memorySize(image.size),
+      image.size === null ? "" : sizeText(image.size),
       `${image.layers.length} ${image.layers.length === 1 ? "layer" : "layers"}`,
     ],
     place: [
@@ -170,7 +169,7 @@ function imagePane(image: ImageDetail, files: Files): ObjectPane {
     used: usedText(image.containers.length),
     dockerfile: files.dockerfile,
     facts: declared(files.compose, files.nameOf),
-    layers: image.layers.map(({ text, size }, key) => ({ key, text, size: layerSize(size) })),
+    layers: image.layers.map(({ text, size }, key) => ({ key, text, size: sizeText(size) })),
     tables: [usersTable(image.containers), basedTable(image), labelsTable("Labels", image.labels)],
     truncated: image.truncated,
   };
@@ -189,7 +188,7 @@ function volumePane(volume: VolumeDetail, size: number | null, files: Files): Ob
   return {
     icon: WORDS.volumes.icon,
     name: volumeName(volume.name),
-    badges: [size === null ? "" : memorySize(size), volume.driver],
+    badges: [size === null ? "" : sizeText(size), volume.driver],
     place: [
       volume.compose?.project ?? "",
       volume.created === null ? "" : `created ${day(volume.created)}`,

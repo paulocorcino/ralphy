@@ -103,6 +103,87 @@ test("Measure sizes fills the sizes of each engine", async (t) => {
   assert.equal(note(), "Sizes take a few seconds to read.");
 });
 
+test("Measure sizes ends when the operator goes to another list or tab", async (t) => {
+  const { sizes: read } = fixture("engine.volume.size");
+  for (const leave of [
+    (page) => page.show("images"),
+    (page) => {
+      page.shell.state.$store.tabs.active = "consoles";
+    },
+  ]) {
+    const page = await objectsPage(t, "volumes");
+    let asked = 0;
+    let answer;
+    page.command = () => {
+      asked += 1;
+      return new Promise((done) => {
+        answer = done;
+      });
+    };
+    runIn(page.lists, binding(OBJECTS, "containers-measure-sizes", "@click"));
+    await flush();
+    await leave(page);
+    answer({ status: "error", reason: "no" });
+    await flush();
+    assert.equal(asked, 1, "the second engine is not asked");
+    assert.deepEqual([valueIn(page.lists, "failures"), valueIn(page.lists, "isMeasuring()")], [[], false]);
+
+    // The control: an error shows under the volumes, and the loop goes on.
+    page.shell.state.$store.tabs.active = "containers";
+    await page.show("volumes");
+    runIn(page.lists, binding(OBJECTS, "containers-measure-sizes", "@click"));
+    await flush();
+    answer({ status: "error", reason: "no" });
+    await flush();
+    answer({ status: "ok", sizes: read });
+    await flush();
+    assert.deepEqual([asked, valueIn(page.lists, "failures").length], [3, 1]);
+  }
+});
+
+test("a small volume has its bytes", async (t) => {
+  const page = await objectsPage(t, "volumes");
+  const [, name] = listed(page.objects.volumes, "volumes").map((volume) => volume.name);
+  for (const [size, text] of [[0, "0 B"], [1023, "1023 B"], [1024, "1 KB"]]) {
+    page.command = () => ({ status: "ok", sizes: [{ name, size }] });
+    runIn(page.lists, binding(OBJECTS, "containers-measure-sizes", "@click"));
+    await flush();
+    const cells = page.sections()[0].rows.flatMap((r) => (r.id === name ? [r.cells.at(-1).text] : []));
+    assert.deepEqual(cells, [text]);
+  }
+});
+
+test("a slow list shows, whatever is asked while it is read", async (t) => {
+  const page = await objectsPage(t);
+  const images = page.objects.images;
+  let arrive;
+  page.objects.images = new Promise((done) => {
+    arrive = () => done(images);
+  });
+  await page.show("images");
+  for (let n = 0; n < 3; n += 1) {
+    await page.tab.load();
+    await flush();
+  }
+  assert.deepEqual(page.asked, ["images"], "one read at a time");
+  // Another list does not wait for it.
+  await page.show("volumes");
+  assert.deepEqual([page.asked, page.rows().length], [["images", "volumes"], 3]);
+  await page.show("images");
+  arrive();
+  await flush();
+  assert.equal(page.rows().length, 5);
+  assert.deepEqual(page.asked, ["images", "volumes", "images"], "one more read after it");
+});
+
+test("a list that is cut says so in its numbers", async (t) => {
+  const page = await objectsPage(t);
+  page.objects.images.daemons[0].engines[0].more = 50;
+  await page.show("images");
+  const seg = [valueIn(page.tab, "allObjectsLabel()"), valueIn(page.tab, "unusedLabel()")];
+  assert.deepEqual(seg, ["All 60", "Unused 4 of 10 shown"]);
+});
+
 const listed = (reply, kind) => reply.daemons[0].engines[0][kind];
 
 test("a measured size and an object detail name a row of their list", () => {

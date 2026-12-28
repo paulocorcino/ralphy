@@ -3,7 +3,7 @@
          @workbench:containers-remove.window="openDialog($event.detail.target)"
          @workbench:menus-close.window="closeMenu()">
     <div class="dropdown containers-menu" role="menu" x-show="menu.open" :style="menuPlace()" @click.outside="closeMenu()" x-cloak>
-      <button class="menu-item danger containers-menu-remove" type="button" role="menuitem" @click="chooseRemove()">
+      <button class="menu-item danger containers-menu-remove" type="button" role="menuitem" x-ref="removalMenuItem" @click="chooseRemove()">
         <svg x-icon="'trash-2'"></svg>
         <span x-text="menu.label"></span>
       </button>
@@ -18,53 +18,60 @@
           <button class="modal-x" @click="close()" title="Close"><i class="bi bi-x-lg"></i></button>
         </div>
         <div class="containers-removal-body">
-          <div class="more-line" x-show="notice">
-            <p class="containers-removal-notice" x-text="notice"></p>
+          <div role="status">
+            <div class="more-line" x-show="notice">
+              <p class="containers-removal-notice" x-text="notice"></p>
+              <span class="more-detail" x-effect="more($el, engineText)"></span>
+            </div>
+            <div class="containers-removal-result" x-show="outcome">
+              <template x-for="l in lost()" :key="l">
+                <p class="containers-removal-lost-too" x-text="l"></p>
+              </template>
+              <p class="containers-removal-gone" x-show="gone()" x-text="gone()"></p>
+              <template x-for="k in kept()" :key="k.key">
+                <div class="more-line">
+                  <p class="containers-removal-kept" x-text="k.text"></p>
+                  <span class="more-detail" x-effect="more($el, k.engineText)"></span>
+                </div>
+              </template>
+              <template x-for="u in unknown()" :key="u">
+                <p class="containers-removal-unknown" x-text="u"></p>
+              </template>
+            </div>
+          </div>
+          <div class="more-line" x-show="failure">
+            <p class="containers-removal-failure" role="alert" x-text="failure"></p>
             <span class="more-detail" x-effect="more($el, engineText)"></span>
           </div>
           <div x-show="planShown()">
             <p class="containers-removal-lead" x-text="lead()"></p>
             <p class="containers-removal-folders" x-show="severalFolders">Its containers come from different folders.</p>
             <template x-for="row in rows()" :key="row.key">
-              <label class="containers-removal-row">
-                <input type="checkbox" :checked="row.ticked" :disabled="row.locked" @change="toggle(row)">
+              <label class="containers-removal-row" :class="row.classes">
+                <input type="checkbox" :checked="row.ticked" :disabled="rowOff(row)" @change="toggle(row)">
                 <span class="containers-removal-name" x-text="row.label"></span>
                 <span class="containers-removal-note" x-text="row.note"></span>
               </label>
             </template>
             <div class="containers-removal-data" x-show="dataRows().length">
-              <p class="containers-removal-danger"><i class="bi bi-exclamation-circle" aria-hidden="true"></i> Volumes with data</p>
+              <p class="containers-removal-danger"><i class="bi bi-exclamation-circle" aria-hidden="true"></i> Named volumes</p>
               <p class="containers-removal-lost">The data of a removed volume is lost.</p>
               <template x-for="row in dataRows()" :key="row.key">
-                <label class="containers-removal-row">
-                  <input type="checkbox" :checked="row.ticked" :disabled="row.locked" @change="toggle(row)">
+                <label class="containers-removal-row" :class="row.classes">
+                  <input type="checkbox" :checked="row.ticked" :disabled="rowOff(row)" @change="toggle(row)">
                   <span class="containers-removal-name" x-text="row.label"></span>
                   <span class="containers-removal-note" x-text="row.note"></span>
                 </label>
               </template>
             </div>
-            <p class="containers-removal-summary" x-show="summary()"><strong>Will be removed:</strong> <span x-text="summary()"></span></p>
-          </div>
-          <div class="containers-removal-result" x-show="outcome">
-            <p class="containers-removal-gone" x-text="gone()"></p>
-            <template x-for="k in kept()" :key="k.key">
-              <div class="more-line">
-                <p class="containers-removal-kept" x-text="k.text"></p>
-                <span class="more-detail" x-effect="more($el, k.engineText)"></span>
-              </div>
-            </template>
-            <template x-for="u in unknown()" :key="u">
-              <p class="containers-removal-unknown" x-text="u"></p>
-            </template>
-          </div>
-          <div class="more-line" x-show="failure">
-            <p class="containers-removal-failure" role="alert" x-text="failure"></p>
-            <span class="more-detail" x-effect="more($el, engineText)"></span>
           </div>
         </div>
+        <p class="containers-removal-summary" x-show="summary()"><strong>Will be removed:</strong> <span x-text="summary()"></span></p>
+        <p class="containers-removal-summary containers-removal-refused" x-show="refused()" x-text="refused()"></p>
         <div class="modal-foot">
           <span class="foot-note" x-text="footNote()"></span>
           <button type="button" class="btn containers-removal-cancel" x-ref="removalCancel" @click="close()" x-text="cancelLabel()"></button>
+          <button type="button" class="btn containers-removal-again" x-show="againShown()" @click="readAgain()">Read again</button>
           <button type="button" class="btn danger containers-removal-confirm" x-show="confirmShown()" :disabled="confirmOff()"
                   @click="confirm()" x-text="confirmLabel()"></button>
         </div>

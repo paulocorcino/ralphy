@@ -15,6 +15,7 @@ import type { AlpineMagics } from "./wb-alpine.ts";
 import { apiFetch } from "./wb-api.ts";
 import { headsOf, sectionsOf, sizeKey, tallyOf } from "./wb-containers-objects-view.ts";
 import type { ListName, ObjectRow, Section } from "./wb-containers-objects-view.ts";
+import { lastAsked, readsInTurn } from "./wb-containers-reads.ts";
 import { measureSizes } from "./wb-containers-sizes.ts";
 import type { SizeFailure } from "./wb-containers-sizes.ts";
 import { allOff } from "./wb-containers-view.ts";
@@ -40,12 +41,19 @@ export type ObjectShown = { selected: ObjectSelection | null; size: number | nul
 
 type Lists = Partial<Record<ObjectKind, DaemonContainers[]>>;
 
+const TAB = "containers";
 const noList = (): ObjectKind | null => null;
 const noReplies = (): Lists => ({});
 
 export function wbContainersObjects() {
-  // Only the last read that was asked is shown.
-  let asked = 0;
+  // One slow list does not hold back another one.
+  const reads = {
+    images: readsInTurn<ObjectKind>(lastAsked),
+    volumes: readsInTurn<ObjectKind>(lastAsked),
+    networks: readsInTurn<ObjectKind>(lastAsked),
+  };
+  // Counts the ends of a measurement: a loop of before one goes no further.
+  let measures = 0;
   return component([], {
     /** The list that shows, or `null` for the containers. */
     list: noList(),
@@ -70,7 +78,7 @@ export function wbContainersObjects() {
       this.query = query;
       if (!changed) return;
       this.deselect();
-      this.failures = [];
+      this.endMeasure();
       this.error = "";
       this.tally();
       if (next !== null) void this.read(next);
@@ -81,27 +89,33 @@ export function wbContainersObjects() {
     openPull() {
       sendWindow(window, "workbench:containers-pull-open");
     },
-    // The containers were read again, after a change or a Refresh, or this page changed
-    // what an engine holds: a removal, or a pull that ended.
+    // The containers were read again, after a change or a Refresh.
     listed() {
       if (this.list !== null) void this.read(this.list);
     },
-    async read(list: ObjectKind) {
-      asked += 1;
-      const turn = asked;
+    // This page changed what an engine holds: a removal, or a pull that ended. Behind
+    // another tab nothing is read: the return to this one reads the containers and this list.
+    operated(this: AlpineMagics & { listed(): void }) {
+      if (this.$store.tabs.active === TAB) this.listed();
+    },
+    read(list: ObjectKind) {
+      return reads[list].ask(list, (asked) => this.readNow(asked));
+    },
+    async readNow(list: ObjectKind) {
       try {
         const res = await apiFetch("GET /api/containers?kind", { query: { kind: list } });
         if (!res.ok) throw new Error(`the daemon answered ${res.status}`);
         const { daemons } = await res.json();
-        if (turn !== asked) return;
         this.replies = { ...this.replies, [list]: daemons };
         this.now = Date.now();
-        this.error = "";
-        this.tally();
+        if (list === this.list) {
+          this.error = "";
+          this.tally();
+        }
         // Only a list that was just read gives the header its number.
         sendWindow(window, "workbench:containers-list-read", { list, daemons });
       } catch {
-        if (turn === asked) this.error = `Could not read the ${list}.`;
+        if (list === this.list) this.error = `Could not read the ${list}.`;
       }
     },
     tally() {
@@ -174,9 +188,16 @@ export function wbContainersObjects() {
         ? "Sizes take a few seconds to read."
         : `Reading the sizes of ${this.measuring}…`;
     },
+    // Another list shows. The engine that was asked still answers, and its sizes are kept.
+    endMeasure() {
+      measures += 1;
+      this.measuring = "";
+      this.failures = [];
+    },
     // One engine at a time, so that the page can say which one it waits for.
     async measure(this: AlpineMagics & Sectioned & Measured) {
       if (this.measuring !== "") return;
+      const turn = measures;
       const onScreen = this.sections().filter(({ rows }) => rows.length > 0);
       this.failures = [];
       for (const section of onScreen) {
@@ -185,10 +206,12 @@ export function wbContainersObjects() {
         this.measuring = [title, daemonName].filter(Boolean).join(" · ");
         const answer = await measureSizes(daemon, engine);
         for (const one of answer.sizes) this.sizes[sizeKey(daemon, engine, one.name)] = one.size;
+        this.tell();
+        if (turn !== measures) return;
+        if (this.$store.tabs.active !== TAB) break;
         if (answer.cause !== "") {
           this.failures.push({ key, cause: answer.cause, engineText: answer.engineText });
         }
-        this.tell();
       }
       this.measuring = "";
     },

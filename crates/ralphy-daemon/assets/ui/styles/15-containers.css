@@ -433,6 +433,9 @@ button.container-row {
   overflow-y: auto;
   min-height: 0;
 }
+.containers-pull-modal .modal-foot {
+  justify-content: flex-end;
+}
 .containers-removal-body p,
 .containers-pull-body p {
   margin: 0 0 var(--space-4);
@@ -450,6 +453,10 @@ button.container-row {
   padding: var(--space-2) 0;
   overflow-wrap: anywhere;
   cursor: pointer;
+}
+.containers-removal-row.stays {
+  color: var(--text-muted);
+  cursor: default;
 }
 .containers-removal-note {
   grid-column: 2;
@@ -469,10 +476,14 @@ button.container-row {
   font-size: var(--fs-sm);
   text-transform: uppercase;
 }
+/* Under the part that scrolls, so it is in view beside Remove. */
 .containers-removal-summary {
-  padding: var(--space-4) var(--space-5);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
+  flex: none;
+  max-height: 20vh;
+  margin: 0;
+  overflow-y: auto;
+  padding: var(--space-4) var(--space-6);
+  border-top: 1px solid var(--border);
   overflow-wrap: anywhere;
 }
 .containers-removal-result p {
@@ -482,6 +493,8 @@ button.container-row {
   color: var(--warn);
 }
 .containers-removal-failure,
+.containers-removal-lost-too,
+.containers-removal-refused,
 .containers-pull-refused,
 .containers-pull-missing {
   color: var(--danger);

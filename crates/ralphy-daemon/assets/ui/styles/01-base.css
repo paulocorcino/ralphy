@@ -199,6 +199,16 @@ input[type="checkbox"]:not(.switch input):disabled {
   opacity: 0.5;
   cursor: default;
 }
+/* A box that nobody can tick is filled and has a bar, so it does not look free. */
+input[type="checkbox"]:not(.switch input):disabled:not(:checked) {
+  background: var(--border-focus);
+}
+input[type="checkbox"]:not(.switch input):disabled:not(:checked)::before {
+  content: "";
+  width: 8px;
+  height: 2px;
+  background: var(--log-bg);
+}
 html,
 body {
   height: 100%;

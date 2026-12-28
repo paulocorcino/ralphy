@@ -1,7 +1,7 @@
         <div class="containers-object-list" x-data="wbContainersObjects" x-show="shown()" :class="listClass()"
              @workbench:containers-list.window="show($event.detail)"
              @workbench:containers-listed.window="listed()"
-             @workbench:containers-operated.window="listed()"
+             @workbench:containers-operated.window="operated()"
              @workbench:containers-object-deselect.window="deselect()">
           <p class="containers-note containers-object-note" x-show="note()" x-text="note()"></p>
           <div class="containers-object-bar" x-show="pullShown()">

@@ -8,7 +8,6 @@ export type RemovalKind = "container" | "network" | "volume" | "image";
 export type KeptWhy =
   | "used-by"
   | "built-on"
-  | "named-alike"
   | "needed-by"
   | "pod-infra"
   | "goes-with-container"
@@ -21,6 +20,7 @@ export type KeptWhy =
   | "changed"
   | "refused"
   | "not-read"
+  | "history-not-read"
   | "no-program"
   | "no-time"
   | "stopping";
@@ -77,5 +77,7 @@ export type RemovalReply = DaemonReply & {
   removed?: ReportedItem[];
   kept?: KeptItem[];
   unknown?: LeftItem[];
+  /** The volumes that were gone too after the removal of one whose name starts theirs. */
+  gone_too?: string[];
   engine_text?: string;
 };

@@ -15,7 +15,7 @@ import { component } from "./wb-alpine.ts";
 import type { AlpineMagics } from "./wb-alpine.ts";
 import { apiFetch } from "./wb-api.ts";
 import type { DetailView } from "./wb-containers-detail.ts";
-import { keyOf, layerSize, noticeOf, queryOf, READING, UNREAD } from "./wb-containers-facts.ts";
+import { keyOf, sizeText, noticeOf, queryOf, READING, UNREAD } from "./wb-containers-facts.ts";
 import { networkRows, publishedPorts, reachesOf, withRunning } from "./wb-containers-network.ts";
 import type { PublishedPort } from "./wb-containers-network.ts";
 import type {
@@ -248,7 +248,7 @@ export function wbContainersOrigin() {
       return (this.origin?.layers ?? []).map(({ text, size }, key) => ({
         key,
         text,
-        size: layerSize(size),
+        size: sizeText(size),
       }));
     },
     imageName(this: Origin) {
@@ -257,7 +257,7 @@ export function wbContainersOrigin() {
     imageFacts(this: Origin) {
       const layers = this.origin?.layers ?? [];
       const size = layers.reduce((sum, layer) => sum + (layer.size ?? 0), 0);
-      return `${layerSize(size)} · ${counted(layers.length, "layer")}`;
+      return `${sizeText(size)} · ${counted(layers.length, "layer")}`;
     },
     run(this: Origin) {
       return this.origin?.run ?? "";

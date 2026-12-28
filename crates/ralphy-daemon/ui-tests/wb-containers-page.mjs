@@ -88,7 +88,7 @@ export async function openPage(t) {
     }
     if (String(url).startsWith("/api/containers") && kind !== null) {
       page.asked.push(kind);
-      return reply(page.objects[kind]);
+      return reply(await page.objects[kind]);
     }
     if (String(url).startsWith("/api/containers")) return reply(page.list);
     return reply({}, 404);
@@ -145,6 +145,7 @@ export async function openPage(t) {
 export async function objectsPage(t, kind) {
   const page = await openPage(t);
   page.list = fixture("api-containers--objects");
+  page.shell.state.$store.tabs.active = "containers";
   const lists = loadComponent("wbContainersObjects", { from: page.shell }).scope;
   const paned = loadComponent("wbContainersObjectDetail", { from: page.shell }).scope;
   listen(page.window, OBJECTS, lists);

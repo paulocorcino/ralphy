@@ -26,8 +26,8 @@ const SOON_S = 10;
 /** `logs`: the row has a button that opens the log. */
 export type Fact = { label: string; text: string; logs: boolean };
 
-/** The size of a layer of an image, which can be of some bytes. */
-export const layerSize = (bytes: number | null) => {
+/** The size of a volume, an image or one of its layers, which can be of some bytes. */
+export const sizeText = (bytes: number | null) => {
   if (bytes === null) return DASH;
   return bytes < 1024 ? `${bytes} B` : memorySize(bytes);
 };

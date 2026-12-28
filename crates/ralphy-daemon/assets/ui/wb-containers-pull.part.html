@@ -15,18 +15,17 @@
                    @keydown.enter="pull()" autocomplete="off" autocapitalize="off" spellcheck="false"
                    placeholder="For example ghcr.io/owner/app:1.0" />
           </label>
-          <p class="containers-pull-valid" x-show="valid()"><i class="bi bi-check-lg" aria-hidden="true"></i> A valid image name.</p>
+          <p class="containers-pull-valid" role="status" x-show="valid()"><i class="bi bi-check-lg" aria-hidden="true"></i> A valid image name.</p>
           <p class="containers-pull-refused" role="alert" x-show="refused()">This is not the name of an image.</p>
           <label class="containers-pull-field" x-show="severalEngines()">Engine
             <select class="text-field containers-pull-engine" :value="pickedKey()" @change="pick($event.target.value)">
               <template x-for="e in engines()" :key="e.key"><option :value="e.key" x-text="e.label"></option></template>
             </select>
           </label>
-          <p class="containers-pull-missing" x-show="missing()" x-text="missing()"></p>
+          <p class="containers-pull-missing" role="status" x-show="missing()" x-text="missing()"></p>
           <p class="containers-pull-hint">A console runs the pull with your registry logins.</p>
         </div>
         <div class="modal-foot">
-          <span class="spacer"></span>
           <button type="button" class="btn" @click="close()">Cancel</button>
           <button type="button" class="btn accent containers-pull-go" :disabled="pullOff()" @click="pull()">Pull</button>
         </div>

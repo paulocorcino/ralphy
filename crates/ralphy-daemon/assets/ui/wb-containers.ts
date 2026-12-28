@@ -28,6 +28,7 @@ import { heardAt, noEngineAnywhere } from "./wb-containers-hosts.ts";
 import type { Heard } from "./wb-containers-hosts.ts";
 import { segmentsOf, unusedLabels } from "./wb-containers-objects-view.ts";
 import type { ListName, Tally } from "./wb-containers-objects-view.ts";
+import { readsInTurn } from "./wb-containers-reads.ts";
 import { loadHistory } from "./wb-containers-sparks.ts";
 import { allOff, counts, hostLoadText, hostsView } from "./wb-containers-view.ts";
 import type { EngineView, Filter, GroupView, HostView, RowView } from "./wb-containers-view.ts";
@@ -72,9 +73,8 @@ export function wbContainers(history = loadHistory()) {
   let channel: { close: () => void } | null = null;
   let hidden: ReturnType<typeof setTimeout> | undefined;
   let clock: number | undefined;
-  // Whether a read is wanted, and whether it searches for engines again.
-  let wanted: boolean | null = null;
-  let reading: Promise<void> | null = null;
+  // One question asks for a new search of the engines when one of the joined ones did.
+  const reads = readsInTurn<boolean>((held, next) => held || next);
   const counted = countsReader();
   // With the channel: a pane that started after `hold` did not hear of it.
   const tellSelected = (selected: Selection | null) => {
@@ -193,17 +193,7 @@ export function wbContainers(history = loadHistory()) {
     // Reads never overlap: a call during a read makes one more after it.
     // `fresh` asks the daemon to search for engines again.
     load(fresh = false): Promise<void> {
-      wanted = wanted === true || fresh;
-      reading ??= this.drain();
-      return reading;
-    },
-    async drain() {
-      while (wanted !== null) {
-        const fresh = wanted;
-        wanted = null;
-        await this.readList(fresh);
-      }
-      reading = null;
+      return reads.ask(fresh, (asked) => this.readList(asked));
     },
     async readList(fresh: boolean) {
       this.loading = true;
@@ -227,7 +217,7 @@ export function wbContainers(history = loadHistory()) {
       } catch {
         this.error = UNREAD;
       }
-      this.loading = wanted !== null;
+      this.loading = reads.waits();
       if (fresh) this.refreshing = false;
     },
     // The Refresh button: the only read that does not take the daemon's kept search.

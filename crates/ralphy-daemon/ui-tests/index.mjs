@@ -258,5 +258,6 @@ import "./wb-containers-stats.test.mjs";
 import "./wb-containers-objects.test.mjs";
 import "./wb-containers-object-detail.test.mjs";
 import "./wb-containers-removal.test.mjs";
+import "./wb-containers-removal-ends.test.mjs";
 import "./wb-containers-pull.test.mjs";
 import "./wb-console-ephemeral.test.mjs";

@@ -26,6 +26,7 @@ import { containerName } from "./wb-containers-objects-view.ts";
 import type { ObjectSelection, ObjectShown } from "./wb-containers-objects.ts";
 import { openFile, projectName } from "./wb-containers-origin.ts";
 import { isImageReference } from "./wb-containers-pull.ts";
+import { lastAsked, readsInTurn } from "./wb-containers-reads.ts";
 import type { DaemonContainers, ObjectDetailReply } from "./wb-containers-wire.d.ts";
 import { sendDocument, sendWindow } from "./wb-events.ts";
 import { drawMoreDetail } from "./wb-more-detail.ts";
@@ -42,8 +43,10 @@ type Paned = { target: ObjectSelection | null; pane(): ObjectPane | null };
 type Removing = { inUse(): boolean };
 
 export function wbContainersObjectDetail() {
-  // Only the last read that was asked is shown.
-  let asked = 0;
+  // Counts the selections: a reply about another object is not shown.
+  let selections = 0;
+  // Each selection has its own: a new object does not wait for a slow read of another one.
+  let reads = readsInTurn<number>(lastAsked);
   return component([], {
     target: null as ObjectSelection | null,
     /** The object is on the daemon of the page. */
@@ -63,7 +66,8 @@ export function wbContainersObjectDetail() {
       this.size = size;
       // The list says the selection again when a size was measured.
       if (selected === this.target) return;
-      asked += 1;
+      selections += 1;
+      reads = readsInTurn<number>(lastAsked);
       this.target = selected;
       this.local = selected !== null && (selected.daemon ?? "") === this.own;
       this.reply = null;
@@ -76,20 +80,22 @@ export function wbContainersObjectDetail() {
       this.daemons = daemons;
       if (this.target !== null) void this.read(this.target);
     },
-    async read(target: ObjectSelection) {
-      asked += 1;
-      const turn = asked;
+    read(target: ObjectSelection) {
+      return reads.ask(selections, (turn) => this.readNow(target, turn));
+    },
+    async readNow(target: ObjectSelection, turn: number) {
+      if (turn !== selections) return;
       try {
         const query = { kind: target.kind, ...queryOf(target) };
         const res = await apiFetch("GET /api/containers/detail?kind", { query });
         if (!res.ok) throw new Error(`the daemon answered ${res.status}`);
         const reply = await res.json();
-        if (turn !== asked) return;
+        if (turn !== selections) return;
         this.reply = reply;
         this.notice = objectNotice(reply, target.kind);
         this.noticeText = "failure" in reply ? (reply.failure.engine_text ?? "") : "";
       } catch {
-        if (turn !== asked) return;
+        if (turn !== selections) return;
         this.notice = unreadText(target.kind);
         this.noticeText = "";
       }

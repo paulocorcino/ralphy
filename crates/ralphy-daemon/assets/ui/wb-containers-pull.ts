@@ -90,70 +90,88 @@ export function pullEngines(
   );
 }
 
+const SILENT = "This engine does not answer.";
+const noEngine = (): PullEngine | null => null;
+
 type Pulling = {
   reference: string;
-  chosen: string;
+  chosen: PullEngine | null;
   engines(): PullEngine[];
   picked(): PullEngine | null;
+  choose(): void;
 };
+
+type Listed = { daemons: DaemonContainers[] };
 
 export function wbContainersPull() {
   return component([], {
     pullOpen: false,
     reference: "",
-    /** The key of the engine that the operator picked. */
-    chosen: "",
+    /** The engine that the select shows. It stays when a list does not have it. */
+    chosen: noEngine(),
     daemons: [] as DaemonContainers[],
 
-    listed({ daemons }: { daemons: DaemonContainers[] }) {
+    listed(this: Pulling & { daemons: DaemonContainers[] }, { daemons }: Listed) {
       this.daemons = daemons;
+      this.choose();
     },
-    openDialog(this: AlpineMagics & { pullOpen: boolean; reference: string }) {
+    /** The first engine, until the operator picks one. */
+    choose(this: Pulling) {
+      this.chosen ??= this.engines()[0] ?? null;
+    },
+    openDialog(this: AlpineMagics & Pulling & { pullOpen: boolean }) {
       this.reference = "";
+      this.choose();
       this.pullOpen = true;
       void this.$nextTick(() => this.$refs["pullReference"]?.focus());
     },
     close() {
       this.pullOpen = false;
     },
-    engines(this: AlpineMagics & { daemons: DaemonContainers[] }) {
+    engines(this: AlpineMagics & { daemons: DaemonContainers[]; chosen: PullEngine | null }) {
       const { projects } = this.$store;
       const hostName = (group: Group) =>
         projects.groupHostPrefix(group) + projects.groupLabel(group);
-      return pullEngines(this.daemons, projects.fleetGroups(), hostName);
+      const all = pullEngines(this.daemons, projects.fleetGroups(), hostName);
+      const { chosen } = this;
+      const isLost = chosen !== null && all.every(({ key }) => key !== chosen.key);
+      return isLost ? [...all, { ...chosen, missing: SILENT }] : all;
     },
     picked(this: Pulling) {
-      const all = this.engines();
-      return all.find((one) => one.key === this.chosen) ?? all[0] ?? null;
+      return this.engines().find(({ key }) => key === this.chosen?.key) ?? null;
     },
     pickedKey(this: Pulling) {
       return this.picked()?.key ?? "";
     },
-    pick(key: string) {
-      this.chosen = key;
+    pick(this: Pulling, key: string) {
+      this.chosen = this.engines().find((one) => one.key === key) ?? this.chosen;
     },
     severalEngines(this: Pulling) {
       return this.engines().length > 1;
     },
+    /** What was pasted can have spaces around it. */
+    named() {
+      return this.reference.trim();
+    },
     valid() {
-      return isImageReference(this.reference);
+      return isImageReference(this.named());
     },
     refused() {
-      return this.reference !== "" && !this.valid();
+      return this.named() !== "" && !this.valid();
     },
     missing(this: Pulling) {
-      return this.picked()?.missing ?? "";
+      return this.picked()?.missing ?? "No engine answers.";
     },
     pullOff(this: Pulling & { valid(): boolean }) {
       const engine = this.picked();
       return !this.valid() || engine === null || engine.missing !== "";
     },
-    pull(this: Pulling & { pullOff(): boolean; close(): void }) {
+    pull(this: Pulling & { pullOff(): boolean; named(): string; close(): void }) {
       const picked = this.picked();
       if (this.pullOff() || picked === null) return;
       const { daemon, engine } = picked;
       this.close();
-      const target = { daemon, engine, reference: this.reference };
+      const target = { daemon, engine, reference: this.named() };
       sendDocument(document, "workbench:containers-pull", target);
     },
   });

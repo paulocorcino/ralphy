@@ -4,8 +4,9 @@
 
    `wbContainersRemoval` hears `workbench:containers-menu` and `-remove`. The dialog
    shows the plan that the daemon gave when it opened and sends back what is ticked
-   there; it never reads the plan again while it is open. A removal that runs goes on
-   when the dialog closes, and its end is then a toast.
+   there; only "Read again", after a failure, reads a new one. A removal that runs goes
+   on when the dialog closes: its end is then a toast, and the dialog shows it once more
+   when it opens for the same target.
    `wb-containers-removal-view.ts` writes what the dialog shows.
 
    `main.ts` registers it as `wbContainersRemoval` (ADR-0075 D5).
@@ -19,6 +20,7 @@ import {
   endText,
   keyOfTarget,
   outcomeOf,
+  refusalText,
   rowsOf,
   summaryText,
   VERBS,
@@ -55,6 +57,23 @@ const UNREAD = "Could not read what would be removed.";
 const FAILED = "Could not remove it.";
 const NO_ANSWER = "No answer came, so it may be gone.";
 
+/** The height of the menu with one row, and its distance from its button. */
+const MENU_ROOM_PX = 48;
+
+type MenuAsk = { target: RemovalTarget; anchor: HTMLElement };
+type Place = { top: string; bottom: string; left: string };
+const noPlace = (): Place => ({ top: "0px", bottom: "auto", left: "0px" });
+
+/** Under `anchor`, or over it when it is at the end of the page. */
+function placeUnder(anchor: HTMLElement): Place {
+  const at = anchor.getBoundingClientRect();
+  const left = `${Math.max(at.right - 190, 8)}px`;
+  if (at.bottom + MENU_ROOM_PX <= window.innerHeight) {
+    return { top: `${at.bottom + 4}px`, bottom: "auto", left };
+  }
+  return { top: "auto", bottom: `${window.innerHeight - at.top + 4}px`, left };
+}
+
 const noTarget = (): RemovalTarget | null => null;
 const noItems = (): RemovalItem[] | null => null;
 const noOutcome = (): Outcome | null => null;
@@ -75,10 +94,9 @@ function planNotice(reply: RemovalPlanReply): string {
       return "The containers view is off.";
     case "not-read":
       return stateText(reply.failure);
-    default: {
-      const unknown: never = reply;
-      return String(unknown);
-    }
+    default:
+      // A state of a newer peer.
+      return UNREAD;
   }
 }
 
@@ -90,7 +108,11 @@ function refusal(reply: RemovalReply): string | null {
   return unknown ? WBFail.cause(reply, FAILED) : WBFail.failed(reply, FAILED);
 }
 
+/** What a dialog showed when its removal began. */
 type Sent = { items: RemovalItem[]; ticks: Ticks };
+/** Why the daemon did nothing, or what became of each item. */
+type Answer = { cause: string | null; outcome: Outcome | null; engineText: string };
+type Ended = Sent & { answer: Answer };
 type Dialog = {
   removalOpen: boolean;
   target: RemovalTarget | null;
@@ -102,23 +124,28 @@ type Dialog = {
   engineText: string;
 };
 
+const NO_ANSWER_YET: Answer = { cause: null, outcome: null, engineText: "" };
+
 const askedOf = (dialog: Dialog) => {
   const { target, items, ticks } = dialog;
   return target === null || items === null ? null : { target, items, ticks };
 };
 
-/** Why the daemon did nothing, or what became of each item. */
-function answerOf(items: RemovalItem[], reply: RemovalReply | null) {
+function answerOf(items: RemovalItem[], reply: RemovalReply | null): Answer {
   const cause = reply === null ? NO_ANSWER : refusal(reply);
   const outcome = reply === null || cause !== null ? null : outcomeOf(items, reply);
   return { cause, outcome, engineText: reply?.engine_text ?? "" };
 }
 
 export function wbContainersRemoval() {
-  // Only the plan that was asked last is shown.
+  // Only the plan that was asked last is shown, and none under a dialog that opened later.
   let asked = 0;
+  // The button of the menu.
+  let opener: HTMLElement | null = null;
   // The removals that run, by target: what each dialog showed.
   const runs = new Map<string, Sent>();
+  // The removals that ended with their dialog closed and that left something, by target.
+  const ended = new Map<string, Ended>();
   return component([], {
     removalOpen: false,
     target: noTarget(),
@@ -133,15 +160,17 @@ export function wbContainersRemoval() {
     /** Why the verb was not done. */
     failure: "",
     engineText: "",
-    menu: { open: false, label: "", place: { top: "0px", left: "0px" }, target: noTarget() },
+    menu: { open: false, label: "", place: noPlace(), target: noTarget() },
     more: drawMoreDetail,
 
-    openMenu({ target, anchor }: { target: RemovalTarget; anchor: HTMLElement }) {
+    openMenu(this: AlpineMagics & Menued, { target, anchor }: MenuAsk) {
       sendWindow(window, "workbench:menus-close");
-      const at = anchor.getBoundingClientRect();
+      // Not every browser gives a button the focus at a click, and it gets the focus back.
+      anchor.focus();
+      opener = anchor;
       const label = target.kind === "project" ? "Remove project…" : "Remove…";
-      const place = { top: `${at.bottom + 4}px`, left: `${Math.max(at.right - 190, 8)}px` };
-      this.menu = { open: true, label, place, target };
+      this.menu = { open: true, label, place: placeUnder(anchor), target };
+      void this.$nextTick(() => this.$refs["removalMenuItem"]?.focus());
     },
     closeMenu() {
       this.menu.open = false;
@@ -151,23 +180,36 @@ export function wbContainersRemoval() {
     },
     chooseRemove() {
       this.closeMenu();
+      // The dialog gives the focus back to what had it.
+      opener?.focus();
       if (this.menu.target !== null) this.openDialog(this.menu.target);
     },
     openDialog(this: AlpineMagics & Dialog & Opening, target: RemovalTarget) {
-      const sent = runs.get(keyOfTarget(target));
+      asked += 1;
+      const key = keyOfTarget(target);
+      const last = ended.get(key);
+      ended.delete(key);
+      const sent = runs.get(key) ?? last;
       this.target = target;
       this.items = sent?.items ?? null;
       this.ticks = sent?.ticks ?? {};
-      this.running = sent !== undefined;
-      this.outcome = null;
-      this.failure = "";
-      this.engineText = "";
+      this.running = runs.has(key);
+      this.show(last?.answer ?? NO_ANSWER_YET);
       this.notice = "";
       this.severalFolders = false;
       this.removalOpen = true;
       // Enter on Cancel removes nothing.
       void this.$nextTick(() => this.$refs["removalCancel"]?.focus());
       if (sent === undefined) void this.readPlan(target);
+    },
+    show(this: Dialog, { cause, outcome, engineText }: Answer) {
+      this.failure = cause ?? "";
+      this.engineText = engineText;
+      this.outcome = outcome;
+    },
+    /** A new plan, for a new confirmation. */
+    readAgain(this: AlpineMagics & Dialog & Opening & { openDialog(target: RemovalTarget): void }) {
+      if (this.target !== null) this.openDialog(this.target);
     },
     async readPlan(target: RemovalTarget) {
       asked += 1;
@@ -211,12 +253,25 @@ export function wbContainersRemoval() {
       const asking = askedOf(this);
       return asking === null ? [] : rowsOf(asking).data;
     },
+    /** The ticks are what the operator confirmed, as soon as the removal is asked. */
+    rowOff(row: Row) {
+      return row.locked || this.running || this.failure !== "";
+    },
     toggle(row: Row) {
+      if (this.rowOff(row)) return;
       this.ticks = { ...this.ticks, [row.key]: !row.ticked };
     },
     summary(this: Dialog) {
       const asking = askedOf(this);
-      return asking === null ? "" : summaryText(asking);
+      const isDone = this.outcome !== null || this.failure !== "";
+      return asking === null || isDone ? "" : summaryText(asking);
+    },
+    refused(this: Dialog) {
+      const asking = askedOf(this);
+      return asking === null ? "" : refusalText(asking);
+    },
+    againShown() {
+      return this.failure !== "";
     },
     confirmLabel() {
       if (this.running) return "Removing…";
@@ -246,6 +301,9 @@ export function wbContainersRemoval() {
     unknown() {
       return this.outcome?.unknown ?? [];
     },
+    lost() {
+      return this.outcome?.lost ?? [];
+    },
     async confirm(this: AlpineMagics & Dialog & Confirming) {
       const asking = askedOf(this);
       if (asking === null || !canConfirm(asking)) return;
@@ -266,35 +324,43 @@ export function wbContainersRemoval() {
       runs.delete(key);
       // The numbers of the header and the lists of the objects are read again.
       sendWindow(window, "workbench:containers-operated");
-      this.take(target, items, reply);
+      this.take(target, { items, ticks }, reply);
     },
     /** Show what became of the removal of `target`, or say it in a toast. */
     take(
-      this: AlpineMagics & Dialog,
+      this: AlpineMagics & Dialog & { show(answer: Answer): void },
       target: RemovalTarget,
-      items: RemovalItem[],
+      sent: Sent,
       reply: RemovalReply | null,
     ) {
-      const { cause, outcome, engineText } = answerOf(items, reply);
-      const shown = this.target !== null && keyOfTarget(this.target) === keyOfTarget(target);
+      const answer = answerOf(sent.items, reply);
+      const { cause, outcome } = answer;
+      const isAllGone = cause === null && outcome === null;
+      const key = keyOfTarget(target);
+      const shown = this.target !== null && keyOfTarget(this.target) === key;
       if (shown) this.running = false;
       if (!shown || !this.removalOpen) {
-        this.$store.modals.toast(cause ?? endText(target.name, outcome));
+        if (!isAllGone) ended.set(key, { ...sent, answer });
+        this.$store.modals.toast(endText(target.name, cause, outcome));
         return;
       }
-      this.failure = cause ?? "";
-      this.engineText = engineText;
-      this.outcome = outcome;
-      if (cause === null && outcome === null) this.removalOpen = false;
+      this.show(answer);
+      this.removalOpen = !isAllGone;
+      // The button that had the focus is gone.
+      if (!isAllGone) void this.$nextTick(() => this.$refs["removalCancel"]?.focus());
     },
   });
 }
 
+type Menued = {
+  menu: { open: boolean; label: string; place: Place; target: RemovalTarget | null };
+};
 type Opening = {
   notice: string;
   severalFolders: boolean;
+  show(answer: Answer): void;
   readPlan(target: RemovalTarget): Promise<void>;
 };
 type Confirming = {
-  take(target: RemovalTarget, items: RemovalItem[], reply: RemovalReply | null): void;
+  take(target: RemovalTarget, sent: Sent, reply: RemovalReply | null): void;
 };

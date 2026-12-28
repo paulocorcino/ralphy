@@ -14,6 +14,7 @@ import tabs_scenarios as tabs
 LONGER = "-kept_backup"
 PULLED = "registry.k8s.io/pause:3.9"
 ENGINE_WORDS = {"docker": "Docker", "wslc": "WSL", "podman": "Podman"}
+SUMMARY = ".containers-removal-summary:visible"
 REMOVAL = "Alpine.$data(document.querySelector('.containers-removal'))"
 
 
@@ -104,7 +105,7 @@ def step_remove(case):
     page, name, kept = case.page, case.named("-page"), case.named("-kept")
     image = case.objects.build()
     net = case.named("-net")
-    # Podman can take the second one for the first one, when that is gone.
+    # The name of the first one is the start of the second one: only the first one may go.
     case.objects.volume(kept)
     case.objects.volume(case.named(LONGER))
     case.objects.create(
@@ -135,14 +136,14 @@ def step_remove(case):
     data = page.locator(".containers-removal-data .containers-removal-name").all_inner_texts()
     case.check("the named volume is in the danger box", [volume_label(kept)], data)
     row = page.locator(".containers-removal-data .containers-removal-row")
-    alike = f"{case.named(LONGER)} has a similar name" if case.key == "podman" else ""
-    case.check("why the named volume is not offered", alike, row.locator(".containers-removal-note").inner_text())
-    case.check("only Podman does not offer it", case.key == "podman", row.locator("input").is_disabled())
-    more = {kept} if case.key == "docker" else set()
+    case.check("the named volume has no reason to stay", "", row.locator(".containers-removal-note").inner_text())
+    case.check("and is offered", False, row.locator("input").is_disabled())
+    # On WSL containers it is not ticked, so it stays.
+    more = {kept} if case.key != "wslc" else set()
     if more:
         row.locator("input").check()
-    said = page.locator(".containers-removal-summary").inner_text()
-    last = "".join(f", volume {one}" for one in more)
+    said = page.locator(SUMMARY).inner_text()
+    last = "".join(f", 1 named volume ({one})" for one in more)
     case.check("the last line", f"Will be removed: container {name}, 1 anonymous volume{last}.", said)
     compare(case, before, {})
     case.shot("remove-container")
@@ -177,7 +178,7 @@ def step_project(case):
         (False, volume_label(data)), (False, f"Image {case.engine.facts_of_image(image)['RepoTags'][0]}"),
     }
     case.check("the list before the confirmation", wanted, listed(case))
-    said = page.locator(".containers-removal-summary").inner_text()
+    said = page.locator(SUMMARY).inner_text()
     case.check("the last line", "Will be removed: 2 containers, 1 network.", said)
     case.shot("remove-project")
     case.removed.append(("engine.compose.remove", project))
