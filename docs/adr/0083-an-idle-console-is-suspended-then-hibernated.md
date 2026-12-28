@@ -17,6 +17,7 @@ Amendment of 2026-12-23 below: Always on is for agent consoles only, and the gea
 Amendment of 2026-12-23 (2) below: the idle-time trigger, and it comes before the memory trigger.
 Amendment of 2026-12-23 (3) below: the operator deactivates every idle console together.
 Amendment of 2026-12-24 below: the page says less about the automatic sleep.
+Amendment of 2026-12-28 below: the daemon also starts the consoles that were active when it stopped.
 
 Amends ADR-0051 (an **ADE session** has a state besides live and gone),
 ADR-0050 (the page no longer relaunches a free console when it loads; the
@@ -1265,3 +1266,108 @@ language is not English.
 - *Settings has one short line for the switch, and none for the idle time.* It
   no longer lists the blockers. That the daemon sees the scheduled tasks of
   Claude Code only is now the tooltip of that line.
+
+## Amendment 2026-12-28 — the active consoles come back
+
+Changes D6, D10 and D13. The rules not named here stay. Decided with the
+operator, question by question, and reviewed by an independent agent.
+
+**Context.** After a restart, an update or a crash, only an Always on console
+starts by itself. The operator starts every other console with a click, one by
+one, also the ones that ran a moment before.
+
+**What was measured on 2026-12-28** (Windows 11, a daemon with its own store,
+a free console; what the custody record says after the daemon is gone):
+
+| How it stopped | Console marked ended | Screen saved |
+| --- | --- | --- |
+| A clean stop | no | yes |
+| The daemon was killed | no | no |
+| The console ended first, then a clean stop | yes | yes |
+
+So the record already says which consoles were active. The third row is the
+risk: when the system ends the agent before the daemon, the console looks like
+one that ended by itself. Not measured: a real shutdown, systemd, launchd, and
+many consoles that start together.
+
+**D13, changed. The automatic start.** When the daemon starts, it starts by
+itself:
+
+1. each Always on console, as before;
+2. each agent console that was active when the daemon stopped and whose
+   conversation can continue. It only continues: when it cannot, the console
+   stays inactive with its last screen, and no new conversation starts.
+
+An inactive console stays inactive: one that the operator or the automatic
+sleep deactivated, and one whose agent ended. It makes no difference why the daemon
+stopped: a restart, an update, a crash, a reboot or `ralphy daemon stop`.
+
+- *Order.* The Always on consoles first, then the order of the desk. They go
+  through the start queue (D12), and a click goes before them.
+- *Facts are read again before each start.* A console that the operator closed
+  or started, or a daemon that is stopping, ends the start of that console.
+- *No message.* The daemon sends no prompt, also when it stopped in the middle
+  of a turn, and shows no notice of it. The conversation shows where it was.
+- *This daemon's desk only.* A console that a page opened on a peer has its
+  desk record on the other daemon, so the peer does not start it by itself.
+
+**D10, changed. One switch per daemon.** The automatic start of the consoles
+that were active is on by default. It gives back what the operator had open, so
+it ends nothing. It is a key of its own beside the automatic sleep. When it is
+off, only the Always on consoles start.
+
+**D6, changed. Two new facts in the custody record.**
+
+- *Still to start*, on an entry: the start-up pass sets it on each entry that
+  was not ended, before it marks the entry ended. A start replaces the entry
+  and so removes the mark; a start that failed, a Close, and a start of the
+  daemon with the switch off remove it too. A daemon that stops in the middle leaves the
+  mark, and the next one goes on.
+- *Starts that did not settle*, one number for the daemon: it grows by one at
+  each start. It goes back to zero 5 minutes after the last automatic start
+  ended, when a stop is asked for, and on Linux after a reboot. A record of an
+  older build has no number, and counts as zero.
+
+**D13, added. The guard against a crash loop.** When the last two starts of the
+daemon did not settle, the daemon starts no console by itself, Always on
+included, and says why in `daemon.log`. The marks stay, so the next start
+after one that settled starts these consoles. One start is not enough to act on: a
+computer that restarts just after the login looks the same. The 5 minutes are
+an internal value, tuned by use.
+
+**D6, added. A stop ends no console in the record.** From the moment that a
+stop is asked for, the end of a console no longer marks its entry. Deactivate
+still does.
+
+- *systemd.* The unit gets `KillMode=mixed`, so the first signal goes to the
+  daemon only. The default sends it to every process of the unit, the agents
+  included. A unit that is already installed must change too.
+- *A shutdown of Windows.* The daemon hears Ctrl+C and its own stop request,
+  not a shutdown. How Windows orders the end of the daemon and of the agents is
+  measured first. When the agents end first, the daemon listens with a hidden
+  window (`WM_QUERYENDSESSION`, `WM_ENDSESSION`). When the daemon ends first,
+  only the last screens are lost, and the operator decides whether that is
+  worth a window. When a shutdown is cancelled, the daemon marks ended each
+  entry that has no live session.
+
+**Considered options, added.**
+
+- **Only Always on, as before.** The operator must mark each console before
+  the restart.
+- **Only the consoles used lately.** The result depends on the hour, and the
+  record does not keep the last use.
+- **A new conversation for an agent that cannot continue.** It looks as if the
+  agent came back, and its context is gone.
+- **Send "continue" to an agent that was in a turn.** It can repeat work that
+  was already done, such as a push or a migration.
+- **The tray hears the shutdown.** Not everybody runs it, and two processes
+  would have to agree within some seconds.
+- **Freeze the processes.** A frozen process does not survive a reboot.
+
+**Compliance, added.**
+
+- D13, 2026-12-28: not checked by code: behavior, pinned by the tests of the
+  consoles that a start picks, of a start that only continues, and of the guard.
+- D6, D10, 2026-12-28: not checked by code: behavior, pinned by the tests of
+  the start-up pass, of a stop, and of the setting; the systemd unit by the
+  test of its text.
