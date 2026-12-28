@@ -6,9 +6,14 @@
 )]
 
 mod access;
+mod detail;
 mod live;
+mod logs;
 mod lost;
+mod operations;
 mod read;
+mod said;
+mod shell;
 mod wsl;
 
 #[path = "../support/golden.rs"]
@@ -17,6 +22,7 @@ mod golden;
 pub mod page;
 
 use std::ffi::OsString;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -83,6 +89,22 @@ impl Fake {
         TunnelCommand::new(program, self.arguments.clone())
     }
 
+    /// Follows a file that [`Fake::print`] writes.
+    fn with_logs(self) -> Self {
+        let logs = self.log.path().join("printed.log");
+        let logs = logs.to_str().expect("a temp path is text").to_owned();
+        self.with("--logs", &logs)
+    }
+
+    /// What the containers print now, in the lines of the fake.
+    fn print(&self, text: &str) {
+        let mut logs = std::fs::OpenOptions::new();
+        let logs = logs.create(true).append(true);
+        let opened = logs.open(self.log.path().join("printed.log"));
+        let written = opened.and_then(|mut file| file.write_all(text.as_bytes()));
+        written.expect("the file is written");
+    }
+
     /// Everything the engine saw, a new connection included.
     fn log(&self) -> String {
         std::fs::read_to_string(self.log.path().join("calls.log")).unwrap_or_default()
@@ -121,25 +143,33 @@ struct Daemon {
 
 impl Daemon {
     fn new(places: impl IntoIterator<Item = Place>, auth: Arc<AuthState>) -> Self {
-        Self::with_limits(places, auth, Limits::default())
+        Self::with_limits(places, auth, &Limits::default())
     }
 
     fn with_limits(
         places: impl IntoIterator<Item = Place>,
         auth: Arc<AuthState>,
-        limits: Limits,
+        limits: &Limits,
     ) -> Self {
-        // Longer than the fake takes to start on a busy machine.
-        let limits = Limits {
+        Self::searching(EngineSearch::of(places, Self::patient(limits)), auth)
+    }
+
+    /// Longer than the fake takes to start on a busy machine.
+    fn patient(limits: &Limits) -> Limits {
+        Limits {
             search: Duration::from_secs(30),
             tunnel_health: Duration::from_secs(30),
-            ..limits
-        };
-        Self::searching(EngineSearch::of(places, limits), auth)
+            ..*limits
+        }
     }
 
     fn searching(search: EngineSearch, auth: Arc<AuthState>) -> Self {
         let store = tempfile::tempdir().expect("this test needs a temp dir");
+        Self::over(store, search, auth)
+    }
+
+    /// A daemon that starts on a store with files of an earlier one.
+    fn over(store: tempfile::TempDir, search: EngineSearch, auth: Arc<AuthState>) -> Self {
         let (stop, stopped) = tokio::sync::watch::channel(false);
         let identity = Identity {
             id: DAEMON_ID.parse().expect("the test id parses"),
@@ -177,16 +207,40 @@ impl Daemon {
 
     /// Turns the view on or off, as the settings of the page do.
     async fn switch(&self, on: bool) {
-        let command = json!({ "id": 1, "verb": "containers.enable", "payload": { "enabled": on } });
-        let request = Request::post("/api/command")
-            .header(header::HOST, "127.0.0.1")
-            .header(header::CONTENT_TYPE, "application/json")
-            .body(Body::from(command.to_string()));
-        let (status, reply) = self.send(request).await;
+        let turn = self.command("containers.enable", json!({ "enabled": on }), None);
+        let (status, reply) = turn.await;
         assert_eq!(status, StatusCode::OK, "{reply}");
         let file = std::fs::read_to_string(self.store.path().join("daemon.toml"));
         let file = file.expect("the switch writes the setting");
         assert!(file.contains(&format!("containers = {on}")), "{file}");
+    }
+
+    async fn command(
+        &self,
+        verb: &str,
+        payload: Value,
+        bearer: Option<&str>,
+    ) -> (StatusCode, Value) {
+        self.post("/api/command", verb, payload, bearer).await
+    }
+
+    /// Sends a verb to `path`, as the page or another daemon does.
+    async fn post(
+        &self,
+        path: &str,
+        verb: &str,
+        payload: Value,
+        bearer: Option<&str>,
+    ) -> (StatusCode, Value) {
+        let command = json!({ "id": 1, "verb": verb, "payload": payload });
+        let mut request = Request::post(path)
+            .header(header::HOST, "127.0.0.1")
+            .header(header::CONTENT_TYPE, "application/json");
+        if let Some(token) = bearer {
+            request = request.header(header::AUTHORIZATION, format!("Bearer {token}"));
+        }
+        self.send(request.body(Body::from(command.to_string())))
+            .await
     }
 
     /// The status and the body, as JSON or as text.

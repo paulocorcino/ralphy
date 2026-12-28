@@ -13,6 +13,7 @@
    (`win._tabShadow`): the desk rect, the tab's icon and the console name. A
    click on it asks for the console's tab.
    --------------------------------------------------------------------------- */
+import { isEphemeral } from "./wb-console-ephemeral.ts";
 import { sendDocument } from "./wb-events.ts";
 import { WBColumns } from "./wb-columns.ts";
 import { WBConsoleName } from "./wb-console-name.ts";
@@ -77,7 +78,7 @@ export type PlaceDeps = {
   // The stage, and the pane of the console tabs; null before the page has them.
   stage: () => HTMLElement | null;
   tabsPane: () => HTMLElement | null;
-  // Every console window of the page.
+  // Every console window of the page, the shells in containers too.
   pageWindows: () => ConsoleWin[];
   focusWin: (win: ConsoleWin) => void;
   // A window changed place, or its place in the tab changed.
@@ -124,8 +125,11 @@ function slotsOf(held: readonly string[], grid: Grid | null, width: number) {
   const painted = grid ? WBColumns.painted(grid, WBColumns.cap(width, PHONE_MAX_WIDTH)) : [];
   const many = grid !== null && WBColumns.flat(grid).length >= 2;
   const boxes = new Map(painted.map((p) => [p.id, p]));
-  const slot = (id: string): Slot | null =>
-    held.includes(id) ? { p: boxes.get(id) ?? null, many } : null;
+  const slot = (win: ConsoleWin): Slot | null => {
+    if (held.includes(win._deskId)) return { p: boxes.get(win._deskId) ?? null, many };
+    // A shell in a container is never on the stage: with no tab it is hidden.
+    return isEphemeral(win) ? { p: null, many: false } : null;
+  };
   return { slot, head: painted[0]?.id ?? null };
 }
 
@@ -147,7 +151,7 @@ export function createPlace(deps: PlaceDeps) {
     const entered: string[] = [];
     let shown = false;
     for (const win of pageWindows()) {
-      const s = slot(win._deskId);
+      const s = slot(win);
       const r = placeOne(win, s ? pane : st, s);
       if (r.entered) entered.push(win._deskId);
       shown ||= r.shown;
@@ -166,7 +170,7 @@ export function createPlace(deps: PlaceDeps) {
   function keepShadows(st: HTMLElement) {
     const kept = new Set<Element>();
     for (const win of pageWindows()) {
-      if (inTab(win)) kept.add(shadowOn(st, win));
+      if (inTab(win) && !isEphemeral(win)) kept.add(shadowOn(st, win));
       else dropShadow(win);
     }
     for (const sh of st.querySelectorAll(".console-shadow")) if (!kept.has(sh)) sh.remove();

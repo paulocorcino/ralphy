@@ -6,25 +6,27 @@ use tokio::task::JoinSet;
 use tokio::time::Instant;
 
 use super::{Found, Tried};
-use crate::{Limits, Place, WslContainers};
+use crate::{Limits, Place, Programs, WslContainers};
 
 /// An engine that had not answered when its search ended. It ends when this is
 /// dropped.
 #[derive(Debug)]
 pub struct LateEngine {
     asked: JoinSet<Tried>,
+    programs: Programs,
 }
 
 impl LateEngine {
-    pub(super) fn ask(wsl: &WslContainers, limits: Limits) -> Self {
+    pub(super) fn ask(wsl: &WslContainers, programs: Programs, limits: &Limits) -> Self {
         let place = Place::tunnel(wsl.tunnel());
         let until = Instant::now() + limits.tunnel_health;
+        let limits = *limits;
         let mut asked = JoinSet::new();
         asked.spawn(async move {
-            let answer = place.reach(limits, until).await;
+            let answer = place.reach(&limits, until).await;
             (place, answer)
         });
-        Self { asked }
+        Self { asked, programs }
     }
 
     /// The answer when it comes before `until`.
@@ -51,6 +53,7 @@ impl LateEngine {
     /// The engine, or why it cannot be read.
     pub async fn answer(mut self) -> Found {
         // `reach` ends at its own limit.
-        Found::of(self.next().await.into_iter().collect())
+        let tried = self.next().await.into_iter().collect();
+        Found::of(tried, &self.programs)
     }
 }

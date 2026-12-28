@@ -29,6 +29,10 @@
 //!   other line echoes as `GOT:<line>`.
 //! - `--version` prints `2.1.312 (Claude Code)` and exits, as Claude Code does;
 //!   when `SESSION_TEST_CHILD_VERSION` is set it prints that text instead.
+//! - `container-client <file>` mode stands in for a `docker` that runs
+//!   `exec -it`: it writes `client start <args…>`, then `client alive` every 5 ms
+//!   and `client typed <bytes>` for its input to `<file>`, so a test sees when it
+//!   ended. A line `quit` ends it.
 //! - `sleep` mode sleeps ~60s — the grandchild that holds stdout open.
 
 #![expect(
@@ -69,6 +73,13 @@ fn main() {
     if mode == "sleep" {
         std::thread::sleep(Duration::from_secs(60));
         return;
+    }
+
+    if mode == "container-client" {
+        // A file that cannot be written fails the test that reads it.
+        match container_client() {
+            Ok(()) | Err(_) => return,
+        }
     }
 
     // Raw BEFORE `READY`: a test sends its 0x03 as soon as it reads `READY`,
@@ -192,6 +203,43 @@ fn main() {
             }
         }
     }
+}
+
+/// The `container-client` mode.
+fn container_client() -> std::io::Result<()> {
+    let mut args = std::env::args().skip(2);
+    let file = args.next().unwrap_or_default();
+    let args: Vec<String> = args.collect();
+    configure_raw_input();
+    note(&file, &format!("client start {}", args.join(" ")))?;
+    println!("READY");
+    flush_stdout();
+    let alive = file.clone();
+    std::thread::spawn(move || {
+        while note(&alive, "client alive").is_ok() {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    });
+    let mut line = Vec::new();
+    for byte in std::io::stdin().lock().bytes() {
+        let byte = byte?;
+        note(&file, &format!("client typed {byte}"))?;
+        line.push(byte);
+        // A Unix terminal gives the Enter key as a line feed.
+        if line.ends_with(b"quit\r") || line.ends_with(b"quit\n") {
+            break;
+        }
+    }
+    Ok(())
+}
+
+/// Add `line` to `file`, which other processes write to.
+fn note(file: &str, line: &str) -> std::io::Result<()> {
+    let mut file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(file)?;
+    file.write_all(format!("{line}\n").as_bytes())
 }
 
 /// The exit code of `quit` (0) or `exit <n>` (n; 1 when n is not a number).

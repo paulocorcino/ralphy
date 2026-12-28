@@ -10,13 +10,15 @@ use tokio::io::AsyncReadExt as _;
 use tokio::process::{Child, ChildStderr};
 use tokio::sync::oneshot;
 
+use crate::EngineText;
+
 /// How long a tunnel whose pipes ended waits for its program to end too.
 const EXIT_WAIT: Duration = Duration::from_secs(1);
 /// The part of the error text that is read for its code.
 const TEXT_READ: u64 = 64 * 1024;
 
-/// A program that failed. Its text is not kept: it follows the language of the
-/// system.
+/// How a program failed. Its text follows the language of the system, so only the
+/// code in it is read.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum TunnelEnd {
     /// The error code in its text, such as `WSLC_E_SESSION_NOT_FOUND`.
@@ -36,6 +38,15 @@ impl TunnelEnd {
         // A signal ends a program with no exit code.
         Some(code.map_or_else(|| Self::Exit(status.code().unwrap_or(-1)), Self::Code))
     }
+}
+
+/// The failure of a tunnel with the words of its program, which its `Display` does
+/// not show.
+#[derive(Debug, thiserror::Error)]
+#[error("{end}")]
+pub(crate) struct ProgramFailed {
+    pub(crate) end: TunnelEnd,
+    pub(crate) text: Option<EngineText>,
 }
 
 /// The last error code in `text`: `wslc` writes it after its message.
@@ -77,7 +88,7 @@ impl End {
         }
     }
 
-    /// Ready with an error that holds the [`TunnelEnd`] when the program failed.
+    /// Ready with an error that holds the [`ProgramFailed`] when the program failed.
     pub(super) fn poll(&mut self, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
         let Some(waited) = self.waited.as_mut() else {
             return Poll::Ready(Ok(()));
@@ -113,5 +124,9 @@ async fn end_of(child: &mut Child, mut errors: ChildStderr) -> io::Result<()> {
     // A full pipe would stop the program.
     tokio::io::copy(&mut errors, &mut tokio::io::sink()).await?;
     let status = child.wait().await?;
-    TunnelEnd::of(status, &text).map_or(Ok(()), |end| Err(io::Error::other(end)))
+    let Some(end) = TunnelEnd::of(status, &text) else {
+        return Ok(());
+    };
+    let text = EngineText::of(&String::from_utf8_lossy(&text));
+    Err(io::Error::other(ProgramFailed { end, text }))
 }

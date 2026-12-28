@@ -29,11 +29,13 @@ mod spec;
 pub use crate::auto_sleep::{AutomaticSleep, IdleBlocker};
 pub use containers::Containers;
 pub use evict::EvictToken;
+pub(crate) use manager::ShellLeft;
+pub(crate) use manager::{Answers, ConsoleUse, ContainerShell, EndShell, IdleEnd, ShellCleanup};
 pub use manager::{
     AskFirst, AttachError, Attachment, Blocked, DeactivateError, Deactivation, MainAction,
     RecordClaim, SessionManager, StartPermit, StartPriority, TurnEnd, WriterClaim,
 };
-pub(crate) use manager::{ConsoleUse, IdleEnd};
+pub(crate) use spec::fixed_spec;
 pub use spec::{
     claude_console_named, console_cwd, console_name, console_spec, continue_agent_conversation,
     continue_conversation, cursor_indexing_allowed, peer_console_launcher, peer_console_spec,
@@ -387,6 +389,9 @@ pub struct SessionInfo {
     /// from an older page, which named none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub record: Option<String>,
+    /// The console ends with its page: a shell in a container (ADR-0105 D15).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub ephemeral: bool,
     /// The agent's own hook-reported state (ADR-0059 §5), rendered at READ
     /// time with the §6 staleness rule; absent for a vendor without hooks,
     /// before the first hook fired, and always on the record as stored —

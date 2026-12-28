@@ -7,7 +7,7 @@ use crate::answer::FoundEngine;
 use crate::place::Reached;
 use crate::state::Failure;
 use crate::{settings, EngineKind, EngineState, Limits, Place};
-use crate::{SweepFailed, TunnelMarker, WslContainers};
+use crate::{Programs, SweepFailed, TunnelMarker, WslContainers};
 
 mod late;
 
@@ -18,6 +18,8 @@ pub use late::LateEngine;
 pub struct EngineSearch {
     places: Places,
     wsl: Wsl,
+    /// `None` looks for them on the `PATH` in each search.
+    programs: Option<Programs>,
     limits: Limits,
 }
 
@@ -76,6 +78,7 @@ impl EngineSearch {
         Self {
             places: Places::OfThisMachine,
             wsl: Wsl::OfThisMachine(marker),
+            programs: None,
             limits: Limits::default(),
         }
     }
@@ -84,6 +87,7 @@ impl EngineSearch {
         Self {
             places: Places::Given(places.into_iter().collect()),
             wsl: Wsl::None,
+            programs: Some(Programs::default()),
             limits,
         }
     }
@@ -91,6 +95,12 @@ impl EngineSearch {
     #[must_use]
     pub fn with_wsl_containers(mut self, wsl: WslContainers) -> Self {
         self.wsl = Wsl::Given(wsl);
+        self
+    }
+
+    #[must_use]
+    pub fn with_programs(mut self, programs: Programs) -> Self {
+        self.programs = Some(programs);
         self
     }
 
@@ -102,9 +112,11 @@ impl EngineSearch {
     pub async fn run(&self) -> Result<Found, SearchFailed> {
         let until = Instant::now() + self.limits.search;
         let wsl = self.wsl_containers(until).await?;
-        let mut tunnel = wsl.map(|wsl| LateEngine::ask(&wsl, self.limits));
+        let programs = self.programs(until).await?;
+        let ask = |wsl: WslContainers| LateEngine::ask(&wsl, programs.clone(), &self.limits);
+        let mut tunnel = wsl.map(ask);
         let places = without_repeats(self.places(until).await?);
-        let answers = places.iter().map(|place| place.reach(self.limits, until));
+        let answers = places.iter().map(|place| place.reach(&self.limits, until));
         let answers = join_all(answers).await;
         let mut tried: Vec<_> = places.into_iter().zip(answers).collect();
         if let Some(tunnel) = &mut tunnel {
@@ -112,7 +124,7 @@ impl EngineSearch {
         }
         Ok(Found {
             late: tunnel.and_then(LateEngine::still_asked),
-            ..Found::of(tried)
+            ..Found::of(tried, &programs)
         })
     }
 
@@ -137,6 +149,13 @@ impl EngineSearch {
         }
     }
 
+    async fn programs(&self, until: Instant) -> Result<Programs, SearchFailed> {
+        match &self.programs {
+            Some(programs) => Ok(programs.clone()),
+            None => read_until(until, Programs::of_this_machine).await,
+        }
+    }
+
     async fn places(&self, until: Instant) -> Result<Vec<Place>, SearchFailed> {
         match &self.places {
             Places::Given(places) => Ok(places.clone()),
@@ -146,10 +165,10 @@ impl EngineSearch {
 }
 
 impl Found {
-    fn of(tried: Vec<Tried>) -> Self {
+    fn of(tried: Vec<Tried>, programs: &Programs) -> Self {
         Self {
             tried: tried.iter().map(tried_address).collect(),
-            engines: engines(tried),
+            engines: engines(tried, programs),
             late: None,
         }
     }
@@ -198,12 +217,12 @@ fn kind_there((place, answer): &Tried) -> Option<EngineKind> {
     }
 }
 
-fn engines(tried: Vec<Tried>) -> Vec<FoundEngine> {
+fn engines(tried: Vec<Tried>, programs: &Programs) -> Vec<FoundEngine> {
     let known: Vec<EngineKind> = tried.iter().filter_map(kind_there).collect();
     let mut found: Vec<FoundEngine> = Vec::new();
     for (place, answer) in tried {
         let engine = match answer {
-            Ok(reached) => Some(FoundEngine::reached(&place, reached)),
+            Ok(reached) => Some(FoundEngine::reached(&place, reached, programs)),
             Err(failure) => {
                 shown(&place, failure, &known).map(|failure| FoundEngine::failed(&place, failure))
             }

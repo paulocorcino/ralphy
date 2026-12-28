@@ -179,6 +179,7 @@ impl Ctx {
             peers_dir: self.host.peers_dir.clone(),
             daemon_id: self.daemon_id.clone(),
             sessions: Arc::clone(&self.host.sessions),
+            containers: Arc::clone(&self.containers),
             secret_ok: self.secret_ok,
             bound_port: self.host.bound_port,
             cloud_storage: self.cloud_storage.clone(),

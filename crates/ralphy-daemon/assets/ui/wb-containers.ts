@@ -11,15 +11,20 @@
    hears the switch through `workbench:containers-state`.
    `wb-containers-view.ts` builds the list.
 
+   It also holds the selected container. The detail pane beside it
+   (`wb-containers-detail.ts`) is another component, which hears of the
+   selection, of each read of the list and of the channel as events.
+
    `main.ts` registers it as `wbContainers` (ADR-0075 D5).
    --------------------------------------------------------------------------- */
 import { component, emptyRecord } from "./wb-alpine.ts";
 import type { AlpineMagics } from "./wb-alpine.ts";
 import { apiFetch } from "./wb-api.ts";
 import { allOff, counts, hostLoadText, hostsView } from "./wb-containers-view.ts";
-import type { Filter, HostView } from "./wb-containers-view.ts";
+import type { EngineView, Filter, HostView, RowView } from "./wb-containers-view.ts";
 import type { ContainersLoad, DaemonContainers } from "./wb-containers-wire.d.ts";
 import { sendWindow } from "./wb-events.ts";
+import { drawMoreDetail } from "./wb-more-detail.ts";
 
 const TAB = "containers";
 const UNREAD = "Could not read the containers.";
@@ -27,12 +32,28 @@ const everyContainer = (): Filter => "all";
 /** How long a hidden page keeps its channel: a short look at another app ends nothing. */
 const HIDDEN_CLOSE_MS = 30000;
 
+/** The container that the detail pane shows, with the names of where it is. */
+export type Selection = {
+  /** `null` for this daemon when it has no identity. */
+  daemon: string | null;
+  engine: string;
+  id: string;
+  name: string;
+  host: string;
+  engineName: string;
+};
+
 export function wbContainers() {
   let channel: { close: () => void } | null = null;
   let hidden: ReturnType<typeof setTimeout> | undefined;
   // Whether a read is wanted, and whether it searches for engines again.
   let wanted: boolean | null = null;
   let reading: Promise<void> | null = null;
+  // With the channel: a pane that started after `hold` did not hear of it.
+  const tellSelected = (selected: Selection | null) => {
+    const facts = { selected, holding: channel !== null };
+    sendWindow(window, "workbench:containers-select", facts);
+  };
   return component([], {
     /** The rows of the last reply, or null before the first one. */
     daemons: null as DaemonContainers[] | null,
@@ -42,6 +63,7 @@ export function wbContainers() {
     refreshing: false,
     /** Whether the channel is open. */
     live: false,
+    selected: null as Selection | null,
     /** The last load frame of each daemon. */
     loads: emptyRecord<ContainersLoad>(),
     /** Whether the tab was on screen at the last look. */
@@ -70,6 +92,7 @@ export function wbContainers() {
       void this.load();
     },
     hold() {
+      sendWindow(window, "workbench:containers-holding", { on: true });
       channel = window.WBDaemon.subscribeContainers({
         onDirty: () => {
           void this.load();
@@ -95,6 +118,7 @@ export function wbContainers() {
       clearTimeout(hidden);
       channel?.close();
       channel = null;
+      sendWindow(window, "workbench:containers-holding", { on: false });
       this.lost();
     },
     pageChanged() {
@@ -133,6 +157,8 @@ export function wbContainers() {
         const { daemons } = await res.json();
         this.daemons = daemons;
         sendWindow(window, "workbench:containers-state", { on: !allOff(daemons) });
+        // The pane reads its container again with each new list.
+        sendWindow(window, "workbench:containers-listed", { daemons });
       } catch {
         this.error = UNREAD;
       }
@@ -199,6 +225,28 @@ export function wbContainers() {
         ? "bi-chevron-down"
         : "bi-chevron-right";
     },
+    select(this: AlpineMagics & Selecting, h: HostView, e: EngineView, c: RowView) {
+      if (e.id === null) return;
+      const { projects } = this.$store;
+      const group = h.group;
+      this.selected = {
+        daemon: h.key === "local" ? null : h.key,
+        engine: e.id,
+        id: c.key,
+        name: c.name,
+        host: group === null ? "" : projects.groupHostPrefix(group) + projects.groupLabel(group),
+        engineName: `${e.name} ${e.system}`,
+      };
+      tellSelected(this.selected);
+    },
+    deselect() {
+      this.selected = null;
+      tellSelected(null);
+    },
+    rowClass(e: EngineView, c: RowView) {
+      return this.selected?.id === c.key && this.selected.engine === e.id ? "selected" : "";
+    },
+    more: drawMoreDetail,
     openSetting() {
       sendWindow(window, "workbench:menus-close");
       sendWindow(window, "workbench:settings-section", { section: TAB });
@@ -206,6 +254,8 @@ export function wbContainers() {
     },
   });
 }
+
+type Selecting = { selected: Selection | null };
 
 type Listed = {
   daemons: DaemonContainers[] | null;

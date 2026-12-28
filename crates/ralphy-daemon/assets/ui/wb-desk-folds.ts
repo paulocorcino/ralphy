@@ -10,6 +10,7 @@
    Every function and the constants read outside the module are members of
    `window.WBConsole` under their own name.
    --------------------------------------------------------------------------- */
+import { isEphemeral } from "./wb-console-ephemeral.ts";
 import { WBGeometry } from "./wb-geometry.ts";
 import type { Rect, Offset, Size, DeskRecord, DeskFence, DeskNote } from "./wb-types.d.ts";
 
@@ -26,6 +27,7 @@ type LiveSession = {
   environment?: string;
   checkout?: string | null;
   record?: string | null;
+  ephemeral?: boolean;
 };
 
 // One restore verdict: what to do with one record, or with one session no
@@ -71,7 +73,9 @@ export function reconcileDesk<S extends LiveSession, R extends FoldRecord = Desk
   layout,
   sessions,
 }: ReconcileInput<S, R>) {
-  const live = sessions ?? [];
+  // A shell in a container is no console of the desk: no record takes it, and none is
+  // made for it.
+  const live = (sessions ?? []).filter((s) => !isEphemeral(s));
   const used = new Set<number>();
   const out: DeskVerdict<S, R>[] = [];
   for (const record of layout ?? []) {

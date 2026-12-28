@@ -139,6 +139,7 @@ const CONSOLE_MEMBERS = [
   "noteNameOk function",
   "notes function",
   "open function",
+  "openShell function",
   "panNudge function",
   "pasteDecision function",
   "pasteOffered function",

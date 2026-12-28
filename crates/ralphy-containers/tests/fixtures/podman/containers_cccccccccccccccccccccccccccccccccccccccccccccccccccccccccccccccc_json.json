@@ -1,0 +1,192 @@
+{
+  "Id": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "Created": "2026-12-20T09:02:37.123456789Z",
+  "Path": "docker-entrypoint.sh",
+  "Args": [
+    "redis-server"
+  ],
+  "State": {
+    "Status": "running",
+    "Running": true,
+    "Paused": false,
+    "Restarting": false,
+    "OOMKilled": false,
+    "Dead": false,
+    "Pid": 11,
+    "ExitCode": 0,
+    "Error": "",
+    "StartedAt": "2026-12-20T09:02:38Z",
+    "FinishedAt": "0001-01-01T00:00:00Z"
+  },
+  "Image": "docker.io/library/redis:8",
+  "ResolvConfPath": "",
+  "HostnamePath": "",
+  "HostsPath": "",
+  "LogPath": "",
+  "Name": "/cache",
+  "RestartCount": 0,
+  "Driver": "overlay",
+  "Platform": "linux",
+  "MountLabel": "",
+  "ProcessLabel": "",
+  "AppArmorProfile": "",
+  "ExecIDs": [],
+  "HostConfig": {
+    "Binds": [],
+    "ContainerIDFile": "",
+    "LogConfig": {
+      "Type": "journald",
+      "Config": null
+    },
+    "NetworkMode": "slirp4netns",
+    "PortBindings": {
+      "6379/tcp": [
+        {
+          "HostIp": "",
+          "HostPort": "16379"
+        }
+      ]
+    },
+    "RestartPolicy": {
+      "Name": "",
+      "MaximumRetryCount": 0
+    },
+    "AutoRemove": false,
+    "VolumeDriver": "",
+    "VolumesFrom": null,
+    "CapAdd": [],
+    "CapDrop": [],
+    "CgroupnsMode": "",
+    "Dns": [],
+    "DnsOptions": [],
+    "DnsSearch": [],
+    "ExtraHosts": [],
+    "GroupAdd": [],
+    "IpcMode": "private",
+    "Cgroup": "",
+    "Links": null,
+    "OomScoreAdj": 0,
+    "PidMode": "private",
+    "Privileged": false,
+    "PublishAllPorts": false,
+    "ReadonlyRootfs": false,
+    "SecurityOpt": [],
+    "UTSMode": "private",
+    "UsernsMode": "",
+    "ShmSize": 65536000,
+    "Runtime": "oci",
+    "ConsoleSize": [
+      0,
+      0
+    ],
+    "Isolation": "",
+    "CpuShares": 0,
+    "Memory": 0,
+    "NanoCpus": 0,
+    "CgroupParent": "user.slice",
+    "BlkioWeight": 0,
+    "BlkioWeightDevice": null,
+    "BlkioDeviceReadBps": null,
+    "BlkioDeviceWriteBps": null,
+    "BlkioDeviceReadIOps": null,
+    "BlkioDeviceWriteIOps": null,
+    "CpuPeriod": 100000,
+    "CpuQuota": 50000,
+    "CpuRealtimePeriod": 0,
+    "CpuRealtimeRuntime": 0,
+    "CpusetCpus": "",
+    "CpusetMems": "",
+    "Devices": [],
+    "DeviceCgroupRules": null,
+    "DeviceRequests": null,
+    "KernelMemory": 0,
+    "KernelMemoryTCP": 0,
+    "MemoryReservation": 0,
+    "MemorySwap": 0,
+    "MemorySwappiness": 0,
+    "OomKillDisable": false,
+    "PidsLimit": 2048,
+    "Ulimits": [],
+    "CpuCount": 0,
+    "CpuPercent": 0,
+    "IOMaximumIOps": 0,
+    "IOMaximumBandwidth": 0,
+    "MaskedPaths": null,
+    "ReadonlyPaths": null
+  },
+  "GraphDriver": {
+    "Data": {
+      "UpperDir": "/x"
+    },
+    "Name": "overlay"
+  },
+  "SizeRootFs": 0,
+  "Mounts": [
+    {
+      "Type": "bind",
+      "Source": "/forbidden/bind-source",
+      "Destination": "/data",
+      "Driver": "",
+      "Mode": "",
+      "RW": true,
+      "Propagation": "rprivate"
+    }
+  ],
+  "Config": {
+    "Hostname": "cache",
+    "Domainname": "",
+    "User": "",
+    "AttachStdin": false,
+    "AttachStdout": false,
+    "AttachStderr": false,
+    "ExposedPorts": {
+      "6379/tcp": {}
+    },
+    "Tty": false,
+    "OpenStdin": false,
+    "StdinOnce": false,
+    "Env": [
+      "TERM=xterm"
+    ],
+    "Cmd": [
+      "redis-server"
+    ],
+    "Image": "docker.io/library/redis:8",
+    "Volumes": null,
+    "WorkingDir": "/data",
+    "Entrypoint": [
+      "docker-entrypoint.sh"
+    ],
+    "OnBuild": null,
+    "Labels": null,
+    "StopSignal": "15",
+    "StopTimeout": 10
+  },
+  "NetworkSettings": {
+    "Bridge": "",
+    "SandboxID": "",
+    "HairpinMode": false,
+    "LinkLocalIPv6Address": "",
+    "LinkLocalIPv6PrefixLen": 0,
+    "Ports": {
+      "6379/tcp": [
+        {
+          "HostIp": "",
+          "HostPort": "16379"
+        }
+      ]
+    },
+    "SandboxKey": "/run/x",
+    "SecondaryIPAddresses": null,
+    "SecondaryIPv6Addresses": null,
+    "EndpointID": "",
+    "Gateway": "",
+    "GlobalIPv6Address": "",
+    "GlobalIPv6PrefixLen": 0,
+    "IPAddress": "",
+    "IPPrefixLen": 0,
+    "IPv6Gateway": "",
+    "MacAddress": "",
+    "Networks": {}
+  }
+}

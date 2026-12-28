@@ -141,6 +141,10 @@ interface DaemonReplies {
   /** `enabled` is the setting the daemon now keeps. */
   "quota.enable": DaemonReply & { enabled?: boolean };
   "containers.enable": DaemonReply & { enabled?: boolean };
+  /** The operations on a container: `ok` also when it already was so. */
+  "engine.container.start": import("./wb-containers-wire.d.ts").OperationReply;
+  "engine.container.stop": import("./wb-containers-wire.d.ts").OperationReply;
+  "engine.container.restart": import("./wb-containers-wire.d.ts").OperationReply;
   /** The setting the daemon now keeps. */
   "consoles.automatic-sleep": DaemonReply & { on?: boolean; minutes?: number };
   "consoles.automatic-sleep.status": DaemonReply & { on?: boolean; minutes?: number };
@@ -368,6 +372,23 @@ interface WindowEventMap {
   "workbench:settings-section": CustomEvent<{ section: string }>;
   /** The daemon said whether its containers view is on (wb-containers.ts). */
   "workbench:containers-state": CustomEvent<{ on: boolean }>;
+  /** The list of the Containers tab selected a container, or none. */
+  "workbench:containers-select": CustomEvent<{
+    selected: import("./wb-containers.ts").Selection | null;
+    holding: boolean;
+  }>;
+  /** The detail pane closes itself: the list drops its selection. */
+  "workbench:containers-deselect": CustomEvent<null>;
+  /** The list of the Containers tab was read. */
+  "workbench:containers-listed": CustomEvent<{
+    daemons: import("./wb-containers-wire.d.ts").DaemonContainers[];
+  }>;
+  /** Whether the Containers tab keeps its channel. */
+  "workbench:containers-holding": CustomEvent<{ on: boolean }>;
+  /** The container whose log to follow, or none, and whether it runs. */
+  "workbench:containers-tail": CustomEvent<import("./wb-containers-logs.ts").Tail>;
+  /** The followed log ended because its container did. */
+  "workbench:containers-log-ended": CustomEvent<null>;
   "workbench:help-open": CustomEvent<null>;
   "workbench:add-project-open": CustomEvent<null>;
   "workbench:hosts-open": CustomEvent<null>;

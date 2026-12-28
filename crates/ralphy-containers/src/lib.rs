@@ -5,15 +5,22 @@
 
 mod answer;
 mod client;
+mod detail;
 mod endpoint;
 mod error;
+mod exec;
 mod kind;
 mod limits;
 mod list;
 mod live;
+mod logs;
+mod operation;
 mod place;
+mod program;
+mod said;
 mod search;
 mod settings;
+mod shell;
 mod shown;
 mod state;
 mod transport;
@@ -23,14 +30,20 @@ mod wsl;
 pub use answer::{EngineAnswer, FoundEngine};
 pub use client::Engine;
 pub use endpoint::{Endpoint, EndpointRefused};
-pub use error::EngineError;
+pub use error::{EngineCause, EngineError};
 pub use kind::EngineKind;
 pub use limits::{Limits, WatchTimes};
+pub use logs::{LogLine, LogStream};
+pub use operation::ContainerOperation;
 pub use place::Place;
+pub use program::Programs;
+pub use said::EngineText;
 pub use search::{EngineSearch, Found, LateEngine, SearchFailed, TriedAddress};
+pub use shell::{ShellOffer, ShellRefused, ShellStays, ShellToken};
 pub use shown::{
-    Command, ComposeProject, ContainerList, ContainerLoad, ContainerState, EngineContainer,
-    EngineFacts, LoadSample, Masked, Port, Protocol,
+    Command, ComposeProject, ContainerDetail, ContainerHealth, ContainerList, ContainerLoad,
+    ContainerState, EngineContainer, EngineFacts, HealthResult, HealthStatus, Label, LoadSample,
+    Masked, Mount, Port, Protocol, ResourceLimits, Restart, RestartPolicy, Variable,
 };
 pub use state::{EngineReason, EngineState};
 pub use transport::Transport;

@@ -12,23 +12,36 @@ use ralphy_containers::{EngineAnswer, EngineSearch, TunnelMarker};
 use crate::single_flight::SingleFlight;
 
 mod engines;
+mod failures;
 mod feed;
 mod followed;
+mod ids;
+mod one;
+mod operate;
 mod reader;
+mod said;
 mod setting;
+mod shell;
 #[cfg(test)]
 mod tests;
 
-use engines::{Cause, Engines};
+use engines::{Answered, Cause, Engines, Heard};
+use failures::Failures;
 #[cfg(test)]
 pub(crate) use feed::EngineLoad;
 use feed::Feed;
 pub(crate) use feed::{EngineId, Load, News, Subscription};
+pub(crate) use ids::{EngineKey, ObjectId};
+pub(crate) use one::{Detail, LogEnd};
+pub(crate) use operate::{NotDone, Why};
+pub(crate) use said::with_engine_text;
 pub(crate) use setting::set_enabled;
 use setting::Setting;
+pub(crate) use shell::NoShell;
 
 /// How long the found engines are used before the next read, or the watch of an
-/// open page, searches again.
+/// open page, searches again. It is shorter after a failure that can pass, as that
+/// of a busy engine: [`failures`].
 const SEARCH_KEPT: Duration = Duration::from_secs(60);
 
 #[derive(Debug)]
@@ -37,10 +50,13 @@ pub(crate) struct Containers {
     search: EngineSearch,
     /// The last search, shared by the reads that come at the same time.
     found: SingleFlight<(), Arc<Engines>>,
+    failures: Failures,
     /// Whether the tunnels of dead daemons were ended.
     swept: AtomicBool,
     /// What the pages that show the engines hear.
     feed: Feed,
+    names: operate::Names,
+    answered: Answered,
 }
 
 /// Which search a read uses.
@@ -76,8 +92,11 @@ impl Containers {
             setting: Setting::beside(store),
             search,
             found: SingleFlight::new(SEARCH_KEPT),
+            failures: Failures::default(),
             swept: AtomicBool::new(false),
             feed: Feed::default(),
+            names: operate::Names::default(),
+            answered: Answered::default(),
         })
     }
 
@@ -104,8 +123,16 @@ impl Containers {
         if !self.swept.swap(true, Ordering::Relaxed) {
             tokio::spawn(sweep(self.search.clone()));
         }
-        let (search, known) = (self.search.clone(), self.feed.known());
-        let search = || engines::run(search, cause, known);
+        let search = self.search.clone();
+        let heard = Heard {
+            known: self.feed.known(),
+            answered: self.answered.clone(),
+            failures: self.failures.clone(),
+        };
+        let search = || engines::run(search, cause, heard);
+        let followed = self.followed();
+        let is_old = |found: &Arc<Engines>| found.failure_is_old(&followed);
+        self.found.forget_kept_if(&(), is_old);
         let found = self.found.get((), search).await?;
         if let Some(roll) = self.feed.roll() {
             roll.keep(Arc::clone(&found));
@@ -115,7 +142,10 @@ impl Containers {
 
     async fn found_by(&self, which: Search) -> anyhow::Result<Arc<Engines>> {
         match which {
-            Search::New => self.found.forget_kept(&()),
+            Search::New => {
+                self.failures.forget();
+                self.found.forget_kept(&());
+            }
             Search::Kept => {
                 if let Some(found) = self.feed.roll().and_then(|roll| roll.found()) {
                     return Ok(found);
@@ -125,18 +155,24 @@ impl Containers {
         self.engines(Cause::Page).await
     }
 
+    /// The engines that the watch of an open page follows.
+    fn followed(&self) -> Vec<Arc<followed::Followed>> {
+        let roll = self.feed.roll();
+        roll.map_or_else(Vec::new, |roll| roll.followed())
+    }
+
     /// Every engine of this machine with its containers now, or its reason.
     pub(crate) async fn read(&self, which: Search) -> anyhow::Result<View> {
         if !self.enabled() {
             return Ok(View::Off([]));
         }
         let found = self.found_by(which).await?;
-        let roll = self.feed.roll();
-        let followed = roll.map_or_else(Vec::new, |roll| roll.followed());
-        let answers = followed::rows(&found, &followed)
+        let answers = followed::rows(&found, &self.followed())
             .into_iter()
             .map(followed::Row::read);
-        Ok(View::On(join_all(answers).await))
+        let answers = join_all(answers).await;
+        self.names.keep(&answers);
+        Ok(View::On(answers))
     }
 }
 

@@ -17,7 +17,7 @@ const STATS: &str = include_str!(concat!(
 #[tokio::test]
 async fn only_an_event_that_changes_a_list_is_a_change() {
     let fake = Fake::new("docker", "1.44");
-    let engine = fake.connect(Limits::default()).await.expect("it connects");
+    let engine = fake.connect(&Limits::default()).await.expect("it connects");
     let mut changes = engine.changes();
     let heard = async {
         let mut heard = Vec::new();
@@ -48,7 +48,7 @@ async fn only_an_event_that_changes_a_list_is_a_change() {
 #[tokio::test]
 async fn cpu_percent_comes_from_two_samples() {
     let fake = Fake::new("docker", "1.44");
-    let engine = fake.connect(Limits::default()).await.expect("it connects");
+    let engine = fake.connect(&Limits::default()).await.expect("it connects");
     let first = engine.load(None).await.expect("the fake has the stats");
     let second = engine.load(Some(&first)).await.expect("and once more");
     let mut wanted = json!([{
@@ -86,7 +86,7 @@ async fn a_load_sample_reads_at_most_50_containers() {
     write("version.json", &version.expect("the fixture reads"));
 
     let fake = Fake::serving(fixtures.path(), "1.44");
-    let engine = fake.connect(Limits::default()).await.expect("it connects");
+    let engine = fake.connect(&Limits::default()).await.expect("it connects");
     let sample = engine.load(None).await.expect("the fake has the stats");
     assert_eq!(sample.containers.len(), 50);
     let asked = fake.requests();

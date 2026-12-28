@@ -9,6 +9,8 @@ use std::time::Duration;
 
 use super::traffic::{Traffic, SESSION_OPEN};
 use super::SessionLabels;
+use crate::audit::Actor;
+use crate::containers::with_engine_text;
 use crate::mux::{ChannelSender, Out, Permit, WriterClosed};
 use crate::protocol::{Command, Frame};
 use crate::routes::send_command_on;
@@ -81,6 +83,8 @@ pub(super) struct Opening {
     gzip: bool,
     daemon_id: String,
     environment: String,
+    /// Whether the words of an engine may go to this client (ADR-0105 D17).
+    is_operator: bool,
 }
 
 impl Opening {
@@ -110,7 +114,13 @@ impl Opening {
             gzip,
             daemon_id,
             environment,
+            is_operator: true,
         }
+    }
+
+    pub(super) fn told_to(mut self, actor: Actor) -> Opening {
+        self.is_operator = actor != Actor::Bearer;
+        self
     }
 }
 
@@ -145,6 +155,8 @@ pub(super) async fn announce_end(
         outbox.queued.clear();
         let console_end = (reason == session::EndReason::ChildExited).then(|| ending.attach.end());
         let end = end_payload(reason, opening, console_end);
+        let text = ending.attach.engine_text().filter(|_| opening.is_operator);
+        let end = with_engine_text(end, text);
         send_command_on(&outbox.out, 0, "session-end", end).await
     };
     match tokio::time::timeout(END_WINDOW, farewell).await {

@@ -597,12 +597,29 @@ same in a WSL container. Write both outputs in the summary.
 Then with a real Podman (asked by the operator): Podman 3.4.4, rootless, in the WSL distro `Ubuntu-22.04`, socket
 `/run/user/1000/podman/podman.sock`, API 1.40. A scratch daemon built in the distro (its own `RALPHY_DAEMON_DIR` and port, never
 the operator's peer) with a container that has the check label: the engine shows once and keeps its ID over two searches; the
-list, the logs, start, stop and restart work; a shell opens, and after its close no process of it is left, for a root container
+list, start, stop and restart work; the logs work, also of a container that prints nothing for 20 s;
+a shell opens, and after its close no process of it is left, for a root container
 and for one with `--user 1000`. Write each result in the summary. A failure is a finding to fix in this phase.
 
 ## End-to-end summary (parent fills after final stage)
 | Stage | Title | Tier | Effort | Model used | Checks proven | Commit SHA | Status | Report |
 |-------|-------|------|--------|------------|---------------|------------|--------|--------|
+| 1 | The detail route and the log follow | critical | extended | opus | 7/7 | `f3b7a7d1d` | integrated | stage-1-report |
+| 2 | The detail pane: Overview, Logs and the phone layout | standard | standard | sonnet | 7/7 | `cf593c6e8` | integrated | stage-2-report |
+| 3 | Start, stop and restart: the Engine verbs | critical | extended | opus | 6/6 | `e844a3ed0` | integrated | stage-3-report |
+| 4 | The ephemeral console and its cleanup in the daemon | critical | extended | opus | 8/8 | `e4f31a7a3` | integrated | stage-4-report |
+| 5 | Shell opens a tab that the desk does not keep | judgment | standard | opus | 5/5 | `991b3679c` | integrated | stage-5-report |
+
+Review: `reports/containers-1426-c_reviewer_001.md`, `pass-with-fixes` after a first `fail`; fixes in `1d8c8ea74`, `6d5ecaca6`,
+`bb5179183`, `7b27e4fee` and `7eb84413d`. At the last one the Final gates (suite 5791), the doctests and `verify-all` are green. The
+browser check with Docker and `wslc` (94/94) ran on the code of `7b27e4fee`; after it only a test helper and a comment changed.
+
+Real Podman 3.4.4 (WSL, rootless): the list, the detail, the logs, the operations and ten shell closes, all clean.
+
+Added on the operator's word (2026-12-27): "More detail" on an error, and "View logs" after an end with an error code.
+
+Not measured: Windows containers. No engine for them runs on this machine.
+
 <!-- one row per stage. `Model used`: what the executor selected for the Tier/Effort.
 `Checks proven`: `proven/total` from the `verify-all` stamps at the final `HEAD`. -->
 

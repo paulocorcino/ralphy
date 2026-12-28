@@ -116,6 +116,9 @@ export type CanvasTab = {
   checkout?: string | null;
   deskId?: string;
   grid?: string[][];
+  /** Ends what lives only in this tab, a shell in a container. A tab that has it
+   * is not stored, and its console is on no other surface. */
+  end?: () => void;
 };
 
 /** What `openTab` takes. `content` is the bytes a re-attached popup brings back. */

@@ -15,6 +15,7 @@ import { WBWindowState } from "./wb-window-state.ts";
 import { WBFleet } from "./wb-fleet.ts";
 import { wireSleep } from "./wb-console-sleep.ts";
 import { closeOnDaemon } from "./wb-console-close.ts";
+import { createEphemeral, isEphemeral } from "./wb-console-ephemeral.ts";
 import { restsAtEnd } from "./wb-console-ended.ts";
 import { DESK_MAX } from "./wb-desk-folds.ts";
 import { createSpawnRecords } from "./wb-console-spawn-records.ts";
@@ -86,6 +87,9 @@ export function createSpawn(deps: SpawnDeps) {
     restoreRect,
   });
 
+  // The daemon ends a shell in a container that no page is attached to.
+  const maySleep = (win: ConsoleWin) => budget.dormancyWatch() !== null && !isEphemeral(win);
+
   // Build the chrome and attach a live terminal. Shared by `open()` and the
   // load-time restore; `termOpts` is the `attachTerminal` opts, `desk` the
   // record this window continues (absent for a fresh launch).
@@ -97,6 +101,7 @@ export function createSpawn(deps: SpawnDeps) {
   ) {
     const kind = asked.console === true ? "console" : "agent";
     const { win, body, title, closeBtn } = buildChrome(label, repo, desk, kind);
+    win._ephemeral = isEphemeral(desk ?? {});
     // Read at launch, never later: a rename reaches the next restart and never
     // restarts the running session (ADR-0066 §6).
     const named =
@@ -200,8 +205,8 @@ export function createSpawn(deps: SpawnDeps) {
       // agent said) and the restart control is tinted as the next action.
       // A launch a PEER refused becomes that peer's placeholder, which says why
       // in words and comes back when the peer does.
-      onEnded: (announced, refusal) => {
-        termOpts.onEnded?.(announced, refusal);
+      onEnded: (announced, refusal, facts) => {
+        termOpts.onEnded?.(announced, refusal, facts);
         clearNudge();
         win.querySelector(".session-parked")?.remove();
         if (announced === "refused" && peerRefusal()) {
@@ -237,9 +242,7 @@ export function createSpawn(deps: SpawnDeps) {
     };
     win._termWiring = termWiring;
     win._peerRefresh = () => win._term?.peerRefresh();
-    if (
-      birthDecision({ id: termOpts.id, observed: budget.dormancyWatch() !== null }) === "dormant"
-    ) {
+    if (birthDecision({ id: termOpts.id, observed: maySleep(win) }) === "dormant") {
       markDormant(win, termOpts);
     } else {
       // On the window, not in a local: after a sleep/wake cycle a captured
@@ -381,7 +384,9 @@ export function createSpawn(deps: SpawnDeps) {
     return win._deskId;
   }
 
-  return { spawnWindow, recordBirth, recordSession, deskOf, open };
+  const shells = createEphemeral({ wins, budget, applyExtent, changed, toast, spawnWindow });
+
+  return { spawnWindow, recordBirth, recordSession, deskOf, open, ...shells };
 }
 
 // The terminal options of a launch with the record of the window `win`, and

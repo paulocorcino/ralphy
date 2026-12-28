@@ -11,9 +11,9 @@ use crate::live::{list_channel, listen, next, wait_until, DOCKER, PATIENCE};
 use crate::{Daemon, Fake};
 
 /// A daemon whose only engine is the `wslc` of `fake`.
-fn daemon(fake: &Fake, limits: Limits) -> Daemon {
+fn daemon(fake: &Fake, limits: &Limits) -> Daemon {
     let wsl = WslContainers::new(fake.command(), TunnelMarker::new("now"));
-    let search = EngineSearch::of([], limits).with_wsl_containers(wsl);
+    let search = EngineSearch::of([], *limits).with_wsl_containers(wsl);
     Daemon::searching(search, AuthState::localhost())
 }
 
@@ -25,7 +25,7 @@ async fn a_slow_tunnel_reaches_the_page_with_no_second_open() {
         tunnel_health: Duration::from_secs(30),
         ..Limits::default()
     };
-    let daemon = daemon(&engine, limits);
+    let daemon = daemon(&engine, &limits);
     let port = listen(&daemon).await;
     let mut channel = list_channel(port).await;
     let first = daemon.containers().await;
@@ -52,7 +52,7 @@ async fn the_first_view_ends_the_old_tunnels_once() {
         tunnel_health: Duration::from_secs(30),
         ..Limits::default()
     };
-    let daemon = daemon(&engine, limits);
+    let daemon = daemon(&engine, &limits);
     assert_eq!(engine.log(), "", "a daemon that starts runs nothing");
 
     daemon.containers().await;

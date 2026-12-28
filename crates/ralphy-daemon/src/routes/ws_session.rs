@@ -55,6 +55,9 @@ pub(crate) struct SessionQuery {
     /// session ends with it. Ignored on every other path. Whitespace-only is
     /// the same as absent.
     pub(crate) command: Option<String>,
+    /// The container of a `console: 1` launch that is a shell in a container
+    /// (ADR-0105 D15). Ignored on every other path.
+    pub(crate) engine_shell: Option<EngineShell>,
     /// The browser tab's holder id, on a launch or a writer reattach: a
     /// reattach naming the holder that claimed the slot reclaims it without
     /// `takeover` (ADR-0051 §9 amendment 2026-09-22). Ignored on `watch: 1`.
@@ -96,6 +99,13 @@ pub(crate) struct SessionQuery {
     /// Never read from a page.
     #[serde(skip)]
     pub(crate) background: bool,
+}
+
+/// The container to open a shell in. The daemon makes the command line.
+#[derive(serde::Deserialize)]
+pub(crate) struct EngineShell {
+    engine: String,
+    container: String,
 }
 
 /// The shape of a `holder` and of a `record`: 1–64 ASCII letters, digits, `-`
@@ -188,6 +198,7 @@ pub(crate) struct SessionHost {
     pub(crate) bound_port: u16,
     pub(crate) sessions: Arc<session::SessionManager>,
     pub(crate) registry_path: PathBuf,
+    pub(crate) containers: Arc<crate::containers::Containers>,
     /// A live session bridge stops serving on graceful shutdown: it detaches,
     /// and never closes the session.
     pub(crate) shutdown: tokio::sync::watch::Receiver<bool>,
@@ -203,6 +214,7 @@ impl SessionHost {
             bound_port: s.bound_port,
             sessions: Arc::clone(&s.sessions),
             registry_path: s.registry_path.clone(),
+            containers: Arc::clone(&s.containers),
             shutdown: s.shutdown.clone(),
         }
     }

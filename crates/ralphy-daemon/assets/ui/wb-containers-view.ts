@@ -47,12 +47,16 @@ export type GroupView = {
 
 export type EngineView = {
   key: string;
+  /** The ID of the engine, which a read of one of its containers names. */
+  id: string | null;
   name: string;
   system: "Linux" | "Windows";
   icon: string;
   tags: string[];
   facts: string;
   reason: string;
+  /** What the engine said about its failure, or "". */
+  engineText: string;
   groups: GroupView[];
 };
 
@@ -76,7 +80,7 @@ const KINDS: Record<EngineKind, Kind> = {
 const EXITED = /^Exited \((-?\d+)\)\s*(.*)$/u;
 const NOTE_AT_END = /\s*\((?:health: )?(healthy|unhealthy|starting|Paused)\)$/u;
 
-function notSupported({ reason, endpoint }: EngineAnswer): string {
+function notSupported({ reason, endpoint }: Failed): string {
   const texts: Partial<Record<EngineReason, string>> = {
     "not-on-this-system": "does not work on this system",
   };
@@ -85,7 +89,7 @@ function notSupported({ reason, endpoint }: EngineAnswer): string {
 }
 
 /** Why an engine that is at its address gives no answer. */
-function notReachable({ reason, code }: EngineAnswer): string {
+function notReachable({ reason, code }: Failed): string {
   const texts: Partial<Record<EngineReason, string>> = {
     "timed-out": "The engine did not answer in time.",
     refused: "The engine refused the request.",
@@ -95,12 +99,15 @@ function notReachable({ reason, code }: EngineAnswer): string {
   return code === undefined ? text : `${text.slice(0, -1)} (${code}).`;
 }
 
-function notInstalled({ endpoint }: EngineAnswer): string {
+function notInstalled({ endpoint }: Failed): string {
   return endpoint === undefined ? "Not installed." : `Not installed: ${endpoint}.`;
 }
 
+/** What tells why an engine cannot be read. */
+export type Failed = Pick<EngineAnswer, "state" | "reason" | "code" | "endpoint">;
+
 /** Why the engine cannot be read, or "" for a ready one. */
-function stateText(engine: EngineAnswer): string {
+export function stateText(engine: Failed): string {
   switch (engine.state) {
     case "ready":
       return "";
@@ -268,12 +275,14 @@ function engineOf(engine: EngineAnswer, from: Grouped, query: string): EngineVie
     .filter((group) => group.rows.length > 0);
   return {
     key,
+    id: engine.id,
     ...KINDS[engine.kind],
     tags: [engine.experimental ? "experimental" : "", engine.limited ? "limited" : ""].filter(
       (tag) => tag !== "",
     ),
     facts: factsOf(engine),
     reason: reasonOf(engine, groups, query),
+    engineText: engine.engine_text ?? "",
     groups,
   };
 }

@@ -28,6 +28,7 @@ sha2.workspace = true
 thiserror.workspace = true
 tokio = { version = "1", features = [
     "io-util",
+    "macros",
     "process",
     "rt",
     "sync",
@@ -37,7 +38,7 @@ tower-service = "0.3"
 
 [dev-dependencies]
 tempfile.workspace = true
-tokio = { version = "1", features = ["macros", "net", "rt"] }
+tokio = { version = "1", features = ["macros", "net", "rt", "test-util"] }
 
 [lints]
 workspace = true

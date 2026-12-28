@@ -96,5 +96,8 @@ impl Verb {
         Verb::VaultShow,
         Verb::VaultEnv,
         Verb::VaultSet,
+        Verb::EngineContainerStart,
+        Verb::EngineContainerStop,
+        Verb::EngineContainerRestart,
     ];
 }

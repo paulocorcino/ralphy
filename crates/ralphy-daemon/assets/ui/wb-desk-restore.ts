@@ -11,6 +11,7 @@
    --------------------------------------------------------------------------- */
 import { WBGeometry } from "./wb-geometry.ts";
 import * as WBConsoleSession from "./wb-console-session.ts";
+import { isEphemeral } from "./wb-console-ephemeral.ts";
 import * as WBDeskFolds from "./wb-desk-folds.ts";
 import { sendDocument } from "./wb-events.ts";
 import type { DeskDeps } from "./wb-desk.ts";
@@ -36,6 +37,7 @@ export type DeskRestoreDeps = Pick<
   | "readSessions"
   | "spawnWindow"
   | "spawnPlaceholder"
+  | "showShell"
   | "renderFences"
   | "renderNotes"
   | "showDetachGlyph"
@@ -89,6 +91,7 @@ export function createDeskRestore(deps: DeskRestoreDeps) {
     readSessions,
     spawnWindow,
     spawnPlaceholder,
+    showShell,
     renderFences,
     renderNotes,
     showDetachGlyph,
@@ -236,6 +239,7 @@ export function createDeskRestore(deps: DeskRestoreDeps) {
           }
           dispatchVerdict(verdict, unheard, onPlane);
         }
+        for (const shell of sessions.filter((s) => isEphemeral(s))) showShell(shell);
         settleRestore();
         return null;
       })

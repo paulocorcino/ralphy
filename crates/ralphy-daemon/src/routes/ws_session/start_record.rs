@@ -20,6 +20,7 @@ use crate::desk::{self, DeskRecord};
 use crate::routes::audit_layer::{Caller, SocketAudit};
 use crate::routes::{blocking_read, folder_exists, RouterShared};
 use crate::session::{MainAction, SessionId};
+use crate::wording::failure_message;
 
 /// Query for `POST /api/sessions/start`: the desk record, and what to do.
 #[derive(serde::Deserialize)]
@@ -76,6 +77,9 @@ impl Starter {
         match Open::new(query, self.host, self.who).decide().await {
             Opened::Session { .. } => Ok(()),
             Opened::Refused(Refusal::Refuse { message, .. }) => Err(NotStarted::Refused(message)),
+            Opened::Refused(Refusal::Fail(failure, _)) => {
+                Err(NotStarted::Refused(failure_message(&failure)))
+            }
             Opened::Refused(Refusal::Supersede { .. }) | Opened::Relay(_) => {
                 Err(NotStarted::Elsewhere)
             }

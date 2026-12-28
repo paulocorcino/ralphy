@@ -6,14 +6,13 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::PoisonError;
 use std::sync::{Arc, Mutex};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::SystemTime;
 
 use anyhow::Result;
 use tokio::sync::broadcast;
 
 use super::screen;
-use super::{EndReason, EvictToken, Session, SessionId, SessionInfo, SessionSpec};
-use crate::agent_state::conversation::Conversation;
+use super::{EndReason, EvictToken, Session, SessionId, SessionInfo};
 use crate::auto_sleep::AutoSleep;
 use crate::process_registry::{survey::Survey, Registry};
 
@@ -23,6 +22,7 @@ mod attachment;
 mod console_use;
 mod custody;
 mod deactivate;
+mod ephemeral;
 mod id_seq;
 mod kept;
 mod main_action;
@@ -30,6 +30,7 @@ mod members;
 mod pump;
 mod query;
 mod record;
+mod spawn;
 mod start_queue;
 mod unattended;
 mod worktree_origin;
@@ -40,12 +41,13 @@ pub(crate) use console_use::ConsoleUse;
 use custody::Custody;
 pub(crate) use deactivate::IdleEnd;
 pub use deactivate::{AskFirst, Blocked, DeactivateError, Deactivation};
+pub(crate) use ephemeral::{Answers, ContainerShell, EndShell, ShellCleanup, ShellLeft};
+use ephemeral::{Ephemeral, Shells};
 use id_seq::IdSeq;
 #[cfg(test)]
 use kept::publish;
 use kept::{replay_and_subscribe, KeptOutput, Subscribed};
 pub use main_action::MainAction;
-use pump::start_pump;
 pub use record::RecordClaim;
 use start_queue::StartQueue;
 pub use start_queue::{StartPermit, StartPriority};
@@ -78,6 +80,8 @@ struct ManagedSession {
     started: tokio::sync::watch::Sender<bool>,
     /// The registry that keeps this console's processes; `None` with no container.
     registry: Option<Arc<Registry>>,
+    /// `Some` for a shell in a container.
+    ephemeral: Option<Ephemeral>,
 }
 
 /// Who holds the writer slot: the bridge's eviction token, and the holder the
@@ -179,6 +183,7 @@ pub struct SessionManager {
     survey: Survey,
     /// The idle-time trigger, while the operator turns it on.
     auto_sleep: AutoSleep,
+    shells: Shells,
 }
 
 impl std::fmt::Debug for SessionManager {
@@ -232,6 +237,7 @@ impl SessionManager {
             registry: Arc::default(),
             survey: Survey::default(),
             auto_sleep: AutoSleep::default(),
+            shells: Shells::default(),
         }
     }
 
@@ -287,157 +293,6 @@ impl SessionManager {
             .next()
     }
 
-    /// Spawn a fresh session, start its output pump, and attach to it. The caller
-    /// gets the id and an [`Attachment`] to bridge onto the socket. A fresh
-    /// session is never busy. `record` is the window record the launch named;
-    /// its [`RecordClaim`] is the caller's.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "the session's labels, its record and its spec; a public method"
-    )]
-    pub fn spawn_attached(
-        self: &Arc<Self>,
-        repo: String,
-        agent: String,
-        kind: String,
-        environment: Option<String>,
-        checkout: Option<String>,
-        record: Option<String>,
-        spec: SessionSpec,
-    ) -> Result<(SessionId, Attachment)> {
-        let id = self.issue_id();
-        self.spawn_attached_as(id, repo, agent, kind, environment, checkout, record, spec)
-    }
-
-    /// Reserve the id the NEXT [`spawn_attached_as`](Self::spawn_attached_as)
-    /// will use — the agent-state files are named by it and must exist before
-    /// the child that reads them is launched (ADR-0059 §5).
-    pub fn reserve_id(&self) -> SessionId {
-        self.issue_id()
-    }
-
-    /// [`spawn_attached`](Self::spawn_attached) with an id from
-    /// [`reserve_id`](Self::reserve_id).
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "the session's id, labels, record and spec; a public method"
-    )]
-    pub fn spawn_attached_as(
-        self: &Arc<Self>,
-        id: SessionId,
-        repo: String,
-        agent: String,
-        kind: String,
-        environment: Option<String>,
-        checkout: Option<String>,
-        record: Option<String>,
-        mut spec: SessionSpec,
-    ) -> Result<(SessionId, Attachment)> {
-        // The PTY and the screen start at the same clamped size (ADR-0079 D3).
-        (spec.rows, spec.cols) = screen::clamp_size(spec.rows, spec.cols);
-        let mut kept = KeptOutput::new(id, spec.rows, spec.cols);
-        if let Some(notice) = spec.start_notice.take() {
-            kept.push(notice.as_bytes());
-        }
-        // Lifted before the spec is consumed by the spawn.
-        let (name, cwd) = (spec.name.clone(), spec.cwd.clone());
-        let unreported = spec
-            .unreported_reason
-            .take()
-            .map(|reason| (reason, SystemTime::now()));
-        let launched = spec.conversation.take().map(Conversation::of_launch);
-        let conversation = launched.map(|c| self.custody.known(record.as_deref(), c));
-        let agent_status = AgentStatus::new(id, spec.status.as_ref().map(|f| f.vendor), unreported)
-            .with_conversation(conversation.clone());
-        let status = spec.status.clone().map(|files| StatusTail {
-            tail: Mutex::new(crate::agent_state::Tail::new(files.status.clone())),
-            files,
-        });
-        // The hook files were written before the spawn (the child reads them
-        // on start); a spawn that fails leaves nothing to tail and nothing
-        // that would remove them at session end, so they go here.
-        let mut session = match Session::spawn_in(spec, id, self.containers.as_ref()) {
-            Ok(session) => session,
-            Err(e) => {
-                if let Some(status) = &status {
-                    status.files.remove();
-                }
-                return Err(e);
-            }
-        };
-        let output = session.take_output();
-        let root = session.root();
-        let (tx, _rx) = broadcast::channel(BROADCAST_CAP);
-        let info = SessionInfo {
-            id,
-            repo,
-            agent,
-            kind,
-            environment,
-            name,
-            checkout,
-            record,
-            agent_state: None,
-            started_at: SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .map_or(0, |d| d.as_secs()),
-            processes: None,
-            deactivation: None,
-            automatic_sleep: None,
-        };
-        let managed = Arc::new(ManagedSession {
-            info,
-            session: Mutex::new(session),
-            kept: Mutex::new(kept),
-            tx,
-            attached: Mutex::new(None),
-            watchers: Mutex::new(Vec::new()),
-            status,
-            agent_status: Mutex::new(agent_status),
-            unanswered: Mutex::default(),
-            started: tokio::sync::watch::channel(false).0,
-            registry: self.containers.as_ref().map(|_| Arc::clone(&self.registry)),
-        });
-        self.sessions
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(id, Arc::clone(&managed));
-        self.custody.record_spawn(&managed.info, root, conversation);
-        self.register(&managed);
-        notify(&self.changes);
-        worktree_origin::console_started(&managed.info, &cwd);
-        start_pump(
-            Arc::clone(&managed),
-            Arc::downgrade(self),
-            output,
-            self.changes.clone(),
-        );
-        let attachment = self
-            .attach(id, true)
-            .map_err(|error| anyhow::anyhow!("fresh session unexpectedly busy: {error:?}"))?;
-        Ok((id, attachment))
-    }
-
-    /// Wait for a slot in the start queue; call before a `spawn_attached*`.
-    pub async fn admit(&self, priority: StartPriority) -> StartPermit {
-        self.starts.admit(priority).await
-    }
-
-    /// Give the session `id` its start permit: the session returns it at its
-    /// first output, at its end, or after 15 s. An unknown id returns it now.
-    pub fn hand_start_permit(&self, id: SessionId, permit: StartPermit) {
-        let session = self
-            .sessions
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(&id)
-            .map(Arc::clone);
-        if let Some(session) = session {
-            let started = session.started.subscribe();
-            tokio::spawn(start_queue::hold_until_started(permit, started));
-        }
-    }
-
     /// Close a session: remove it from the map, evict every attached client
     /// (writer AND watchers), and tree-kill the child (the pump then reaches EOF
     /// and self-removes, a no-op). Returns whether the id existed. Idempotent.
@@ -452,14 +307,17 @@ impl SessionManager {
             // Evicted UNDER the `sessions` lock — see `attach`'s REGISTRATION
             // INVARIANT: an attachment registered after this point would never be
             // told the session ended.
-            evict_all(&sess, EndReason::ChildExited);
+            tell_ended(&sess);
             sess
         };
         sess.session
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .close();
-        self.custody.forget(id);
+        // The record keeps a shell in a container until its cleanup.
+        if sess.ephemeral.is_none() {
+            self.custody.forget(id);
+        }
         notify(&self.changes);
         true
     }
@@ -470,6 +328,14 @@ impl SessionManager {
 fn notify(changes: &broadcast::Sender<()>) {
     if changes.send(()).is_err() {
         // No subscriber: nothing to tell.
+    }
+}
+
+/// Tell the clients of `sess` that it ended. Those of a shell in a container are
+/// told after its cleanup ([`ephemeral::finish`]).
+fn tell_ended(sess: &ManagedSession) {
+    if sess.ephemeral.is_none() {
+        evict_all(sess, EndReason::ChildExited);
     }
 }
 

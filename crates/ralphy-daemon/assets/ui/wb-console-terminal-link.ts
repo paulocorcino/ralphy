@@ -142,7 +142,7 @@ export function createLink(s: TerminalLinkState, env: TerminalLinkEnv) {
     stopFit();
     term.write("\r\n" + endNotice(s.announced, s.refusal, s.endFacts) + "\r\n");
     void reportStall("console-gave-up", s.announced ?? "closed", 0);
-    if (typeof opts.onEnded === "function") opts.onEnded(s.announced, s.refusal);
+    if (typeof opts.onEnded === "function") opts.onEnded(s.announced, s.refusal, s.endFacts);
   }
 
   // The link is down and the session may still run. A lost page socket: the

@@ -3,7 +3,7 @@ use std::time::Duration;
 use ralphy_pty::{CURSOR_POSITION_REPLY, CURSOR_POSITION_REQUEST};
 
 use super::*;
-use crate::session::console_spec;
+use crate::session::{console_spec, EndReason};
 
 /// A child that exits on its own while the manager that spawned it is gone:
 /// no list is left to remove it from, and the writer is still told the

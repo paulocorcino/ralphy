@@ -6,6 +6,12 @@ use std::time::Duration;
 pub struct Limits {
     /// One API call, from the request to the end of its answer.
     pub call: Duration,
+    /// The start of a container, or a command in one.
+    pub operation: Duration,
+    /// What a stop or a restart may take after the stop time of the container.
+    pub after_stop: Duration,
+    /// Any operation on a container. A page waits 60 s for its reply.
+    pub longest_operation: Duration,
     /// The negotiation and the `ping` of a new client on an engine tunnel.
     pub tunnel_health: Duration,
     /// The same on a socket or a pipe.
@@ -16,6 +22,10 @@ pub struct Limits {
     pub containers: usize,
     /// The running containers of one load sample.
     pub sampled: usize,
+    /// The bytes of one detail answer.
+    pub detail: usize,
+    /// The lines that a log follow starts with.
+    pub log_tail: usize,
     /// How long an unused engine tunnel stays open. The pool looks once per
     /// this time, so a tunnel closes between one and two of them. It is longer
     /// than the 5 s between two load samples (measured, spike T7).
@@ -58,11 +68,16 @@ impl Default for Limits {
     fn default() -> Self {
         Self {
             call: Duration::from_secs(10),
+            operation: Duration::from_secs(20),
+            after_stop: Duration::from_secs(10),
+            longest_operation: Duration::from_secs(50),
             tunnel_health: Duration::from_secs(5),
             socket_health: Duration::from_secs(2),
             search: Duration::from_secs(3),
             containers: 2_000,
             sampled: 50,
+            detail: 1024 * 1024,
+            log_tail: 500,
             idle: Duration::from_secs(15),
             idle_tunnels: 2,
             tunnel_exit: Duration::from_secs(30),

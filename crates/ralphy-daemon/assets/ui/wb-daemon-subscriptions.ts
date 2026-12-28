@@ -12,7 +12,13 @@
 --------------------------------------------------------------------------- */
 import { socketFrame } from "./wb-api.ts";
 import type { Channel, ChannelKind, CloseReason, PageChannels } from "./wb-channels.ts";
-import type { ContainersLoad } from "./wb-containers-wire.d.ts";
+import type {
+  ContainersLoad,
+  ContainersLog,
+  ContainersLogEnd,
+  LogEndReason,
+  LogLine,
+} from "./wb-containers-wire.d.ts";
 import type { MeterFrame } from "./wb-machine-store.ts";
 import type { DetailFrame, DetailView, TopSort } from "./wb-machine-wire.d.ts";
 
@@ -35,7 +41,7 @@ type ChannelHandlers = {
   /** Each command frame the daemon sends on the channel, and its bytes. */
   onPush: (frame: PushFrame, inner: Uint8Array) => void;
   /** The daemon or the socket ended the channel; `close` does not call it. */
-  onClosed?: () => void;
+  onClosed?: (reason: CloseReason) => void;
 };
 
 /** What the Containers tab hears on its channel. */
@@ -46,6 +52,19 @@ export type ContainersHandlers = {
   /** Each open of the channel, the first one too. */
   onOpen: () => void;
   onClosed: () => void;
+};
+
+/** The log that a `logs` channel follows. */
+export type LogTarget = { engine: string; id: string; timestamps: boolean };
+
+/** What the Logs tab hears on its channel. */
+export type LogHandlers = {
+  /** Each open of the channel: the daemon sends the last lines again. */
+  onOpen: () => void;
+  onLines: (lines: LogLine[]) => void;
+  onEnd: (reason: LogEndReason) => void;
+  /** The channel closed and no `onEnd` will come. */
+  onFailed: () => void;
 };
 
 /** The payload of a channel's open. */
@@ -106,7 +125,7 @@ export function createSubscriptions({
         if (f) onPush(f, inner);
       };
       ch.onClosed = (ended: CloseReason) => {
-        onClosed?.();
+        onClosed?.(ended);
         if (ended !== "socket-lost") reopenLater(channels);
       };
       onOpen((frame) => ch.send(frame), reopened);
@@ -286,6 +305,37 @@ export function createSubscriptions({
     return { close: sub.close };
   }
 
+  // Open ONE `containers` channel at the `logs` level for one container. The
+  // daemon closes it after the last frame, so it is not opened again then: that
+  // would send the whole log a second time.
+  function subscribeContainerLogs(target: LogTarget, handlers: LogHandlers) {
+    const { onOpen, onLines, onEnd, onFailed } = handlers;
+    let ended = false;
+    const sub: { close: () => void } = channelSubscription(
+      "containers",
+      {
+        onOpen: () => {
+          onOpen();
+        },
+        onPush: (f, inner) => {
+          if (f.verb === "containers.log") {
+            onLines(socketFrame<{ payload: ContainersLog }>(inner).payload.lines);
+          } else if (f.verb === "containers.log.end") {
+            ended = true;
+            onEnd(socketFrame<{ payload: ContainersLogEnd }>(inner).payload.reason);
+          }
+        },
+        onClosed: (closed) => {
+          if (closed === "socket-lost") return;
+          sub.close();
+          if (!ended) onFailed();
+        },
+      },
+      { level: "logs", ...target },
+    );
+    return { close: sub.close };
+  }
+
   // A `machine` channel opened with `open`: the bytes of each frame of `verb` go to `onFrame`.
   function machineChannel(open: OpenPayload, verb: string, onFrame: (inner: Uint8Array) => void) {
     return channelSubscription(
@@ -347,6 +397,7 @@ export function createSubscriptions({
     subscribeRuns,
     subscribeChanges,
     subscribeContainers,
+    subscribeContainerLogs,
     subscribeMachine,
     subscribeMachineDetail,
   };

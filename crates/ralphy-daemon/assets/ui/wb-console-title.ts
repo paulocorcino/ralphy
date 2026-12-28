@@ -11,6 +11,7 @@
    the desk, the sessions poll and the project names.
    --------------------------------------------------------------------------- */
 import { WBConsoleName } from "./wb-console-name.ts";
+import { isEphemeral } from "./wb-console-ephemeral.ts";
 import { createCheckoutSwitcher } from "./wb-console-checkout.ts";
 import { agentStateTitle, newLabel } from "./wb-console-session.ts";
 import { paintTabShadow } from "./wb-console-place.ts";
@@ -277,7 +278,8 @@ export function createTitle(deps: TitleDeps) {
     });
   }
   function startRename(win: ConsoleWin, span: HTMLElement) {
-    if (!span.isConnected) return;
+    // The name of a shell in a container is the container's.
+    if (!span.isConnected || isEphemeral(win)) return;
     const input = document.createElement("input");
     input.className = "session-name-input";
     input.setAttribute("aria-label", "Console name");

@@ -1,0 +1,240 @@
+{
+  "Id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "Created": "2026-12-20T09:02:37.123456789Z",
+  "Path": "docker-entrypoint.sh",
+  "Args": [
+    "postgres",
+    "-c",
+    "password=forbidden-argument"
+  ],
+  "State": {
+    "Status": "running",
+    "Running": true,
+    "Paused": false,
+    "Restarting": false,
+    "OOMKilled": false,
+    "Dead": false,
+    "Pid": 4242,
+    "ExitCode": 0,
+    "Error": "forbidden-state-error",
+    "StartedAt": "2026-12-20T09:02:38.5Z",
+    "FinishedAt": "0001-01-01T00:00:00Z",
+    "Health": {
+      "Status": "healthy",
+      "FailingStreak": 0,
+      "Log": [
+        {
+          "Start": "2026-12-20T12:00:00Z",
+          "End": "2026-12-20T12:00:01Z",
+          "ExitCode": 1,
+          "Output": "forbidden-old-health-output"
+        },
+        {
+          "Start": "2026-12-20T12:00:10Z",
+          "End": "2026-12-20T12:00:11Z",
+          "ExitCode": 0,
+          "Output": "forbidden-health-output"
+        }
+      ]
+    }
+  },
+  "Image": "sha256:forbidden-image-id",
+  "ResolvConfPath": "/forbidden/resolv.conf",
+  "HostnamePath": "/forbidden/hostname",
+  "HostsPath": "/forbidden/hosts",
+  "LogPath": "/forbidden/log.json",
+  "Name": "/shop-db-1",
+  "RestartCount": 2,
+  "Driver": "forbidden-driver",
+  "Platform": "linux",
+  "MountLabel": "forbidden-mount-label",
+  "ProcessLabel": "forbidden-process-label",
+  "AppArmorProfile": "forbidden-profile",
+  "ExecIDs": [
+    "forbidden-exec-id"
+  ],
+  "HostConfig": {
+    "Binds": [
+      "/forbidden/bind-spec:/etc/postgres:ro"
+    ],
+    "ContainerIDFile": "/forbidden/id-file",
+    "LogConfig": {
+      "Type": "json-file",
+      "Config": {
+        "tag": "forbidden-log-option"
+      }
+    },
+    "NetworkMode": "forbidden-network-mode",
+    "PortBindings": {
+      "5432/tcp": [
+        {
+          "HostIp": "forbidden-configured-address",
+          "HostPort": "15432"
+        }
+      ]
+    },
+    "RestartPolicy": {
+      "Name": "on-failure",
+      "MaximumRetryCount": 5
+    },
+    "VolumesFrom": [
+      "forbidden-volumes-from"
+    ],
+    "Annotations": {
+      "example.token": "forbidden-annotation"
+    },
+    "Dns": [
+      "forbidden-dns"
+    ],
+    "ExtraHosts": [
+      "forbidden-extra-host:10.0.0.1"
+    ],
+    "Links": [
+      "/forbidden-link:/x"
+    ],
+    "SecurityOpt": [
+      "forbidden-security-option"
+    ],
+    "StorageOpt": {
+      "size": "forbidden-storage-option"
+    },
+    "Tmpfs": {
+      "/run": "forbidden-tmpfs-option"
+    },
+    "Sysctls": {
+      "net.x": "forbidden-sysctl"
+    },
+    "Mounts": [
+      {
+        "Type": "bind",
+        "Source": "/forbidden/mount-spec",
+        "Target": "/etc/postgres"
+      }
+    ],
+    "NanoCpus": 1500000000,
+    "Memory": 536870912,
+    "PidsLimit": 200,
+    "Devices": [
+      {
+        "PathOnHost": "/forbidden/device",
+        "PathInContainer": "/dev/x",
+        "CgroupPermissions": "rwm"
+      }
+    ]
+  },
+  "GraphDriver": {
+    "Name": "overlay2",
+    "Data": {
+      "UpperDir": "/forbidden/upper"
+    }
+  },
+  "Mounts": [
+    {
+      "Type": "bind",
+      "Source": "/forbidden/bind-source",
+      "Destination": "/etc/postgres",
+      "Mode": "forbidden-mode",
+      "RW": false,
+      "Propagation": "forbidden-propagation"
+    },
+    {
+      "Type": "volume",
+      "Name": "shop_data",
+      "Source": "/forbidden/volume-source",
+      "Destination": "/var/lib/postgresql/data",
+      "Driver": "forbidden-volume-driver",
+      "Mode": "z",
+      "RW": true,
+      "Propagation": ""
+    }
+  ],
+  "Config": {
+    "Hostname": "forbidden-hostname",
+    "Domainname": "forbidden-domain",
+    "User": "forbidden-user",
+    "Tty": false,
+    "ExposedPorts": {
+      "5432/tcp": {}
+    },
+    "Env": [
+      "POSTGRES_PASSWORD=forbidden-environment=value",
+      "PATH=/forbidden/path",
+      "EMPTY=",
+      "NO_VALUE"
+    ],
+    "Cmd": [
+      "postgres",
+      "-c",
+      "password=forbidden-cmd"
+    ],
+    "Healthcheck": {
+      "Test": [
+        "CMD-SHELL",
+        "pg_isready -U forbidden-health-check"
+      ],
+      "Interval": 10000000000,
+      "Timeout": 5000000000,
+      "Retries": 5
+    },
+    "Image": "postgres:17",
+    "Volumes": {
+      "/forbidden/declared-volume": {}
+    },
+    "WorkingDir": "/forbidden/working-folder",
+    "Entrypoint": [
+      "docker-entrypoint.sh",
+      "forbidden-entrypoint-argument"
+    ],
+    "OnBuild": [
+      "RUN forbidden-on-build"
+    ],
+    "Labels": {
+      "com.docker.compose.project": "shop",
+      "com.docker.compose.service": "db",
+      "com.docker.compose.project.working_dir": "/forbidden/compose-folder",
+      "example.token": "forbidden-label-value"
+    },
+    "StopSignal": "forbidden-stop-signal",
+    "Shell": [
+      "forbidden-shell"
+    ]
+  },
+  "NetworkSettings": {
+    "SandboxID": "forbidden-sandbox",
+    "SandboxKey": "/forbidden/sandbox-key",
+    "Ports": {
+      "5432/tcp": [
+        {
+          "HostIp": "127.0.0.1",
+          "HostPort": "15432"
+        }
+      ],
+      "9000/udp": null
+    },
+    "Networks": {
+      "shop_default": {
+        "IPAMConfig": {
+          "IPv4Address": "forbidden-ipam"
+        },
+        "Links": [
+          "forbidden-network-link"
+        ],
+        "Aliases": [
+          "forbidden-alias"
+        ],
+        "MacAddress": "forbidden-mac",
+        "DriverOpts": {
+          "key": "forbidden-driver-option"
+        },
+        "NetworkID": "forbidden-network-id",
+        "EndpointID": "forbidden-endpoint-id",
+        "Gateway": "forbidden-gateway",
+        "IPAddress": "forbidden-address",
+        "IPPrefixLen": 16,
+        "DNSNames": [
+          "forbidden-dns-name"
+        ]
+      }
+    }
+  }
+}

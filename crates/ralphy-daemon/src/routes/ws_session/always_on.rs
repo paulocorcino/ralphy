@@ -13,6 +13,7 @@ use crate::desk::{self, DeskRecord, DeskStore};
 use crate::routes::audit_layer::SocketAudit;
 use crate::routes::{blocking_read, RouterShared};
 use crate::session;
+use crate::wording::failure_message;
 
 /// The Always on agent consoles of this daemon (`me`). A record with no daemon
 /// id is this daemon's. A free console is never Always on: a mark that an
@@ -98,6 +99,7 @@ impl StartPass {
         let why = match open.decide().await {
             Opened::Session { .. } => return,
             Opened::Refused(Refusal::Refuse { message, .. }) => message,
+            Opened::Refused(Refusal::Fail(failure, _)) => failure_message(&failure),
             Opened::Refused(Refusal::Supersede { .. }) => "superseded".to_owned(),
             Opened::Relay(_) => "the console lives on another daemon".to_owned(),
         };
@@ -166,6 +168,10 @@ mod tests {
                 bound_port: 0,
                 sessions: Arc::new(session::SessionManager::new()),
                 registry_path: dir.join("repos.toml"),
+                containers: crate::containers::Containers::new(
+                    dir,
+                    ralphy_containers::EngineSearch::default(),
+                ),
                 shutdown,
             },
             audit: Arc::new(Audit::in_dir(None)),

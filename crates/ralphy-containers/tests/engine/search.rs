@@ -19,8 +19,8 @@ fn patient() -> Limits {
 }
 
 /// What the view reads after a search of `places`.
-async fn answers(places: impl IntoIterator<Item = Place>, limits: Limits) -> Vec<EngineAnswer> {
-    let found = EngineSearch::of(places, limits).run().await;
+async fn answers(places: impl IntoIterator<Item = Place>, limits: &Limits) -> Vec<EngineAnswer> {
+    let found = EngineSearch::of(places, *limits).run().await;
     let mut answers = Vec::new();
     for engine in found.expect("no settings are read here").engines {
         answers.push(engine.read().await);
@@ -68,7 +68,7 @@ async fn two_endpoints_of_one_engine_are_one_engine() {
     // answer, as Podman does.
     let fakes = ["docker", "podman", "docker", "podman"].map(|name| Fake::new(name, "1.40"));
     let places = fakes.each_ref().map(Fake::place);
-    let first = answers(places.clone(), patient()).await;
+    let first = answers(places.clone(), &patient()).await;
     let kinds: Vec<_> = first.iter().map(|engine| engine.kind).collect();
     assert_eq!(kinds, [EngineKind::WslContainers, EngineKind::Podman]);
     for fake in &fakes {
@@ -78,7 +78,7 @@ async fn two_endpoints_of_one_engine_are_one_engine() {
     let ids = |answers: &[EngineAnswer]| -> Vec<_> {
         answers.iter().map(|engine| engine.id.clone()).collect()
     };
-    let again = answers(places, patient()).await;
+    let again = answers(places, &patient()).await;
     assert_eq!(ids(&again), ids(&first), "an ID stays the same");
     assert!(ids(&first).iter().all(Option::is_some), "{first:?}");
     assert!(!format!("{first:?}").contains("forbidden"), "{first:?}");
@@ -90,7 +90,7 @@ async fn a_remote_endpoint_is_not_supported_and_never_called() {
     let port = listener.local_addr().expect("it has an address").port();
     let remote = Place::named(&format!("tcp://me:secret@127.0.0.1:{port}/x"));
     let pipe = Place::named("npipe:////server/pipe/docker_engine");
-    let found = answers([remote, pipe], patient()).await;
+    let found = answers([remote, pipe], &patient()).await;
 
     let rows: Vec<_> = found
         .iter()
@@ -146,7 +146,7 @@ async fn each_failure_has_its_own_engine_state() {
         ..patient()
     };
     for (place, state, reason) in rows {
-        let found = answers([place.clone()], limits).await;
+        let found = answers([place.clone()], &limits).await;
         let found: Vec<_> = found.iter().map(|one| (one.state, one.reason)).collect();
         assert_eq!(found, [(state, reason)], "{place:?}");
     }
@@ -155,20 +155,20 @@ async fn each_failure_has_its_own_engine_state() {
 #[tokio::test]
 async fn an_engine_that_is_not_installed_has_a_row_only_beside_another_one() {
     let docker = || Place::named(&missing("docker"));
-    assert_eq!(answers([docker()], patient()).await, []);
+    assert_eq!(answers([docker()], &patient()).await, []);
 
     // Both are Docker by their addresses, and the second is one to show.
     let remote = Place::named("tcp://10.0.0.7:2375");
     let states = |found: Vec<EngineAnswer>| -> Vec<_> {
         found.into_iter().map(|engine| engine.state).collect()
     };
-    let found = answers([docker(), remote.clone()], patient()).await;
+    let found = answers([docker(), remote.clone()], &patient()).await;
     assert_eq!(
         states(found),
         [EngineState::NotInstalled, EngineState::NotSupported]
     );
     let usual = Place::usual(&missing("docker"));
-    let found = answers([usual, remote], patient()).await;
+    let found = answers([usual, remote], &patient()).await;
     assert_eq!(states(found), [EngineState::NotSupported]);
 }
 
@@ -181,7 +181,7 @@ async fn a_podman_engine_with_cgroupfs_is_limited() {
         (Fake::new("docker", "1.44"), false),
     ];
     for (fake, limited) in rows {
-        let found = answers([fake.place()], patient()).await;
+        let found = answers([fake.place()], &patient()).await;
         let found: Vec<_> = found.iter().map(|one| (one.state, one.limited)).collect();
         assert_eq!(found, [(EngineState::Ready, limited)], "{fake:?}");
     }
@@ -190,7 +190,7 @@ async fn a_podman_engine_with_cgroupfs_is_limited() {
 #[tokio::test]
 async fn an_engine_that_stops_after_the_search_says_why() {
     let fake = Fake::new("docker", "1.44").with("--status", "/containers/json=500");
-    let found = answers([fake.place()], patient()).await;
+    let found = answers([fake.place()], &patient()).await;
     let engine = found.first().expect("the engine has a row");
     assert_eq!(engine.state, EngineState::Stopped);
     assert_eq!(engine.version.as_deref(), Some("25.0.3"));

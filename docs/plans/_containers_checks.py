@@ -49,6 +49,8 @@ def _cargo_lane(crates: list, linux: bool) -> None:
         names = " ".join(f"-p {c}" for c in crates)
         V.run_gate(f"cargo clippy {names} --locked --all-targets --all-features -- -D warnings", timeout=3600)
         V.run_gate("cargo run -q -p xtask -- complexity --check --base main", timeout=900)
+        os.environ["RUSTDOCFLAGS"] = "-D warnings"
+        V.run_gate(f"cargo doc {names} --no-deps --locked", timeout=1800)
         if linux:
             _linux_clippy(names)
     V.run_gate("cargo run -q -p xtask -- oversized --check", timeout=900)
@@ -61,6 +63,7 @@ def _light_lane(ui: bool) -> None:
     V.run_gate("cargo fmt --all --check")
     V.run_gate("typos")
     V.run_gate("taplo fmt --check")
+    V.run_gate("npx -y markdownlint-cli2@0.24.2", timeout=900)
     V.run_gate("npx -y jscpd@5.4.3 --baseline-from-ref main --fail-on-new-clones 0 crates", timeout=900)
     if ui:
         V.run_gate(f"npx -y -p typescript@7.0.2 tsc --noEmit -p {UI}", timeout=900)

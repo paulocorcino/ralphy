@@ -12,6 +12,7 @@ fn console(id: u64, state: Option<&str>, detail: Option<&str>) -> SessionInfo {
         name: None,
         checkout: None,
         record: None,
+        ephemeral: false,
         agent_state: state.map(|s| AgentState {
             state: Some(s.to_owned()),
             since: "2026-10-28T10:00:00-03:00".to_owned(),

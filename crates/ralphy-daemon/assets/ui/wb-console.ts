@@ -17,6 +17,7 @@ import { createTerminal } from "./wb-console-terminal.ts";
 import { createConsoleKeys } from "./wb-console-keys.ts";
 import { createFeeds } from "./wb-console-feeds.ts";
 import { createDormancy } from "./wb-console-dormancy.ts";
+import { isEphemeral } from "./wb-console-ephemeral.ts";
 import { createSpawn } from "./wb-console-spawn.ts";
 import { createPlaceholders } from "./wb-console-placeholder.ts";
 import { createStack, createGestures } from "./wb-stage-stack.ts";
@@ -53,16 +54,17 @@ export function createConsole(
     // oxlint-disable-next-line unicorn/prefer-query-selector -- the ui-tests' page has only this
     typeof document.getElementById === "function" ? document.getElementById("stage") : null;
   // Every console window of this page: on the stage, then in the pane of the
-  // console tabs (ADR-0037 §3d). A lookup by console uses this; a rule about
-  // the stage's layout reads the stage only.
+  // console tabs (ADR-0037 §3d). A lookup by console uses `pageWindows`, the
+  // windows of the desk; a rule about the stage's layout reads the stage only.
   const tabsPane = () =>
     typeof document.getElementById === "function"
       ? document.querySelector<HTMLElement>("#console-tabs-pane")
       : null;
-  const pageWindows = () =>
+  const everyWindow = () =>
     [stage(), tabsPane()].flatMap((el) =>
       el ? [...el.querySelectorAll<ConsoleWin>(".session-window")] : [],
     );
+  const pageWindows = () => everyWindow().filter((win) => !isEphemeral(win));
   // Injection point, read once per instance. `main.ts` passes only the door
   // for operator messages (every other default below is the shell's
   // behaviour); `detached-fence-main.ts` overrides all five,
@@ -259,7 +261,7 @@ export function createConsole(
     document,
     stage,
     tabsPane,
-    pageWindows,
+    pageWindows: everyWindow,
     focusWin,
     moved: (win: ConsoleWin) => {
       applyDormancy(win);
@@ -370,6 +372,9 @@ export function createConsole(
     readSessions,
     spawnWindow: (...args: Parameters<SpawnWindow>) => spawnWindow(...args),
     spawnPlaceholder: (...args: Parameters<SpawnPlaceholder>) => spawnPlaceholder(...args),
+    showShell: (session: HostedSession) => {
+      spawn.showShell(session);
+    },
     renderFences,
     renderNotes,
     showDetachGlyph,

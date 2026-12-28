@@ -196,10 +196,14 @@ fn build_router(
         &shutdown,
     );
     let audit = store_audit(&registry_path, &pushes);
-    let sessions = sessions_saved_at_stop(sessions.with_audit(Arc::clone(&audit)));
+    let containers = crate::containers::Containers::new(&store_dir(&peers_dir), engines);
+    let sessions = sessions
+        .with_audit(Arc::clone(&audit))
+        .with_shell_cleanup(containers.shell_cleanup());
+    let sessions = sessions_saved_at_stop(sessions);
+    sessions.end_left_shells();
     let push_bus = pushes.clone();
     let bound_port = auth.bound_port();
-    let containers = crate::containers::Containers::new(&store_dir(&peers_dir), engines);
     let shared = RouterShared {
         machine: start_machine(peers_dir.clone(), (bound_port, &identity), &sessions),
         daemon_id: identity.current().map(|i| i.id.to_string()),

@@ -25,9 +25,10 @@ use crate::Limits;
 mod end;
 
 use end::End;
+pub(crate) use end::ProgramFailed;
 pub use end::TunnelEnd;
 
-/// The program of a tunnel and its fixed arguments, never a shell line.
+/// The program of a tunnel or of a shell, and its arguments, never a shell line.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TunnelCommand {
     program: PathBuf,
@@ -43,6 +44,11 @@ impl TunnelCommand {
             program: program.into(),
             arguments: arguments.into_iter().map(Into::into).collect(),
         }
+    }
+
+    /// The program and its arguments, for a terminal.
+    pub fn into_parts(self) -> (PathBuf, Vec<OsString>) {
+        (self.program, self.arguments)
     }
 
     /// The same program with `more` arguments after its own.

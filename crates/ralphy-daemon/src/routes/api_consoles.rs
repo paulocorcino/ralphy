@@ -118,6 +118,7 @@ mod tests {
             name: None,
             checkout: None,
             record: None,
+            ephemeral: false,
             agent_state: None,
             processes: None,
             deactivation: None,

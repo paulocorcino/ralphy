@@ -32,8 +32,10 @@ async fn no_log_line_holds_a_value_of_an_answer() {
     log::info!("the logger works");
 
     let fake = Fake::new("docker", "1.44");
-    let engine = fake.connect(Limits::default()).await.expect("it connects");
+    let engine = fake.connect(&Limits::default()).await.expect("it connects");
     engine.containers().await.expect("the fake has a list");
+    let detail = engine.detail(&"a".repeat(64)).await;
+    detail.expect("the fake has the container");
 
     let lines = LINES.lock().expect("no test panics with the lock").clone();
     assert!(lines.iter().any(|line| line == "the logger works"));

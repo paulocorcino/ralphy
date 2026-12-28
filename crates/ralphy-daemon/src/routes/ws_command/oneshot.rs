@@ -157,7 +157,9 @@ pub(crate) async fn execute_oneshot(
         dispatch::EffectClass::Mutate => {
             Some(collect::mutate(verb, cmd, repo, daemon_id, sessions).await)
         }
-        dispatch::EffectClass::Spawn | dispatch::EffectClass::Native => None,
+        dispatch::EffectClass::Spawn
+        | dispatch::EffectClass::Native
+        | dispatch::EffectClass::Engine => None,
     }
 }
 

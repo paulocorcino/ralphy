@@ -14,6 +14,7 @@
 import { WBGeometry } from "./wb-geometry.ts";
 import { WBWindowState } from "./wb-window-state.ts";
 import { WBConsoleName } from "./wb-console-name.ts";
+import { isEphemeral } from "./wb-console-ephemeral.ts";
 import { newLabel } from "./wb-console-session.ts";
 import * as WBConsoleInput from "./wb-console-input.ts";
 import { sendDocument } from "./wb-events.ts";
@@ -346,6 +347,7 @@ export function createChrome(deps: ChromeDeps) {
     if (OPTS.canLaunch === false) return;
     titlebar.addEventListener("contextmenu", (e) => {
       if (win._lastPointerType !== "mouse" || targetClosest(e, ".session-name-input")) return;
+      if (isEphemeral(win)) return;
       e.preventDefault();
       sendDocument(document, "workbench:console-menu", {
         id: win._deskId,

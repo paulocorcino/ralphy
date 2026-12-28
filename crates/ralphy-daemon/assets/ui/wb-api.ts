@@ -32,7 +32,7 @@ import type { CloudCopiesReply, InstallReply, TargetsReply } from "./wb-cloud-re
 import type { DeleteReply, OpenReply, RestoreEntryReply } from "./wb-cloud-opened.ts";
 import type { IdleAgents } from "./wb-idle-agents.ts";
 import type { LoginNoticesReply } from "./wb-login-notice.ts";
-import type { ContainersReply } from "./wb-containers-wire.d.ts";
+import type { ContainersReply, DetailReply } from "./wb-containers-wire.d.ts";
 import type { QuotaReply } from "./wb-quota.ts";
 import { reportStall } from "./wb-stall.ts";
 
@@ -113,6 +113,8 @@ interface ApiRoutes {
   "GET /api/quota?local": { ok: QuotaReply };
   /** The container engines of this daemon's machine, with their containers. */
   "GET /api/containers?local": { ok: ContainersReply };
+  /** One container of this daemon: a query names the engine and the ID. */
+  "GET /api/containers/detail?id": { ok: DetailReply };
   /** The names of the peers that did not answer are in `x-ralphy-unanswered`. */
   "GET /api/attention": { ok: AttentionReply };
   /** `409` for a request that still waits, `404` for an unknown id. */

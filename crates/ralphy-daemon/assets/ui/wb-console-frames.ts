@@ -27,6 +27,7 @@ export type FramePayload = NonNullable<Parameters<typeof WBSessionRoute.announce
   message?: unknown;
   exit_code?: unknown;
   cause?: unknown;
+  engine_text?: unknown;
   watch?: boolean;
   rows?: number;
   cols?: number;

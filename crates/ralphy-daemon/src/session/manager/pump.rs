@@ -9,9 +9,9 @@ use tokio::sync::broadcast;
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use super::kept::publish;
-use super::{evict_all, notify, worktree_origin, ManagedSession, SessionManager};
+use super::{ephemeral, notify, tell_ended, worktree_origin, ManagedSession, SessionManager};
 use crate::audit::{self, Actor, Audit, Event, EventKind};
-use crate::session::{ConsoleEnd, EndReason, Session, SessionInfo};
+use crate::session::{ConsoleEnd, Session, SessionInfo};
 
 /// The output pump for one session: drain the child's output, keep it (the ring
 /// and the screen) AND send it to the live broadcast — both in [`publish`], which
@@ -46,6 +46,7 @@ pub(super) fn start_pump(
         }
         let end = settle_end(&sess).await;
         retire(&sess, &manager, &changes, end);
+        ephemeral::finish(&sess, &manager).await;
     });
 }
 
@@ -207,7 +208,7 @@ fn retire(
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner);
             let removed = map.remove(&sess.info.id).is_some();
-            evict_all(sess, EndReason::ChildExited);
+            tell_ended(sess);
             drop(map);
             if removed {
                 notify(changes);
@@ -218,7 +219,7 @@ fn retire(
         }
         // The manager is gone, so no new attachment can be registered; the
         // ones already holding this session still have to be told.
-        None => evict_all(sess, EndReason::ChildExited),
+        None => tell_ended(sess),
     }
 }
 

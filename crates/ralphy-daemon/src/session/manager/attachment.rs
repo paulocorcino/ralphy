@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::sync::PoisonError;
 
 use anyhow::Result;
+use ralphy_containers::EngineText;
 use tokio::sync::{broadcast, watch};
 
 use super::super::{ConsoleEnd, EvictToken};
@@ -78,6 +79,7 @@ impl Attachment {
         writer: bool,
         sess: Arc<ManagedSession>,
     ) -> Attachment {
+        sess.page_attached();
         Attachment {
             snapshot: subscribed.replay,
             resume: subscribed.resume,
@@ -146,6 +148,11 @@ impl Attachment {
             .end()
     }
 
+    /// What the engine said when the cleanup of a shell in a container failed.
+    pub(crate) fn engine_text(&self) -> Option<&EngineText> {
+        self.sess.engine_text()
+    }
+
     /// Record `holder` and its `attempt` on the writer slot this attachment
     /// holds — how a fresh launch, which claims its slot inside the spawn,
     /// names its holder. A no-op for a watcher and for a slot another
@@ -181,6 +188,7 @@ struct AttachGuard {
 
 impl Drop for AttachGuard {
     fn drop(&mut self) {
+        self.sess.page_detached();
         if self.writer {
             let mut slot = self
                 .sess

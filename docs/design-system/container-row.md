@@ -5,7 +5,7 @@ container row, under the host header of the Projects sidebar. Classes
 `.container-engine`, `.container-group` and `.container-row`.
 
 Layer: component (molecule). Made of: [chip and badge](./chip-badge.md),
-[icon](./icon.md).
+[icon](./icon.md), [more detail](./more-detail.md).
 
 ## When to use it
 
@@ -22,7 +22,7 @@ From `wb-containers.part.html`:
 ```html
 <button class="container-engine" :aria-expanded="opened(e.key)" @click="toggle(e.key)">…</button>
 <button class="container-group" :aria-expanded="opened(g.key)" @click="toggle(g.key)">…</button>
-<div class="container-row">
+<button type="button" class="container-row" :class="rowClass(e, c)" @click="select(h, e, c)">
   <span class="container-dot" :class="c.dot"></span>
   <span class="container-name" x-text="c.name"></span>
   <span class="container-cpu">
@@ -32,7 +32,7 @@ From `wb-containers.part.html`:
   <span class="container-memory" x-text="c.memory"></span>
   <span class="container-ports" x-text="c.ports"></span>
   <span class="container-status" :class="c.tone" x-text="c.status"></span>
-</div>
+</button>
 ```
 
 ## The rows
@@ -43,10 +43,12 @@ From `wb-containers.part.html`:
   memory. A click folds the engine.
 - **Reason line:** `.containers-reason` in `--warn`, under an engine that
   cannot be read or has no row to show. One short line, never an empty list.
+  [More detail](./more-detail.md) beside it has the text of the engine.
 - **Group row:** a chevron, the compose project with the chip `compose` and
   `4 / 4 running`, or `Single containers` with its count. A click folds it.
 - **Container row:** a dot, the name, CPU, memory, the published ports, and
   the status.
+  A click opens its [detail pane](./detail-pane.md).
   An exited container shows its code and, in the words of the engine, when it
   ended: `Exited (1) · 2 days ago`. The title of the status gives when the
   container was made. Every name is text, never markup.
@@ -73,9 +75,11 @@ From `wb-containers.part.html`:
 | Unhealthy | Dot `--warn`, status in `--warn`                                                    |
 | Exited    | Code 0: hollow dot. Any other code: dot and status in `--danger`                    |
 | Other     | Paused, created and the rest: hollow dot                                            |
+| Selected  | `.selected`: `--chrome` ground and a `--console-text` line at the left              |
 | Folded    | The chevron points right. A text filter opens every group, so a match is not hidden |
 | Off       | The tab says the view is off, with the button "Open settings"                       |
-| Narrow    | Up to 560px the ports and the status are left out; the dot keeps the state          |
+| Narrow    | A list up to 560px leaves out the ports and the status; the dot keeps the state     |
+| Phone     | A list up to 400px has narrower columns; the row still starts after its group       |
 
 ## Files
 

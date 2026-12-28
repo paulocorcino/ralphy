@@ -28,6 +28,10 @@ fn ctx(dir: &Path) -> CommandCtx {
         peers_dir: dir.join("peers"),
         daemon_id: Some("here".to_owned()),
         sessions: Arc::new(session::SessionManager::new()),
+        containers: crate::containers::Containers::new(
+            dir,
+            ralphy_containers::EngineSearch::default(),
+        ),
         secret_ok: true,
         bound_port: 0,
         cloud_storage: None,

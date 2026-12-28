@@ -28,15 +28,27 @@ const PEER_REPLY_TYPES: &[(&str, &str)] = &[
     ("wb-changes.ts", "SyncBody"),
     ("wb-containers-wire.d.ts", "ComposeProject"),
     ("wb-containers-wire.d.ts", "ContainerCommand"),
+    ("wb-containers-wire.d.ts", "ContainerDetail"),
     ("wb-containers-wire.d.ts", "ContainerEntry"),
+    ("wb-containers-wire.d.ts", "ContainerHealth"),
+    ("wb-containers-wire.d.ts", "ContainerLabel"),
+    ("wb-containers-wire.d.ts", "ContainerLimits"),
+    ("wb-containers-wire.d.ts", "ContainerMount"),
     ("wb-containers-wire.d.ts", "ContainerPort"),
+    ("wb-containers-wire.d.ts", "ContainerRestart"),
     ("wb-containers-wire.d.ts", "ContainerState"),
+    ("wb-containers-wire.d.ts", "ContainerVariable"),
     ("wb-containers-wire.d.ts", "ContainersReply"),
     ("wb-containers-wire.d.ts", "DaemonContainers"),
+    ("wb-containers-wire.d.ts", "DetailReply"),
     ("wb-containers-wire.d.ts", "EngineAnswer"),
     ("wb-containers-wire.d.ts", "EngineKind"),
     ("wb-containers-wire.d.ts", "EngineReason"),
     ("wb-containers-wire.d.ts", "EngineState"),
+    ("wb-containers-wire.d.ts", "Masked"),
+    ("wb-containers-wire.d.ts", "OperationReply"),
+    ("wb-containers-wire.d.ts", "ReadFailure"),
+    ("wb-containers-wire.d.ts", "ShellOffer"),
     ("wb-console-frames.ts", "FramePayload"),
     ("wb-console-frames.ts", "SessionFrame"),
     ("wb-kanban.ts", "BoardLabel"),
@@ -141,7 +153,13 @@ const NOT_PEER_REPLIES: &[(&str, &str, &str)] = &[
 /// The types of `GET /api/containers` join the list at version 7: no older daemon has the route,
 /// and a field that a later daemon adds is optional. `containers.enable` is never relayed.
 /// An `EngineAnswer` gains the optional `code`: without one the page shows the text with no code.
-const PEER_REPLY_PIN: (u32, u64) = (7, 0x4dd8_7da7_42cc_d4d1);
+/// The types of `GET /api/containers/detail` join the list at version 7: no older daemon has the
+/// route, and the page asks only this daemon.
+/// `DaemonReplies` gains the Engine verbs: they are not relayed to a peer, and their reply has no
+/// field but `status`.
+/// An `EngineAnswer` gains the optional `shell`: without one the page shows no Shell button.
+/// `engine_text` is optional: a peer that sends none shows no "More detail".
+const PEER_REPLY_PIN: (u32, u64) = (7, 0x5f92_0728_5cb4_e359);
 
 /// Where `PEER_PROTOCOL_VERSION` is, from the repo root.
 const PEER_RS: &str = "crates/ralphy-daemon/src/peer.rs";

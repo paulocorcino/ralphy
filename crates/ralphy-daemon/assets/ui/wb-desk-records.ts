@@ -5,6 +5,7 @@
    own: the desk view is `createDesk`'s (`wb-desk.ts`), built later, and the
    console hands it in as reads.
    --------------------------------------------------------------------------- */
+import { isEphemeral } from "./wb-console-ephemeral.ts";
 import * as WBDeskFolds from "./wb-desk-folds.ts";
 import { WBConsoleName } from "./wb-console-name.ts";
 import { WBWindowState } from "./wb-window-state.ts";
@@ -89,6 +90,7 @@ export function createDeskRecords(deps: DeskRecordsDeps) {
     };
   }
   function createRecord(win: ConsoleWin) {
+    if (isEphemeral(win)) return;
     win._deskUnrecorded = false;
     emitDesk({ op: "create", type: "window", record: recordOf(win) });
   }
@@ -100,7 +102,7 @@ export function createDeskRecords(deps: DeskRecordsDeps) {
   function setWin(win: ConsoleWin, fields: DeskWindowFields) {
     // A window taken off the page (a late pointerup after a close) must not
     // write.
-    if (!win._deskId || !win.isConnected) return;
+    if (!win._deskId || !win.isConnected || isEphemeral(win)) return;
     if (win._deskUnrecorded) createRecord(win);
     emitDesk({ op: "set", type: "window", id: win._deskId, fields });
     // A moved window may have joined or left a region; membership is derived.

@@ -245,6 +245,8 @@ consoles of the open project. Its marks, states and gestures are not built yet.
 | [Text field](./design-system/text-field.md)                        | `.set-input`, `.host-input`          | 6 parts  |
 | [Segmented control](./design-system/segmented-control.md)          | `.seg`                               | 4 parts  |
 | [Container rows](./design-system/container-row.md)                 | `.container-row`                     | 1 part   |
+| [Detail pane](./design-system/detail-pane.md)                      | `.containers-detail`                 | 1 part   |
+| [More detail](./design-system/more-detail.md)                      | `.more-line`                         | 2 parts  |
 | [Consoles view](./design-system/consoles-view.md)                  | `.consoles-pane`, row menu           | 1 part   |
 | [Icon](./design-system/icon.md)                                    | `.bi`, `x-icon`                      | 23 parts |
 | [Status text](./design-system/status-text.md)                      | `*-empty`, `*-error`, `*-help`       | 18 parts |

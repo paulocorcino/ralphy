@@ -56,6 +56,7 @@ fn session_info_serialises_checkout_only_when_present() {
         name: None,
         checkout: checkout.map(str::to_owned),
         record: None,
+        ephemeral: false,
         agent_state: None,
         processes: None,
         deactivation: None,

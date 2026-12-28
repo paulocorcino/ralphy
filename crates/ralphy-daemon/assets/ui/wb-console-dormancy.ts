@@ -16,6 +16,7 @@
 --------------------------------------------------------------------------- */
 import * as WBConsoleInput from "./wb-console-input.ts";
 import * as WBConsoleSession from "./wb-console-session.ts";
+import { isEphemeral } from "./wb-console-ephemeral.ts";
 import { dormantAfterMs } from "./wb-console-gpu.ts";
 import { inTab } from "./wb-console-place.ts";
 import { sendDocument } from "./wb-events.ts";
@@ -183,7 +184,8 @@ export function createDormancy(deps: DormancyDeps) {
   // owns the clock, and re-asks when the timer fires — the window may have been
   // focused, maximized or closed meanwhile.
   function applyDormancy(win: ConsoleWin) {
-    const verdict = dormancyDecision(dormancyInputs(win));
+    // The daemon ends a shell in a container that no page is attached to.
+    const verdict = isEphemeral(win) ? "hold" : dormancyDecision(dormancyInputs(win));
     if (win._dormantTimer !== null) {
       clearTimeout(win._dormantTimer);
       win._dormantTimer = null;
@@ -339,7 +341,8 @@ export function createDormancy(deps: DormancyDeps) {
     // A close takes a full bleed away without moving the windows under it, so
     // the observer has nothing to report.
     refreshCover();
-    sendDocument(document, "workbench:consoles-changed", { count: wins.size });
+    const count = [...wins].filter((win) => !isEphemeral(win)).length;
+    sendDocument(document, "workbench:consoles-changed", { count });
   }
 
   return {

@@ -1,14 +1,20 @@
 //! The free-console launch of a console open (`console: 1`): relayed to a peer,
-//! joined to the live session of its window record, or spawned here.
+//! joined to the live session of its window record, or spawned here. A shell in a
+//! container (ADR-0105 D15) is always spawned here.
 
 use std::path::PathBuf;
 
 use axum::http::StatusCode;
+use ralphy_wording::Failure;
 
 use super::peer_console::PeerConsole;
+use super::refuse::Refusal;
 use super::upgrade::{Launched, Open, Opened, Placement};
-use super::SessionLabels;
-use crate::session;
+use super::{EngineShell, SessionLabels};
+use crate::audit::Actor;
+use crate::containers::{EngineKey, NoShell, NotDone, ObjectId, Why};
+use crate::routes::not_done_failure;
+use crate::{session, DaemonFailure};
 
 impl Open {
     pub(super) async fn console(mut self) -> Opened {
@@ -83,4 +89,61 @@ impl Open {
         };
         self.open_spawned(spawned, permit, launched)
     }
+
+    /// Open a shell in the container that `asked` names. No desk record is read: the
+    /// console ends with its page.
+    pub(super) async fn container_shell(self, asked: EngineShell) -> Opened {
+        // Only an operator session may change a container (ADR-0105 D12).
+        if self.who.actor == Actor::Bearer {
+            return failed(DaemonFailure::ContainersOperatorOnly.failure(&[]));
+        }
+        let own = self.query.daemon.as_deref();
+        let own = own.is_none_or(|daemon| daemon == self.daemon_id);
+        let target = EngineKey::parse(&asked.engine).zip(ObjectId::parse(&asked.container));
+        let Some((engine, id)) = target.filter(|_| own) else {
+            return failed(DaemonFailure::ContainersBadTarget.failure(&[]));
+        };
+        let (shell, command) = match self.containers.shell(&engine, &id).await {
+            Ok(opened) => opened,
+            Err(NoShell::NoProgram(program)) => {
+                let program = [("program", program)];
+                return failed(DaemonFailure::ContainersNoProgram.failure(&program));
+            }
+            Err(NoShell::NoneThere(text)) => {
+                let failure = DaemonFailure::ContainersNoShell.failure(&[]);
+                return Opened::Refused(Refusal::Fail(failure, Some(text)));
+            }
+            Err(NoShell::NotDone(not_done)) => return not_opened(not_done),
+        };
+        let (program, args) = command.into_parts();
+        let cwd = session::console_cwd(None);
+        let mut spec = session::fixed_spec((program.into(), args), cwd, (24, 80));
+        let name = self.containers.name_of(&id).unwrap_or(asked.container);
+        spec.name = Some(name.clone());
+        let permit = self.sessions.admit(self.query.start_priority()).await;
+        let launched = Launched {
+            agent: "console",
+            repo: None,
+            labels: SessionLabels {
+                name: Some(name),
+                ..SessionLabels::default()
+            },
+        };
+        let spawned = self.sessions.spawn_shell(shell, spec);
+        self.open_spawned(spawned, permit, launched)
+    }
+}
+
+fn failed(failure: Failure) -> Opened {
+    Opened::Refused(Refusal::Fail(failure, None))
+}
+
+fn not_opened(NotDone { why, text }: NotDone) -> Opened {
+    // Nothing was started, so "it may still do it" is not true here.
+    let why = if why == Why::TimedOut {
+        Why::NotReachable
+    } else {
+        why
+    };
+    Opened::Refused(Refusal::Fail(not_done_failure(why), text))
 }

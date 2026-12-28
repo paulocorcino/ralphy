@@ -1,9 +1,12 @@
-//! The wire words of an engine, as a reply that the UI tests read.
+//! The wire words of an engine and of the end of a log, as replies that the UI
+//! tests read.
 
 use std::iter::successors;
 
 use ralphy_containers::{EngineKind, EngineReason, EngineState};
 use serde_json::json;
+
+use super::LogEnd;
 
 // Each match is exhaustive: a new variant does not compile until it has a place
 // in its chain, and so in the list.
@@ -39,6 +42,16 @@ fn after_reason(reason: EngineReason) -> Option<EngineReason> {
     }
 }
 
+fn after_log_end(end: LogEnd) -> Option<LogEnd> {
+    match end {
+        LogEnd::Ended => Some(LogEnd::NoContainer),
+        LogEnd::NoContainer => Some(LogEnd::NoEngine),
+        LogEnd::NoEngine => Some(LogEnd::EngineLost),
+        LogEnd::EngineLost => Some(LogEnd::Off),
+        LogEnd::Off => None,
+    }
+}
+
 fn every<T: Copy>(first: T, after: fn(T) -> Option<T>) -> Vec<T> {
     successors(Some(first), |one| after(*one)).collect()
 }
@@ -51,4 +64,10 @@ fn the_wire_words_of_an_engine_are_shared_with_the_page() {
         "reasons": every(EngineReason::TimedOut, after_reason),
     });
     crate::tests::golden::check("api-containers--words", words, &[]);
+}
+
+#[test]
+fn the_end_reasons_of_a_log_are_shared_with_the_page() {
+    let words = json!({ "reasons": every(LogEnd::Ended, after_log_end) });
+    crate::tests::golden::check("containers-log-end--words", words, &[]);
 }

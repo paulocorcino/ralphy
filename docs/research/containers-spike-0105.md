@@ -386,6 +386,17 @@ the engine's own `top` lists them. Docker and `wslc` gave the same numbers.
   (a shell script) beside it, and `ralphy-pty` picked that file for the name
   `docker` (OS error 193).
 
+**A container with no shell** (2026-12-27). 🔬 `alpine` without `/bin/sh`, and an
+exec of `sh`:
+
+| Engine | Exit code | Words |
+| --- | --- | --- |
+| Docker 28.1.1 | 127 | `OCI runtime exec failed: exec failed: unable to start container process: exec: "sh": executable file not found in $PATH: unknown` |
+| `wslc` 3.0.5.0 | 126 | the same words |
+| Podman 3.4.4 | 127 | ``Error: executable file `sh` not found in $PATH: No such file or directory: OCI runtime attempted to invoke a command that was not found`` |
+
+The words come as output of the exec, not as an error of the API.
+
 **D8, the ruled form.** 🔬 One exec with no `User` and no `Privileged`. It
 follows the sessions of the processes that hold the token. Each container
 also had two processes without the token: its PID 1 and a `sleep` from
@@ -409,10 +420,15 @@ same numbers.
   operator typed `exit`.
 - The exec took 3.1 to 3.4 s: the wait of 2 s, and 1 s before the count.
 
-The script, with the token as `$1`:
+The script, with the token as `$1`. The check of its tools was added after
+the measurement (2026-12-27): in an image without `grep` the script found no
+process and printed `left 0`. It does not change how a process is matched.
 
 ```sh
 token=$1
+for tool in cat grep sleep; do
+  command -v "$tool" >/dev/null || { echo "no $tool"; exit 1; }
+done
 stat_of() { s=$(cat "$1/stat" 2>/dev/null); s=${s##*) }; set -- $s; state=$1; sid=$4; }
 holds() { grep -qF "RALPHY_SHELL=$token" "$1/environ" 2>/dev/null; }
 stat_of /proc/1; first=$sid; sids=" "

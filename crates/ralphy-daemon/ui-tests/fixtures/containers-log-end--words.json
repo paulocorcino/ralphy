@@ -1,0 +1,9 @@
+{
+  "reasons": [
+    "ended",
+    "no-container",
+    "no-engine",
+    "engine-lost",
+    "off"
+  ]
+}

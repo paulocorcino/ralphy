@@ -6,7 +6,7 @@ use std::time::Duration;
 use bollard::errors::Error as ClientError;
 use bollard::Docker;
 
-use crate::{shown, EngineError, EngineFacts, EngineKind, Limits, Transport};
+use crate::{shown, EngineCause, EngineError, EngineFacts, EngineKind, Limits, Transport};
 
 /// An engine that negotiated its API version and answered a `ping`. There is no
 /// way to hold one that has not (ADR-0105 D3).
@@ -66,18 +66,22 @@ impl Engine {
         &self.docker
     }
 
+    pub(crate) fn transport(&self) -> &Transport {
+        &self.transport
+    }
+
     pub(crate) fn limits(&self) -> &Limits {
         &self.limits
     }
 }
 
 /// The answer, body included: the limit of `bollard` ends at the headers.
-async fn within<T>(
+pub(crate) async fn within<T>(
     limit: Duration,
     answer: impl Future<Output = Result<T, ClientError>>,
 ) -> Result<T, EngineError> {
     match tokio::time::timeout(limit, answer).await {
         Ok(answer) => answer.map_err(|error| EngineError::of(&error)),
-        Err(_elapsed) => Err(EngineError::TimedOut),
+        Err(_elapsed) => Err(EngineCause::TimedOut.into()),
     }
 }

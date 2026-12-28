@@ -5,7 +5,8 @@ use serde::Serialize;
 use crate::place::Reached;
 use crate::state::Failure;
 use crate::{ContainerList, Engine, EngineContainer, EngineFacts, EngineKind};
-use crate::{EngineError, EngineReason, EngineState, Place, Transport};
+use crate::{EngineError, EngineReason, EngineState, EngineText, Place, Programs};
+use crate::{ShellOffer, Transport, TunnelCommand};
 
 /// An engine of this machine, or why there is none at its address.
 #[derive(Debug, Clone)]
@@ -14,6 +15,8 @@ pub struct FoundEngine {
     /// The addresses that lead here, the one of the client first. An address
     /// that is never called has none.
     ways: Vec<Transport>,
+    /// Its command-line program, when this machine has it.
+    program: Option<TunnelCommand>,
 }
 
 #[derive(Debug, Clone)]
@@ -34,6 +37,9 @@ pub struct EngineAnswer {
     /// The error code or the exit code of an engine tunnel that failed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
+    /// What the engine said about the failure.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub engine_text: Option<EngineText>,
     /// The address that failed, when the operator's settings name it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub endpoint: Option<String>,
@@ -48,11 +54,15 @@ pub struct EngineAnswer {
     pub containers: Vec<EngineContainer>,
     /// The containers over the limit of one answer.
     pub more: usize,
+    /// `None` for an engine that did not answer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shell: Option<ShellOffer>,
 }
 
 impl FoundEngine {
-    pub(crate) fn reached(place: &Place, reached: Reached) -> Self {
+    pub(crate) fn reached(place: &Place, reached: Reached, programs: &Programs) -> Self {
         Self {
+            program: programs.of(reached.facts.kind).cloned(),
             standing: Standing::Reached(Box::new(reached)),
             ways: place.transport().into_iter().collect(),
         }
@@ -67,6 +77,7 @@ impl FoundEngine {
         Self {
             standing: Standing::Failed(answer),
             ways: place.transport().into_iter().collect(),
+            program: None,
         }
     }
 
@@ -106,6 +117,28 @@ impl FoundEngine {
         failed && !self.ways.is_empty() && self.ways.iter().all(|way| before.ways.contains(way))
     }
 
+    /// Whether this is a failure that can end with no action of a person, as that
+    /// of a busy engine.
+    pub fn failure_can_pass(&self) -> bool {
+        let Standing::Failed(answer) = &self.standing else {
+            return false;
+        };
+        matches!(
+            answer.reason,
+            Some(EngineReason::TimedOut | EngineReason::Refused | EngineReason::NoConnection)
+        )
+    }
+
+    /// Whether this is the failure `before` again: the same one, at an address
+    /// where that one was.
+    pub fn fails_again(&self, before: &Self) -> bool {
+        let (Standing::Failed(now), Standing::Failed(then)) = (&self.standing, &before.standing)
+        else {
+            return false;
+        };
+        now.fails_as(then) && self.ways.iter().any(|way| before.ways.contains(way))
+    }
+
     fn is_at_client_of(&self, before: &Self) -> bool {
         let client = before.ways.first();
         self.answered().is_some() && client.is_some_and(|way| self.ways.contains(way))
@@ -113,6 +146,10 @@ impl FoundEngine {
 
     fn id(&self) -> Option<&str> {
         self.answered()?.1.id.as_deref()
+    }
+
+    pub(crate) fn program(&self) -> Option<&TunnelCommand> {
+        self.program.as_ref()
     }
 
     /// The client and the facts of an engine that answered the search.
@@ -128,7 +165,10 @@ impl FoundEngine {
         match &self.standing {
             Standing::Failed(answer) => answer.clone(),
             Standing::Reached(reached) => match reached.engine.containers().await {
-                Ok(list) => EngineAnswer::ready(&reached.facts, list),
+                Ok(list) => EngineAnswer {
+                    shell: self.shell_offer(),
+                    ..EngineAnswer::ready(&reached.facts, list)
+                },
                 Err(error) => self.unread(error),
             },
         }
@@ -153,6 +193,7 @@ impl EngineAnswer {
             state: failure.state,
             reason: failure.reason,
             code: failure.end.map(|end| end.to_string()),
+            engine_text: failure.text,
             endpoint: None,
             version: None,
             cpus: None,
@@ -161,12 +202,14 @@ impl EngineAnswer {
             limited: false,
             containers: Vec::new(),
             more: 0,
+            shell: None,
         }
     }
 
     /// Whether both rows would say the same: only an address that is not
-    /// supported has nothing else to tell it from another one.
-    fn fails_as(&self, other: &Self) -> bool {
+    /// supported has nothing else to tell it from another one. The text of the
+    /// engine can differ each time.
+    pub fn fails_as(&self, other: &Self) -> bool {
         (self.kind, self.state, self.reason) == (other.kind, other.state, other.reason)
             && self.code == other.code
             && (self.state != EngineState::NotSupported || self.endpoint == other.endpoint)

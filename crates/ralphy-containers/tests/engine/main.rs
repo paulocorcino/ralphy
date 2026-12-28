@@ -6,10 +6,16 @@
 )]
 
 mod calls;
+#[cfg(target_os = "linux")]
+mod cleanup;
+mod detail;
 mod list;
 mod live;
 mod log_lines;
+mod logs;
+mod operations;
 mod search;
+mod shell;
 mod tunnels;
 mod wsl;
 
@@ -17,10 +23,17 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use ralphy_containers::{Engine, EngineError, Limits, Place, Transport, TunnelCommand};
+use ralphy_containers::{
+    Engine, EngineCause, EngineError, Limits, Place, Transport, TunnelCommand,
+};
 
 /// How long a test waits for something that must happen.
 const PATIENCE: Duration = Duration::from_secs(20);
+
+/// `answer` with only the cause of its error.
+fn cause_of<T>(answer: Result<T, EngineError>) -> Result<T, EngineCause> {
+    answer.map_err(|error| error.cause().clone())
+}
 
 /// One fake engine and the log that all its tunnels share.
 #[derive(Debug)]
@@ -61,8 +74,8 @@ impl Fake {
         self
     }
 
-    async fn connect(&self, limits: Limits) -> Result<Engine, EngineError> {
-        Engine::connect(Transport::EngineTunnel(self.command()), limits).await
+    async fn connect(&self, limits: &Limits) -> Result<Engine, EngineError> {
+        Engine::connect(Transport::EngineTunnel(self.command()), *limits).await
     }
 
     fn command(&self) -> TunnelCommand {
@@ -84,6 +97,22 @@ impl Fake {
             text.push('\n');
         }
         std::fs::write(events, text).expect("the event file is written");
+    }
+
+    /// Follows a file that [`Fake::print`] writes.
+    fn with_logs(self) -> Self {
+        let logs = self.temp.path().join("printed.log");
+        let logs = logs.to_str().expect("a temp path is text").to_owned();
+        self.with("--logs", &logs)
+    }
+
+    /// What the containers print now. The end of the last line goes in at once.
+    fn print(&self, text: &[u8]) {
+        let mut logs = std::fs::OpenOptions::new();
+        let logs = logs.create(true).append(true);
+        let opened = logs.open(self.temp.path().join("printed.log"));
+        let written = opened.and_then(|mut file| std::io::Write::write_all(&mut file, text));
+        written.expect("the file is written");
     }
 
     /// Every line of the log so far.

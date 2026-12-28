@@ -12,6 +12,7 @@
    --------------------------------------------------------------------------- */
 import { setMarkup } from "./wb-html.ts";
 import { WBGeometry } from "./wb-geometry.ts";
+import { isEphemeral } from "./wb-console-ephemeral.ts";
 import * as WBConsoleInput from "./wb-console-input.ts";
 import * as WBDeskFolds from "./wb-desk-folds.ts";
 import { inTab } from "./wb-console-place.ts";
@@ -250,7 +251,8 @@ export function createFenceList(deps: FenceListDeps) {
   // is still a member of its fence, by its desk rect (ADR-0037 §3d).
   function fenceWindows(st: HTMLElement): ConsoleWin[] {
     const tabbed = tabsPane()?.querySelectorAll<ConsoleWin>(".session-window") ?? [];
-    return [...st.querySelectorAll<ConsoleWin>(".session-window"), ...tabbed];
+    const inTabs = [...tabbed].filter((w) => !isEphemeral(w));
+    return [...st.querySelectorAll<ConsoleWin>(".session-window"), ...inTabs];
   }
 
   function readWindowRects(st: HTMLElement) {

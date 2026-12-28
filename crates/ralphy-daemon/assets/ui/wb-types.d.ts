@@ -55,6 +55,8 @@ export type SpawnCarry = {
   daemonId?: string | null;
   environment?: string | null;
   unrecorded?: boolean;
+  /** A shell in a container (`wb-console-ephemeral.ts`): it gets no desk record. */
+  ephemeral?: boolean;
   /** The live session id; `null` when the window has none. */
   session?: number | null;
 };
@@ -215,6 +217,8 @@ export type ConsoleWinFields = {
   _tabShadow?: HTMLElement | null;
   /** Adopted from a session with no record: the first act creates it. */
   _deskUnrecorded: boolean;
+  /** A shell in a container: never a window of the desk. */
+  _ephemeral: boolean;
   /** The worktree the daemon announced on `session-open`. */
   _sessionCheckout: string | null;
   _presentation: Presentation | null;

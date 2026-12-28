@@ -3,11 +3,10 @@
 // `containers.enable`; the bindings run from wb-containers.part.html.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { UI, fakeWindow, fixture, loadComponent, partMarkup, runIn, swapFetch, valueIn } from "./harness.mjs";
+import { fakeWindow, fixture, loadComponent, partMarkup, runIn, swapFetch, valueIn } from "./harness.mjs";
 import { hostsView } from "../assets/ui/wb-containers-view.ts";
 import { fullTime } from "../assets/ui/wb-time.ts";
+import { union } from "./wb-containers-page.mjs";
 
 const MARKUP = partMarkup("wb-containers.part.html");
 
@@ -190,13 +189,6 @@ test("Refresh asks the daemon to search again", async (t) => {
   await runIn(tab, `return ${binding("side-refresh", "@click")}`);
   assert.deepEqual(sent, ["/api/containers?local=1", "/api/containers?local=1&fresh=1"]);
 });
-
-// The words of a union of wb-containers-wire.d.ts.
-function union(name) {
-  const source = readFileSync(join(UI, "wb-containers-wire.d.ts"), "utf8");
-  const body = source.match(new RegExp(`export type ${name} =([^;]*);`, "u"))[1];
-  return [...body.matchAll(/"([^"]+)"/gu)].map((m) => m[1]);
-}
 
 test("each word the daemon sends has its own name or text", () => {
   const words = fixture("api-containers--words");

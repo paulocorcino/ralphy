@@ -40,6 +40,7 @@ pub(crate) fn command_http_routes(s: &RouterShared) -> Router {
     let peers_dir = s.peers_dir.clone();
     let daemon_id = s.daemon_id.clone();
     let sessions = std::sync::Arc::clone(&s.sessions);
+    let containers = std::sync::Arc::clone(&s.containers);
     let audit = std::sync::Arc::clone(&s.audit);
     let bound_port = s.bound_port;
     let cloud_storage = s.cloud_storage.clone();
@@ -56,6 +57,7 @@ pub(crate) fn command_http_routes(s: &RouterShared) -> Router {
                         peers_dir: peers_dir.clone(),
                         daemon_id: daemon_id.clone(),
                         sessions: std::sync::Arc::clone(&sessions),
+                        containers: std::sync::Arc::clone(&containers),
                         secret_ok: request_may_carry_a_secret(&headers),
                         bound_port,
                         cloud_storage: cloud_storage.clone(),

@@ -3,8 +3,8 @@
 use tokio::time::Instant;
 
 use crate::state::Failure;
-use crate::{Endpoint, Engine, EngineError, EngineFacts, EngineKind, Limits};
-use crate::{Transport, TunnelCommand};
+use crate::{Endpoint, Engine, EngineCause, EngineError, EngineFacts, EngineKind};
+use crate::{Limits, Transport, TunnelCommand};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Place {
@@ -98,16 +98,16 @@ impl Place {
     }
 
     /// Asks the engine who it is. A refused address is never called.
-    pub(crate) async fn reach(&self, limits: Limits, until: Instant) -> Result<Reached, Failure> {
+    pub(crate) async fn reach(&self, limits: &Limits, until: Instant) -> Result<Reached, Failure> {
         let transport = self.target.clone()?;
         let asked = async {
-            let engine = Engine::connect(transport, limits).await?;
+            let engine = Engine::connect(transport, *limits).await?;
             let facts = engine.facts().await?;
             Ok(Reached { engine, facts })
         };
         match tokio::time::timeout_at(until, asked).await {
             Ok(reached) => reached.map_err(|error: EngineError| error.into()),
-            Err(_elapsed) => Err(EngineError::TimedOut.into()),
+            Err(_elapsed) => Err(EngineError::from(EngineCause::TimedOut).into()),
         }
     }
 }

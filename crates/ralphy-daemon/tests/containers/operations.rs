@@ -1,0 +1,171 @@
+//! The Engine verbs: start, stop and restart a container.
+
+use axum::http::StatusCode;
+use ralphy_daemon::auth::{AuthPolicy, AuthState};
+use ralphy_daemon::epoch::SessionEpoch;
+use serde_json::{json, Value};
+
+use crate::detail::database;
+use crate::live::DOCKER;
+use crate::{Daemon, Fake, DAEMON_ID};
+
+const VERBS: [&str; 3] = [
+    "engine.container.start",
+    "engine.container.stop",
+    "engine.container.restart",
+];
+
+fn target() -> Value {
+    json!({ "daemon": DAEMON_ID, "engine": DOCKER, "id": database() })
+}
+
+/// How many operations the engine got.
+fn operations(engine: &Fake) -> usize {
+    let log = engine.log();
+    log.lines().filter(|line| line.starts_with("POST ")).count()
+}
+
+/// The `command` lines of the audit log.
+fn audit_lines(daemon: &Daemon) -> Vec<Value> {
+    let log = std::fs::read_to_string(daemon.store.path().join("daemon-audit.jsonl"));
+    let log = log.unwrap_or_default();
+    let lines = log
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("a line is JSON"));
+    lines
+        .filter(|line: &Value| line["event"] == "command")
+        .collect()
+}
+
+#[tokio::test]
+async fn an_operation_of_the_page_is_done() {
+    let engine = Fake::new("docker", "1.44");
+    let daemon = Daemon::new([engine.place()], AuthState::localhost());
+    for verb in VERBS {
+        let (status, reply) = daemon.command(verb, target(), None).await;
+        assert_eq!(status, StatusCode::OK, "{reply}");
+        crate::golden::check(verb, reply, &[]);
+        let (_, word) = verb.rsplit_once('.').expect("a verb has parts");
+        assert_eq!(
+            engine.asked(&format!("/containers/{}/{word}", database())),
+            1
+        );
+    }
+    assert_eq!(operations(&engine), 3);
+}
+
+#[tokio::test]
+async fn a_malformed_target_never_reaches_the_engine() {
+    let engine = Fake::new("docker", "1.44");
+    let daemon = Daemon::new([engine.place()], AuthState::localhost());
+    let id = database();
+    let malformed = [
+        json!({}),
+        json!({ "engine": DOCKER }),
+        json!({ "engine": DOCKER, "id": "shop-db-1" }),
+        json!({ "engine": DOCKER, "id": format!("{id}/../../info") }),
+        json!({ "engine": DOCKER, "id": [id] }),
+        json!({ "engine": "../x", "id": id }),
+        json!({ "id": id }),
+        json!({ "daemon": 7, "engine": DOCKER, "id": id }),
+        json!({ "daemon": "another", "engine": DOCKER, "id": id }),
+    ];
+    for verb in VERBS {
+        for payload in &malformed {
+            let (_, reply) = daemon.command(verb, payload.clone(), None).await;
+            let code = &reply["failure"]["code"];
+            assert_eq!(code, "containers-bad-target", "{verb} {payload}");
+        }
+    }
+    assert_eq!(engine.log(), "", "no engine is asked");
+    let lines = audit_lines(&daemon);
+    assert!(
+        lines.iter().all(|line| line.get("target").is_none()),
+        "{lines:?}"
+    );
+
+    let (_, reply) = daemon.command(VERBS[1], target(), None).await;
+    assert_eq!(reply["status"], "ok", "a good target reaches it: {reply}");
+}
+
+#[tokio::test]
+async fn a_bearer_is_refused_every_engine_verb() {
+    let engine = Fake::new("docker", "1.44");
+    let token = "peer-token";
+    let policy = AuthPolicy::Bearer(token.to_owned());
+    let auth = AuthState::fixed(policy, SessionEpoch::in_memory_detached());
+    let daemon = Daemon::new([engine.place()], auth);
+    for verb in VERBS {
+        let (status, reply) = daemon.command(verb, target(), Some(token)).await;
+        assert_eq!(status, StatusCode::OK, "the token is good: {reply}");
+        let code = &reply["failure"]["code"];
+        assert_eq!(code, "containers-operator-only", "{verb}");
+        let peer = daemon.post("/api/peer/command", verb, target(), Some(token));
+        let (_, reply) = peer.await;
+        assert_eq!(reply["status"], "error", "{verb}: {reply}");
+    }
+    assert_eq!(engine.log(), "", "no engine is asked");
+
+    let own = Daemon::new([engine.place()], AuthState::localhost());
+    for verb in VERBS {
+        let (_, reply) = own.command(verb, target(), None).await;
+        assert_eq!(reply["status"], "ok", "an operator is not refused: {verb}");
+    }
+}
+
+#[tokio::test]
+async fn an_engine_operation_writes_one_audit_line() {
+    let engine = Fake::new("docker", "1.44");
+    let daemon = Daemon::new([engine.place()], AuthState::localhost());
+    daemon.command(VERBS[0], target(), None).await;
+    daemon.containers().await;
+    daemon.command(VERBS[1], target(), None).await;
+
+    let lines = audit_lines(&daemon);
+    let [unlisted, listed] = lines.as_slice() else {
+        panic!("one line for each operation: {lines:?}");
+    };
+    assert_eq!(unlisted["target"], json!(database()), "it has no name yet");
+    assert_eq!(listed["verb"], VERBS[1]);
+    assert_eq!(listed["engine"], DOCKER);
+    assert_eq!(listed["target"], "shop-db-1");
+}
+
+#[tokio::test]
+async fn an_operation_that_is_not_done_says_why() {
+    let refused = format!("/containers/{}/stop=409", database());
+    let refusing = Fake::new("docker", "1.44").with("--status", &refused);
+    let docker = Fake::new("docker", "1.44");
+    let with = |name: &str, value: &str| {
+        let mut target = target();
+        target[name] = json!(value);
+        target
+    };
+    let rows = [
+        (
+            &docker,
+            with("id", &"f".repeat(64)),
+            "containers-no-container",
+        ),
+        (&docker, with("engine", "another"), "containers-no-engine"),
+        (&refusing, target(), "containers-engine-refused"),
+    ];
+    for (fake, target, wanted) in rows {
+        let daemon = Daemon::new([fake.place()], AuthState::localhost());
+        let (_, reply) = daemon.command(VERBS[1], target, None).await;
+        assert_eq!(reply["failure"]["code"], wanted, "{reply}");
+    }
+
+    let daemon = Daemon::new([docker.place()], AuthState::localhost());
+    let before = docker.log();
+    daemon.switch(false).await;
+    let (_, reply) = daemon.command(VERBS[1], target(), None).await;
+    assert_eq!(reply["failure"]["code"], "containers-off", "{reply}");
+    assert_eq!(docker.log(), before, "a view that is off asks no engine");
+}
+
+#[test]
+fn an_operation_ends_before_the_page_stops_waiting() {
+    let longest = ralphy_containers::Limits::default().longest_operation;
+    assert!(longest < ralphy_daemon::dispatch::REPLY_DEADLINE);
+}
