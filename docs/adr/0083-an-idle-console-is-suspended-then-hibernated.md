@@ -1509,12 +1509,23 @@ after a restart of the daemon and got no new prompt. It sends no event before
 the next prompt, so the blocker `unknown_state` holds it: with an idle time of 10
 minutes it still ran after 14. It does not go to sleep by itself.
 
-**D6, open. A cancelled shutdown.** The rule "when a shutdown is cancelled, the
-daemon marks ended each entry that has no live session" needs a daemon that
-still runs and hears of the cancel. At a high level it has neither. What
-starts the daemon again must be a process at a low level that tries until a start
-works; the automatic start (D13) then brings the consoles back. #1589 decides
-which process that is.
+**D6, changed. After a cancelled shutdown, the tray starts the daemon again.**
+The rule "when a shutdown is cancelled, the daemon marks ended each entry that
+has no live session" is withdrawn: it needs a daemon that still runs and hears of
+the cancel, and at a high level it has neither. Instead, on Windows:
+
+- The daemon leaves a mark in its store when the window hears that the session
+  ends. The next start of the daemon removes it.
+- The tray runs at a low level, so it outlives a cancel. When the daemon is gone
+  and the mark is there, the tray starts it, and tries again until a start works
+  (ADR-0097 D5). A daemon that the operator stopped leaves no mark, and stays off.
+- The automatic start (D13) brings the consoles back.
+- *A limit.* Without the tray, the daemon stays off after a cancelled shutdown
+  until somebody starts it. The conversations are kept.
+
+**Considered option, added.** *A process of its own that watches the daemon.* It
+would also serve the operator who does not run the tray. A cancelled shutdown is
+rare and loses no conversation, so it is not worth one more process.
 
 **Not measured.** A restart of a Linux computer; a restart and a sign out of
 macOS; the time and the memory of many real agents.
