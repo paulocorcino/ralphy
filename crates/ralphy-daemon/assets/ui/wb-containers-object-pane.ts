@@ -19,10 +19,18 @@ import { DASH } from "./wb-machine-reason.ts";
 import { fullTime } from "./wb-time.ts";
 
 export type PaneCell = { key: number; text: string; dot: string };
+export type PaneCard = {
+  key: string;
+  name: string;
+  dot: string;
+  fields: { label: string; text: string }[];
+};
 export type PaneTable = {
   title: string;
   head: string[];
   rows: { key: string; cells: PaneCell[] }[];
+  /** The rows again, for a narrow page; empty for a table that stays a table there. */
+  cards: PaneCard[];
 };
 export type PaneFact = { label: string; text: string; file: ProjectFile | null };
 
@@ -91,7 +99,19 @@ function table(title: string, head: string[], rows: [string, string[], string?][
       key,
       cells: texts.map((text, at) => ({ key: at, text, dot: at === 0 ? dot : "" })),
     })),
+    cards: [],
   };
+}
+
+/** `made` with each row also as a card: the first column is its name. */
+function carded(made: PaneTable): PaneTable {
+  const cards = made.rows.map(({ key, cells: [first, ...rest] }) => ({
+    key,
+    name: first?.text ?? "",
+    dot: first?.dot ?? "",
+    fields: rest.map(({ text }, at) => ({ label: made.head[at + 1] ?? "", text })),
+  }));
+  return { ...made, cards };
 }
 
 const dotOf = ({ state }: { state: UsingContainer["state"] }) =>
@@ -227,7 +247,7 @@ function networkPane(network: NetworkDetail, files: Files): ObjectPane {
       ...declared(files.compose, files.nameOf),
     ],
     layers: [],
-    tables: [members, labelsTable("Labels", network.labels)],
+    tables: [carded(members), labelsTable("Labels", network.labels)],
     truncated: network.truncated,
   };
 }

@@ -11,6 +11,39 @@ use super::operate::{NotDone, Why};
 use super::origin::{files_of, ProjectFile};
 use super::{Containers, EngineKey, ObjectId, Search, View};
 
+/// What `GET /api/containers` gives in place of the containers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum ListKind {
+    Images,
+    Volumes,
+    Networks,
+    /// How many images, volumes and networks each engine has.
+    Counts,
+}
+
+impl ListKind {
+    /// The objects that it lists; `None` for the counts.
+    pub(crate) fn objects(self) -> Option<ObjectKind> {
+        match self {
+            Self::Images => Some(ObjectKind::Images),
+            Self::Volumes => Some(ObjectKind::Volumes),
+            Self::Networks => Some(ObjectKind::Networks),
+            Self::Counts => None,
+        }
+    }
+}
+
+impl From<ObjectKind> for ListKind {
+    fn from(what: ObjectKind) -> Self {
+        match what {
+            ObjectKind::Images => Self::Images,
+            ObjectKind::Volumes => Self::Volumes,
+            ObjectKind::Networks => Self::Networks,
+        }
+    }
+}
+
 /// The detail of an object, with its files that a project of this host has.
 #[derive(Debug, serde::Serialize)]
 pub(crate) struct Object {
@@ -25,17 +58,13 @@ pub(crate) struct Object {
 }
 
 impl Containers {
-    /// Every engine of this machine with its objects of the kind `what`, or its reason.
-    pub(crate) async fn read_objects(
-        &self,
-        which: Search,
-        what: ObjectKind,
-    ) -> anyhow::Result<View> {
+    /// Every engine of this machine with what `what` asks of it, or its reason.
+    pub(crate) async fn read_listed(&self, which: Search, what: ListKind) -> anyhow::Result<View> {
         if !self.enabled() {
             return Ok(View::Off([]));
         }
         let rows = self.rows(which).await?.into_iter();
-        let answers = join_all(rows.map(|row| row.read_objects(what))).await;
+        let answers = join_all(rows.map(|row| row.read_listed(what))).await;
         Ok(View::On(answers))
     }
 

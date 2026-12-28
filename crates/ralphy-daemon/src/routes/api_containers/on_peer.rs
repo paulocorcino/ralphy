@@ -6,12 +6,12 @@ use std::time::Duration;
 use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
 use futures_util::future::join_all;
-use ralphy_containers::ObjectKind;
 use serde::de::IgnoredAny;
 use tokio::time::Instant;
 
 use super::hosts::{Host, HostState};
 use super::{DetailQuery, Part};
+use crate::containers::ListKind;
 use crate::peer::client::{self, PeerStatus, SelfRef};
 use crate::peer::{read_peer_store, PeerDescriptor};
 use crate::routes::encode_query_value;
@@ -43,7 +43,7 @@ impl Peers {
     /// kept as those of `PeerJoin` are: a page reads again because a list changed.
     pub(super) async fn hosts(
         &self,
-        (fresh, what): (bool, Option<ObjectKind>),
+        (fresh, what): (bool, Option<ListKind>),
         device: &str,
     ) -> Vec<Host> {
         let fresh = if fresh { "&fresh=1" } else { "" };
@@ -109,7 +109,7 @@ impl Peers {
             encode_query_value(daemon),
             encode_query_value(&query.engine),
             encode_query_value(&query.id),
-            kind_query(query.kind),
+            kind_query(query.kind.map(ListKind::from)),
         );
         Some(match self.ask(peer, &path, device).await {
             Ok((status, body)) => passed_on(status, body),
@@ -142,12 +142,13 @@ impl Peers {
 }
 
 /// The `kind` of a query to a peer, after its other parameters.
-fn kind_query(what: Option<ObjectKind>) -> &'static str {
+fn kind_query(what: Option<ListKind>) -> &'static str {
     match what {
         None => "",
-        Some(ObjectKind::Images) => "&kind=images",
-        Some(ObjectKind::Volumes) => "&kind=volumes",
-        Some(ObjectKind::Networks) => "&kind=networks",
+        Some(ListKind::Images) => "&kind=images",
+        Some(ListKind::Volumes) => "&kind=volumes",
+        Some(ListKind::Networks) => "&kind=networks",
+        Some(ListKind::Counts) => "&kind=counts",
     }
 }
 

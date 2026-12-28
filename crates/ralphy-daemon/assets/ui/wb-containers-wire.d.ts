@@ -93,7 +93,7 @@ export type EngineAnswer = {
   shell?: ShellOffer;
   /** Whether the machine of its daemon runs it. */
   runs_here?: boolean;
-  /** Only of a read of the containers. */
+  /** Only of a read of `kind=counts`. */
   counts?: ListCounts;
   /** Only of a read of that list; a daemon that is too old gives none. */
   images?: EngineImage[];
@@ -313,7 +313,6 @@ export type ObjectKind = "images" | "volumes" | "networks";
 
 /** A count that the engine did not give in time is absent. */
 export type ListCounts = {
-  containers: number;
   images?: number;
   volumes?: number;
   networks?: number;

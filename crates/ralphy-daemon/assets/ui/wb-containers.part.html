@@ -2,7 +2,9 @@
                  @visibilitychange.document="pageChanged()"
                  @workbench:containers-deselect.window="deselect()"
                  @workbench:containers-state.window="take($event.detail)"
-                 @workbench:containers-tally.window="counted($event.detail)">
+                 @workbench:containers-tally.window="counted($event.detail)"
+                 @workbench:containers-list-read.window="listRead($event.detail)"
+                 @workbench:containers-operated.window="operated()">
           <header class="containers-bar">
             <div class="seg seg-sm containers-lists" role="group" aria-label="Which list" x-show="listShown()">
               <template x-for="s in segments()" :key="s.list">

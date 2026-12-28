@@ -10,18 +10,30 @@ import { flush } from "./wb-daemon-fixture.mjs";
 const labels = (page) => valueIn(page.tab, "segments()").map((s) => s.label);
 
 test("the header counts the four lists", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   const page = await objectsPage(t);
-  page.list = fixture("api-containers--counts");
+  assert.deepEqual(labels(page), ["Containers 8", "Images", "Volumes", "Networks"]);
+  assert.equal(page.countReads, 0, "the view is not shown");
+  page.front();
   await page.tab.load();
   await flush();
   assert.deepEqual(labels(page), ["Containers 8", "Images 10", "Volumes 6", "Networks 6"]);
   assert.deepEqual(page.asked, [], "no list is read before it is shown");
 
-  // Engines that gave no number of their images: no number, not 0.
-  page.list = fixture("api-containers");
+  // An engine that gave no number of its images: no number, not 0. The old one stays
+  // until the next read of the counts.
+  delete page.counts.daemons[0].engines[0].counts.images;
   await page.tab.load();
   await flush();
-  assert.deepEqual(labels(page), ["Containers 3", "Images", "Volumes", "Networks"]);
+  assert.equal(labels(page)[1], "Images 10");
+  t.mock.timers.tick(5000);
+  await flush();
+  assert.deepEqual(labels(page), ["Containers 8", "Images", "Volumes 6", "Networks 6"]);
+
+  // A list that is read gives its own number.
+  page.objects.networks.daemons[0].engines[0].networks.pop();
+  await page.show("networks");
+  assert.equal(labels(page)[3], "Networks 5");
 });
 
 test("Unused keeps what no container uses", async (t) => {

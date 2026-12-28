@@ -23,6 +23,7 @@
 import { component, emptyRecord } from "./wb-alpine.ts";
 import type { AlpineMagics } from "./wb-alpine.ts";
 import { apiFetch } from "./wb-api.ts";
+import { countsReader } from "./wb-containers-counts.ts";
 import { heardAt, noEngineAnywhere } from "./wb-containers-hosts.ts";
 import type { Heard } from "./wb-containers-hosts.ts";
 import { segmentsOf, unusedLabels } from "./wb-containers-objects-view.ts";
@@ -30,7 +31,12 @@ import type { ListName, Tally } from "./wb-containers-objects-view.ts";
 import { loadHistory } from "./wb-containers-sparks.ts";
 import { allOff, counts, hostLoadText, hostsView } from "./wb-containers-view.ts";
 import type { EngineView, Filter, HostView, RowView } from "./wb-containers-view.ts";
-import type { ContainersLoad, DaemonContainers } from "./wb-containers-wire.d.ts";
+import type {
+  ContainersLoad,
+  DaemonContainers,
+  ListCounts,
+  ObjectKind,
+} from "./wb-containers-wire.d.ts";
 import { sendWindow } from "./wb-events.ts";
 import { drawMoreDetail } from "./wb-more-detail.ts";
 
@@ -61,6 +67,7 @@ export function wbContainers(history = loadHistory()) {
   // Whether a read is wanted, and whether it searches for engines again.
   let wanted: boolean | null = null;
   let reading: Promise<void> | null = null;
+  const counted = countsReader();
   // With the channel: a pane that started after `hold` did not hear of it.
   const tellSelected = (selected: Selection | null) => {
     const facts = { selected, holding: channel !== null };
@@ -94,6 +101,8 @@ export function wbContainers(history = loadHistory()) {
     unused: false,
     /** The numbers of the list that shows, which its component tells. */
     tally: null as Tally | null,
+    /** The numbers of images, volumes and networks of each engine. */
+    numbers: emptyRecord<ListCounts>(),
     /** The engines and groups that are folded, by key. */
     folded: emptyRecord<boolean>(),
 
@@ -120,6 +129,9 @@ export function wbContainers(history = loadHistory()) {
       clock = window.setInterval(() => {
         this.now = Date.now();
       }, AGE_MS);
+      counted.hold((numbers) => {
+        this.numbers = numbers;
+      });
       channel = window.WBDaemon.subscribeContainers({
         onDirty: () => {
           void this.load();
@@ -155,6 +167,7 @@ export function wbContainers(history = loadHistory()) {
       window.clearInterval(clock);
       channel?.close();
       channel = null;
+      counted.drop();
       sendWindow(window, "workbench:containers-holding", { on: false });
       this.lost();
     },
@@ -200,6 +213,9 @@ export function wbContainers(history = loadHistory()) {
         sendWindow(window, "workbench:containers-state", { on: daemons[0]?.state !== "off" });
         // The pane reads its container again with each new list.
         sendWindow(window, "workbench:containers-listed", { daemons, fresh });
+        // After the containers show: the counts must not hold them back.
+        counted.containersRead(daemons);
+        if (!allOff(daemons)) counted.ask();
       } catch {
         this.error = UNREAD;
       }
@@ -226,7 +242,14 @@ export function wbContainers(history = loadHistory()) {
       return this.list === "containers" && this.listShown();
     },
     segments() {
-      return segmentsOf(this.daemons ?? []);
+      return segmentsOf(this.daemons ?? [], this.numbers);
+    },
+    listRead({ list, daemons }: { list: ObjectKind; daemons: DaemonContainers[] }) {
+      counted.listRead(list, daemons);
+    },
+    // An operation of this page can change what the engines hold.
+    operated() {
+      counted.ask();
     },
     showList(list: ListName) {
       if (list === this.list) return;

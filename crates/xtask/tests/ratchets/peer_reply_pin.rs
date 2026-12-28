@@ -198,7 +198,9 @@ const NOT_PEER_REPLIES: &[(&str, &str, &str)] = &[
 /// The image, volume and network lists keep version 7: the `kind` query and the fields
 /// `counts`, `images`, `volumes` and `networks` are optional. An older peer answers the
 /// containers, and the page then asks for an update. `engine.volume.size` is refused by it.
-const PEER_REPLY_PIN: (u32, u64) = (7, 0x92fe_deea_5d3f_11bd);
+/// `ListCounts` has no `containers`: no release had the field, and `kind=counts` alone gives
+/// counts. A peer with none shows no number.
+const PEER_REPLY_PIN: (u32, u64) = (7, 0x0738_857c_ae22_a4f7);
 
 /// Where `PEER_PROTOCOL_VERSION` is, from the repo root.
 const PEER_RS: &str = "crates/ralphy-daemon/src/peer.rs";

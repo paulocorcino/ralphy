@@ -91,6 +91,8 @@ export function wbContainersObjects() {
         this.now = Date.now();
         this.error = "";
         this.tally();
+        // Only a list that was just read gives the header its number.
+        sendWindow(window, "workbench:containers-list-read", { list, daemons });
       } catch {
         if (turn === asked) this.error = `Could not read the ${list}.`;
       }

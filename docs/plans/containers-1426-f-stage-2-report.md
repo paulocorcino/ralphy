@@ -90,3 +90,10 @@ Choices that the brief did not fix:
   events make stale would remove the cost; it is not built.
 - The aliases of a neighbor cost one inspect for each neighbor on the Network tab.
 - A measured size of an empty volume shows `0 KB`, as the memory formatter writes it.
+
+## After the report
+
+The parent ruled out the cost in the containers read. The containers read has no counts again.
+`GET /api/containers?kind=counts` answers them, and the page asks for them after it shows the
+containers (`wb-containers-counts.ts`, ADR-0105 D21). `counts_after` is gone. On a phone each
+container of a network is a card in the pane.

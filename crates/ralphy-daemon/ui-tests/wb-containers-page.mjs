@@ -58,6 +58,9 @@ export async function openPage(t) {
     // The replies of the images, volumes and networks, and the reads that asked for them.
     objects: Object.fromEntries(["images", "volumes", "networks"].map((k) => [k, fixture(`api-containers--${k}`)])),
     asked: [],
+    // The reply of the counts, and how many reads asked for it.
+    counts: fixture("api-containers--counts"),
+    countReads: 0,
     tails: [],
     command: () => ({}),
   };
@@ -72,6 +75,10 @@ export async function openPage(t) {
       return reply(await page.origin);
     }
     const kind = new URL(String(url), "http://page").searchParams.get("kind");
+    if (kind === "counts") {
+      page.countReads += 1;
+      return reply(page.counts);
+    }
     if (String(url).startsWith("/api/containers") && kind !== null) {
       page.asked.push(kind);
       return reply(page.objects[kind]);
@@ -87,6 +94,9 @@ export async function openPage(t) {
   listen(shell.window, PANE.split("containers-detail-head")[0], pane);
   shell.window.addEventListener("workbench:containers-deselect", () => {
     runIn(tab, binding(LIST, "containers-tab", "@workbench:containers-deselect.window"));
+  });
+  shell.window.addEventListener("workbench:containers-operated", () => {
+    runIn(tab, binding(LIST, "containers-tab", "@workbench:containers-operated.window"));
   });
   shell.window.addEventListener("workbench:containers-tail", (e) => page.tails.push(e.detail));
   await tab.load();
@@ -127,7 +137,7 @@ export async function openPage(t) {
 // The tab on the list `kind`, with the components of the lists and of their pane beside it.
 export async function objectsPage(t, kind) {
   const page = await openPage(t);
-  page.list = fixture("api-containers--counts");
+  page.list = fixture("api-containers--objects");
   const lists = loadComponent("wbContainersObjects", { from: page.shell }).scope;
   const paned = loadComponent("wbContainersObjectDetail", { from: page.shell }).scope;
   listen(page.window, OBJECTS, lists);

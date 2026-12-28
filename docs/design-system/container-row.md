@@ -58,7 +58,8 @@ From `wb-containers.part.html`:
 The header switches between four lists with a small
 [segmented control](./segmented-control.md): `Containers 4`, `Images 5`,
 `Volumes 3`, `Networks 3`. A number that an engine did not give in time is not
-shown; it is never 0. Images and volumes have `All` and `Unused` beside it.
+shown; it is never 0. The numbers of images, volumes and networks come after
+the containers show, and an old number stays until the new one comes. Images and volumes have `All` and `Unused` beside it.
 The mockups are [Images](./containers/06-images.png),
 [Volumes](./containers/07-volumes.png) and
 [Networks](./containers/08-networks.png).
@@ -78,6 +79,9 @@ a name and three cells, under a header for the engine of one host, which is
   `Measure sizes`. While it runs, the line names the engine it waits for.
 - A click opens `.containers-object-detail`, a [detail pane](./detail-pane.md)
   with no tabs: the header, the facts, the layers of an image, and tables.
+- Up to 480px of the tab, each container of a network is a
+  [card](./card.md) in the pane: its name, then `IP`, `Aliases` and
+  `Published` as a key and value list, with no sideways scroll.
 - A list up to 560px keeps the name and one number: the size, or the number of
   containers.
 

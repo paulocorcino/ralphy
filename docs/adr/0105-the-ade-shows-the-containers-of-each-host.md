@@ -627,6 +627,9 @@ nor "Copy address".
 **D21. Every read and stream has a constant** (ADR-0072 D11):
 
 - 2,000 containers per engine;
+- the counts of images, volumes and networks are a read of their own, `kind=counts`,
+  so that they do not hold back the containers: each of the three lists of an engine
+  has the 5 s of an extra read, and a page asks at most once every 5 s;
 - a log follow starts at the last 500 lines, and a frame holds at most
   64 KiB; the page keeps the last 5,000 lines, and at most 8 MiB of text;
 - the page follows a log again by itself when its container runs again, with at

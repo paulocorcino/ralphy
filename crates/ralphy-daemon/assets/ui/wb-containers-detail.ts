@@ -222,6 +222,7 @@ export function wbContainersDetail() {
       this.told(null);
       this.doing[key] = operation;
       const failure = await operate(target, operation);
+      sendWindow(window, "workbench:containers-operated");
       if (sameContainer(this.target, target)) {
         this.told(failure);
         // The end after a stop is the one that the user asked for.

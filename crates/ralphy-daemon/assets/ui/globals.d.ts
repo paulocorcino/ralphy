@@ -396,6 +396,13 @@ interface WindowEventMap {
   "workbench:containers-object-deselect": CustomEvent<null>;
   /** The numbers of the list that shows, for the header. */
   "workbench:containers-tally": CustomEvent<import("./wb-containers-objects-view.ts").Tally>;
+  /** A list of images, volumes or networks was read. */
+  "workbench:containers-list-read": CustomEvent<{
+    list: import("./wb-containers-wire.d.ts").ObjectKind;
+    daemons: import("./wb-containers-wire.d.ts").DaemonContainers[];
+  }>;
+  /** The detail pane ended an operation on a container. */
+  "workbench:containers-operated": CustomEvent<null>;
   /** Whether the Containers tab keeps its channel. */
   "workbench:containers-holding": CustomEvent<{ on: boolean }>;
   /** The container whose log to follow, or none, and whether it runs. */

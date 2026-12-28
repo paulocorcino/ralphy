@@ -3,11 +3,11 @@
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use ralphy_containers::{ContainerOperation, Engine, EngineAnswer, ObjectKind};
+use ralphy_containers::{ContainerOperation, Engine, EngineAnswer};
 use ralphy_containers::{EngineError, EngineKind, FoundEngine, IsEnding};
 
 use super::engines::Engines;
-use super::ObjectId;
+use super::{ListKind, ObjectId};
 
 /// An engine that was reached, and whether its reader still reaches it.
 #[derive(Debug)]
@@ -119,11 +119,14 @@ impl Row {
         }
     }
 
-    /// The engine and its objects now, as [`Row::read`].
-    pub(super) async fn read_objects(self, what: ObjectKind) -> EngineAnswer {
-        match self.lost() {
-            Some(failure) => failure,
-            None => self.engine.read_objects(what).await,
+    /// The engine and what `what` asks of it now, as [`Row::read`].
+    pub(super) async fn read_listed(self, what: ListKind) -> EngineAnswer {
+        if let Some(failure) = self.lost() {
+            return failure;
+        }
+        match what.objects() {
+            Some(objects) => Box::pin(self.engine.read_objects(objects)).await,
+            None => self.engine.read_counts().await,
         }
     }
 

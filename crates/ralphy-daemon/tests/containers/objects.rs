@@ -57,13 +57,36 @@ async fn each_kind_is_joined_with_the_peers() {
         assert_eq!(theirs.asked(asked_of(what)), 1, "{}", theirs.log());
         crate::golden::check(&format!("api-containers--{what}"), reply, &[]);
     }
-    // No kind is the containers.
+}
+
+#[tokio::test]
+async fn the_counts_are_a_read_of_their_own() {
+    let (own, theirs) = (engine(), engine());
+    let (_peer, port) = peer(&theirs).await;
+    let main = main_daemon(&own, &[(PEER, port)]);
+
+    // No kind is the containers, which ask an engine for no other list.
     let reply = main.containers().await;
-    let row = &reply["daemons"][1]["engines"][0];
-    assert_eq!(row.get("images"), None, "{reply}");
-    assert_ne!(row["containers"], json!([]), "{reply}");
-    let counts = json!({ "containers": 4, "images": 5, "volumes": 3, "networks": 3 });
-    assert_eq!(row["counts"], counts, "{reply}");
+    for at in [0, 1] {
+        let row = &reply["daemons"][at]["engines"][0];
+        assert_ne!(row["containers"], json!([]), "{reply}");
+        assert_eq!(row.get("counts"), None, "{reply}");
+    }
+    for fake in [&own, &theirs] {
+        for what in KINDS {
+            assert_eq!(fake.asked(asked_of(what)), 0, "{}", fake.log());
+        }
+    }
+    crate::golden::check("api-containers--objects", reply, &[]);
+
+    let (status, reply) = main.get("/api/containers?kind=counts", None).await;
+    assert_eq!(status, StatusCode::OK, "{reply}");
+    let counts = json!({ "images": 5, "volumes": 3, "networks": 3 });
+    for (at, daemon) in [(0, DAEMON_ID), (1, PEER)] {
+        let row = &reply["daemons"][at];
+        assert_eq!(row["daemon"], daemon, "{reply}");
+        assert_eq!(row["engines"][0]["counts"], counts, "{reply}");
+    }
     crate::golden::check("api-containers--counts", reply, &[]);
 }
 

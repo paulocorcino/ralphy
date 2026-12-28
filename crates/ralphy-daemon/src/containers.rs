@@ -41,6 +41,7 @@ use feed::Subscription;
 pub(crate) use feed::{EngineId, Load, News};
 pub(crate) use fleet::{PageFeed, PeerNews, Told};
 pub(crate) use ids::{EngineKey, ObjectId};
+pub(crate) use objects::ListKind;
 pub(crate) use one::{LogEnd, OneRead};
 pub(crate) use operate::{NotDone, Why};
 pub(crate) use said::with_engine_text;

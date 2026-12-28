@@ -55,7 +55,25 @@
           <template x-for="t in tables()" :key="t.title">
             <div class="containers-object-section">
               <h3 x-text="t.title"></h3>
-              <table class="containers-mounts containers-object-table">
+              <div class="containers-object-cards">
+                <template x-for="card in t.cards" :key="card.key">
+                  <section class="sec-card containers-member">
+                    <div class="sec-card-head">
+                      <span class="sec-card-title"><span class="container-dot" :class="card.dot" aria-hidden="true"></span>
+                        <span x-text="card.name"></span></span>
+                    </div>
+                    <dl class="containers-kv">
+                      <template x-for="f in card.fields" :key="f.label">
+                        <div>
+                          <dt x-text="f.label"></dt>
+                          <dd x-text="f.text"></dd>
+                        </div>
+                      </template>
+                    </dl>
+                  </section>
+                </template>
+              </div>
+              <table class="containers-mounts containers-object-table" :class="{ carded: t.cards.length }">
                 <thead>
                   <tr>
                     <template x-for="h in t.head" :key="h"><th scope="col" x-text="h"></th></template>

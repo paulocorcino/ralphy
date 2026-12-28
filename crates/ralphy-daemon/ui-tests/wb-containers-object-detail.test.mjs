@@ -32,4 +32,14 @@ test("a network shows each container's address", async (t) => {
     ["shop-api-1", "172.20.0.3", "api", "—"],
     ["shop-db-1", "172.20.0.2", "db, shop-db-1", "—"],
   ]);
+  // A phone shows each container as a card with the same four facts.
+  const [members, ...others] = valueIn(page.paned, "tables()");
+  const card = members.cards.at(-1);
+  assert.deepEqual([card.name, ...card.fields.map((f) => [f.label, f.text])], [
+    "shop-db-1",
+    ["IP", "172.20.0.2"],
+    ["Aliases", "db, shop-db-1"],
+    ["Published", "—"],
+  ]);
+  assert.ok(others.every((one) => one.cards.length === 0));
 });

@@ -71,9 +71,6 @@
               "status": "Exited (1) 2 days ago"
             }
           ],
-          "counts": {
-            "containers": 2
-          },
           "cpus": 12,
           "experimental": false,
           "id": "11111111-2222-4333-8444-555555555555",
@@ -107,9 +104,6 @@
               "status": "Up 5 minutes"
             }
           ],
-          "counts": {
-            "containers": 1
-          },
           "cpus": 8,
           "experimental": false,
           "id": "podman-dab2696e81c344ecca17f0117937e06b83c856e9e44c0f9016759e74abae399e",

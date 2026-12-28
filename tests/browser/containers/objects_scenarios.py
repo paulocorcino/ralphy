@@ -54,7 +54,8 @@ def choose(page, name):
     if page.viewport_size["width"] < 700 and close.is_visible():
         close.click()
     page.locator(f".containers-object-row:has(.containers-object-name:text-is('{name}'))").first.click()
-    page.locator(".containers-object-detail tbody tr").first.wait_for(state="visible", timeout=15000)
+    drawn = ".containers-object-detail tbody tr:visible, .containers-member:visible"
+    page.locator(drawn).first.wait_for(state="visible", timeout=15000)
 
 
 def pane_text(page):
@@ -133,12 +134,22 @@ def scenario_sizes(page, check, shots, prefix):
 def scenario_network(page, check, shots, prefix):
     show(page, "networks")
     choose(page, NET)
-    page.wait_for_function("() => document.querySelector('.containers-object-table tbody tr')")
-    rows = page.locator(".containers-object-table tbody tr").all_inner_texts()
+    # A phone shows each container as a card, a desk as a row of the table.
+    drawn = ".containers-member" if prefix else ".containers-object-table.carded tbody tr"
+    page.locator(drawn).first.wait_for(state="visible", timeout=15000)
+    rows = page.locator(drawn).all_inner_texts()
     ours = [row for row in rows if "ralphy-check-origin" in row or "ralphy-check-neighbor" in row]
     has = len(ours) == 2 and all("." in row for row in ours)
     check("y a network shows each container's address", has, str(rows))
     check("y and its aliases", "api" in str(ours) and "web" in str(ours), str(ours))
+    if prefix:
+        check("y each card names the four facts", all(w in row.lower() for row in ours for w in ("ip", "aliases", "published")), str(ours))
+        wide = page.evaluate(
+            """() => [...document.querySelectorAll('.containers-member, .containers-member *')]
+                .filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline')
+                .map((e) => e.className)"""
+        )
+        check("y no card scrolls sideways", wide == [], str(wide))
     shot(page, shots, f"{prefix}network-pane")
 
 

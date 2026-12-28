@@ -2,6 +2,8 @@
    numbers of the header, the rows of each engine, and what Unused and the filter keep
    (ADR-0105 D9, D21). Pure: no Alpine and no page. */
 import { ageText } from "./wb-attention.ts";
+import { numberKey } from "./wb-containers-counts.ts";
+import type { Numbers } from "./wb-containers-counts.ts";
 import { hasNoEngine, hostKey, placed } from "./wb-containers-hosts.ts";
 import type { Placed } from "./wb-containers-hosts.ts";
 import { daemonNameOf, engineKeys, KINDS, noteOf, stateText } from "./wb-containers-view.ts";
@@ -41,10 +43,21 @@ const UNKNOWN: Partial<Record<EngineReason, true>> = { "timed-out": true };
 const isCounted = ({ state, reason }: EngineAnswer) =>
   state === "ready" || (reason !== undefined && UNKNOWN[reason] === true);
 
-/** How many `list` the engines have, or `null` when one of them did not say. */
-export function countOf(daemons: DaemonContainers[], list: ListName): number | null {
-  const engines = daemons.flatMap((row) => row.engines).filter((engine) => isCounted(engine));
-  const counts = engines.map((engine) => engine.counts?.[list]);
+/** How many `list` the engines have, or `null` when one of them did not say. The containers
+ * are counted in their own list; the other numbers are those of `numbers`. */
+export function countOf(
+  daemons: DaemonContainers[],
+  list: ListName,
+  numbers: Numbers,
+): number | null {
+  const counts = daemons.flatMap(({ daemon, engines }) =>
+    engines
+      .filter((one) => isCounted(one))
+      .map((engine) => {
+        if (list !== "containers") return numbers[numberKey(daemon, engine)]?.[list];
+        return engine.state === "ready" ? engine.containers.length + engine.more : undefined;
+      }),
+  );
   if (counts.length === 0) return null;
   return counts.reduce<number | null>(
     (sum, count) => (sum === null || count === undefined ? null : sum + count),
@@ -55,8 +68,11 @@ export function countOf(daemons: DaemonContainers[], list: ListName): number | n
 const numbered = (word: string, count: number | null) =>
   count === null ? word : `${word} ${count}`;
 
-export function segmentsOf(daemons: DaemonContainers[]): Segment[] {
-  return ORDER.map((list) => ({ list, label: numbered(LISTS[list], countOf(daemons, list)) }));
+export function segmentsOf(daemons: DaemonContainers[], numbers: Numbers): Segment[] {
+  return ORDER.map((list) => ({
+    list,
+    label: numbered(LISTS[list], countOf(daemons, list, numbers)),
+  }));
 }
 
 /** "All 23" and "Unused 4", with no number before the list was read. */

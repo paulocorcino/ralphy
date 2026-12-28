@@ -4,7 +4,8 @@
 //! asks for this daemon only. `fresh=1` asks for a new search, and `only=state` for
 //! the switch of this daemon alone, with no engine.
 //!
-//! `kind=images|volumes|networks` asks for those in place of the containers.
+//! `kind=images|volumes|networks` asks for those in place of the containers, and
+//! `kind=counts` for how many of each there are.
 //!
 //! `GET /api/containers/detail?daemon=&engine=&id=`: one container of this daemon,
 //! or of the peer that `daemon` names; with `kind`, one object of that kind.
@@ -22,7 +23,7 @@ use axum::{Extension, Json, Router};
 use ralphy_containers::ObjectKind;
 
 use super::{Caller, RouterShared};
-use crate::containers::{Containers, EngineKey, ObjectId, OneRead, Search, View};
+use crate::containers::{Containers, EngineKey, ListKind, ObjectId, OneRead, Search, View};
 use crate::peer::client::RELAYED_DEVICE;
 use crate::peer::join::name_unanswered;
 use crate::wording::{failure_reply, DaemonFailure};
@@ -38,8 +39,8 @@ struct ContainersQuery {
     local: Option<u32>,
     fresh: Option<u32>,
     only: Option<Only>,
-    /// The images, the volumes or the networks in place of the containers.
-    kind: Option<ObjectKind>,
+    /// What to list in place of the containers.
+    kind: Option<ListKind>,
 }
 
 /// The one part of the reply that a caller can ask alone.
@@ -134,7 +135,7 @@ async fn view(containers: &Containers, query: &ContainersQuery) -> anyhow::Resul
     match query.only {
         Some(Only::State) => Ok(containers.switch()),
         None => match query.kind {
-            Some(what) => containers.read_objects(search, what).await,
+            Some(what) => containers.read_listed(search, what).await,
             None => containers.read(search).await,
         },
     }

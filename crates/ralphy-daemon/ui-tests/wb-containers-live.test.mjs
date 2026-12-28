@@ -34,6 +34,8 @@ async function livePage(t, { environment = "Windows 11", pageIs = "visible" } = 
   swapFetch(t, (url) => {
     // The page reads other routes too.
     if (!String(url).startsWith("/api/containers")) return Promise.resolve(reply({}, 404));
+    // The counts are a read of their own, which these tests do not count.
+    if (String(url).endsWith("kind=counts")) return Promise.resolve(reply(fixture("api-containers--counts")));
     return new Promise((resolve) => {
       reads.push(resolve);
     });

@@ -249,6 +249,7 @@ import "./wb-containers.test.mjs";
 import "./wb-containers-live.test.mjs";
 import "./wb-containers-detail.test.mjs";
 import "./wb-containers-actions.test.mjs";
+import "./wb-containers-counts.test.mjs";
 import "./wb-containers-logs.test.mjs";
 import "./wb-containers-hosts.test.mjs";
 import "./wb-containers-origin.test.mjs";
