@@ -18,7 +18,9 @@ use serde_json::{json, Value};
 use tower::ServiceExt as _;
 
 use crate::detail::database;
-use crate::live::{list_channel, listen, next, only_events, wait_until, DOCKER, PATIENCE, QUIET};
+use crate::live::{
+    list_channel, listen, next, next_load_of, only_events, wait_until, DOCKER, PATIENCE, QUIET,
+};
 use crate::page::{self, Channel};
 use crate::{later, Daemon, Fake, DAEMON_ID};
 
@@ -391,7 +393,7 @@ async fn a_peer_is_read_only_while_a_page_holds_it() {
     let load = json!({ "daemon": PEER, "at_ms": 7, "engines": [] });
     let mut pages = [list_channel(port).await, list_channel(port).await];
     for page in &mut pages {
-        let told = next(page, "containers.load", PATIENCE).await;
+        let told = next_load_of(page, PEER).await;
         assert_eq!(told.as_ref(), Some(&load), "each page gets the last load");
     }
     assert_eq!(sockets(), (1, 0), "two pages share one upstream");
