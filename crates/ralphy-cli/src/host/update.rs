@@ -26,20 +26,55 @@ pub(crate) struct Outside<'a> {
     pub(crate) wait: &'a dyn Fn(),
 }
 
+/// Which part of the update this command does. The update job of the daemon asks its question
+/// in the page, between two commands.
+pub(crate) enum Step {
+    /// All of it, with the question at the terminal.
+    Whole,
+    /// Up to the question. The part file stays on the host.
+    Prepare,
+    /// The rest, after the operator agreed to these facts.
+    Finish(Box<Checklist>),
+    /// The operator said no.
+    Discard,
+}
+
 pub(crate) fn update(
     shell: &mut impl HostShell,
     local: &Local<'_>,
-    destination: Destination<'_, impl FnOnce(&NewKey<'_>) -> Result<()>>,
+    (destination, step): (
+        Destination<'_, impl FnOnce(&NewKey<'_>) -> Result<()>>,
+        &Step,
+    ),
     (fetch, outside): (&mut impl Fetch, &Outside<'_>),
     out: &mut Report<impl Write>,
 ) -> Result<()> {
     let mut s = sign_in(shell, local, destination, out)?;
     let dest = s.dest;
-    let Some(change) = change_for(&mut s, local)? else {
-        out.note(&format!("{dest} already has the version of this computer."))?;
+    if matches!(step, Step::Discard) {
+        send::discard(&mut s);
         return Ok(());
+    }
+    let change = change_for(&mut s, local);
+    if matches!((step, &change), (Step::Finish(_), Ok(None) | Err(_))) {
+        send::discard(&mut s);
+    }
+    let Some(change) = change? else {
+        out.note(&format!("{dest} already has the version of this computer."))?;
+        return out.updated(&local.build.raw);
     };
-    let changed = send_and_change(&mut s, &change, (fetch, outside), out);
+    let changed = match step {
+        Step::Prepare => {
+            let prepared = prepare(&mut s, &change, fetch, out);
+            if prepared.is_err() {
+                send::discard(&mut s);
+            }
+            let (seen, decision) = prepared?;
+            return out.decision(&decision, &seen);
+        }
+        Step::Finish(agreed) => hand_over(&mut s, &change, Some(agreed), (outside, out)),
+        Step::Whole | Step::Discard => whole(&mut s, &change, (fetch, outside), out),
+    };
     send::discard(&mut s);
     let facts = changed?;
     keep_autostart(&mut s, &facts)?;
@@ -48,7 +83,8 @@ pub(crate) fn update(
             confirm(&change, (outside.version_through_tunnel)(&host), out)?;
         }
     }
-    out.note(&format!("{dest} now has Ralphy {}.", change.offer.version))
+    out.note(&format!("{dest} now has Ralphy {}.", change.offer.version))?;
+    out.updated(&change.offer.version)
 }
 
 /// What an update changes on `dest`.
@@ -90,24 +126,62 @@ fn change_for<S: HostShell>(s: &mut Session<'_, S>, local: &Local<'_>) -> Result
     Ok(Some(change))
 }
 
+/// What the operator reads before the change.
+pub(crate) struct Decision {
+    pub(crate) from: String,
+    pub(crate) to: String,
+    pub(crate) informs: Vec<String>,
+    /// What they must agree to; `None` when the update ends nothing.
+    pub(crate) asks: Option<String>,
+}
+
 /// The phases from Prepare to Hand over. The facts are the ones just before the change.
-fn send_and_change<S: HostShell>(
+fn whole<S: HostShell>(
     s: &mut Session<'_, S>,
     change: &Change,
     (fetch, outside): (&mut impl Fetch, &Outside<'_>),
     out: &mut Report<impl Write>,
 ) -> Result<Checklist> {
+    let (seen, decision) = prepare(s, change, fetch, out)?;
+    for line in &decision.informs {
+        out.note(line)?;
+    }
+    let asked = out.agree(&change.dest, decision.asks)?;
+    hand_over(s, change, asked.then_some(&seen), (outside, out))
+}
+
+/// Send the binary, and make the decision from the facts it gives.
+fn prepare<S: HostShell>(
+    s: &mut Session<'_, S>,
+    change: &Change,
+    fetch: &mut impl Fetch,
+    out: &mut Report<impl Write>,
+) -> Result<(Checklist, Decision)> {
     send::prepare(s, fetch, &change.offer, out)?;
     let seen = send::checklist(s, &change.offer)?;
     let found = findings(change.order, &seen);
     refuse_blocked(change, &found)?;
-    for finding in found.iter().filter(|f| f.action == Action::Inform) {
-        out.note(&informs(change, *finding, &seen))?;
-    }
-    let asked = out.agree(&change.dest, question(change, &found, &seen))?;
+    let informs = found.iter().filter(|f| f.action == Action::Inform);
+    let decision = Decision {
+        from: change.from.clone(),
+        to: change.offer.version.clone(),
+        informs: informs.map(|f| informs_of(change, *f, &seen)).collect(),
+        asks: question(change, &found, &seen),
+    };
+    Ok((seen, decision))
+}
+
+/// Ask for the facts again, and let the new version take its place. `agreed` is what somebody
+/// read before they agreed; `None` when they agreed to whatever the host has.
+fn hand_over<S: HostShell>(
+    s: &mut Session<'_, S>,
+    change: &Change,
+    agreed: Option<&Checklist>,
+    (outside, out): (&Outside<'_>, &mut Report<impl Write>),
+) -> Result<Checklist> {
     let now = send::checklist(s, &change.offer)?;
     refuse_blocked(change, &findings(change.order, &now))?;
-    if asked && more_than(&seen, &now) {
+    if agreed.is_some_and(|seen| more_than(seen, &now)) {
         bail!(
             "more work started on {} after you agreed, so nothing was changed. Run the update \
              again",
@@ -157,7 +231,7 @@ fn blocked_by(change: &Change, finding: Finding) -> String {
     }
 }
 
-fn informs(change: &Change, finding: Finding, facts: &Checklist) -> String {
+fn informs_of(change: &Change, finding: Finding, facts: &Checklist) -> String {
     let dest = &change.dest;
     match (finding.question, finding.known) {
         (Question::OtherProgram, true) => format!(

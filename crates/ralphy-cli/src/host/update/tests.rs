@@ -91,8 +91,21 @@ fn run(
     fake: &mut FakeHost,
     answer: &Result<String, String>,
 ) -> (Result<()>, String) {
-    let (store, _host) = paired_by_name();
     let mut printed = Report::text(Vec::new()).with_consent(consent);
+    let result = run_step(&Step::Whole, fake, answer, &mut printed);
+    (
+        result,
+        String::from_utf8(printed.into_inner()).expect("text"),
+    )
+}
+
+fn run_step(
+    step: &Step,
+    fake: &mut FakeHost,
+    answer: &Result<String, String>,
+    printed: &mut Report<Vec<u8>>,
+) -> Result<()> {
+    let (store, _host) = paired_by_name();
     let destination = Destination {
         dest: DEST,
         key_file: None,
@@ -103,16 +116,12 @@ fn run(
         wait: &|| {},
     };
     let here = local(store.path());
-    let result = update(
+    update(
         fake,
         &here,
-        destination,
+        (destination, step),
         (&mut Fixed, &outside),
-        &mut printed,
-    );
-    (
-        result,
-        String::from_utf8(printed.into_inner()).expect("text"),
+        printed,
     )
 }
 
@@ -241,4 +250,48 @@ fn an_autostart_entry_with_no_daemon_moves_to_the_installed_binary() {
     result.expect("updated");
     let moved = fake.index_of(r#"ralphy" daemon install"#);
     assert!(moved.is_some(), "{:?}", fake.commands());
+}
+
+/// The update job of the daemon asks in the page: one command before, one after.
+#[test]
+fn the_question_is_between_two_commands_and_the_part_file_waits() {
+    let answer = Ok("v0.1.0-rc.30".to_owned());
+    let mut busy = good();
+    busy.runs = Some(1);
+    let mut first = host("v0.1.0-rc.29", &[busy.clone()]);
+    let mut printed = Report::json(Vec::new());
+    run_step(&Step::Prepare, &mut first, &answer, &mut printed).expect("prepared");
+    assert_eq!(first.index_of("--take-place"), None);
+    assert_eq!(first.index_of("rm -f"), None, "the part file stays");
+    let printed = String::from_utf8(printed.into_inner()).expect("text");
+    let last = printed.lines().last().expect("a line");
+    let event: serde_json::Value = serde_json::from_str(last).expect("JSON");
+    assert_eq!(event["event"], "decision");
+    assert!(event["asks"]
+        .as_str()
+        .is_some_and(|asks| asks.contains("1 runs")));
+
+    let agreed = || serde_json::from_value(event["facts"].clone()).expect("the facts");
+    let finish = |facts: &Checklist| {
+        let mut fake = host("v0.1.0-rc.29", std::slice::from_ref(facts))
+            .answer("--last", no_update())
+            .answer("--take-place", out(0, "", ""));
+        let mut printed = Report::json(Vec::new());
+        let result = run_step(
+            &Step::Finish(Box::new(agreed())),
+            &mut fake,
+            &answer,
+            &mut printed,
+        );
+        assert_eq!(fake.index_of("cat > "), None, "it was sent already");
+        assert!(fake.index_of("rm -f").is_some());
+        (result.is_ok(), fake.index_of("--take-place").is_some())
+    };
+    assert_eq!(finish(&busy), (true, true));
+    busy.runs = Some(2);
+    assert_eq!(
+        finish(&busy),
+        (false, false),
+        "nobody agreed to a second run"
+    );
 }
