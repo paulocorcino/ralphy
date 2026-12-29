@@ -18,7 +18,7 @@ use super::super::ssh::{classify, ssh_error, HostOutput, HostShell, SshError, Ss
 use super::connect::{changed_host, detect_os, os_of, unknown_host};
 use super::keys_file::{self, ensure_whole, remove_key, Damaged, KeyLine};
 use super::new_line::like_the_old_ones;
-use super::remove::{reach, reach_with};
+use super::reach::{reach, reach_with};
 use super::Session;
 
 /// How long one host can take, so one that hangs does not stop the ones after it.

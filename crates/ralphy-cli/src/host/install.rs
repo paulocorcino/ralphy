@@ -15,7 +15,7 @@ use super::checks::{
     classify_describe, parse_facts, CheckId, CheckStatus, HostCheck, HostFacts, RalphyOnHost,
 };
 use super::consent::Consoles;
-use super::pair::{connect, Destination, Local, Session};
+use super::pair::{connect, saved_by_name, Destination, Local, Session};
 use super::report::Report;
 use super::shell::{installed_folder, HostOp, HostOs, InstalledOp};
 use super::ssh::HostShell;
@@ -292,7 +292,8 @@ pub(crate) fn install(
     out: &mut Report<impl Write>,
 ) -> Result<()> {
     let dest = destination.dest;
-    let (identity, os) = connect(shell, local.store, destination, out)?;
+    let by_name = saved_by_name(local.store, dest);
+    let (identity, os) = connect(shell, local.store, (destination, by_name), out)?;
     out.connected(os)?;
     let mut s = Session {
         shell,

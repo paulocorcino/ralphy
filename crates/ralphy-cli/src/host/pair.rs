@@ -28,6 +28,7 @@ mod descriptor;
 mod keys_file;
 mod new_line;
 mod port;
+mod reach;
 mod refresh;
 mod remove;
 mod replace_key;
@@ -36,6 +37,7 @@ pub(crate) use descriptor::Probe;
 use descriptor::{paired, tunnel_descriptor, with_local_name};
 use port::LAST_TUNNEL_PORT;
 pub(crate) use port::{choose_local_port, FIRST_TUNNEL_PORT};
+pub(super) use reach::saved_by_name;
 pub(crate) use refresh::{refresh_token, HostKeepsToken, TokenUnchanged};
 pub(crate) use remove::remove;
 pub(crate) use replace_key::{replace_key, Run};
@@ -234,7 +236,8 @@ pub(crate) fn add(
     };
     // The last step needs the record, and `connect` can already add a key on the host.
     replacement::ensure_it_reads(local.store)?;
-    let (identity, os) = connect(shell, local.store, destination, out)?;
+    // Its address is saved when the host is added.
+    let (identity, os) = connect(shell, local.store, (destination, None), out)?;
     out.connected(os)?;
     let mut s = Session {
         shell,
@@ -362,7 +365,8 @@ pub(crate) fn check(
     out: &mut Report<impl Write>,
 ) -> Result<Vec<HostCheck>> {
     let dest = destination.dest;
-    let (identity, os) = connect(shell, local.store, destination, out)?;
+    let by_name = saved_by_name(local.store, dest);
+    let (identity, os) = connect(shell, local.store, (destination, by_name), out)?;
     out.connected(os)?;
     let mut s = Session {
         shell,
