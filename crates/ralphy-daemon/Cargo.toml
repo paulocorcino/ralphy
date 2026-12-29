@@ -165,17 +165,22 @@ libc = "0.2"
 # reads and deletes the autostart values with no `reg.exe`; `Environment`
 # expands the `REG_EXPAND_SZ` variables of the shell environment. `Cryptography`
 # is DPAPI, which protects the store key (`sealed/mechanism/dpapi.rs`).
+# `WindowsAndMessaging`, `Gdi` and `LibraryLoader` make the hidden window that
+# hears the end of the session (`serve/session_end.rs`).
 windows-sys = { workspace = true, features = [
     "Win32_Foundation",
+    "Win32_Graphics_Gdi",
     "Win32_Security",
     "Win32_Security_Authorization",
     "Win32_Security_Cryptography",
     "Win32_Storage_FileSystem",
     "Win32_System_Console",
     "Win32_System_Environment",
+    "Win32_System_LibraryLoader",
     "Win32_System_Registry",
     "Win32_System_SystemServices",
     "Win32_System_Threading",
+    "Win32_UI_WindowsAndMessaging",
 ] }
 # The daemon's Startup shortcut (ADR-0032, amendment 2026-11-23) is written and
 # read through the shell's COM `IShellLinkW`, which `windows-sys` does not

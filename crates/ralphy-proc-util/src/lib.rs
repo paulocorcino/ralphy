@@ -18,6 +18,8 @@ pub mod pid;
 pub mod process;
 pub mod session;
 mod shell;
+#[cfg(windows)]
+pub mod shutdown_level;
 mod stop;
 pub mod stop_signal;
 

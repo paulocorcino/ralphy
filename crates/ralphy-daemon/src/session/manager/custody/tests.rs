@@ -96,6 +96,24 @@ async fn a_console_that_ends_during_a_stop_stays_active() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_shutdown_saves_the_live_consoles_and_leaves_its_mark() {
+    let (dir, ids) = store();
+    let manager = Arc::new(SessionManager::continuing(ids.clone()));
+    let id = spawn(&manager);
+    let sess = Arc::clone(&manager.sessions.lock().expect("sessions")[&id]);
+    wait_for("the first output", || *sess.started.borrow());
+    crate::serve::save_for_the_next_start(Some(&manager), dir.path());
+    let entry = read_record(&ids).consoles.remove(0);
+    assert!(entry.screen, "its screen is saved while the console runs");
+    assert!(crate::shutdown_mark::is_set_in(dir.path()));
+    sess.session.lock().expect("session").close();
+    drop(sess);
+    wait_for("the end", || manager.list().is_empty());
+    let entry = read_record(&ids).consoles.remove(0);
+    assert!(!entry.ended, "the shutdown ended it, not the operator");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn closing_a_console_forgets_its_custody_entry() {
     let (_dir, ids) = store();
     let manager = Arc::new(SessionManager::continuing(ids.clone()));

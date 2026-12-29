@@ -1,5 +1,7 @@
 //! The stop of the daemon: what asks for it, and who hears it.
 
+#[cfg(any(windows, test))]
+use std::path::Path;
 use std::sync::{Arc, OnceLock, Weak};
 use std::time::Duration;
 
@@ -30,6 +32,34 @@ pub(crate) fn announce_stop(
     }
     if let Err(e) = shutdown_tx.send(true) {
         tracing::debug!(error = %e, "nothing was waiting for the shutdown");
+    }
+}
+
+/// Windows ends the session and this process: save now, because it gives about
+/// 5 seconds and ends the agents next (ADR-0083 amendment 2026-12-28 (3)). The
+/// containers are not waited for. The clean stop that follows is for the case
+/// that Windows lets the process run.
+#[cfg(windows)]
+pub(super) fn end_with_the_session(store: &Path) {
+    tracing::info!("shutdown requested (Windows ends the session)");
+    save_for_the_next_start(sessions_of_the_stop().as_deref(), store);
+    request_stop();
+}
+
+/// Keep every console of `sessions` active with its screen, and leave the mark
+/// that a shutdown ended the daemon of `store`.
+#[cfg(any(windows, test))]
+pub(crate) fn save_for_the_next_start(sessions: Option<&SessionManager>, store: &Path) {
+    if let Some(sessions) = sessions {
+        sessions.begin_stop();
+    }
+    // Before the screens: the tray needs the mark, and a save can be cut.
+    if let Err(e) = crate::shutdown_mark::set_in(store) {
+        tracing::warn!("the mark of the shutdown was not written: {e:#}");
+    }
+    if let Some(sessions) = sessions {
+        sessions.save_screens();
+        tracing::info!("saved the screen of every console");
     }
 }
 

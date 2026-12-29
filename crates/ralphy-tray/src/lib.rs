@@ -37,6 +37,8 @@ pub struct Options {
 pub struct Hooks {
     /// The `daemon status` probe: whether the daemon answers.
     pub answers: Box<dyn FnMut() -> bool>,
+    /// Whether a shutdown of Windows ended the daemon that ran last.
+    pub ended_by_shutdown: Box<dyn FnMut() -> bool>,
     /// The consoles of the session list that `daemon stop` reads.
     pub consoles: Box<dyn FnMut() -> Consoles>,
     /// Start a detached daemon.

@@ -87,6 +87,7 @@ pub mod sealed;
 pub mod session;
 pub mod setup;
 pub mod shell_env;
+pub mod shutdown_mark;
 mod single_flight;
 pub mod spend;
 pub mod telegram_state;
