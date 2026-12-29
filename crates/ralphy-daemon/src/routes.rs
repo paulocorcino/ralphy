@@ -14,6 +14,7 @@ use axum::Router;
 use crate::mux::{ChannelSender, WriterClosed};
 use crate::process_registry::survey;
 use crate::protocol::{Command, Frame};
+use crate::update_job::UpdateJobs;
 use crate::StorePaths;
 use crate::{fleet, identity, peer, protocol, rekey, session, watch};
 
@@ -40,6 +41,7 @@ mod api_shell_env;
 mod api_stall;
 mod api_telegram;
 mod api_update;
+mod api_updates;
 mod api_usage;
 mod audit_layer;
 mod dependencies;
@@ -78,6 +80,7 @@ pub(crate) use api_shell_env::*;
 pub(crate) use api_stall::*;
 pub(crate) use api_telegram::*;
 pub(crate) use api_update::*;
+pub(crate) use api_updates::*;
 pub(crate) use api_usage::*;
 pub(crate) use audit_layer::*;
 pub(crate) use dependencies::*;
@@ -212,6 +215,8 @@ fn build_router(
     let containers = containers_with(&store_peers, &store_dir(&peers_dir), engines, ending);
     let sessions = sessions_with(sessions, &audit, &containers);
     let push_bus = pushes.clone();
+    let host_updates = UpdateJobs::of(&store_dir(&peers_dir), pushes.clone());
+    host_updates.resume();
     let shared = RouterShared {
         machine: crate::machine::Machine::start_native(store_peers, Arc::downgrade(&sessions)),
         daemon_id: identity.current().map(|i| i.id.to_string()),
@@ -256,6 +261,7 @@ fn build_router(
         repo_facts,
         cloud_storage,
         cloud_now: peer::cloud_sender::SendNow::default(),
+        host_updates,
         containers,
     };
     survey::resume(&shared.sessions, &store_dir(&shared.peers_dir));
@@ -313,6 +319,7 @@ fn area_routes(shared: &RouterShared, setup_key: SetupKey, quota_tick: bool) -> 
         .merge(release_routes(shared))
         .merge(peer_routes(shared))
         .merge(fleet_routes(shared))
+        .merge(host_updates_routes(shared))
         .merge(presence_routes(shared))
         .merge(session_routes(shared))
         .merge(start_routes(shared))

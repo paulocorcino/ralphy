@@ -16,7 +16,7 @@
                     @click="addHostTab('add')" x-text="hostFormTabLabel()"></button>
           </div>
 
-          <ul class="host-list" x-show="hostTab() === 'hosts'">
+          <ul class="host-list" x-data="wbHostUpdates" x-show="hostTab() === 'hosts'">
             <template x-for="h in sshHosts()" :key="h.daemon_id">
               <li class="host-item" :data-host="h.daemon_id">
                 <div class="host-row">
@@ -34,8 +34,19 @@
                     <span class="glyph" x-show="$store.projects.peerIcon(hostRowGroup(h)) === 'plugged'"><svg aria-hidden="true"><use href="#plugged"></use></svg></span>
                     <span class="glyph" x-show="$store.projects.peerIcon(hostRowGroup(h)) === 'unplug'"><svg x-icon="'unplug'"></svg></span>
                   </span>
+                  <button class="btn" x-show="canUpdateHost(h)" @click="startHostUpdate(h)">Update</button>
                   <button class="btn" @click="addHostEdit(h)" :disabled="removeHost.busy">Edit</button>
                   <button class="btn" @click="openRemoveHost(h)" :disabled="removeHost.busy">Remove</button>
+                </div>
+                <div class="host-remove" x-show="hostUpdateShown(h)">
+                  <p class="run-help" role="status" :class="{ 'side-error': hostUpdateFailed(h) }" x-text="hostUpdateText(h)"></p>
+                  <template x-for="line in hostUpdateInforms(h)" :key="line">
+                    <p class="run-help" x-text="line"></p>
+                  </template>
+                  <span class="host-foot" x-show="hostUpdateAsks(h)">
+                    <button class="btn" @click="refuseHostUpdate(h)">Cancel</button>
+                    <button class="btn primary" @click="agreeToHostUpdate(h)">Update</button>
+                  </span>
                 </div>
                 <div class="host-remove" x-show="removeHost.open && removeHost.daemon === h.daemon_id">
                   <p class="run-help">This removes the host from this computer only. Its daemon, repos and runs stay as they are.</p>

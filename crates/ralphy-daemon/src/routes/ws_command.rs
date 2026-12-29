@@ -21,6 +21,7 @@ mod stream;
 mod survey_verbs;
 #[cfg(test)]
 mod tests;
+mod update_verbs;
 mod vault_from_peer;
 mod vault_on_peer;
 mod vault_verbs;
@@ -54,6 +55,8 @@ pub(crate) struct CommandCtx {
     pub(crate) cloud_storage: Option<Arc<dyn ralphy_cloud_storage::CloudStorage>>,
     /// Where `vault.cloud.send` for a peer checkout asks this daemon's sender for a send now.
     pub(crate) cloud_now: peer::cloud_sender::SendNow,
+    /// The updates of hosts that this daemon does.
+    pub(crate) host_updates: Arc<crate::update_job::UpdateJobs>,
 }
 
 /// How a command is answered: one reply, or a run whose output streams.
@@ -78,6 +81,14 @@ pub(crate) async fn answer_one(ctx: &CommandCtx, cmd: &Command, who: &SocketAudi
     // Recorded before any routing: a verb relayed to a peer or refused here
     // was still asked for by this device.
     who.record(verb, cmd);
+    // A bearer is a machine, and a host verb changes another machine (ADR-0036).
+    if verb.is_host() && who.actor == crate::audit::Actor::Bearer {
+        let why = crate::DaemonFailure::HostsOperatorOnly.failure(&[]);
+        return Answer::Reply(crate::wording::failure_reply(&why));
+    }
+    if let Some(reply) = update_verbs::answer(ctx, cmd, verb).await {
+        return Answer::Reply(reply);
+    }
     if verb.effect_class() == dispatch::EffectClass::Spawn {
         return Answer::Stream(verb);
     }

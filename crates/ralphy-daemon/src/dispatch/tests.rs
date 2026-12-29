@@ -114,6 +114,12 @@ fn verb_effect_classes() {
         ("host.add", Verb::HostAdd, EffectClass::Spawn),
         ("host.install", Verb::HostInstall, EffectClass::Spawn),
         ("host.remove", Verb::HostRemove, EffectClass::Spawn),
+        ("host.update", Verb::HostUpdate, EffectClass::Spawn),
+        (
+            "host.update.stop",
+            Verb::HostUpdateStop,
+            EffectClass::Mutate,
+        ),
     ] {
         assert_eq!(Verb::from_query(query), Some(verb));
         assert_eq!(verb.effect_class(), class, "{query}");
@@ -121,8 +127,8 @@ fn verb_effect_classes() {
     }
     assert_eq!(
         Verb::ALL.iter().filter(|v| v.is_host()).count(),
-        7,
-        "the host family is seven verbs"
+        9,
+        "the host family is nine verbs"
     );
     // The registry family (ADR-0036 amendment "the registry verbs"): a
     // one-level folder read and a spawn of `daemon add`, the one owner of
@@ -138,8 +144,8 @@ fn verb_effect_classes() {
     }
     assert_eq!(
         Verb::ALL.len(),
-        101,
-        "the registry holds exactly one hundred and one verbs"
+        103,
+        "the registry holds exactly one hundred and three verbs"
     );
 }
 
@@ -367,7 +373,7 @@ fn takes_checkout_cwd_is_exactly_the_git_backed_family() {
         }
     }
     assert_eq!(count, 14, "the family is the 14 git-backed verbs");
-    assert_eq!(Verb::ALL.len(), 101, "Verb::ALL grew — revisit the family");
+    assert_eq!(Verb::ALL.len(), 103, "Verb::ALL grew — revisit the family");
 
     for &v in Verb::ALL {
         if matches!(

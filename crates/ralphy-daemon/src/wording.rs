@@ -112,6 +112,14 @@ pub enum DaemonFailure {
     ContainersOperatorOnly,
     /// The containers view of this daemon is off.
     ContainersOff,
+    /// A host verb came with a bearer: only the ADE may change a host.
+    HostsOperatorOnly,
+    /// `host.update` names no host that this computer reaches over SSH.
+    HostUpdateBadTarget,
+    /// An update job is active, and there is one at a time.
+    HostUpdateRuns,
+    /// The update job is not the active one, or it asks nothing now.
+    HostUpdateNotOpen,
     /// This daemon has no engine with the ID.
     ContainersNoEngine,
     /// The engine has no container with the ID.
@@ -222,6 +230,10 @@ impl FailureSet for DaemonFailure {
             Self::ContainersBadTarget,
             Self::ContainersOperatorOnly,
             Self::ContainersOff,
+            Self::HostsOperatorOnly,
+            Self::HostUpdateBadTarget,
+            Self::HostUpdateRuns,
+            Self::HostUpdateNotOpen,
             Self::ContainersNoEngine,
             Self::ContainersNoContainer,
             Self::ContainersPortInUse,
@@ -303,6 +315,10 @@ impl FailureSet for DaemonFailure {
             Self::ContainersBadTarget => "containers-bad-target",
             Self::ContainersOperatorOnly => "containers-operator-only",
             Self::ContainersOff => "containers-off",
+            Self::HostsOperatorOnly => "hosts-operator-only",
+            Self::HostUpdateBadTarget => "host-update-bad-target",
+            Self::HostUpdateRuns => "host-update-runs",
+            Self::HostUpdateNotOpen => "host-update-not-open",
             Self::ContainersNoEngine => "containers-no-engine",
             Self::ContainersNoContainer => "containers-no-container",
             Self::ContainersPortInUse => "containers-port-in-use",
@@ -384,6 +400,10 @@ impl FailureSet for DaemonFailure {
             | Self::ContainersBadTarget
             | Self::ContainersOperatorOnly
             | Self::ContainersOff
+            | Self::HostsOperatorOnly
+            | Self::HostUpdateBadTarget
+            | Self::HostUpdateRuns
+            | Self::HostUpdateNotOpen
             | Self::ContainersNoEngine
             | Self::ContainersNoContainer
             | Self::ContainersPortInUse

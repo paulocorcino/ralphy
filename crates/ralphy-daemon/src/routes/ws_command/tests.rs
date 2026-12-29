@@ -36,6 +36,7 @@ fn ctx(dir: &Path) -> CommandCtx {
         bound_port: 0,
         cloud_storage: None,
         cloud_now: peer::cloud_sender::SendNow::default(),
+        host_updates: crate::update_job::UpdateJobs::of(dir, tokio::sync::broadcast::channel(1).0),
     }
 }
 
@@ -192,4 +193,69 @@ async fn file_preview_of_a_peer_repo_makes_a_local_token_for_the_peer() {
         checkout: Some("wt".to_owned()),
     };
     assert_eq!(scope, Some(expected));
+}
+
+// ADR-0036, amendment of 2026-12-29: a machine changes no host.
+#[tokio::test]
+async fn a_bearer_uses_no_host_verb() {
+    let dir = tempfile::tempdir().expect("a temp dir is writable");
+    let mut machine = nobody();
+    machine.actor = crate::audit::Actor::Bearer;
+    // A Spawn verb is first: without the refusal it fails here, before a verb that runs a command.
+    let names = [
+        "host.check",
+        "host.add",
+        "host.install",
+        "host.remove",
+        "host.update",
+        "host.update.stop",
+        "host.aliases",
+        "host.key",
+        "host.trust",
+    ];
+    let family = dispatch::Verb::ALL.iter().filter(|verb| verb.is_host());
+    assert_eq!(names.len(), family.count());
+    for name in names {
+        match answer_one(&ctx(dir.path()), &command(name), &machine).await {
+            Answer::Reply(reply) => {
+                assert_eq!(reply["failure"]["code"], "hosts-operator-only", "{name}");
+            }
+            Answer::Stream(verb) => panic!("streamed {verb:?}"),
+        }
+    }
+}
+
+#[tokio::test]
+async fn an_update_names_one_host_with_a_tunnel() {
+    let dir = tempfile::tempdir().expect("a temp dir is writable");
+    let ctx = ctx(dir.path());
+    for (verb, payload, code) in [
+        (
+            "host.update",
+            serde_json::json!({}),
+            "host-update-bad-target",
+        ),
+        (
+            "host.update",
+            serde_json::json!({"hosts": ["unknown"]}),
+            "host-update-bad-target",
+        ),
+        (
+            "host.update",
+            serde_json::json!({"agree": "no-job"}),
+            "host-update-not-open",
+        ),
+        (
+            "host.update.stop",
+            serde_json::json!({"job": "no-job"}),
+            "host-update-not-open",
+        ),
+    ] {
+        let mut cmd = command(verb);
+        cmd.payload = payload;
+        match answer_one(&ctx, &cmd, &nobody()).await {
+            Answer::Reply(reply) => assert_eq!(reply["failure"]["code"], code, "{verb}"),
+            Answer::Stream(verb) => panic!("streamed {verb:?}"),
+        }
+    }
 }

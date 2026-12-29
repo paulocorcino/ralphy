@@ -193,6 +193,7 @@ import "./wb-stall.test.mjs";
 import "./opencode-state-plugin.test.mjs";
 import "./wb-hosts-progress.test.mjs";
 import "./wb-hosts-version.test.mjs";
+import "./wb-hosts-update.test.mjs";
 import "./wb-security-login.test.mjs";
 import "./wb-settings-save.test.mjs";
 import "./wb-console-checkout.test.mjs";

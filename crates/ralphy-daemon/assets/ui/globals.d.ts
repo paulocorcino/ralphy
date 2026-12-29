@@ -353,6 +353,8 @@ interface WindowEventMap {
   "workbench:setup-open": CustomEvent<null>;
   /** Read the setup status again (a `setup.dirty` push, or a dismiss). */
   "workbench:setup-reread": CustomEvent<null>;
+  /** Read the update job of the hosts again (an `updates.dirty` push). */
+  "workbench:updates-reread": CustomEvent<null>;
   "workbench:about-open": CustomEvent<null>;
   "workbench:settings-open": CustomEvent<null>;
   /** Select the section that the Settings dialog shows. */

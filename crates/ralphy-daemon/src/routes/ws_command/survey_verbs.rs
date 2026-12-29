@@ -74,6 +74,10 @@ pub(super) mod tests {
             bound_port: 0,
             cloud_storage: None,
             cloud_now: crate::peer::cloud_sender::SendNow::default(),
+            host_updates: crate::update_job::UpdateJobs::of(
+                dir,
+                tokio::sync::broadcast::channel(1).0,
+            ),
         }
     }
 

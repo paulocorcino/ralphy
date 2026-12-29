@@ -19,6 +19,7 @@
    data from outside (another window's message, stored data, an uploaded
    file) is `unknown`, and is narrowed where it is read.
    --------------------------------------------------------------------------- */
+import type { UpdatesReply } from "./wb-hosts-update.ts";
 import type { FleetReply, RepoRow } from "./wb-api-repos.d.ts";
 import type { Desk, DeskReply } from "./wb-types.d.ts";
 import type { MissingUsage, SpendDoc, SpendRecord } from "./wb-spend-types.d.ts";
@@ -105,6 +106,8 @@ interface ApiRoutes {
   "GET /api/agents": { ok: AgentRow[] };
   "GET /api/repos": { ok: RepoRow[] };
   "GET /api/fleet": { ok: FleetReply };
+  /** The update job of the hosts of this daemon. */
+  "GET /api/updates": { ok: UpdatesReply };
   /** `200` whether the peer woke or not: `ready` says which. */
   "POST /api/fleet/nudge": {
     ok: { nudged: true; ready: boolean; waited_ms: number; state: string; diagnosis: string };
