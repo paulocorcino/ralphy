@@ -37,6 +37,17 @@ Facts about the code that limit the choice:
 
 ## Decision
 
+Words used below, each with one meaning:
+
+- **Execution**: one try at an item, with a start, an end and a result.
+- **Claim**: an execution with no end. An item has at most one.
+- **Holder**: the process that has the claim.
+- **Put back**: end a claim and leave the item in the queue. "Release" is only
+  a published version.
+- **Ready**: `next` may hand the item out now. **Done**: finished and
+  integrated (D11).
+- **Managed project**: a project whose queue is the store, not the label (D12).
+
 **D1. A Work Item is Ralphy's own object.** It is one thing to do, with a way
 to know it is finished. Each item has one source at a time: a service, or
 Ralphy itself (a **native** item). One project may hold both kinds.
@@ -82,21 +93,21 @@ same transaction.
   another.
 - `ralphy workitem export` writes everything that cannot be read again from a
   service, as JSON lines. It ships with the first version.
-- A missing or damaged store of a joined project (D12) stops the command with
+- A missing or damaged store of a managed project (D12) stops the command with
   a message. Ralphy never starts an empty store in its place. After an import,
   every open execution is closed and nothing is handed out until the operator
   confirms, because an old export shows finished items as queued.
 
 **D4a. A product has one home.** A **product** is a group of projects whose
-items depend on each other. Its **home** is the one daemon environment whose
-store holds every item of the product. There is no second copy to keep equal.
+items depend on each other. Its **home daemon**, or home, is the one whose store
+holds every item of the product. There is no second copy to keep equal.
 
 - Work and place are separate. Work is product, project, item. Place is the
   main daemon and its peers. A product names its home; a project names the
   daemon that holds its checkout, as a repo ref does (ADR-0099).
 - A project belongs to one product or to none, and always has one home, also
-  with checkouts on two daemons. When a project joins, the main daemon asks
-  its peers and refuses a second home. Machines that do not know each other
+  with checkouts on two daemons. When a project becomes managed, the main daemon
+  asks its peers and refuses a second home. Machines that do not know each other
   are not protected.
 - `blocked_by` may cross projects and products of one home. A blocker in
   another home is "not read" (D7).
@@ -108,14 +119,22 @@ store holds every item of the product. There is no second copy to keep equal.
 - A project away from the home asks through its own daemon, which relays, as
   in ADR-0076 D22. The peer still never dials in. With no connection it gets
   no new item, and an open execution goes on. "Not reachable" never means that
-  the owner is gone: only the daemon of that peer, or the operator, ends it.
+  the holder is gone: only the daemon of that peer, or the operator, ends it.
 - Moving a home is an action of the operator, refused while an execution is
   open. The old store keeps a mark that says where the product went.
 - None of this is in the first slice, which has two projects in one store and
   no product. The relay comes with #1158, and the move after it.
 
-**D5. The state lives in the store; a label is an entry signal.** The states
-are `draft`, `triage`, `needs_info`, `queued`, `done` and `dropped`. A project
+**D5. The state lives in the store; a label is an entry signal.** The states:
+
+- `draft`: nobody has decided to do it.
+- `triage`: someone asked for a check of the text.
+- `needs_info`: it stopped and needs the operator. The reason is stored.
+- `queued`: approved and in the queue, ready or not.
+- `done`: finished and integrated (D11).
+- `dropped`: it will not be done. The reason is stored.
+
+A project
 maps any number of its labels, or statuses, to a state. An unknown label never
 queues anything. After an item enters, a change on the service is shown as a
 difference and asks the operator; it does not move the item by itself.
@@ -127,23 +146,25 @@ it: writing them is a separate setting, off by default. When a project is
 added, Ralphy asks once, and suggests `state` only for a repository of the
 operator's own account.
 
-**D7. Relations are Ralphy's, and each one keeps its origin.** A relation is
+**D7. Relations are Ralphy's, and each one keeps its source.** A relation is
 `parent` or `blocked_by`, and may cross projects and services.
 
 - A relation read from a service is replaced at each read. One written in
-  Ralphy is changed only in Ralphy. The union counts.
-- A blocker has three answers: free, not free, not read. "Not read" holds
-  only the items that depend on it.
+  Ralphy is changed only in Ralphy. Both count.
+- A blocker is satisfied, not satisfied or not read. "Not read" counts as not
+  satisfied, and only for the items that depend on it.
 - Ralphy refuses to write a cycle. A cycle that comes from a service is shown
   with its path, and its items are not ready.
-- Inside a project, a green item frees the next one on the same branch, so a
-  run does not wait for a merge (ADR-0045). Between projects, only `done` does.
+- Inside a project, a green item satisfies the next one on the same branch,
+  so a run does not wait for a merge (ADR-0045). Between projects, only `done`
+  does in the first slice; the second adds a published version.
 
-**D8. An item enters the queue with an approval.** An approval is the
-operator's yes to one exact text: the title, the body and the acceptance
-criteria, stored with the item. If that text changes, the approval ends and
-the item waits. A criterion ticked by Ralphy is not a change. The queue label
-is enough as an approval; a project may ask for a click in Ralphy instead.
+**D8. A durable item enters the queue only with an approval.** A task uses the
+approval of its parent issue (D10). An approval is the operator's yes to one
+exact text: the title, the body and the acceptance criteria, stored with the
+item. If that text changes, the approval ends and the item goes to `triage`. A
+criterion ticked by Ralphy is not a change. The queue label is enough as an
+approval; a project may ask for a click in Ralphy instead.
 
 **D9. Ready is computed and a claim is an open execution.** No field stores
 "ready", "blocked" or "running".
@@ -162,17 +183,19 @@ is enough as an approval; a project may ask for a click in Ralphy instead.
   continues its conversation (ADR-0083) learns it there.
 - The execution keeps the handoff, the branch and the proof. A comment on the
   service is only a copy, so `write_back: none` loses nothing.
-- **The owner is a process:** its PID and creation time, and on Linux the boot
+- **The holder is a process:** its PID and creation time, and on Linux the boot
   id. For a run it is the run itself. For a console the CLI reads the root
   process from the daemon's custody record, by `RALPHY_CONSOLE_ID`; the file
   can be read with no daemon. Any other caller is `unknown`.
 - **Gone** means that no process has that PID with that creation time in this
-  boot. "Cannot read" is not gone. An `unknown` owner is never released by
-  itself: the list shows its age and the operator releases it.
-- When the owner is gone, the item is released only if the checkout has no
-  change and no commit after the start. Else it waits for the operator.
-- A failure waits for the operator. An interruption (a crash, a usage limit, a
-  stop) puts the item back, up to three starts in a row.
+  boot. "Cannot read" is not gone. Ralphy never puts back an item whose holder
+  is `unknown`: the list shows its age, and the operator does it with
+  `ralphy workitem put-back`.
+- When the holder is gone, Ralphy puts the item back only if the checkout has
+  no change and no commit after the start. Else the item goes to `needs_info`.
+- After a failure the item goes to `needs_info`. After an interruption (a
+  crash, a usage limit, a stop) it is put back; the third one in a row sends it
+  to `needs_info`.
 - With no connection, an item of a service is listed and not handed out. A
   native item whose blockers are all native is.
 
@@ -190,18 +213,21 @@ parent is one approved issue, and it needs no approval of its own.
 **D11. `done` means integrated.** A passed gate makes an item **green**. It is
 `done` when the pull request of that execution is merged or, with no pull
 request, when its commit is on the main branch. Human work is `done` with
-evidence that the operator confirms. Agent work without code ends with a
-report that the operator confirms, or the coordinator, when the project allows
-it. A pull request closed without a merge, and a commit that a rebase or a
-squash removed, wait for the operator. An issue closed by hand without any of
-these is shown as closed without proof, and frees nothing.
+evidence that the operator confirms. Agent work without code ends with a report
+that the operator confirms, or the coordinator, when the project allows it. A
+pull request closed without a merge, and a commit that a rebase or a squash
+removed, send the item to `needs_info`. An issue closed by hand without any of
+these is shown as closed without proof, and satisfies no dependent item.
 
-**D12. A project joins by a choice of the operator.** A project that has not
-joined works as today: the label is its queue. In a project that has joined,
+**D12. A project becomes managed by a choice of the operator.** Any other
+project works as today: the label is its queue. In a managed project,
 `ralphy run` takes its issues through the same claim. The two ways never serve
-the same project at the same time. The mark that a project has joined is kept
-outside the store file; else a lost store would bring the label queue back. A
-Ralphy older than this decision does not know the mark and still reads labels.
+the same project at the same time. The mark of a managed project is kept
+in its entry of the repo registry (ADR-0036), outside the store file; else a
+lost store would bring the label queue back. Nothing is written in the
+repository. A project with no checkout has no entry and needs no mark, because
+no run can serve its labels. A Ralphy older than this decision does not know
+the mark and still reads labels.
 
 **D13. Work in progress has a limit.** A project says how many branches may
 hold work that started and is not `done`. At the limit `next` starts no new
@@ -212,21 +238,25 @@ would stop it at night. Tasks do not count. This is in the second slice.
 ## Consequences
 
 - **ADR-0111 changes.** D13 says that the queue keeps one source, the forge:
-  in a joined project the source is the store. D1 puts linked issues in one
+  in a managed project the source is the store. D1 puts linked issues in one
   chain: that holds inside one project only. D17 stays for a chain. The
   rejected option "an engine that keeps tasks, attempts and messages in its
   own store" is reversed in part: the store keeps tasks and attempts, but no
   messages, and the gate still checks the result. D14 puts every issue the
   coordinator creates in the queue: it may create tasks freely, and an issue
   or a feature is a proposal.
-- **ADR-0045 changes for a joined project.** There, a blocker closed by hand
+- **ADR-0045 changes for a managed project.** There, a blocker closed by hand
   is satisfied; here it is not, without a proof (D11).
+- **Close-on-green changes for a managed project.** A run no longer closes the
+  issue when its gate passes. The issue is closed when the item is `done`, and
+  only with `write_back: state` (D6).
 - **ADR-0083 rejected a database** until "history and queries become a goal".
   They are the goal here. The custody record stays a file.
 - **docs/ARCHITECTURE.md §7** needs its own rows for the state and the order
-  of the items of a joined project. For the others, the owners stay.
+  of the items of a managed project. For the others, the owners stay.
 - **CONTEXT.md gets the terms** work item, native item, feature, issue as a
-  role, task, product and home, with the slice that builds each one.
+  role, task, durable, temporary, approval, execution, claim, holder, managed
+  project, product and home daemon, with the slice that builds each one.
 - **The method is not new.** The flow is Kanban: work items, states, an
   explicit rule for each move, a pull and a limit (The Kanban Guide, May
   2025). Three levels are those of the Basic process of Azure Boards: epic,
@@ -235,14 +265,14 @@ would stop it at night. Tasks do not count. This is in the second slice.
 - **ADR-0076 changes.** It rejected a task kept by the daemon, with
   dependencies and attempts, as a second state machine beside the run's. This
   store is not the daemon's, and D12 makes a run use it, so there is one state
-  machine for a joined project. The cost that ADR feared is real: D9 is the
+  machine for a managed project. The cost that ADR feared is real: D9 is the
   part to keep small.
 - **ADR-0032 stays.** No second service is built here. D2 only makes room for
   it, and test data from GitLab and Jira proves that the shape fits.
 - **ADR-0072 D5 needs an amendment before an agent is told to read the item at
   its URL.** Today a run gives the agent only the comments of trusted authors.
-  An agent that reads the page itself sees every comment. The handoff must
-  carry the approved text, and `ralphy workitem view` the marked comments.
+  An agent that reads the page itself sees every comment. The reply of `next`
+  must carry the approved text, and `ralphy workitem view` the marked comments.
 - **Losing the store now loses work.** The relations between projects exist
   nowhere else. The export (D4) is the first protection. A copy in the
   operator's cloud (ADR-0103) comes later, and the export must be encrypted
@@ -274,7 +304,9 @@ would stop it at night. Tasks do not count. This is in the second slice.
 
 - An agent that is alive but stopped working, or a child that works on after
   its root process ended. The list shows the age of each execution.
-- Where the mark of D12 is kept, and the first value of the limit of D13.
+- The first value of the limit of D13.
+- How the store says that a feature with no children yet is approved to be
+  split, and which states a feature goes through.
 - Triage of a feature, which changes ADR-0018.
 - Shared resources with slots and a time window, waiting for a published
   version, a stable name for who does an item, and the commands of the
@@ -313,12 +345,13 @@ D9, D10 and D12 on the three systems:
 
 1. The issue is never handed out before the native item is done.
 2. Two `next` commands at the same time never return the same item.
-3. When the owner is gone and the checkout is clean, the item is released.
-   With a change in the checkout it waits. This also holds with no daemon.
+3. When the holder is gone and the checkout is clean, the item is put back. With
+   a change in the checkout it goes to `needs_info`. This also holds with no
+   daemon.
 4. With GitHub out of reach, the native item is still handed out.
 5. An export into an empty store gives back the same map.
 6. A saved example from GitLab and one from Jira become valid work items.
-7. A console that continues after its item was released cannot report it.
+7. A console that continues after its item was put back cannot report it.
 8. `next`, stopped before it prints and called again, returns the same item.
 9. A damaged store stops `next` and `ralphy run`, and no label is read.
-10. `ralphy run` and `next` in one joined project never take the same item.
+10. `ralphy run` and `next` in one managed project never take the same item.
