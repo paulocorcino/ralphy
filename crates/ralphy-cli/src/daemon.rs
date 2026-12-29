@@ -20,14 +20,14 @@ use crate::events::config::tokens_in_settings;
 use crate::tray::login_choice::{self, LoginChoice};
 use crate::tray::presence;
 
-mod about;
+pub(crate) mod about;
 pub(crate) mod bearer;
 mod bootstrap;
 mod cloud;
 pub(crate) mod confirm;
 pub(crate) mod describe;
 mod first_start;
-mod locate;
+pub(crate) mod locate;
 mod register;
 pub(crate) mod restart;
 mod setup;

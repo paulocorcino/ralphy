@@ -7,6 +7,7 @@
 //! rather than offering itself an update.
 
 pub(crate) mod apply;
+pub(crate) mod checklist;
 mod hand_over;
 mod handoff;
 mod log;
@@ -53,6 +54,10 @@ pub(crate) struct UpdateArgs {
     #[arg(long, value_name = "PATH", hide = true)]
     pub(crate) apply: Option<PathBuf>,
 
+    /// Print, as one line of JSON, what another computer must know before it updates this one.
+    #[arg(long, hide = true)]
+    pub(crate) checklist: bool,
+
     /// With `--apply`: wait for the daemon with this pid to stop by itself.
     #[arg(long, value_name = "PID", hide = true, requires = "apply")]
     pub(crate) after: Option<u32>,
@@ -69,6 +74,9 @@ fn channel_parser() -> impl TypedValueParser<Value = Channel> {
 
 pub(crate) fn run(args: &UpdateArgs) -> Result<ExitCode> {
     let channel = args.channel;
+    if args.checklist {
+        return checklist::print().map(|()| ExitCode::SUCCESS);
+    }
     if let Some(dest) = &args.apply {
         return hand_over::run(dest, args.after, channel);
     }

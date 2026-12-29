@@ -70,6 +70,11 @@ pub fn under_systemd() -> bool {
     std::env::var_os("INVOCATION_ID").is_some()
 }
 
+/// The bytes this account may still write in `folder`; `None` when the system does not say.
+pub fn free_space_at(folder: &Path) -> Option<u64> {
+    ralphy_machine::volumes::free_at(folder)
+}
+
 /// How loudly the workbench says it. Derived from the *kinds* the gap carries,
 /// never from the version delta: while the project ships candidates there is no
 /// minor-versus-patch signal to read (ADR-0056 §7).
