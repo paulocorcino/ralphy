@@ -4,6 +4,8 @@ Status: accepted (2026-09-08). Amended 2026-09-24: §10, the record and the
 release page are two renderings. Amended 2026-09-28: §11, the ADE can ask
 for the update. Amended 2026-10-14: §12, one command installs, removes and checks.
 Amended 2026-12-17: §12, `uninstall` asks about the store in a terminal.
+Amended 2026-12-29: §11, the update asks for no TOTP code, and it can be the
+first step of an update of all hosts.
 
 Ralphy has users. They run the `v0.1.0-rcNN` pre-releases, which are cut every
 few days while feedback is collected, and the project has no way to tell them a
@@ -341,6 +343,14 @@ and one click would otherwise end every console from any device. A machine
 client that authenticates with a bearer token is refused: the update is an
 operator action, not an automation.
 
+*Amended 2026-12-29:* the button asks for no TOTP code. The code protected
+little: a signed-in session can open a console and run `ralphy update` there,
+and `ralphy host install` never asked for one. The update installs only a
+published release that passed its checksum, so it does not lower the security of
+the daemon, and the other Security operations keep their fresh factor. What
+protects the operator from a click by mistake is the confirmation below. A
+machine client is still refused.
+
 **The confirmation names the cost.** Every ADE console ends when the
 daemon ends, because each one is a child of the daemon's pseudo-terminal. The
 dialog lists the live consoles before the operator confirms. A run started by
@@ -351,6 +361,12 @@ is ahead of its tag (§5), because such a build has nothing to take, and because
 it usually runs from a build directory that `ralphy update` must not overwrite.
 It updates this daemon only. A peer daemon, for example the one in WSL, has its
 own binary and its own button.
+
+*Amended 2026-12-29:* **Update all** in the Hosts dialog updates this computer
+first, through this same hand-over, and then the hosts reached over SSH. The new
+daemon continues the job (ADR-0067, amendment of 2026-12-29, V8 and V9). When
+this daemon cannot update from the ADE, for example under systemd, Update all
+covers the hosts only.
 
 **Under systemd the button is not offered.** When a service's main process
 exits, systemd ends every process left in the unit's cgroup (the default
@@ -629,8 +645,8 @@ terminal the operator sees a failed start and can act on it.
   pin it (`the_update_is_refused_to_a_machine_client`,
   `only_a_build_that_is_behind_and_not_under_systemd_is_offered_the_update`
   in `crates/ralphy-daemon`). Reviewed in the PR.
-- §11 (the hand-over, the rollback and the fresh factor): not checked by code:
-  reviewed in the PR.
+- §11 (the hand-over, the rollback, and no TOTP code since 2026-12-29): not
+  checked by code: reviewed in the PR.
 - §12 (the scripts): checked by `.github/scripts/check-install-sh.sh`, run
   by the `linux-install` and `macos-install` jobs of
   `.github/workflows/release.yml`, and by its `windows-install` job for

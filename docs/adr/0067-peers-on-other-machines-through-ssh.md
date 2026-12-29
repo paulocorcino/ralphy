@@ -6,7 +6,8 @@ facts, then validated the same day by a spike with no code change, against a
 Linux host and a macOS host (see "Spike results"). §13 lists what is still open
 for the implementation. Amended 2026-09-29: the add flow can install Ralphy on
 the host, after the operator allows it (see "Amendment"). Amended 2026-12-20: a
-host whose address changed is found by its local name.
+host whose address changed is found by its local name. Amended 2026-12-29: the
+Hosts dialog shows the version of each host and updates one host or all of them.
 
 Amended by ADR-0079 (proposed: a reattach shows the screen the host daemon keeps, not the last 512 KiB).
 
@@ -223,8 +224,9 @@ never a side effect of removal.
   (ADR-0052), so the WSL distros of a remote Windows host do not appear.
 - **Upgrades are not automatic on the other machine.** A protocol version
   mismatch is diagnosed as it is today, and the operator can install the local
-  version from the add flow (Amendment 2026-09-29); the automatic peer update
-  after an ADE update covers WSL peers only.
+  version from the add flow (Amendment 2026-09-29) or update the host from the
+  Hosts dialog (Amendment 2026-12-29); the automatic peer update after an ADE
+  update covers WSL peers only.
 - **Text in a console is capped.** A session keeps 512 KiB of output
   (`session/manager.rs`); after a long disconnection, the operator sees only
   the end. When ADR-0079 is built, a reattach shows the screen and the last
@@ -1074,3 +1076,111 @@ macOS, and a Windows, Linux or Raspberry Pi host.
 
 §12 gets one row: when the address of a host changes on the local network, the
 group turns grey and comes back by itself, and the work on the host continues.
+
+## Amendment (2026-12-29): the Hosts dialog shows versions and updates hosts
+
+The Hosts dialog does not show which Ralphy a host runs, and nothing in it
+updates a paired host. `ralphy host install` stops with "Nothing was installed"
+when the host speaks the same peer protocol, so a host can stay many releases
+behind: on 2026-12-29 a macOS host ran a build of 2026-12-20 with protocol 7,
+the same as this computer. This amendment changes H3, D3 and D5.
+
+**V1. The version comes from the host's daemon.** The daemon reads
+`GET /api/about` of the peer when the peer connects. Every host already answers
+that route with its version, also a host with an older peer protocol, so the
+handshake and `PEER_PROTOCOL_VERSION` do not change. The daemon keeps the last
+version it read, so the row of a host that is not connected still shows it.
+
+**V2. The row says little.** The version is muted text after the name. A host
+that can be updated has an **Update** button in its row. The button is the only
+sign: there is no badge, no "update available" text and no notification.
+
+| The host's version, against the version this computer would send (D1) | The row |
+| --- | --- |
+| Older | The version and **Update** |
+| The same, or newer | The version |
+| Cannot be compared, for example a build that knows only its commit | The version and **Update**; the confirmation says that the version cannot be compared |
+
+A target with no release archive (D6) has no button.
+
+**V3. The bytes always come from this computer.** D1, D4 and D7 stand, for a
+host with internet access and for one without it. The host never downloads
+Ralphy, so the daemon does not need to know whether a host has internet access.
+When this computer cannot read the release and has no copy of the archive, the
+update fails with that reason and nothing on the host changes. A WSL peer is not
+in this dialog (H1): it keeps its own update (ADR-0056 §11).
+
+**V4. An update is an explicit act.** `ralphy host install <destination>
+--update` replaces a Ralphy of the same peer protocol. Without the option,
+`host install` keeps its rule, because the add flow uses it to make a host
+ready to connect. An older version is never installed: D3 compared the peer
+protocol only, and `--update` compares the version too. The confirmation of the
+ADE is the permission of D5.
+
+**V5. The restart does not stop at a question.** `daemon restart` refuses to
+end open consoles when it has no terminal and no `--yes`, and `host install`
+gives it neither. A host with an open console then has the new binary and still
+runs the old daemon. So the ADE asks first, and the `--update` flow restarts
+with `--yes`. The confirmation names the host and how many consoles and runs it
+has now. The restart ends the consoles; an agent console continues by the rules
+of ADR-0083 when the versions on the host support it. Under systemd it also ends
+a run, because systemd ends every process of the unit. The confirmation asks
+for no TOTP code (ADR-0056 §11, amended 2026-12-29).
+
+**V6. Done means that the new daemon answers.** After the restart, the host
+must answer with the version that was sent. When it does not answer in 60
+seconds, the flow puts `ralphy.old` back, restarts the daemon and reports the
+failure. A host whose SSH connection is lost in that time is reported as "not
+confirmed", and the daemon reads its version when it connects again.
+
+**V7. The daemon owns the work, not the page.** An update is a job of the
+daemon that serves the ADE. The job keeps its list, the state of each host and
+the reason of each failure in the store. The page only shows it: the operator
+can close the page and open it on another device, and sees the same job. One
+job runs at a time.
+
+**V8. Update all has one order.** The dialog offers **Update all** when more
+than one computer can be updated, and this computer counts as one. The
+confirmation lists them with their consoles and runs. Then:
+
+1. **This computer first**, when it is behind and can update from the ADE
+   (ADR-0056 §11). A host receives the version of this computer, so the other
+   order would give every host the old version. The new daemon reads the job
+   from the store and continues it. When the update rolled back, the job stops
+   there and no host changes.
+2. **Then one host at a time.** The next host starts only after V6 ended for the
+   one before it. A failure is recorded and the job goes on with the next host.
+3. **A host that is not reachable is skipped**, with the reason. The job does
+   not wait for it and does not update it later: the operator selects Update
+   again. A host whose version cannot be compared (V2) is not in Update all.
+
+The operator can stop the job. It then ends after the host in progress, because
+an update stopped half-way could leave the host without a daemon.
+
+**V9. A job survives a restart of the daemon.** The child that updates a host
+is not killed with the daemon. After a start, the daemon waits until the
+recorded child has ended, reads the version of that host, and starts its update
+once more only when the version is still the old one. Then the job goes on. This
+is not an unattended update: the operator asked for each computer on the list.
+
+**V10. The update finds a host by its name too.** A7 says that every `ssh` to a
+host uses the two addresses. `host check` and `host install` try the saved
+address only: on 2026-12-29 `host check` failed with a timeout for a host whose
+tunnel was up by its local name. Both use the rule of A7.
+
+**Rejected.**
+
+- *The host runs `ralphy update` itself.* It needs internet access on the host,
+  and it can install a version other than the one this computer runs.
+- *All hosts at the same time.* One bad release would stop every host
+  together.
+- *An update with no request from the operator.* ADR-0056 §9 stands.
+
+**Not measured yet.** The implementation must check these before it relies on
+them: that `/api/about` answers through the tunnel for a host with an older peer
+protocol; the return to `ralphy.old` on Windows, Linux and macOS; and whether 60
+seconds is enough for a slow host.
+
+**Compliance.** Not checked by code until the implementation adds its tests:
+an older version is never sent, Update all starts with this computer, and a job
+continues after a restart of the daemon. Reviewed in the PR.
