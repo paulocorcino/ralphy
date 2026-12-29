@@ -30,6 +30,10 @@ use ralphy_release::{standing, Build, Channel, Release, Standing};
 use staged::Staged;
 
 #[derive(Args, Debug)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each bool is one independent flag of `ralphy update`, not a state"
+)]
 pub(crate) struct UpdateArgs {
     /// Only show what is published; change nothing.
     #[arg(long)]

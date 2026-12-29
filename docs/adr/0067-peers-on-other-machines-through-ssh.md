@@ -1167,7 +1167,13 @@ Work and presence are known only to the daemon that runs, which can be old. The
 prepared binary asks it through the routes that it already has. A fact that the
 old daemon does not give is "not known", never "good": on a line that asks, the
 operator reads "not known" in the confirmation. The prepared binary reads the
-other facts itself, and on a line that blocks, "not known" blocks.
+other facts itself, and on a line that blocks, "not known" blocks. One line is
+different: when the two versions cannot be compared, the operator is asked,
+because they can know which one is newer.
+
+A console has work when the turn of its agent did not end: the agent works, or
+it waits for an answer. A console that does not say what it does, such as a
+shell, is "not known".
 
 **V6. The version is the one of this computer, and it sends the binary.** D1, D4
 and D7 stand: this computer sends its own binary to a host with the same target,

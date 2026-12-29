@@ -24,6 +24,7 @@ mod probe;
 mod report;
 mod shell;
 mod ssh;
+mod update_rule;
 
 use consent::Consent;
 use password::Password;
