@@ -2,6 +2,9 @@
 
 Status: accepted.
 
+Amended by ADR-0112 (proposed: in a project that joined the store of work items, a blocker closed
+by hand without a proof is not satisfied).
+
 _Renumbered from 0002 to 0045 (#293): the number 0002 had accidentally collided
 with the core/adapter-boundary ADR, which is the canonical 0002. The decision is
 unchanged; only the identifier moved._
