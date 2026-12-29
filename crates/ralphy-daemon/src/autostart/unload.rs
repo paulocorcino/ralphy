@@ -7,14 +7,17 @@ use anyhow::Result;
 
 /// launchd kills an agent that does not end after 20 s (`ExitTimeOut` in launchd.plist(5)).
 #[cfg(target_os = "macos")]
-pub(super) const LIMIT: Duration = Duration::from_secs(30);
+const LIMIT: Duration = Duration::from_secs(30);
 const PAUSE: Duration = Duration::from_millis(50);
 
+/// Wait until launchd has unloaded the agent of the daemon.
+#[cfg(target_os = "macos")]
+pub fn wait_for_unload() -> Result<()> {
+    wait_until_gone(LIMIT, || super::status().map(|status| status.registered))
+}
+
 /// Wait until `loaded` says no.
-pub(super) fn wait_until_gone(
-    limit: Duration,
-    mut loaded: impl FnMut() -> Result<bool>,
-) -> Result<()> {
+fn wait_until_gone(limit: Duration, mut loaded: impl FnMut() -> Result<bool>) -> Result<()> {
     let start = Instant::now();
     while loaded()? {
         anyhow::ensure!(

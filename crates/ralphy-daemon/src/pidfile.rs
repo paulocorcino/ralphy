@@ -81,19 +81,25 @@ pub fn lock_path_in(dir: &Path) -> PathBuf {
 /// held while the returned file is open. The OS releases it when the process
 /// ends, so a crash leaves no stale lock.
 pub fn own_store(dir: &Path) -> Result<std::fs::File> {
-    std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
-    let path = lock_path_in(dir);
+    exclusive(&lock_path_in(dir))?
+        .with_context(|| format!("another daemon already runs on the store {}", dir.display()))
+}
+
+/// An exclusive lock on the file at `path`, held while the returned file is open; `None` when
+/// another process holds it.
+pub(crate) fn exclusive(path: &Path) -> Result<Option<std::fs::File>> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
+    }
     let file = std::fs::OpenOptions::new()
         .create(true)
         .truncate(false)
         .write(true)
-        .open(&path)
+        .open(path)
         .with_context(|| format!("opening {}", path.display()))?;
     match file.try_lock() {
-        Ok(()) => Ok(file),
-        Err(std::fs::TryLockError::WouldBlock) => {
-            anyhow::bail!("another daemon already runs on the store {}", dir.display())
-        }
+        Ok(()) => Ok(Some(file)),
+        Err(std::fs::TryLockError::WouldBlock) => Ok(None),
         Err(std::fs::TryLockError::Error(e)) => {
             Err(e).with_context(|| format!("locking {}", path.display()))
         }

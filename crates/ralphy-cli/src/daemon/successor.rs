@@ -1,6 +1,7 @@
 //! The daemon that an update ends, and the one it starts in its place (ADR-0056 §13).
 
 use std::cell::RefCell;
+use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::process::Child;
 
@@ -15,6 +16,7 @@ use super::{about, describe, locate, start, stop};
 pub(crate) struct Successor {
     store: PathBuf,
     port: u16,
+    address: SocketAddr,
     args: Vec<String>,
     /// The systemd unit ran the daemon, so it runs the next one too.
     by_unit: bool,
@@ -57,9 +59,11 @@ pub(crate) fn register(program: &Path) -> Result<()> {
 impl Successor {
     /// Read while the old daemon still runs: its stop clears what this reads.
     pub(crate) fn of(store: &Path) -> Successor {
+        let port = locate::daemon_port(store);
         Successor {
             store: store.to_path_buf(),
-            port: locate::daemon_port(store),
+            port,
+            address: locate::daemon_address(store, port),
             args: restart::effective(&ralphy_daemon::pidfile::read_args_in(store)),
             by_unit: unit_runs(store),
             started: RefCell::new(None),
@@ -68,7 +72,7 @@ impl Successor {
 
     /// End the daemon through its owner, and wait until its port is free.
     pub(crate) fn stop(&self) -> Result<()> {
-        stop::stop_through_owner(&self.store)?;
+        let stopped = stop::stop_through_owner(&self.store);
         if self.by_unit {
             // A daemon that failed at its start is not the recorded one: systemd still starts
             // it again, or refuses any start after five of them.
@@ -80,11 +84,17 @@ impl Successor {
             }
         }
         self.end_started();
-        if !restart::wait_for_port(self.port) {
+        stopped?;
+        if !restart::wait_for_port(self.address) {
             // Another account can hold it: this daemon then serves only its socket.
             tracing::warn!(port = self.port, "the port of the daemon is still in use");
         }
         Ok(())
+    }
+
+    /// Whether a daemon of the store runs, also one that does not answer.
+    pub(crate) fn runs(&self) -> bool {
+        describe::own_daemon_alive(&self.store)
     }
 
     /// Whether the daemon that this process started ended. One that a service manager started

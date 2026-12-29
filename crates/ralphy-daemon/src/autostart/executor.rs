@@ -302,8 +302,7 @@ pub fn launchd_reload_needed(on_disk: Option<&str>, wanted: &str, loaded: bool) 
 #[cfg(target_os = "macos")]
 fn unload(spec: &AutostartSpec) -> Result<()> {
     run_argv(&render_uninstall(Platform::Launchd, spec), true)?;
-    let query = render_query(Platform::Launchd, spec);
-    super::unload::wait_until_gone(super::unload::LIMIT, || argv_succeeds(&query))
+    super::unload::wait_for_unload()
 }
 
 #[cfg(target_os = "macos")]

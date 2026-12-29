@@ -117,6 +117,7 @@ pub(crate) fn effective(args: &[String]) -> Vec<String> {
 /// daemon is first asked to stop cleanly, so it saves its consoles' screens.
 pub(crate) fn stop(store: &Path) -> Result<bool> {
     let port = super::locate::daemon_port(store);
+    let address = super::locate::daemon_address(store, port);
     stop_recorded(
         store,
         EXIT_TIMEOUT,
@@ -125,7 +126,7 @@ pub(crate) fn stop(store: &Path) -> Result<bool> {
         |pid| {
             super::stop::ask_then_kill(
                 pid,
-                || super::stop::ask_clean_stop(port),
+                || super::stop::ask_clean_stop(address),
                 ralphy_proc_util::pid::pid_is_alive,
                 super::stop::CLEAN_STOP_WAIT,
                 kill_daemon,
@@ -150,10 +151,12 @@ fn kill_daemon(pid: u32) {
 /// code 15 to 50 ms before its listener is released, and longer for a daemon
 /// with many consoles; the new daemon then failed with os error 10048.
 fn stop_and_free_port(store: &Path, port: u16) -> Result<bool> {
+    // The stop clears what tells the address.
+    let address = super::locate::daemon_address(store, port);
     if !stop(store)? {
         return Ok(false);
     }
-    if !wait_for_port(port) {
+    if !wait_for_port(address) {
         bail!(
             "port {port} was still in use {}s after the old daemon exited",
             EXIT_TIMEOUT.as_secs()
@@ -162,14 +165,14 @@ fn stop_and_free_port(store: &Path, port: u16) -> Result<bool> {
     Ok(true)
 }
 
-/// Whether `port` can be bound before [`EXIT_TIMEOUT`] ends.
-pub(super) fn wait_for_port(port: u16) -> bool {
-    started(|| port_is_free(port), EXIT_TIMEOUT, POLL_PORT)
+/// Whether `address` can be bound before [`EXIT_TIMEOUT`] ends.
+pub(super) fn wait_for_port(address: std::net::SocketAddr) -> bool {
+    started(|| port_is_free(address), EXIT_TIMEOUT, POLL_PORT)
 }
 
-/// Whether a listener can be bound on `port` of the loopback address now.
-fn port_is_free(port: u16) -> bool {
-    std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).is_ok()
+/// Whether a listener can be bound on `address` now.
+fn port_is_free(address: std::net::SocketAddr) -> bool {
+    std::net::TcpListener::bind(address).is_ok()
 }
 
 /// End whatever `daemon.pid` names, if it is alive *and* provably the daemon.

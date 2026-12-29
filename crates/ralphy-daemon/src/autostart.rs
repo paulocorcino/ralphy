@@ -45,6 +45,8 @@ pub use executor::{
 };
 pub use login_plan::{login_plan, LoginEntry, LoginFacts, LoginPlan, LoginSystem};
 pub use tray_entries::{tray_shortcut, TRAY_LOG_NAME, TRAY_SHORTCUT_NAME};
+#[cfg(target_os = "macos")]
+pub use unload::wait_for_unload;
 
 /// Which autostart backend to render for. Explicit (not `#[cfg]`) so every
 /// output is testable from any host; only the executor binds this to the

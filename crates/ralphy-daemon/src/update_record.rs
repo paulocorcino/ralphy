@@ -88,6 +88,13 @@ impl UpdateRecord {
     }
 }
 
+/// Take the update of `store` for this process, held while the returned file is open. Two
+/// updates at once can leave no binary.
+pub fn own_update(store: &Path) -> Result<std::fs::File> {
+    crate::pidfile::exclusive(&store.join("update.lock"))?
+        .context("another update of this computer is running")
+}
+
 fn path_in(store: &Path) -> PathBuf {
     store.join("update-record.json")
 }
@@ -124,6 +131,12 @@ pub fn in_progress_in(store: &Path) -> bool {
     }
 }
 
+/// Whether the last update of `store` gave the old binary back.
+pub fn went_back_in(store: &Path) -> bool {
+    let result = read_in(store).ok().flatten().and_then(|r| r.result);
+    result.is_some_and(|result| !result.healthy)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -140,6 +153,16 @@ mod tests {
             in_place: false,
             result,
         }
+    }
+
+    #[test]
+    fn one_process_at_a_time_updates_a_store() {
+        let store = tempfile::tempdir().expect("a store");
+        let first = own_update(store.path()).expect("the first update");
+        let second = own_update(store.path()).expect_err("a second one is refused");
+        assert!(second.to_string().contains("another update"), "{second}");
+        drop(first);
+        own_update(store.path()).expect("the store is free again");
     }
 
     #[test]
@@ -163,6 +186,14 @@ mod tests {
             let record = record(writer, result);
             record.write_in(store.path()).expect("the record");
             assert_eq!(in_progress_in(store.path()), want, "{record:?}");
+            assert!(!went_back_in(store.path()), "{record:?}");
         }
+        let back = UpdateResult {
+            healthy: false,
+            why: None,
+        };
+        let back = record(Writer::this_process(), Some(back));
+        back.write_in(store.path()).expect("the record");
+        assert!(went_back_in(store.path()));
     }
 }

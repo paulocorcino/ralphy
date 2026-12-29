@@ -3,7 +3,7 @@
 //! changes the access token. Both run over SSH, so neither reads stdin.
 
 use std::io::Write;
-use std::net::{Ipv4Addr, SocketAddr, TcpStream};
+use std::net::TcpStream;
 use std::path::Path;
 use std::time::Duration;
 
@@ -72,8 +72,8 @@ pub(crate) fn own_daemon_alive(dir: &Path) -> bool {
     }
 }
 
-fn tcp_answers(port: u16) -> bool {
-    let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
+fn tcp_answers(dir: &Path, port: u16) -> bool {
+    let addr = super::locate::daemon_address(dir, port);
     TcpStream::connect_timeout(&addr, Duration::from_millis(500)).is_ok()
 }
 
@@ -83,7 +83,7 @@ pub(crate) fn answers(dir: &Path, port: u16) -> bool {
     liveness(
         probe_socket(dir).map(|s| s.answers),
         || false,
-        || tcp_answers(port),
+        || tcp_answers(dir, port),
     )
 }
 
@@ -104,7 +104,7 @@ pub(crate) fn describe(dir: &Path, with_token: bool, out: &mut impl Write) -> Re
     let running = liveness(
         socket_answers,
         || own_daemon_alive(dir),
-        || tcp_answers(port),
+        || tcp_answers(dir, port),
     );
     let socket = socket
         .filter(|s| s.answers)

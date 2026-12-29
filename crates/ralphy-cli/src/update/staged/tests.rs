@@ -41,3 +41,12 @@ fn a_follower_ends_at_its_step_at_a_result_or_with_the_update() {
     let end = reached(&record(true, None, ended), Until::TheResult).expect("the end");
     end.expect_err("nobody writes the result any more");
 }
+
+#[test]
+fn an_update_is_refused_while_another_one_runs() {
+    let store = tempfile::tempdir().expect("a store");
+    refuse_a_second(store.path()).expect("no update yet");
+    let running = record(false, None, Writer::this_process());
+    running.write_in(store.path()).expect("the record");
+    refuse_a_second(store.path()).expect_err("one at a time");
+}

@@ -7,6 +7,7 @@
 //! `restart::stop`, which proves the pid is the daemon first, then asks it to
 //! stop cleanly and kills it only when it has not exited 10 s later.
 
+use std::net::SocketAddr;
 use std::path::Path;
 use std::time::Duration;
 
@@ -55,6 +56,7 @@ struct Effects<'a> {
     run: &'a dyn Fn(&[String]) -> Result<()>,
     /// The uid of the `gui/<uid>` launchd domain of this account.
     uid: &'a dyn Fn() -> Result<String>,
+    wait_for_unload: &'a dyn Fn() -> Result<()>,
     /// End the recorded daemon; whether one was running.
     kill_recorded: &'a dyn Fn() -> Result<bool>,
 }
@@ -101,6 +103,7 @@ fn stop_by(route: Route, fx: &Effects<'_>) -> Result<Stopped> {
 
 fn bootout(fx: &Effects<'_>) -> Result<Stopped> {
     (fx.run)(&bootout_argv(&(fx.uid)()?))?;
+    (fx.wait_for_unload)()?;
     Ok(Stopped::Manager(LAUNCHD_LABEL))
 }
 
@@ -137,6 +140,7 @@ pub(crate) fn stop_through_owner(store: &Path) -> Result<Stopped> {
         &Effects {
             run: &service::run_command,
             uid: &service::current_uid,
+            wait_for_unload: &service::wait_for_unload,
             kill_recorded: &|| super::restart::stop(store),
         },
     )
@@ -190,9 +194,9 @@ pub(super) fn ask_then_kill(
     }
 }
 
-/// `POST /api/daemon/stop` on the daemon at `port`; whether it accepted.
-pub(super) fn ask_clean_stop(port: u16) -> bool {
-    match post_clean_stop(port) {
+/// `POST /api/daemon/stop` on the daemon at `address`; whether it accepted.
+pub(super) fn ask_clean_stop(address: SocketAddr) -> bool {
+    match post_clean_stop(address) {
         Ok(accepted) => accepted,
         Err(e) => {
             tracing::debug!(error = %format!("{e:#}"), "the daemon did not accept the stop");
@@ -201,14 +205,14 @@ pub(super) fn ask_clean_stop(port: u16) -> bool {
     }
 }
 
-fn post_clean_stop(port: u16) -> Result<bool> {
+fn post_clean_stop(address: SocketAddr) -> Result<bool> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(ASK_TIMEOUT))
         .proxy(None)
         .http_status_as_error(false)
         .build()
         .into();
-    let url = format!("http://127.0.0.1:{port}/api/daemon/stop");
+    let url = format!("http://{address}/api/daemon/stop");
     let (resp, bearer) = super::bearer::ask(|bearer| {
         let sent = bearer.on(agent.post(&url)).send_empty();
         sent.context("asking the daemon to stop")
