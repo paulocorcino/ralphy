@@ -2,7 +2,7 @@
 
 use ralphy_containers::{EngineKind, EngineSearch, Limits, Place, Programs, TunnelCommand};
 use ralphy_daemon::auth::AuthState;
-use serde_json::json;
+use serde_json::{json, Value};
 
 use crate::lost::Outage;
 use crate::{Daemon, Fake, DAEMON_ID};
@@ -99,8 +99,15 @@ async fn the_local_route_answers_engines_and_containers() {
     let podman = TunnelCommand::new("podman", [""; 0]);
     let programs = Programs::default().with(EngineKind::Podman, podman);
     let daemon = Daemon::searching(search.with_programs(programs), AuthState::localhost());
-    let (_, reply) = daemon.get("/api/containers?local=1", None).await;
+    let (_, mut reply) = daemon.get("/api/containers?local=1", None).await;
     assert!(!reply.to_string().contains("forbidden"), "{reply}");
+    // The shared file has the value of Windows and Linux.
+    let engines = reply.pointer_mut("/daemons/0/engines");
+    let engines = engines.and_then(Value::as_array_mut).expect("the engines");
+    for engine in engines.iter_mut().filter(|e| e["kind"] == "docker-linux") {
+        assert_eq!(engine["experimental"], cfg!(target_os = "macos"));
+        engine["experimental"] = json!(false);
+    }
     crate::golden::check("api-containers", reply, &[]);
 }
 
