@@ -136,6 +136,29 @@ pub(super) fn put_in_place<S: HostShell>(s: &mut Session<'_, S>, wait: &dyn Fn()
     )))
 }
 
+/// Wait while the last update of the host runs. An error says why it went back. With no record
+/// to read, the version of the host is the answer.
+pub(super) fn wait_for_the_end<S: HostShell>(
+    s: &mut Session<'_, S>,
+    wait: &dyn Fn(),
+) -> Result<()> {
+    for _ in 0..ASKS {
+        let last = match last_update(s) {
+            Ok(last) => last,
+            Err(e) => {
+                tracing::debug!(error = %format!("{e:#}"), "the host has no part file to ask");
+                return Ok(());
+            }
+        };
+        match last.map(|update| update.result) {
+            Some(None) => wait(),
+            Some(Some(result)) if !result.healthy => bail!("{}", result.why.unwrap_or_default()),
+            Some(Some(_)) | None => return Ok(()),
+        }
+    }
+    bail!("the update of {} did not end", s.dest)
+}
+
 fn last_update<S: HostShell>(s: &mut Session<'_, S>) -> Result<Option<UpdateRecord>> {
     json_of(&s.run(&HostOp::Part(PartOp::LastUpdate), b"")?)
 }

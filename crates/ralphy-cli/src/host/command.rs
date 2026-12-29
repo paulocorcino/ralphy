@@ -13,6 +13,8 @@ pub(crate) enum UpdateStep {
     Finish,
     /// Remove what `prepare` sent, when they did not agree.
     Discard,
+    /// Print how a `finish` ended whose output was lost.
+    Outcome,
 }
 
 #[derive(Subcommand)]

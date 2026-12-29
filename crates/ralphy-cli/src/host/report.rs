@@ -197,6 +197,14 @@ impl<W: Write> Report<W> {
         }))
     }
 
+    /// From here on the host can have the new version, even when this command ends.
+    pub(crate) fn changing(&mut self, host: &str) -> Result<()> {
+        if self.json {
+            self.event(&json!({"event": "changing"}))?;
+        }
+        self.note(&format!("Changing Ralphy on {host}."))
+    }
+
     /// The host has `version`, and its update ended well. Text mode said it in a note.
     pub(crate) fn updated(&mut self, version: &str) -> Result<()> {
         if self.json {

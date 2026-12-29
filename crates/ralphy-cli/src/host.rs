@@ -164,6 +164,7 @@ fn update_step(step: Option<command::UpdateStep>, agreed: Option<&str>) -> Resul
         None => update::Step::Whole,
         Some(command::UpdateStep::Prepare) => update::Step::Prepare,
         Some(command::UpdateStep::Discard) => update::Step::Discard,
+        Some(command::UpdateStep::Outcome) => update::Step::Outcome,
         Some(command::UpdateStep::Finish) => {
             let facts = agreed.context("--step finish needs --agreed")?;
             let facts = serde_json::from_str(facts).context("reading --agreed")?;

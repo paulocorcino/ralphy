@@ -78,11 +78,15 @@ fn no_update() -> HostOutput {
 
 fn update_of(pid: u32, healthy: bool) -> HostOutput {
     let why = (!healthy).then_some("the new daemon did not answer");
+    update_with(pid, &serde_json::json!({"healthy": healthy, "why": why}))
+}
+
+fn update_with(pid: u32, result: &serde_json::Value) -> HostOutput {
     json(&serde_json::json!({
         "expected": "v0.1.0-rc.30",
         "before": {"program": null, "args": [], "autostart": false},
         "writer": {"pid": pid, "started": 1},
-        "result": {"healthy": healthy, "why": why},
+        "result": result,
     }))
 }
 
@@ -294,4 +298,29 @@ fn the_question_is_between_two_commands_and_the_part_file_waits() {
         (false, false),
         "nobody agreed to a second run"
     );
+}
+
+/// A restart of the daemon of this computer ends the command that changes a host.
+#[test]
+fn a_change_whose_command_is_gone_is_read_from_the_host() {
+    let read = |installed: &str, last: Vec<HostOutput>| {
+        let mut fake = host(installed, &[]);
+        for last in last {
+            fake = fake.answer("--last", last);
+        }
+        let mut printed = Report::json(Vec::new());
+        let result = run_step(&Step::Outcome, &mut fake, &Ok(String::new()), &mut printed);
+        assert_eq!(fake.index_of("--take-place"), None);
+        assert!(fake.index_of("rm -f").is_some());
+        result.map_err(|e| format!("{e:#}"))
+    };
+    let running = || update_with(1, &serde_json::Value::Null);
+    let ended = |healthy| update_of(1, healthy);
+    let no_part = out(127, "", "not found");
+    assert_eq!(read("v0.1.0-rc.30", vec![running(), ended(true)]), Ok(()));
+    assert_eq!(read("v0.1.0-rc.30", vec![no_part]), Ok(()));
+    let back = read("v0.1.0-rc.29", vec![running(), ended(false)]);
+    assert_eq!(back, Err("the new daemon did not answer".to_owned()));
+    let never = read("v0.1.0-rc.29", vec![no_update()]).expect_err("it never started");
+    assert!(never.contains("did not start"), "{never}");
 }

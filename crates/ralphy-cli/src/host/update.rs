@@ -37,6 +37,8 @@ pub(crate) enum Step {
     Finish(Box<Checklist>),
     /// The operator said no.
     Discard,
+    /// Only read how the change ended: the command that made it is gone.
+    Outcome,
 }
 
 pub(crate) fn update(
@@ -51,9 +53,13 @@ pub(crate) fn update(
 ) -> Result<()> {
     let mut s = sign_in(shell, local, destination, out)?;
     let dest = s.dest;
-    if matches!(step, Step::Discard) {
-        send::discard(&mut s);
-        return Ok(());
+    match step {
+        Step::Discard => {
+            send::discard(&mut s);
+            return Ok(());
+        }
+        Step::Outcome => return outcome(&mut s, local, (outside, out)),
+        Step::Whole | Step::Prepare | Step::Finish(_) => {}
     }
     let change = change_for(&mut s, local);
     if matches!((step, &change), (Step::Finish(_), Ok(None) | Err(_))) {
@@ -73,7 +79,9 @@ pub(crate) fn update(
             return out.decision(&decision, &seen);
         }
         Step::Finish(agreed) => hand_over(&mut s, &change, Some(agreed), (outside, out)),
-        Step::Whole | Step::Discard => whole(&mut s, &change, (fetch, outside), out),
+        Step::Whole | Step::Discard | Step::Outcome => {
+            whole(&mut s, &change, (fetch, outside), out)
+        }
     };
     send::discard(&mut s);
     let facts = changed?;
@@ -85,6 +93,25 @@ pub(crate) fn update(
     }
     out.note(&format!("{dest} now has Ralphy {}.", change.offer.version))?;
     out.updated(&change.offer.version)
+}
+
+/// How the change of a command that is gone ended. It changes nothing but the part file.
+fn outcome<S: HostShell>(
+    s: &mut Session<'_, S>,
+    local: &Local<'_>,
+    (outside, out): (&Outside<'_>, &mut Report<impl Write>),
+) -> Result<()> {
+    let ended = send::wait_for_the_end(s, outside.wait);
+    let left = ended.and_then(|()| change_for(s, local));
+    send::discard(s);
+    match left? {
+        None => out.updated(&local.build.raw),
+        Some(change) => bail!(
+            "the update of {} did not start: it still has Ralphy {}",
+            change.dest,
+            change.from
+        ),
+    }
 }
 
 /// What an update changes on `dest`.
@@ -188,7 +215,7 @@ fn hand_over<S: HostShell>(
             change.dest
         );
     }
-    out.note(&format!("Changing Ralphy on {}.", change.dest))?;
+    out.changing(&change.dest)?;
     send::put_in_place(s, outside.wait)?;
     Ok(now)
 }
