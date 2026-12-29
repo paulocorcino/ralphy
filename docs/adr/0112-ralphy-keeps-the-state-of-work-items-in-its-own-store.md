@@ -53,8 +53,8 @@ to know it is finished. Each item has one source at a time: a service, or
 Ralphy itself (a **native** item). One project may hold both kinds.
 
 - An item has one of three roles, computed and never stored. A **feature** is
-  durable and has durable children, or is approved to be split; it groups and
-  is never executed. An **issue** is durable and has no durable child; it is
+  durable and has durable children, or is approved to `split` (D8); it groups
+  and is never executed. An **issue** is durable and has no durable child; it is
   executed and its gate is the proof. A **task** is temporary and has a parent
   (D10). An issue may be native, with no issue on any service.
 - A feature may sit inside a feature, because some services have a level above
@@ -163,8 +163,18 @@ operator's own account.
 approval of its parent issue (D10). An approval is the operator's yes to one
 exact text: the title, the body and the acceptance criteria, stored with the
 item. If that text changes, the approval ends and the item goes to `triage`. A
-criterion ticked by Ralphy is not a change. The queue label is enough as an
-approval; a project may ask for a click in Ralphy instead.
+criterion ticked by Ralphy is not a change.
+
+- An approval says what it is for: `execute` or `split`. An item approved to
+  `split` is a feature, also before it has children, so no agent gets the whole
+  of it as one piece of work.
+- A feature in `queued` is never handed out by `next`. Its issues are, each with
+  its own approval.
+- The queue label is an approval to `execute`. An approval to `split` is given
+  in Ralphy. An item with the queue label and durable children is a feature all
+  the same (D1). One with the label and no children is an issue: Ralphy cannot
+  know that it was meant to be split.
+- A project may ask for a click in Ralphy instead of the label.
 
 **D9. Ready is computed and a claim is an open execution.** No field stores
 "ready", "blocked" or "running".
@@ -217,7 +227,9 @@ evidence that the operator confirms. Agent work without code ends with a report
 that the operator confirms, or the coordinator, when the project allows it. A
 pull request closed without a merge, and a commit that a rebase or a squash
 removed, send the item to `needs_info`. An issue closed by hand without any of
-these is shown as closed without proof, and satisfies no dependent item.
+these is shown as closed without proof, and satisfies no dependent item. A
+feature is `done` when each durable child is `done` or `dropped` and the
+operator accepts it.
 
 **D12. A project becomes managed by a choice of the operator.** Any other
 project works as today: the label is its queue. In a managed project,
@@ -305,8 +317,6 @@ would stop it at night. Tasks do not count. This is in the second slice.
 - An agent that is alive but stopped working, or a child that works on after
   its root process ended. The list shows the age of each execution.
 - The first value of the limit of D13.
-- How the store says that a feature with no children yet is approved to be
-  split, and which states a feature goes through.
 - Triage of a feature, which changes ADR-0018.
 - Shared resources with slots and a time window, waiting for a published
   version, a stable name for who does an item, and the commands of the
@@ -328,7 +338,9 @@ would stop it at night. Tasks do not count. This is in the second slice.
 - D6: to be checked by one function that every write to a service passes, with
   the forge ratchet on the calls that go around it.
 - D7: not checked by code: a boundary between projects has no static form.
-- D8: not checked by code: an agent has the operator's rights.
+- D8: the purpose is to be checked by a type, an `enum` with two values. That
+  the yes comes from the operator is not checked by code: an agent has the same
+  rights.
 - D9: to be checked by the schema: no column for ready, blocked or running,
   and one open execution per item as a unique index.
 - D10: to be checked by the schema: a task has a parent and no
