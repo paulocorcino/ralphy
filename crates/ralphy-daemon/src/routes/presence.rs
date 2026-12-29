@@ -36,6 +36,8 @@ pub(crate) enum Push {
     Logins,
     /// The first-run setup ended (`finish` or `dismiss`).
     Setup,
+    /// The update job of hosts changed (`update_job`).
+    Updates,
 }
 
 impl Push {
@@ -47,13 +49,19 @@ impl Push {
             Push::Attention => "attention.dirty",
             Push::Logins => "logins.dirty",
             Push::Setup => "setup.dirty",
+            Push::Updates => "updates.dirty",
         }
     }
 
     pub(crate) fn payload(&self) -> serde_json::Value {
         match self {
             Push::Desk { tab } => serde_json::json!({ "tab": tab }),
-            Push::Repos | Push::Peers | Push::Attention | Push::Logins | Push::Setup => {
+            Push::Repos
+            | Push::Peers
+            | Push::Attention
+            | Push::Logins
+            | Push::Setup
+            | Push::Updates => {
                 serde_json::json!({})
             }
         }
@@ -61,7 +69,7 @@ impl Push {
 
     /// Every push once: what a receiver that lagged sends, because a read
     /// again is harmless and a lost push is not.
-    pub(crate) fn all() -> [Push; 6] {
+    pub(crate) fn all() -> [Push; 7] {
         [
             Push::Desk { tab: None },
             Push::Repos,
@@ -69,6 +77,7 @@ impl Push {
             Push::Attention,
             Push::Logins,
             Push::Setup,
+            Push::Updates,
         ]
     }
 }
@@ -215,6 +224,7 @@ pub(crate) fn presence_routes(s: &RouterShared) -> Router {
         repo_facts: Arc::clone(&s.repo_facts),
         cloud_storage: s.cloud_storage.clone(),
         cloud_now: s.cloud_now.clone(),
+        host_updates: Arc::clone(&s.host_updates),
         machine: Arc::clone(&s.machine),
         containers: Arc::clone(&s.containers),
         auth: Arc::clone(&s.auth),
@@ -254,6 +264,7 @@ struct PageShared {
     repo_facts: Arc<crate::repo_facts::RepoFactsFlight>,
     cloud_storage: Option<Arc<dyn ralphy_cloud_storage::CloudStorage>>,
     cloud_now: crate::peer::cloud_sender::SendNow,
+    host_updates: Arc<crate::update_job::UpdateJobs>,
     machine: Arc<crate::machine::Machine>,
     containers: Arc<crate::containers::Containers>,
     auth: Arc<crate::auth::AuthState>,
@@ -286,6 +297,7 @@ impl PageShared {
                 repo_facts: Arc::clone(&self.repo_facts),
                 cloud_storage: self.cloud_storage.clone(),
                 cloud_now: self.cloud_now.clone(),
+                host_updates: Arc::clone(&self.host_updates),
                 machine: Arc::clone(&self.machine),
                 containers: Arc::clone(&self.containers),
             },

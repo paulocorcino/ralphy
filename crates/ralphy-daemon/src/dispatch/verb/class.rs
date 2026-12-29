@@ -82,7 +82,8 @@ impl Verb {
             | Verb::RunStop
             | Verb::ProjectRemove
             | Verb::ProjectAdd
-            | Verb::HostTrust => EffectClass::Mutate,
+            | Verb::HostTrust
+            | Verb::HostUpdateStop => EffectClass::Mutate,
             Verb::FileWrite
             | Verb::FileCreate
             | Verb::FileRename
@@ -99,7 +100,8 @@ impl Verb {
             | Verb::HostCheck
             | Verb::HostAdd
             | Verb::HostInstall
-            | Verb::HostRemove => EffectClass::Spawn,
+            | Verb::HostRemove
+            | Verb::HostUpdate => EffectClass::Spawn,
             Verb::Engine(_) => EffectClass::Engine,
         }
     }

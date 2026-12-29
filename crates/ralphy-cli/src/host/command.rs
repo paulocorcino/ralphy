@@ -2,7 +2,20 @@
 
 use std::path::PathBuf;
 
-use clap::Subcommand;
+use clap::{Subcommand, ValueEnum};
+
+/// The parts of `ralphy host update`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub(crate) enum UpdateStep {
+    /// Send the new version, and print what the operator must agree to.
+    Prepare,
+    /// Change the version, after they agreed.
+    Finish,
+    /// Remove what `prepare` sent, when they did not agree.
+    Discard,
+    /// Print how a `finish` ended whose output was lost.
+    Outcome,
+}
 
 #[derive(Subcommand)]
 pub(crate) enum HostCommand {
@@ -90,6 +103,13 @@ pub(crate) enum HostCommand {
         /// consoles open there.
         #[arg(long)]
         yes: bool,
+        /// Do one part of the update only. The update job of the daemon runs them.
+        #[arg(long, hide = true, requires = "json")]
+        step: Option<UpdateStep>,
+        /// With `--step finish`: the facts of the question that the operator agreed to, as
+        /// `--step prepare` printed them.
+        #[arg(long, hide = true, value_name = "JSON", requires = "step")]
+        agreed: Option<String>,
         /// Print progress as one JSON object per line.
         #[arg(long, hide = true)]
         json: bool,

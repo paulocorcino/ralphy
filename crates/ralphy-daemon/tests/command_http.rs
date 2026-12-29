@@ -16,7 +16,6 @@ use std::time::{Duration, Instant};
 use axum::body::Body;
 use axum::http::{header, Request, StatusCode};
 use ralphy_daemon::auth::AuthState;
-use ralphy_daemon::epoch::SessionEpoch;
 use ralphy_daemon::protocol::{self, Command, Frame};
 use ralphy_daemon::{registry, router};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -28,13 +27,8 @@ use tower::ServiceExt;
 pub mod page;
 
 const SLUG: &str = "owner/http";
-const TOKEN: &str = "http-command-token";
 
 fn app(registry_path: PathBuf) -> axum::Router {
-    app_with(registry_path, AuthState::localhost())
-}
-
-fn app_with(registry_path: PathBuf, auth: std::sync::Arc<AuthState>) -> axum::Router {
     let (tx, rx) = tokio::sync::watch::channel(false);
     let _kept = Box::leak(Box::new(tx));
     router(
@@ -44,7 +38,7 @@ fn app_with(registry_path: PathBuf, auth: std::sync::Arc<AuthState>) -> axum::Ro
         ralphy_daemon::StorePaths::default(),
         Instant::now(),
         rx,
-        auth,
+        AuthState::localhost(),
     )
 }
 
@@ -62,10 +56,7 @@ fn registered(dir: &Path) -> PathBuf {
 
 /// Serve the router on a loopback port, as `serve.rs` does.
 async fn serve(registry_path: PathBuf) -> u16 {
-    serve_app(app(registry_path)).await
-}
-
-async fn serve_app(app: axum::Router) -> u16 {
+    let app = app(registry_path);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("the test port binds");
@@ -342,27 +333,11 @@ async fn a_write_over_http_writes_one_command_audit_line() {
 #[tokio::test]
 async fn a_host_password_over_plain_http_is_refused_over_http_too() {
     let dir = tempfile::tempdir().unwrap();
-    // A daemon bound to its LAN address, asked by name of that address over
-    // plain http: the machine bearer passes the guard, the password must not.
-    // The auth state reads its store: point it at an empty one, not the
-    // operator's (nextest runs each test in its own process).
-    std::env::set_var("RALPHY_DAEMON_DIR", dir.path());
-    let bound: std::net::SocketAddr = "192.168.0.10:7257".parse().unwrap();
-    let auth = AuthState::boot(
-        bound,
-        Some(TOKEN.to_owned()),
-        SessionEpoch::in_memory_detached(),
-        &[],
-        None,
-    )
-    .expect("a bind with a token boots");
-    let port = serve_app(app_with(registered(dir.path()), auth)).await;
+    // A front on this computer passes on a request that came over plain http. The guard lets it
+    // in, the password must not go on. A bearer is refused before this rule.
+    let port = serve(registered(dir.path())).await;
     let payload = serde_json::json!({ "destination": "svrapp", "password": "s3 cret" });
-    let bearer = format!("Bearer {TOKEN}");
-    let lan = [
-        ("host", "192.168.0.10:7257"),
-        ("authorization", bearer.as_str()),
-    ];
+    let lan = [("x-forwarded-for", "192.168.0.20")];
     let (status, http) = over_http(port, "host.add", payload.clone(), &lan).await;
     let socket = over_socket(port, "host.add", payload, &lan).await;
     assert_eq!(status, 200);

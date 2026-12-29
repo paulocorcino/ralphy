@@ -14,6 +14,8 @@ use super::install::Offer;
 use super::pair::{HostKeepsToken, TokenUnchanged};
 use super::shell::{render, HostOs};
 use super::ssh::SshError;
+use super::update::Decision;
+use crate::update::checklist::Checklist;
 
 pub(crate) struct Report<W: Write> {
     out: W,
@@ -180,6 +182,34 @@ impl<W: Write> Report<W> {
             "Added {} ({dest}). This computer reaches it through 127.0.0.1:{port}.",
             d.name
         )?;
+        Ok(())
+    }
+
+    /// The question of an update, for the ADE, with the facts that the answer is about.
+    pub(crate) fn decision(&mut self, decision: &Decision, facts: &Checklist) -> Result<()> {
+        self.event(&json!({
+            "event": "decision",
+            "from": decision.from,
+            "to": decision.to,
+            "informs": decision.informs,
+            "asks": decision.asks,
+            "facts": facts,
+        }))
+    }
+
+    /// From here on the host can have the new version, even when this command ends.
+    pub(crate) fn changing(&mut self, host: &str) -> Result<()> {
+        if self.json {
+            self.event(&json!({"event": "changing"}))?;
+        }
+        self.note(&format!("Changing Ralphy on {host}."))
+    }
+
+    /// The host has `version`, and its update ended well. Text mode said it in a note.
+    pub(crate) fn updated(&mut self, version: &str) -> Result<()> {
+        if self.json {
+            self.event(&json!({"event": "updated", "version": version}))?;
+        }
         Ok(())
     }
 

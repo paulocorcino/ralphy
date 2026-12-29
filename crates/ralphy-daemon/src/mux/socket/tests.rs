@@ -44,6 +44,7 @@ fn page(
             repo_facts: crate::repo_facts::new_flight(),
             cloud_storage: None,
             cloud_now: crate::peer::cloud_sender::SendNow::default(),
+            host_updates: crate::update_job::UpdateJobs::of(&store, broadcast::channel(1).0),
             daemon_id: None,
             watchers: Arc::new(crate::watch::WatcherManager::new(crate::watch::MAX_WATCHES)),
             peer_pollers: Arc::default(),

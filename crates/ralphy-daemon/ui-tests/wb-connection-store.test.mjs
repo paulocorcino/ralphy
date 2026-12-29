@@ -263,9 +263,11 @@ test("a setup.dirty push and a reopened socket ask the setup facts to be read ag
   });
   state.checkColumnDesk = async () => {};
   store.onPresencePush("setup.dirty", {});
-  assert.deepEqual(sent, ["workbench:setup-reread"]);
+  store.onPresencePush("updates.dirty", {});
+  assert.deepEqual(sent, ["workbench:setup-reread", "workbench:updates-reread"]);
   sent.length = 0;
   store.onPresenceOpen(true);
+  assert.ok(sent.includes("workbench:updates-reread"), sent.join(", "));
   assert.ok(sent.includes("workbench:setup-reread"), sent.join(", "));
 });
 

@@ -14,6 +14,7 @@ use axum::Router;
 use crate::mux::{ChannelSender, WriterClosed};
 use crate::process_registry::survey;
 use crate::protocol::{Command, Frame};
+use crate::update_job::UpdateJobs;
 use crate::StorePaths;
 use crate::{fleet, identity, peer, protocol, rekey, session, watch};
 
@@ -40,6 +41,7 @@ mod api_shell_env;
 mod api_stall;
 mod api_telegram;
 mod api_update;
+mod api_updates;
 mod api_usage;
 mod audit_layer;
 mod dependencies;
@@ -78,6 +80,7 @@ pub(crate) use api_shell_env::*;
 pub(crate) use api_stall::*;
 pub(crate) use api_telegram::*;
 pub(crate) use api_update::*;
+pub(crate) use api_updates::*;
 pub(crate) use api_usage::*;
 pub(crate) use audit_layer::*;
 pub(crate) use dependencies::*;
@@ -219,6 +222,7 @@ fn build_router(
         environment: peer::detect_environment(),
         bound_port: auth.bound_port(),
         registry_path,
+        host_updates: UpdateJobs::resumed(&store_dir(&peers_dir), &push_bus),
         peer_join: Arc::new(peer::join::PeerJoin::new(peers_dir.clone())),
         peers_dir,
         desk_path,
@@ -313,6 +317,7 @@ fn area_routes(shared: &RouterShared, setup_key: SetupKey, quota_tick: bool) -> 
         .merge(release_routes(shared))
         .merge(peer_routes(shared))
         .merge(fleet_routes(shared))
+        .merge(host_updates_routes(shared))
         .merge(presence_routes(shared))
         .merge(session_routes(shared))
         .merge(start_routes(shared))

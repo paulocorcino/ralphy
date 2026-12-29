@@ -11,6 +11,10 @@ use super::{fixture_names, read, workspace_root, FIXTURES};
 /// that writes each key: a `"key"` literal or a `pub key:` field of the
 /// serialized struct.
 const FLAT_REPLIES: &[(&str, &str)] = &[
+    (
+        "host.update.stop",
+        "crates/ralphy-daemon/src/routes/ws_command/update_verbs.rs",
+    ),
     ("file.stat", "crates/ralphy-daemon/src/tree/stat.rs"),
     ("tree.size", "crates/ralphy-daemon/src/tree/size.rs"),
     ("file.entries", "crates/ralphy-daemon/src/tree/entries.rs"),

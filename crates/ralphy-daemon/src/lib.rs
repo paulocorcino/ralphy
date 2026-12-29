@@ -94,6 +94,7 @@ pub mod telegram_state;
 pub mod textcodec;
 pub mod totp;
 pub mod tree;
+mod update_job;
 pub mod update_record;
 pub(crate) mod uploads;
 pub mod usage;

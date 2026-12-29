@@ -95,6 +95,8 @@ pub fn spawn_argv(verb: Verb, payload: &serde_json::Value) -> Result<Vec<String>
         | Verb::HostAdd
         | Verb::HostInstall
         | Verb::HostRemove
+        | Verb::HostUpdate
+        | Verb::HostUpdateStop
         | Verb::DirList
         | Verb::ProjectAdd
         | Verb::VaultState

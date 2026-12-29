@@ -101,8 +101,11 @@ fn run_flow(cmd: &HostCommand) -> Result<()> {
             identity,
             json,
             yes,
+            step,
+            agreed,
         } => asking(*json, *yes, |local, out| {
-            update_host(destination, identity.as_deref(), local, out)
+            let step = update_step(*step, agreed.as_deref())?;
+            update_host(destination, (identity.as_deref(), &step), local, out)
         }),
         HostCommand::Remove {
             name,
@@ -155,9 +158,24 @@ fn install_on(
     install::install(&mut shell, local, destination, &mut releases, out)
 }
 
+/// The facts are absent or cannot be read: nobody can say what was agreed to.
+fn update_step(step: Option<command::UpdateStep>, agreed: Option<&str>) -> Result<update::Step> {
+    Ok(match step {
+        None => update::Step::Whole,
+        Some(command::UpdateStep::Prepare) => update::Step::Prepare,
+        Some(command::UpdateStep::Discard) => update::Step::Discard,
+        Some(command::UpdateStep::Outcome) => update::Step::Outcome,
+        Some(command::UpdateStep::Finish) => {
+            let facts = agreed.context("--step finish needs --agreed")?;
+            let facts = serde_json::from_str(facts).context("reading --agreed")?;
+            update::Step::Finish(Box::new(facts))
+        }
+    })
+}
+
 fn update_host(
     dest: &str,
-    key_file: Option<&Path>,
+    (key_file, step): (Option<&Path>, &update::Step),
     local: &pair::Local<'_>,
     out: &mut Report<impl Write>,
 ) -> Result<()> {
@@ -176,7 +194,7 @@ fn update_host(
     update::update(
         &mut shell,
         local,
-        destination,
+        (destination, step),
         (&mut releases, &outside),
         out,
     )

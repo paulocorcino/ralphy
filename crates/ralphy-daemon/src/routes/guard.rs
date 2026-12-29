@@ -281,3 +281,18 @@ fn ungated_without_session(req: &axum::extract::Request) -> bool {
     // succeeds. API/WS/other verbs fail closed with 401.
     req.method() == axum::http::Method::GET && !path.starts_with("/api") && !path.starts_with("/ws")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_secret_over_plain_http_comes_only_from_this_computer() {
+        let carries = |host: &'static str| {
+            let host = (header::HOST, header::HeaderValue::from_static(host));
+            request_may_carry_a_secret(&header::HeaderMap::from_iter([host]))
+        };
+        assert!(carries("127.0.0.1:7257"));
+        assert!(!carries("192.168.0.10:7257"));
+    }
+}

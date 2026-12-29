@@ -1598,8 +1598,14 @@ verbs of the amendment of 2026-09-29, with two differences.
 - **The state is a read.** `GET /api/updates` gives the job, and an
   `updates.dirty` push on `/ws` says that it changed. The child is still
   `ralphy host update`, and the daemon still makes no SSH connection for it.
+- **The answer uses the same two verbs.** A job waits with the question of a
+  host. `host.update` with the id of the job in `agree` says yes, and
+  `host.update.stop` says no. Each request gets one reply, also over
+  `POST /api/command`, because the page reads the job and not the child.
 - **Only an operator session may start or stop it.** A bearer token is refused,
-  as for the update of this computer (ADR-0056 §11).
+  as for the update of this computer (ADR-0056 §11). The same is true for every
+  other host verb: each one can change another computer, and no command of the
+  CLI uses them with a token.
 - **Local only**, as every host verb: a peer never receives it.
 - When the job includes this computer, the daemon starts the hand-over of
   ADR-0056 §13 itself.
