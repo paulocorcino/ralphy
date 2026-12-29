@@ -13,6 +13,7 @@ import { rememberView, windowMachine, windowView } from "./wb-resources-window.t
 import type { MachineView } from "./wb-resources-window.ts";
 import { wbResourcesPorts } from "./wb-resources-ports.ts";
 import { wbResourcesTop } from "./wb-resources-top.ts";
+import { textDirective } from "./wb-text.ts";
 
 window.Alpine = Alpine;
 // The door for operator messages: this page has no shell, so the dialog and
@@ -33,4 +34,5 @@ const own = {
 Alpine.data("wbResources", () => wbResources(liveChartDeps, own));
 Alpine.data("wbResourcesTop", wbResourcesTop);
 Alpine.data("wbResourcesPorts", wbResourcesPorts);
+Alpine.directive("text", textDirective);
 Alpine.start();

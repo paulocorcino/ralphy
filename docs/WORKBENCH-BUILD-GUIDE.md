@@ -56,8 +56,8 @@ libraries are classic scripts.
   after its vendored classic scripts: `main.ts` for `index.html`, and
   `<page>-main.ts` for each torn-off window page. No page has an inline
   script. `main.ts` imports the page's modules, creates the page instances,
-  registers each Alpine component and the `x-icon` directive, and calls
-  `Alpine.start()` once. A new module is imported by the module that uses
+  registers each Alpine component and the `x-icon` and `x-text` directives,
+  and calls `Alpine.start()` once. A new module is imported by the module that uses
   it, not given a tag of its own.
 - **Importing does nothing but define.** A module that does work for its
   page (listeners, a `fetch`, a timer, reading `location`) exports a
@@ -350,6 +350,11 @@ vendored version is 3.17.5, and it bundles `@vue/reactivity` 3.5. Take
 tarballs the minified file was built from 3.13.10, so read the version
 inside a new file before you vendor it. The test `vendored_alpine_is_the_manifest_version` compares
 the version inside the file with the manifest.
+
+`x-text` is our own directive (`wb-text.ts`), registered over the one of Alpine.
+Alpine writes a new text node at each run, for the same text too, and WebKit then
+scrolls a list inside a size container to its top. A page that starts Alpine
+registers `textDirective`.
 `alpine.esm.d.ts` next to it is ours: the types `main.ts` imports with
 it. The build does not serve a `.d.ts` file, so the manifest does not list it.
 
