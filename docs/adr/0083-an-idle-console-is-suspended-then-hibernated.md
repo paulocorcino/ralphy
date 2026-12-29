@@ -5,6 +5,8 @@ Kind: structural
 Protects: responsiveness, recoverability; constraints portability, security
 
 Amended by ADR-0085 (proposed: a `waiting` agent blocks hibernation, not suspension).
+Amended by ADR-0112 (proposed: Ralphy gets a database of its own for work items; the custody
+record stays a file, and the CLI reads the root process of a console from it).
 Amended by ADR-0107 (proposed: the memory trigger of D10, as changed on
 2026-11-16, reads the memory state of ADR-0107 D9 and keeps its own limits).
 Amended by ADR-0088 (proposed: the process registry, one container per console, replaces D4

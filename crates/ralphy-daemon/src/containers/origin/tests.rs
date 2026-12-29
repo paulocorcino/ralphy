@@ -51,12 +51,11 @@ fn a_file_is_of_the_nearest_project_that_holds_it() {
     let up = "/deploy/..".repeat(500);
     let long = temp.path().join(format!("shop{up}/deploy/compose.yaml"));
     assert_eq!(of(&projects, &long), None, "it is longer than the cap");
-    let case = file.replace("deploy", "DEPLOY");
-    assert_eq!(
-        is_found(&case),
-        cfg!(windows),
-        "the case is that of the disk"
-    );
+    // Each disk decides if it finds the file by another case: most do on Windows and macOS.
+    let case = temp.path().join("shop/DEPLOY/compose.yaml");
+    let shop = ("acme/shop".to_owned(), "deploy/compose.yaml".to_owned());
+    let wanted = case.exists().then_some(shop);
+    assert_eq!(of(&projects, &case), wanted, "the case is that of the disk");
 }
 
 #[test]
