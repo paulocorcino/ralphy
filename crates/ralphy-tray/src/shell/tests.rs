@@ -4,9 +4,11 @@ use std::time::Instant;
 use anyhow::{bail, Result};
 
 use super::{
-    dispatch, menu_on_left_click, perform, probe, requests, toggle, turn_inputs, After, Effects,
+    dispatch, menu_on_left_click, perform, poll, probe, requests, toggle, turn_inputs, After,
+    Effects,
 };
 use crate::controller::{Action, Config, Consoles, Controller, Input, Item, MenuState, Shown};
+use crate::installed::Watch;
 use crate::session::System;
 
 #[test]
@@ -239,4 +241,15 @@ fn the_promotion_settles_unless_the_entry_is_missing() {
     assert!(settled(Ok(Promotion::Promoted)));
     assert!(settled(Ok(Promotion::AlreadySet(0))));
     assert!(settled(Err(anyhow::anyhow!("the registry refused"))));
+}
+
+#[test]
+fn only_a_silent_daemon_was_ended_by_a_shutdown() {
+    let folder = tempfile::tempdir().expect("a temp dir");
+    let watch = Watch::new(folder.path().join("ralphy"));
+    let silent = probe(&mut || false, &mut || Consoles::None);
+    let ended = poll(silent, &mut || true, &watch);
+    assert_eq!(ended, [silent, Input::EndedByShutdown]);
+    assert_eq!(poll(silent, &mut || false, &watch), [silent]);
+    assert_eq!(poll(FRESH, &mut || true, &watch), [FRESH]);
 }

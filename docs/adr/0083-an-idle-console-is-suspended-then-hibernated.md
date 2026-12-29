@@ -1470,9 +1470,9 @@ and three stand-ins for Claude Code, once per row. The Windows build was main
   failed with 0xC000026B; the first try after the cancel worked, and the three
   consoles came back with their marks still in place.
 
-*Linux and macOS, a restart of the service.* Linux is WSL2 with Ubuntu 22.04 and
-systemd 249; macOS is 12.7.6 on Intel. In every row the daemon logged a clean
-stop, no console was marked ended before the daemon had gone, every screen was
+*Linux and macOS, a restart of the service; macOS also a sign out and a
+restart.* Linux is WSL2 with Ubuntu 22.04 and systemd 249; macOS is 12.7.6 on
+Intel. In every row the daemon logged a clean stop, no console was marked ended before the daemon had gone, every screen was
 saved, and every console came back with its conversation.
 
 | Case | Consoles | Agents gone | Daemon gone |
@@ -1481,6 +1481,11 @@ saved, and every console came back with its conversation.
 | `systemctl --user restart`, no `KillMode` | 3 | 4 to 8 ms | 31 ms |
 | `launchctl kickstart -k` | 3 | 80 to 131 ms | 136 ms |
 | `launchctl kickstart -k`, again | 3 | 69 to 119 ms | 123 ms |
+| Sign out of macOS | 3 | 0 to 1 ms after the daemon | first |
+| Restart of the Mac | 3 | first, within 1 ms | 106 ms after the agents |
+
+In the sign out and the restart, the screens were saved 13 to 54 ms before the
+first process ended, and the consoles came back after the login.
 
 So `kickstart -k` is a clean stop: launchd sends SIGTERM. It started the new
 daemon 8 to 9 seconds later, which fits the 10 seconds that launchd keeps
@@ -1527,8 +1532,8 @@ the cancel, and at a high level it has neither. Instead, on Windows:
 would also serve the operator who does not run the tray. A cancelled shutdown is
 rare and loses no conversation, so it is not worth one more process.
 
-**Not measured.** A restart of a Linux computer; a restart and a sign out of
-macOS; the time and the memory of many real agents.
+**Not measured.** A restart of a Linux computer; the time and the memory of many
+real agents.
 
 **Compliance, added.**
 

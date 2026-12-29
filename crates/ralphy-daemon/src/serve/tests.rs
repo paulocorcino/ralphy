@@ -260,3 +260,21 @@ fn spawn_daemon(
         served
     })
 }
+
+/// The tray reads the arguments of the next start from the pid file.
+#[test]
+fn a_shutdown_keeps_the_pid_file_and_the_next_start_removes_the_mark() {
+    let dir = tempfile::tempdir().expect("a temp dir");
+    let store = dir.path();
+    let args = ["daemon".to_owned()];
+    let record = || {
+        pidfile::write_in(store, std::process::id(), Path::new("ralphy"), &args).expect("written");
+        drop(PidfileGuard(store.to_path_buf()));
+        pidfile::read_args_in(store)
+    };
+    shutdown_mark::set_in(store).expect("the mark");
+    assert_eq!(record(), args);
+    drop(own_store(store).expect("the store is free"));
+    assert!(!shutdown_mark::is_set_in(store));
+    assert!(record().is_empty(), "a clean stop forgets the daemon");
+}

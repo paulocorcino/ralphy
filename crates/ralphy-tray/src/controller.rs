@@ -8,6 +8,8 @@ use std::time::{Duration, Instant};
 const POLL_STARTING: Duration = Duration::from_millis(500);
 /// The poll period otherwise (ADR-0097 D4).
 const POLL: Duration = Duration::from_secs(5);
+/// How long one start gets while Windows may still refuse it (ADR-0097 D5).
+const START_AGAIN: Duration = Duration::from_secs(5);
 /// How long the tray shows a start it asked for before it shows off.
 const STARTING_FOR: Duration = Duration::from_secs(20);
 
@@ -71,6 +73,9 @@ pub(crate) enum Input {
         answers: bool,
         consoles: Consoles,
     },
+    /// No daemon answers, and a shutdown of Windows ended the last one. It
+    /// comes after each `Probe` while this is so.
+    EndedByShutdown,
     LeftClick {
         window_visible: bool,
     },
@@ -202,6 +207,7 @@ impl Controller {
                     actions.push(Action::PromoteIcon);
                 }
             }
+            Input::EndedByShutdown => self.start_again(now, &mut actions),
             Input::LeftClick { window_visible } => self.open(window_visible, &mut actions),
             Input::Menu(item) => self.menu(item, now, &mut actions),
             Input::Watcher(online) => self.watcher(online, &mut actions),
@@ -232,6 +238,17 @@ impl Controller {
         } else {
             self.starting_since = None;
             self.show(Shown::Off, actions);
+        }
+    }
+
+    /// The user cancelled the shutdown, or it is still open: Windows refuses
+    /// each start until then, so try again (ADR-0097 D5).
+    fn start_again(&mut self, now: Instant, actions: &mut Vec<Action>) {
+        let waits = self
+            .starting_since
+            .is_some_and(|since| now.saturating_duration_since(since) < START_AGAIN);
+        if !waits {
+            self.start(now, actions);
         }
     }
 

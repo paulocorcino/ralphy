@@ -148,6 +148,7 @@ pub(crate) fn run(
     let ui = watcher.then(Ui::build).transpose()?;
     let Hooks {
         mut answers,
+        mut ended_by_shutdown,
         mut consoles,
         mut start,
         mut stop,
@@ -207,7 +208,8 @@ pub(crate) fn run(
         events.extend(requests(guard));
         let due = last_poll.is_none_or(|at| now >= controller.next_poll(at));
         let (inputs, polled) = turn_inputs(events, due, || {
-            poll(answers.as_mut(), consoles.as_mut(), &watch)
+            let probed = probe(answers.as_mut(), consoles.as_mut());
+            poll(probed, ended_by_shutdown.as_mut(), &watch)
         });
         if polled {
             last_poll = Some(now);
@@ -263,13 +265,13 @@ fn turn_inputs(
     (inputs, true)
 }
 
-/// The inputs of one poll: the probe, and a new binary at the installed path.
-fn poll(
-    answers: &mut dyn FnMut() -> bool,
-    consoles: &mut dyn FnMut() -> Consoles,
-    watch: &Watch,
-) -> Vec<Input> {
-    let mut inputs = vec![probe(answers, consoles)];
+/// The inputs of one poll: what the probe found, the end of a silent daemon by
+/// a shutdown, and a new binary at the installed path.
+fn poll(probed: Input, ended_by_shutdown: &mut dyn FnMut() -> bool, watch: &Watch) -> Vec<Input> {
+    let mut inputs = vec![probed];
+    if matches!(probed, Input::Probe { answers: false, .. }) && ended_by_shutdown() {
+        inputs.push(Input::EndedByShutdown);
+    }
     if watch.changed() {
         inputs.push(Input::InstalledChanged);
     }

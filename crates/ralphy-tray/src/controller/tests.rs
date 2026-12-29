@@ -127,6 +127,25 @@ fn a_daemon_that_stopped_is_never_restarted() {
     assert_eq!(tray.shown(), Shown::Off);
 }
 
+/// Windows refuses each start while the shutdown is open.
+#[test]
+fn a_daemon_that_a_shutdown_ended_is_started_until_it_answers() {
+    let t0 = Instant::now();
+    let mut tray = on(t0);
+    let mut started = Vec::new();
+    for millis in [5_000, 5_500, 9_500, 10_000, 14_500, 15_000] {
+        let now = at(t0, millis);
+        let mut actions = tray.step(probe(false), now);
+        actions.extend(tray.step(Input::EndedByShutdown, now));
+        if starts(&actions) == 1 {
+            started.push(millis);
+        }
+    }
+    assert_eq!(started, [5_000, 10_000, 15_000]);
+    tray.step(probe(true), at(t0, 15_500));
+    assert_eq!(tray.shown(), Shown::On);
+}
+
 #[test]
 fn the_first_on_opens_the_window_once() {
     let t0 = Instant::now();

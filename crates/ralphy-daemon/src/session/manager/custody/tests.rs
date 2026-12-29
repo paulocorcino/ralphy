@@ -1,9 +1,7 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use super::screens::screen_file;
 use super::*;
-use crate::session::screen::{Screen, SCROLLBACK_LINES};
 use crate::session::{console_spec, SessionManager};
 
 pub(super) fn store() -> (tempfile::TempDir, PathBuf) {
@@ -12,11 +10,11 @@ pub(super) fn store() -> (tempfile::TempDir, PathBuf) {
     (dir, ids)
 }
 
-fn custody_file(ids: &Path) -> PathBuf {
+pub(super) fn custody_file(ids: &Path) -> PathBuf {
     ids.with_file_name("consoles").join("custody.json")
 }
 
-fn read_record(ids: &Path) -> File {
+pub(super) fn read_record(ids: &Path) -> File {
     let text = std::fs::read_to_string(custody_file(ids)).expect("the record exists");
     serde_json::from_str(&text).expect("the record parses")
 }
@@ -95,6 +93,24 @@ async fn a_console_that_ends_during_a_stop_stays_active() {
     let entry = read_record(&ids).consoles.remove(0);
     assert!(!entry.ended, "the stop ended it, not the operator");
     assert!(entry.screen, "its last screen is kept");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_shutdown_saves_the_live_consoles_and_leaves_its_mark() {
+    let (dir, ids) = store();
+    let manager = Arc::new(SessionManager::continuing(ids.clone()));
+    let id = spawn(&manager);
+    let sess = Arc::clone(&manager.sessions.lock().expect("sessions")[&id]);
+    wait_for("the first output", || *sess.started.borrow());
+    crate::serve::save_for_the_next_start(Some(&manager), dir.path());
+    let entry = read_record(&ids).consoles.remove(0);
+    assert!(entry.screen, "its screen is saved while the console runs");
+    assert!(crate::shutdown_mark::is_set_in(dir.path()));
+    sess.session.lock().expect("session").close();
+    drop(sess);
+    wait_for("the end", || manager.list().is_empty());
+    let entry = read_record(&ids).consoles.remove(0);
+    assert!(!entry.ended, "the shutdown ended it, not the operator");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -232,48 +248,6 @@ fn a_root_matches_after_exec_only_on_unix() {
         ..recorded.clone()
     };
     assert!(!unknown_time.matches(&unknown_time.clone()));
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn save_screens_writes_each_console_screen() {
-    let (_dir, ids) = store();
-    let manager = Arc::new(SessionManager::continuing(ids.clone()));
-    spawn(&manager);
-    manager.save_screens();
-    let screen = custody_file(&ids).with_file_name("rec-1.screen");
-    assert!(screen.is_file(), "the screen file is written");
-    assert!(
-        read_record(&ids).consoles[0].screen,
-        "the entry says it has a screen"
-    );
-}
-
-#[test]
-fn a_saved_screen_reads_back_as_its_text() {
-    let (_dir, ids) = store();
-    let custody = Custody::load(custody_file(&ids));
-    custody.entries().push(orphan(1, 42));
-    let mut screen = Screen::new(6, 20, SCROLLBACK_LINES);
-    screen.feed(b"hello\r\n\x1b[31mred\x1b[0m line\r\nlast");
-    let text = screen.text();
-    custody.save_screens(&[(7, "rec-1".to_owned(), screen_file(&mut screen))]);
-    assert_eq!(
-        custody.saved_screen_text("rec-1").as_deref(),
-        Some(text.as_str())
-    );
-}
-
-#[test]
-fn forgetting_an_entry_deletes_its_screen() {
-    let (_dir, ids) = store();
-    let custody = Custody::load(custody_file(&ids));
-    custody.entries().push(orphan(1, 42));
-    let mut screen = Screen::new(6, 20, SCROLLBACK_LINES);
-    custody.save_screens(&[(7, "rec-1".to_owned(), screen_file(&mut screen))]);
-    let file = custody_file(&ids).with_file_name("rec-1.screen");
-    assert!(file.is_file());
-    custody.forget(7);
-    assert!(!file.exists(), "the screen file is deleted with its entry");
 }
 
 #[test]

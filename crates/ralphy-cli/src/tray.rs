@@ -13,7 +13,7 @@ use anyhow::{Context, Result};
 use clap::{Args, Subcommand};
 use ralphy_daemon::auth;
 use ralphy_daemon::autostart::{self, LoginEntry, LoginFacts, LoginPlan};
-use ralphy_daemon::setup;
+use ralphy_daemon::{setup, shutdown_mark};
 use ralphy_tray::{Consoles, ExitRequest, Hooks, Options, SessionFacts, Target};
 
 use crate::daemon::confirm::{self, Sessions};
@@ -78,12 +78,26 @@ fn run_tray(no_window: bool) -> Result<()> {
     let port = daemon::daemon_port(&store);
     let installed = installed_path(&ralphy_proc_util::exe::running_exe()?);
     daemon::init_tracing();
+    outlive_a_cancelled_shutdown();
     ralphy_tray::run(
         hooks(store, port, installed),
         Options {
             open_on_start: !no_window,
         },
     )
+}
+
+/// Windows ends the tray last, so it can start the daemon again when the user
+/// cancels a shutdown (ADR-0097 D5).
+fn outlive_a_cancelled_shutdown() {
+    #[cfg(windows)]
+    {
+        use ralphy_proc_util::shutdown_level::{set, ShutdownLevel};
+
+        if let Err(e) = set(ShutdownLevel::Last) {
+            tracing::warn!("the tray cannot outlive a cancelled shutdown: {e}");
+        }
+    }
 }
 
 /// A turn of the tray's loop can wait for a slow probe of the daemon.
@@ -304,10 +318,12 @@ pub(crate) fn install_daemon_login(no_tray: bool) -> Result<()> {
 fn hooks(store: PathBuf, port: u16, installed: PathBuf) -> Hooks {
     let (probe_store, consoles_store) = (store.clone(), store.clone());
     let (start_store, stop_store) = (store.clone(), store.clone());
+    let mark_store = store.clone();
     let (login_store, writers) = (store.clone(), real_entries());
     let (start_from, target_store) = (installed.clone(), store.clone());
     Hooks {
         answers: Box::new(move || describe::answers(&probe_store, port)),
+        ended_by_shutdown: Box::new(move || shutdown_mark::is_set_in(&mark_store)),
         consoles: Box::new(move || open_consoles(confirm::fetch_sessions(&consoles_store, port))),
         start: Box::new(move || start::start_through_owner(&start_from, &start_store)),
         stop: Box::new(move || stop_daemon(&stop_store)),

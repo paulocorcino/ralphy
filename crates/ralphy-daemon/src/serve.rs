@@ -10,11 +10,13 @@ use anyhow::{Context, Result};
 use crate::routes::{
     poll_releases, router_hosting_consoles, RouterDependencies, RELEASE_POLL_EVERY,
 };
-use crate::{auth, epoch, identity, mux, pidfile, registry, sealed, session, usage};
+use crate::{auth, epoch, identity, mux, pidfile, registry, sealed, session, shutdown_mark, usage};
 use crate::{bind_addr, DaemonConfig, StorePaths};
 
 mod listen;
 mod peers;
+#[cfg(windows)]
+mod session_end;
 #[cfg(unix)]
 pub mod socket;
 mod stop;
@@ -28,9 +30,9 @@ pub(crate) use peers::announced_descriptor;
 use peers::{spawn_peer_tasks, spawn_reannounce};
 #[cfg(test)]
 pub(crate) use stop::announce_stop;
-#[cfg(test)]
-pub(crate) use stop::shutdown_signal;
 pub(crate) use stop::{request_stop, save_at_stop, CONTAINERS_WAIT};
+#[cfg(test)]
+pub(crate) use stop::{save_for_the_next_start, shutdown_signal};
 use stop::{sessions_of_the_stop, spawn_shutdown_fanout};
 
 pub(crate) async fn serve(
@@ -53,7 +55,7 @@ pub(crate) async fn serve(
     let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
     let store = auth::store_dir().ok();
     // Held for the life of the process: one daemon owns each store.
-    let _store_lock = store.as_deref().map(pidfile::own_store).transpose()?;
+    let _store_lock = store.as_deref().map(own_store).transpose()?;
     // Both listeners are bound before anything that depends on them: the pid
     // file, the announce, the auth state and the tunnels.
     let bound = tokio::net::TcpListener::bind(addr).await;
@@ -171,7 +173,7 @@ pub(crate) async fn serve(
         (start, crate::attention::tick::EVERY),
         (shutdown_rx, dependencies, console_launcher),
     );
-    spawn_shutdown_fanout(shutdown_tx);
+    hear_the_stop(shutdown_tx, store.clone());
     serve_then_save(
         tcp,
         #[cfg(unix)]
@@ -184,6 +186,26 @@ pub(crate) async fn serve(
     .await?;
     tracing::info!("daemon stopped");
     Ok(())
+}
+
+/// Take the store for this process. The mark of a shutdown has done its work
+/// when a daemon runs again.
+fn own_store(store: &Path) -> Result<std::fs::File> {
+    let lock = pidfile::own_store(store)?;
+    shutdown_mark::clear_in(store);
+    Ok(lock)
+}
+
+/// Wait for each thing that ends the daemon: a request to stop, and on Windows
+/// the end of the session.
+fn hear_the_stop(shutdown_tx: tokio::sync::watch::Sender<bool>, store: Option<PathBuf>) {
+    spawn_shutdown_fanout(shutdown_tx);
+    #[cfg(windows)]
+    if let Some(store) = store {
+        session_end::listen(move || stop::end_with_the_session(&store));
+    }
+    #[cfg(not(windows))]
+    drop(store);
 }
 
 /// The live auth state: it validates the network-bind-needs-a-token invariant and computes the
@@ -343,12 +365,15 @@ fn write_pidfile(dir: &Path) {
 }
 
 /// Clears the pid file in its store when dropped, while the file still names
-/// this process. A removal that fails is logged by `pidfile::clear_in`.
+/// this process. It stays when a shutdown ends the daemon: the next start of
+/// the tray reads the arguments from it. A removal that fails is logged by `pidfile::clear_in`.
 struct PidfileGuard(PathBuf);
 
 impl Drop for PidfileGuard {
     fn drop(&mut self) {
-        pidfile::clear_own_in(&self.0, std::process::id());
+        if !shutdown_mark::is_set_in(&self.0) {
+            pidfile::clear_own_in(&self.0, std::process::id());
+        }
     }
 }
 
