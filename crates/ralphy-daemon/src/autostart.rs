@@ -36,6 +36,8 @@ mod login_plan;
 #[cfg(windows)]
 mod startup;
 mod tray_entries;
+#[cfg(any(target_os = "macos", test))]
+mod unload;
 
 pub use executor::{
     apply_login_plan, existing_login_entries, install, install_tray_menu, launchd_reload_needed,
