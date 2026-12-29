@@ -4,6 +4,8 @@ Status: proposed
 Kind: structural
 Protects: integrity of change, consistency of the ADE, security
 
+Amended by ADR-0112 (proposed: tasks with dependencies and attempts are kept in a store of work items, outside the daemon).
+
 Amended by ADR-0079 (proposed: the console output an agent reads comes from the daemon's screen of the session).
 
 Amended by ADR-0085 (accepted: D9 has one kind of state source, a file; the attention list of D13 is decided there, and a squad is one of its sources).
