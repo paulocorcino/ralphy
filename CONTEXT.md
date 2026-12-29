@@ -934,6 +934,10 @@ body), news file, towncrier fragment.
 The time a read of the page may wait for its answer. At the deadline the read
 fails and shows as failed, so one answer that never comes cannot hold the page.
 
+**Update job**:
+The work a **daemon** does to bring one or more computers to its own version of Ralphy, one after the other, with a result for each (ADR-0067).
+_Avoid_: rollout, deployment, sync, auto-update (the operator always asks).
+
 **Release watch**:
 The daemon's read of Ralphy's published releases, which tells the ADE
 whether the running build is behind, level with, or ahead of the newest

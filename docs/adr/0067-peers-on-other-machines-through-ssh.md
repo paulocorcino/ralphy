@@ -6,7 +6,8 @@ facts, then validated the same day by a spike with no code change, against a
 Linux host and a macOS host (see "Spike results"). §13 lists what is still open
 for the implementation. Amended 2026-09-29: the add flow can install Ralphy on
 the host, after the operator allows it (see "Amendment"). Amended 2026-12-20: a
-host whose address changed is found by its local name.
+host whose address changed is found by its local name. Amended 2026-12-29: the
+Hosts dialog shows the version of each host and updates one host or all of them.
 
 Amended by ADR-0079 (proposed: a reattach shows the screen the host daemon keeps, not the last 512 KiB).
 
@@ -223,8 +224,9 @@ never a side effect of removal.
   (ADR-0052), so the WSL distros of a remote Windows host do not appear.
 - **Upgrades are not automatic on the other machine.** A protocol version
   mismatch is diagnosed as it is today, and the operator can install the local
-  version from the add flow (Amendment 2026-09-29); the automatic peer update
-  after an ADE update covers WSL peers only.
+  version from the add flow (Amendment 2026-09-29) or update the host from the
+  Hosts dialog (Amendment 2026-12-29); the automatic peer update after an ADE
+  update covers WSL peers only.
 - **Text in a console is capped.** A session keeps 512 KiB of output
   (`session/manager.rs`); after a long disconnection, the operator sees only
   the end. When ADR-0079 is built, a reattach shows the screen and the last
@@ -1074,3 +1076,187 @@ macOS, and a Windows, Linux or Raspberry Pi host.
 
 §12 gets one row: when the address of a host changes on the local network, the
 group turns grey and comes back by itself, and the work on the host continues.
+
+## Amendment (2026-12-29): the Hosts dialog shows versions and updates hosts
+
+The Hosts dialog does not show which Ralphy a host runs, and nothing in it
+updates a paired host. `ralphy host install` stops with "Nothing was installed"
+when the host speaks the same peer protocol, so a host can stay many releases
+behind: on 2026-12-29 a macOS host ran a build of 2026-12-20 with protocol 7,
+the same as this computer. This amendment changes H3, D3 and D5. "This
+computer" is the one whose daemon serves the ADE.
+
+How a computer changes its binary, checks the new daemon and goes back is not
+decided here: it is one rule for every computer, in ADR-0056 §13. The verbs are
+in ADR-0036, amendment of 2026-12-29.
+
+**V1. The version comes from the host's daemon.** The daemon reads
+`GET /api/about` of the peer when the peer connects. Every host already answers
+that route with its version, also a host with an older peer protocol, so the
+handshake and `PEER_PROTOCOL_VERSION` do not change. The daemon keeps the last
+version it read next to the other last known facts of the peer, in memory: the
+row of a host that did not connect since the daemon started shows no version.
+
+**V2. The row says little.** The version is muted text after the name. A host
+that can be updated has an **Update** button in its row. The button is the only
+sign: there is no badge, no "update available" text and no notification.
+
+| The host's version, against the version of V6 | The row |
+| --- | --- |
+| Older | The version and **Update** |
+| The same, or newer | The version |
+| Cannot be compared | The version and **Update**; the confirmation says that the version cannot be compared |
+
+`ralphy-release` compares two builds, for the daemon and for the CLI. Two builds
+counted from the same tag are ordered by their number of commits. A build that
+knows only its commit cannot be compared. A target with no release archive (D6)
+has no button.
+
+**V3. Each element has one owner.** A second place that computes one of these is
+a defect.
+
+| Element | Owner |
+| --- | --- |
+| The order of two builds | `ralphy-release` |
+| The version and the source for a host (V6), and the rule of V5 | `ralphy-cli`, in `host/`, next to the offer of `host install` |
+| Download, hash, hand-over, health and return | `ralphy-cli`, in `update/` (ADR-0056 §13) |
+| What has work on the host, and who is present | The daemon of the host |
+| The result of an update | The store of the host; the job keeps a copy |
+| The job, its order and its stop (V8, V9) | A module of its own in `ralphy-daemon`, not a route file |
+| The words of the confirmation | The page, from the facts and the results of V5 |
+
+**V4. The host answers facts, and this computer decides.** Two computers that
+both decide can disagree. The host never starts an update by itself. An update
+has these phases, and a phase starts only when the one before it ended well:
+
+1. **Reach.** Over SSH: the system, the processor, and whether the user can
+   write to `~/.ralphy/bin`. Nothing on the host changes.
+2. **Prepare.** The new binary is written to `~/.ralphy/bin` as `ralphy.part`,
+   its hash must match, and it must run: it prints its version. The Ralphy that
+   runs is not touched. A disk with no space ends the update here, and the part
+   file is removed.
+3. **Check.** The prepared binary answers the checklist of V5. So a host with
+   an old Ralphy answers the same questions as a new one.
+4. **Decide.** This computer applies the rule of V5, and the operator confirms
+   (V7). When the operator does not confirm, the part file is removed.
+5. **Hand over.** The prepared binary asks the checklist again, because work can
+   start in the meantime. When there is more work than the operator confirmed,
+   the update stops and says so. Else ADR-0056 §13 takes over on the host.
+6. **Confirm.** This computer reads the expected version through the peer
+   tunnel, and the result from the host.
+
+The binary travels before the question. That costs an upload when the operator
+then says no, and it is the only way an old host can answer.
+
+**V5. The checklist.** Each check blocks the update, asks the operator, or
+informs. One pure function turns the facts into these results. The page and
+Update all read the results and do not compute them again.
+
+| The question to the host | When the answer is bad |
+| --- | --- |
+| Is the host newer than this computer? | Blocks, and says to update this computer |
+| Is there space to keep the old binary beside the new one? | Blocks |
+| Is another update in progress on the host? | Blocks |
+| Do the consoles or the runs of the host have work now? | Asks, with what the restart ends |
+| Is a person using the ADE of the host? | Asks |
+| Does the daemon run from another binary than `~/.ralphy/bin`? | Informs: D3 sets the old one aside |
+| Does the daemon start again after a reboot? | Informs |
+
+Work and presence are known only to the daemon that runs, which can be old. The
+prepared binary asks it through the routes that it already has. A fact that the
+old daemon does not give is "not known", never "good": on a line that asks, the
+operator reads "not known" in the confirmation. The prepared binary reads the
+other facts itself, and on a line that blocks, "not known" blocks.
+
+**V6. The version is the one of this computer, and it sends the binary.** D1, D4
+and D7 stand: this computer sends its own binary to a host with the same target,
+and else the release archive that it downloaded and checked. So a host needs no
+internet access. A development build sends the latest release to a host with
+another target, as D1 says. When a newer release exists, this computer is
+updated first. An older version is never installed: D3 compared the peer
+protocol only, and an update compares the version too.
+
+**V7. An update is an explicit act.** `ralphy host update <destination>` runs
+the phases. `ralphy host install` keeps its rule, because the add flow uses it
+to make a host ready to connect; the two share everything after the choice of
+the version. The confirmation of the ADE is the permission of D5. It names the
+host, the two versions, what V5 asks and informs, and the consoles and runs that
+the restart ends. An agent console continues by the rules of ADR-0083 when the
+versions on the host support it. Under systemd the restart also ends a run. The
+confirmation asks for no TOTP code (ADR-0056 §11, amended 2026-12-29).
+
+**V8. The daemon owns the work, not the page.** An update is an **update job**
+of the daemon that serves the ADE. The job keeps its list, the phase of each
+host and the reason of each failure in the store. The page only shows it: the
+operator can close the page and open it on another device, and sees the same
+job. One job runs at a time.
+
+A restart of this daemon can end the child that updates a host: under systemd it
+always does. So after a start the daemon does not look for the child. It asks
+each host that has no end yet for its version and its last result. A host that
+had not reached phase 5 has the old Ralphy, unchanged, and its update starts
+again. This is not an unattended update: the operator asked for each computer on
+the list. The file of the job has a format version, because another build can
+read it after this computer was updated or went back. A format that the daemon
+does not know ends the job with that reason.
+
+**V9. Update all has one order.** The dialog offers **Update all** when more
+than one computer can be updated, and this computer counts as one. The operator
+confirms the list once, with what is known at that moment. Then:
+
+1. **This computer first**, when it is behind and can update from the ADE
+   (ADR-0056 §11). A host receives the version of this computer, so the other
+   order would give every host the old version. The new daemon continues the
+   job. When this computer went back to its old binary, the job stops there and
+   no host changes.
+2. **Then one host at a time.** The next host starts only after the one before
+   it has a result. A failure is recorded, and the job goes on.
+3. **A host is skipped, with the reason**, when it is not reachable, when V5
+   blocks it, when V5 would ask a question about it, or when its version cannot
+   be compared. The job does not update it later: the operator selects Update on
+   its row.
+
+The operator can stop the job. It then ends after the host in progress.
+
+**V10. The update finds a host by its name too.** A7 says that every `ssh` to a
+host uses the two addresses. `host check` and `host install` try the saved
+address only: on 2026-12-29 `host check` failed with a timeout for a host whose
+tunnel was up by its local name. They and `host update` use the rule of A7.
+
+**Deferred.**
+
+- *The host downloads the release itself*, with the exact tag and the hash that
+  this computer gives. It saves an upload of about 20 MB for each host, and adds
+  a second way to get a binary and a way back from it. It is built only when a
+  measure shows that the upload is a problem.
+
+**Rejected.**
+
+- *The host decides when and to what it updates.* It can take a version that
+  this computer cannot connect to.
+- *Update a host later, when nobody uses it.* The restart would come at a time
+  the operator did not choose. It can be added later as its own decision.
+- *All hosts at the same time.* One bad release would stop every host together.
+- *This computer undoes a failed update over SSH.* It needs the network at the
+  moment the network can be the problem.
+
+**Prior art**, read on 2026-12-29. Teleport's managed updates: the cluster
+decides, and the updater on each machine goes back to the last working version
+when the agent is not healthy
+(`https://goteleport.com/docs/reference/architecture/agent-update-management/`).
+VS Code Remote-SSH: the host downloads its server, or the local computer
+downloads it and copies it
+(`https://code.visualstudio.com/docs/remote/faq`).
+
+**Not measured yet.** The implementation must check these before it relies on
+them:
+
+- `/api/about` through the tunnel, for a host with an older peer protocol.
+- Which routes the daemon of rc.50 and rc.51 gives to a prepared binary for the
+  work and the presence.
+- The time to send the binary on a slow link.
+
+**Compliance.** Not checked by code until the implementation adds its tests: an
+older version is never installed, a "not known" on a line that blocks also
+blocks, Update all starts with this computer, and a job continues after a
+restart of the daemon. Reviewed in the PR.

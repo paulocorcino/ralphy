@@ -688,6 +688,39 @@ the access list of the Windows profile that holds the store. So the first
 account that can write there chooses the program that gets the store key. A
 path with a part `.` or `..` is refused, so it cannot leave the Windows drives.
 
+## Amendment 2026-12-29: the first sealing waits until an update is confirmed (D6)
+
+D6 runs the first sealing at the first start of a version that has it. An older
+Ralphy cannot read a sealed secret, so an update that failed right after that
+start had no way back except signing in and pairing again.
+
+The first start after an update now finds an **update record** (ADR-0056 §13).
+While that record has no result, the daemon starts with the secrets as they are
+and does not run the first sealing. It runs it in the same process when the
+record says that the new version is healthy, or when the process that wrote the
+record ended with no result. The next start tries again when it did not happen.
+A start with no update record does not change.
+
+The daemon already serves at that moment. That is possible because the first
+sealing keeps every value: the token and the login in memory stay correct. The
+replacements of D6 start only after the sealing, as before. The secrets stay in
+clear for the time of the confirmation, 60 seconds at most, as they were before
+the update.
+
+The same delay holds for the encryption of the **peer key** (ADR-0110), which is
+a step of the first sealing.
+
+**Limits.** An update from rc.51 or older, started by `ralphy update` or by the
+ADE, writes no update record, so its new daemon seals at its first start. After
+the confirmation there is no way back, as before.
+
+**Not measured yet:** the first sealing in a daemon that already serves, with
+requests that read the secrets at the same time.
+
+**Compliance.** Not checked by code until the implementation adds its test: a
+start with an update record and no result leaves every secret as it was.
+Reviewed in the PR.
+
 ## Compliance
 
 - D1: `a_sealed_secret_opens_again`, `a_file_of_another_secret_does_not_open`

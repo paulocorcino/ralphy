@@ -1581,3 +1581,25 @@ This amends the `file.upload` amendment (2026-10-19).
   2026-12-22.
 - The page offers "Upload…" and accepts a drop on every folder except a
   folder in `.git`.
+
+## Amendment (2026-12-29): `host.update`, a host verb whose job the daemon keeps
+
+ADR-0067, amendment of 2026-12-29, adds the update of hosts. It uses the host
+verbs of the amendment of 2026-09-29, with two differences.
+
+| Verb | Effect class | Reply |
+| --- | --- | --- |
+| `host.update` | Spawn | `spawned`, with the id of the **update job**; its payload is one host or the whole list |
+| `host.update.stop` | Mutate | one reply; the job ends after the host in progress |
+
+- **The daemon reads the JSON lines of the child.** For the other host verbs it
+  relays them and does not read them. Here it keeps the phase and the result of
+  each host in the job, because the job must continue with no page.
+- **The state is a read.** `GET /api/updates` gives the job, and an
+  `updates.dirty` push on `/ws` says that it changed. The child is still
+  `ralphy host update`, and the daemon still makes no SSH connection for it.
+- **Only an operator session may start or stop it.** A bearer token is refused,
+  as for the update of this computer (ADR-0056 §11).
+- **Local only**, as every host verb: a peer never receives it.
+- When the job includes this computer, the daemon starts the hand-over of
+  ADR-0056 §13 itself.
