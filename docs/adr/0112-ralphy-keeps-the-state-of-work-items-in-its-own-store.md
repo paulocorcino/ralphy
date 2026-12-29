@@ -38,10 +38,16 @@ Facts about the code that limit the choice:
 ## Decision
 
 **D1. A Work Item is Ralphy's own object.** It is one thing to do, with a way
-to know it is finished. An item with children is a **feature**: it groups and
-is never executed. Each item has one source at a time: a service, or Ralphy
-itself (a **native** item). One project may hold both kinds.
+to know it is finished. Each item has one source at a time: a service, or
+Ralphy itself (a **native** item). One project may hold both kinds.
 
+- An item has one of three roles, computed and never stored. A **feature** is
+  durable and has durable children, or is approved to be split; it groups and
+  is never executed. An **issue** is durable and has no durable child; it is
+  executed and its gate is the proof. A **task** is temporary and has a parent
+  (D10). An issue may be native, with no issue on any service.
+- A feature may sit inside a feature, because some services have a level above
+  it. The type name of the service is kept as text and decides nothing.
 - For an item of a service, the service owns the title, the body and the
   comments. Ralphy stores the title and the link, and reads the rest when it
   is needed. The one text it keeps is the approved one (D8).
@@ -170,12 +176,16 @@ is enough as an approval; a project may ask for a click in Ralphy instead.
 - With no connection, an item of a service is listed and not handed out. A
   native item whose blockers are all native is.
 
-**D10. Two lifetimes, one queue.** A **durable** item needs acceptance
-criteria and an approval, and its gate is the proof. A **temporary** item
-belongs to one approved durable parent, needs no approval of its own, and ends
-when its agent reports. It never goes to a service, nothing outside its parent
-may depend on it, and it is deleted some time after the parent ends. The gate
-of the parent is what makes this safe.
+**D10. Two lifetimes, one queue.** A **durable** item, a feature or an issue,
+needs acceptance criteria and an approval. A **temporary** item is a task. Its
+parent is one approved issue, and it needs no approval of its own.
+
+- A task ends when its agent reports. The gate of the parent issue is what
+  makes this safe, so the issue cannot end while a task of it is open.
+- Tasks do not make their parent a feature: the issue is still executed.
+- A task never goes to a service, has no children, and nothing outside its
+  parent may depend on it. It is deleted some time after the parent ends.
+- A task that grows becomes an issue with an approval, and keeps its `uid`.
 
 **D11. `done` means integrated.** A passed gate makes an item **green**. It is
 `done` when the pull request of that execution is merged or, with no pull
@@ -193,6 +203,12 @@ the same project at the same time. The mark that a project has joined is kept
 outside the store file; else a lost store would bring the label queue back. A
 Ralphy older than this decision does not know the mark and still reads labels.
 
+**D13. Work in progress has a limit.** A project says how many branches may
+hold work that started and is not `done`. At the limit `next` starts no new
+branch and says why; work on an open branch goes on. The unit is the branch,
+not the issue: a run puts many issues on one branch, and a limit on issues
+would stop it at night. Tasks do not count. This is in the second slice.
+
 ## Consequences
 
 - **ADR-0111 changes.** D13 says that the queue keeps one source, the forge:
@@ -201,16 +217,21 @@ Ralphy older than this decision does not know the mark and still reads labels.
   rejected option "an engine that keeps tasks, attempts and messages in its
   own store" is reversed in part: the store keeps tasks and attempts, but no
   messages, and the gate still checks the result. D14 puts every issue the
-  coordinator creates in the queue: it may create temporary items freely, and
-  a durable item is a proposal.
+  coordinator creates in the queue: it may create tasks freely, and an issue
+  or a feature is a proposal.
 - **ADR-0045 changes for a joined project.** There, a blocker closed by hand
   is satisfied; here it is not, without a proof (D11).
 - **ADR-0083 rejected a database** until "history and queries become a goal".
   They are the goal here. The custody record stays a file.
 - **docs/ARCHITECTURE.md §7** needs its own rows for the state and the order
   of the items of a joined project. For the others, the owners stay.
-- **CONTEXT.md gets the terms** work item, native item, temporary item, product
-  and home with the slice that builds each one.
+- **CONTEXT.md gets the terms** work item, native item, feature, issue as a
+  role, task, product and home, with the slice that builds each one.
+- **The method is not new.** The flow is Kanban: work items, states, an
+  explicit rule for each move, a pull and a limit (The Kanban Guide, May
+  2025). Three levels are those of the Basic process of Azure Boards: epic,
+  issue, task. What Ralphy adds is what an agent needs: the approval of an
+  exact text, the claim, and the gate as proof.
 - **ADR-0076 changes.** It rejected a task kept by the daemon, with
   dependencies and attempts, as a second state machine beside the run's. This
   store is not the daemon's, and D12 makes a run use it, so there is one state
@@ -253,7 +274,7 @@ Ralphy older than this decision does not know the mark and still reads labels.
 
 - An agent that is alive but stopped working, or a child that works on after
   its root process ended. The list shows the age of each execution.
-- Where the mark of D12 is kept.
+- Where the mark of D12 is kept, and the first value of the limit of D13.
 - Triage of a feature, which changes ADR-0018.
 - Shared resources with slots and a time window, waiting for a published
   version, a stable name for who does an item, and the commands of the
@@ -278,16 +299,17 @@ Ralphy older than this decision does not know the mark and still reads labels.
 - D8: not checked by code: an agent has the operator's rights.
 - D9: to be checked by the schema: no column for ready, blocked or running,
   and one open execution per item as a unique index.
-- D10: to be checked by the schema: a temporary item has a parent and no
+- D10: to be checked by the schema: a task has a parent and no
   reference to a service.
 - D11: not checked by code: manual, reviewed in the PR.
 - D12: not checked by code: manual, reviewed in the PR.
+- D13: not checked by code: not built yet.
 
 ## First slice
 
-One project with a native item, a second project with a GitHub issue that waits
-for it, and one temporary item. The slice proves D3, D4, D7, D9, D10 and D12
-on the three systems:
+One project with a native issue, a second project with a GitHub issue that
+waits for it, and one task of that native issue. The slice proves D3, D4, D7,
+D9, D10 and D12 on the three systems:
 
 1. The issue is never handed out before the native item is done.
 2. Two `next` commands at the same time never return the same item.
