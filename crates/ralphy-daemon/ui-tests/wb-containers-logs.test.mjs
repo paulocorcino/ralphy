@@ -30,15 +30,20 @@ const withLocals = (scope, locals) =>
 
 // The box of the lines, as far as the page draws into it.
 function fakeBox() {
+  const classes = new Set();
   const box = {
     children: [],
+    classList: {
+      contains: (cls) => classes.has(cls),
+      toggle: (cls, on) => classes[on ? "add" : "delete"](cls),
+    },
     scrollTop: 0,
     scrollHeight: 500,
     clientHeight: 100,
     replaceChildren: () => box.children.splice(0),
     append: (node) => {
       // Each line is 20 high.
-      Object.defineProperty(node, "offsetTop", { get: () => box.children.indexOf(node) * 20 });
+      Object.defineProperty(node, "offsetTop", { configurable: true, get: () => box.children.indexOf(node) * 20 });
       node.remove = () => box.children.splice(box.children.indexOf(node), 1);
       box.children.push(node);
     },
@@ -47,6 +52,7 @@ function fakeBox() {
         children: [],
         className: "",
         textContent: "",
+        firstChild: null,
         classList: {
           toggle(cls, on) {
             this.on ??= new Set();
@@ -366,6 +372,27 @@ test("the search goes from match to match in the lines that show", () => {
   searchFor(page, "error");
   page.tail({ ...SELECTED, id: "b".repeat(64) });
   assert.equal(valueIn(page.logs, "query"), "", "another container starts with no search");
+});
+
+test("Wrap is off at first, and a change keeps the reader at the same line", () => {
+  const page = logsPage();
+  page.send("containers.log", batch(0, 40));
+  page.draw();
+  const wraps = () => page.box.classList.contains("wrap");
+  assert.equal(wraps(), false);
+  scrollUp(page);
+  page.box.scrollTop = 200;
+  // With Wrap each line is 60 high.
+  const toggle = page.box.classList.toggle;
+  page.box.classList.toggle = (cls, on) => {
+    toggle(cls, on);
+    page.box.children.forEach((node, at) => {
+      Object.defineProperty(node, "offsetTop", { value: at * 60 });
+    });
+  };
+  runIn(page.logs, binding("containers-logs-wrap", "@change"));
+  page.draw();
+  assert.deepEqual([wraps(), page.box.scrollTop], [true, 600]);
 });
 
 test("the earlier lines come in one step, and the reader stays at the same line", () => {

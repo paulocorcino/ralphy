@@ -16,6 +16,7 @@ Scenario l  a start on a port in use says so, and "More detail" has the text of
             The first two on a phone too
 """
 
+import re
 import json
 import subprocess
 import time
@@ -199,6 +200,46 @@ def check_log_search(page, check, shots):
     page.locator(".containers-logs-follow").check()
 
 
+def check_wrap(page, check, shots):
+    """A line stays in one row until Wrap is on. A width of 200 px makes every line long."""
+    sizes = lambda: page.evaluate(  # noqa: E731
+        """() => {
+          const log = document.querySelector(".containers-log");
+          log.style.maxWidth = "200px";
+          const left = log.scrollHeight - log.scrollTop - log.clientHeight;
+          const high = log.querySelector(".containers-log-line:last-child").clientHeight;
+          return [log.scrollWidth > log.clientWidth, high, left <= 4];
+        }"""
+    )
+    sizes()
+    page.wait_for_timeout(300)
+    sideways, one_row, at_end = sizes()
+    check("h a long line does not wrap", sideways and at_end, f"{sideways} {at_end}")
+    page.locator(".containers-logs-wrap").check()
+    page.wait_for_timeout(300)
+    sideways, high, at_end = sizes()
+    check("h Wrap puts it in more rows", not sideways and high > one_row, f"{sideways} {one_row} {high}")
+    check("h and Follow stays at the end", at_end)
+    page.locator(".containers-logs-wrap").uncheck()
+    page.locator(".containers-logs-search").fill("ms")
+    page.wait_for_timeout(300)
+    seen = page.evaluate(
+        """() => {
+          const log = document.querySelector(".containers-log");
+          const box = log.getBoundingClientRect();
+          const line = log.querySelector(".containers-log-line.current");
+          const word = [...CSS.highlights.get("containers-log-match")].find((r) => line.contains(r.startContainer));
+          const at = word.getBoundingClientRect();
+          return [log.scrollLeft, at.left >= box.left && at.right <= box.right];
+        }"""
+    )
+    check("h the search scrolls sideways to its word", seen[1] and seen[0] > 0, str(seen))
+    page.screenshot(path=str(shots / "containers-logs-sideways.png"))
+    page.locator(".containers-logs-search").press("Escape")
+    page.locator(".containers-logs-follow").check()
+    page.evaluate("() => { document.querySelector('.containers-log').style.maxWidth = ''; }")
+
+
 def scenario_detail(page, check, shots):
     select(page, WEB)
     check_list(page, check, "h")
@@ -206,7 +247,7 @@ def scenario_detail(page, check, shots):
     check("h the header shows the state and the health", healthy)
     pane = page.locator(".containers-detail").inner_text()
     check("h no value is on the page", "secret-1426" not in pane and "••••••••" in pane)
-    check("h the limits are shown", "Memory 128 MB" in pane and "CPU 0.5" in pane, pane)
+    check("h the limits are shown", "Memory 128 MB" in pane and re.search(r"CPU 0[.,]5", pane) is not None, pane)
     page.screenshot(path=str(shots / "containers-detail.png"))
     page.locator(".containers-tab-logs").click()
     log = page.locator(".containers-log")
@@ -218,6 +259,7 @@ def scenario_detail(page, check, shots):
     until(page, lambda: page.locator(".containers-log-time").count() > 0)
     check("h Time adds the time", page.locator(".containers-log-time").count() > 0)
     page.screenshot(path=str(shots / "containers-logs.png"))
+    check_wrap(page, check, shots)
     page.locator(".containers-logs-errors").click()
     text = until(page, lambda: log.inner_text() if "GET /health" not in log.inner_text() else "")
     check("h Errors keeps the errors only", "ERROR duplicate" in text, text[-200:])

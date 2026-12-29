@@ -88,6 +88,9 @@ From `wb-containers-detail.part.html`:
   value on the right. A long value wraps. The row `Ended` has the button
   `View logs` when the exit code is not 0. The row `Stop` is there only for a
   container that its engine removes then: `Removed when it stops`.
+- **Text of a program:** the command, the environment, the labels, the mounts, a block of
+  `.containers-code`, the layers of an image and the changed files keep their own
+  lines. No line wraps, and each block scrolls sideways by itself.
 - **Masked value:** eight dots, `••••••••`, whatever the length of the value.
   A name with no value shows `—`. The eye icon `Show values` on Overview asks for the
   values of one container and `Hide values` takes its place. They go when the
@@ -120,7 +123,9 @@ From `wb-containers-detail.part.html`:
   Up to 480px of the tab a table scrolls sideways.
 - **Log:** `.containers-log`, on `--window-bg`, the lines as text nodes. A
   line of an error is in `--danger`. Above it: `All` and `Errors`, the
-  checkboxes `Follow` and `Time`, and the number of lines. With `Errors` on,
+  checkboxes `Follow`, `Time` and `Wrap`, and the number of lines. A long line does
+  not wrap and the box scrolls sideways, until `Wrap` is on; the reader stays at the
+  same line. With `Errors` on,
   one line says which lines it keeps. It fills the rest of the pane, 16rem or
   more, and scrolls in its own box.
 - **Log search:** `.containers-logs-find`, on the line of the filters: a

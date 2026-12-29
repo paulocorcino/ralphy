@@ -120,9 +120,21 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
+/* A value keeps its lines, and the block scrolls sideways. */
+.containers-env {
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) minmax(max-content, 1fr);
+  column-gap: var(--space-6);
+  overflow-x: auto;
+}
 .containers-env > div {
-  grid-template-columns: minmax(8rem, 1fr) minmax(0, 1fr);
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   border-bottom: 1px solid var(--border);
+}
+.containers-sideways {
+  overflow-x: auto;
+  white-space: nowrap;
 }
 .containers-mounts {
   width: 100%;
@@ -198,8 +210,16 @@
   border-radius: var(--radius);
   background: var(--window-bg);
   font-size: var(--fs-sm);
+  white-space: pre;
+}
+.containers-log.wrap {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+/* As wide as its text, so the ground of the current line is too. */
+.containers-log:not(.wrap) .containers-log-line {
+  width: max-content;
+  min-width: 100%;
 }
 .containers-log-time {
   margin-right: var(--space-4);
@@ -249,10 +269,13 @@
   justify-content: flex-end;
 }
 /* Only the text itself keeps its line breaks, not the markup around it. */
-.containers-kv dd > span,
+.containers-kv dd > span {
+  white-space: pre-wrap;
+}
+.containers-kv dd.containers-sideways > span,
 .containers-env-value,
 .containers-label-value {
-  white-space: pre-wrap;
+  white-space: pre;
 }
 
 /* Origin and Network. Their wrapper takes no place of its own in the pane. */
@@ -302,12 +325,11 @@
   background: var(--window-bg);
   font-family: var(--font-mono);
   font-size: var(--fs-sm);
-  overflow-wrap: anywhere;
   list-style: none;
 }
 pre.containers-code,
 .containers-code li > span {
-  white-space: pre-wrap;
+  white-space: pre;
 }
 .containers-lost {
   color: var(--warn);
@@ -317,17 +339,20 @@ pre.containers-code,
 .containers-changed {
   margin: 0;
   padding: 0;
+  overflow-x: auto;
   list-style: none;
   font-size: var(--fs-sm);
 }
 .containers-layers li,
 .containers-changed li {
   display: grid;
-  grid-template-columns: 5rem minmax(0, 1fr);
+  grid-template-columns: 5rem max-content;
   gap: var(--space-6);
+  width: max-content;
+  min-width: 100%;
   padding: var(--space-2) 0;
   border-bottom: 1px solid var(--border);
-  overflow-wrap: anywhere;
+  white-space: pre;
 }
 .containers-changed .badge {
   justify-self: start;

@@ -11,7 +11,7 @@ import { component } from "./wb-alpine.ts";
 import { gatherLines } from "./wb-containers-log-earlier.ts";
 import { FIRST_LINES, KEPT_LINES, linesAfter, logRing } from "./wb-containers-log-lines.ts";
 import type { KeptLine } from "./wb-containers-log-lines.ts";
-import { logSearch, markMatches } from "./wb-containers-log-search.ts";
+import { logSearch, markMatches, showLine } from "./wb-containers-log-search.ts";
 import type { DrawnLine } from "./wb-containers-log-search.ts";
 import type { LogEndReason } from "./wb-containers-wire.d.ts";
 import type { Selection } from "./wb-containers.ts";
@@ -91,6 +91,15 @@ function painter() {
   };
 }
 
+/** Sets whether a long line goes on in the next row. A change gives the first line in view,
+    whose place it moves. */
+function setWrap(box: HTMLElement, drawn: readonly DrawnLine[], wraps: boolean) {
+  if (box.classList.contains("wrap") === wraps) return null;
+  const first = drawn.find(({ node }) => node.offsetTop >= box.scrollTop);
+  box.classList.toggle("wrap", wraps);
+  return first?.node ?? null;
+}
+
 /** What the detail pane says to follow. After a log that ended, `running` is
     from a read that was made later. */
 export type Tail = { target: Selection | null; running: boolean };
@@ -117,6 +126,7 @@ export function wbContainersLogs() {
   let wait: ReturnType<typeof setTimeout> | undefined;
   return component([], {
     timestamps: false,
+    wraps: false,
     errorsOnly: false,
     following: true,
     /** Why no more lines come, or "". */
@@ -269,21 +279,26 @@ export function wbContainersLogs() {
       if (this.version < 0) return;
       const fromEnd = box.scrollHeight - box.scrollTop;
       const drawn = draw(box, ring.lines(), this.errorsOnly);
+      const first = setWrap(box, drawn, this.wraps);
       markMatches(drawn, this.query, search.current());
       if (this.following) box.scrollTop = box.scrollHeight;
       else if (scroll === "keep") box.scrollTop = box.scrollHeight - fromEnd;
       else if (scroll === "match") this.showMatch(box, drawn);
+      else if (first !== null) box.scrollTop = first.offsetTop;
       scroll = null;
     },
     showMatch(box: HTMLElement, drawn: readonly DrawnLine[]) {
-      const node = drawn.find((line) => line.n === search.current())?.node;
-      if (node !== undefined) box.scrollTop = node.offsetTop - box.clientHeight / 2;
+      const line = drawn.find(({ n }) => n === search.current());
+      if (line !== undefined) showLine(box, line, this.query);
     },
     scrolled(box: HTMLElement) {
       this.following = box.scrollHeight - box.scrollTop - box.clientHeight <= AT_END;
     },
     toggleFollow() {
       this.following = !this.following;
+    },
+    toggleWrap() {
+      this.wraps = !this.wraps;
     },
     // Only the engine knows the times, so the log is read again.
     toggleTimes() {

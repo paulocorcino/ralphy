@@ -142,7 +142,8 @@ def no_wider(page, check, what):
           const cut = [...pane.querySelectorAll("*")].filter((one) => {
             const box = one.getBoundingClientRect();
             // A block that scrolls holds what is wider than it.
-            const scrolls = ".containers-load-chart, .containers-code, .containers-network table";
+            const scrolls = ".containers-load-chart, .containers-code, .containers-network table, .containers-env,"
+              + ".containers-layers, .containers-changed, .containers-sideways";
             return box.width > 0 && box.right > edge + 1 && !one.parentElement.closest(scrolls);
           }).map((one) => one.className || one.tagName);
           return [pane.scrollWidth - pane.clientWidth, cut.slice(0, 5)];
@@ -264,6 +265,26 @@ def holds_marker(folder):
     return found
 
 
+def check_values_sideways(page, check, what):
+    """A long value stays in one line, and its block scrolls and not the pane."""
+    blocks, lines = page.evaluate(
+        """() => {
+          const blocks = [...document.querySelectorAll(".containers-env")].filter((one) => one.clientWidth > 0);
+          const values = [...document.querySelectorAll(".containers-overview :is(.containers-env dd, dd.containers-sideways)")]
+            .filter((one) => one.clientWidth > 0);
+          const lineHigh = (one) => parseFloat(getComputedStyle(one).lineHeight) || parseFloat(getComputedStyle(one).fontSize) * 1.6;
+          const rows = (one) => one.innerText.trim().split("\\n").length;
+          return [
+            blocks.map((one) => one.scrollWidth > one.clientWidth),
+            values.filter((one) => one.clientHeight > lineHigh(one) * (rows(one) + 0.6)).map((one) => one.textContent),
+          ];
+        }"""
+    )
+    check(f"t {what}no value wraps", not lines, str(lines))
+    check(f"t {what}a block with a long value scrolls sideways", any(blocks), str(blocks))
+    no_wider(page, check, f"t {what}")
+
+
 def scenario_values(page, check, shots, store, prefix):
     pick(page, ORIGIN)
     tab(page, "network")
@@ -276,6 +297,7 @@ def scenario_values(page, check, shots, store, prefix):
     check(f"t {prefix}Show values shows it", MARKER in env.all_inner_texts(), str(env.all_inner_texts()))
     page.locator(".containers-env").first.scroll_into_view_if_needed()
     shot(page, shots, f"{prefix}show-values")
+    check_values_sideways(page, check, prefix)
     pick(page, PEER)
     check(f"t {prefix}it goes with another container", MARKER not in pane.inner_text() and MARKER not in page.content())
     pick(page, ORIGIN)

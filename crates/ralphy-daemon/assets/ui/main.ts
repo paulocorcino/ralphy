@@ -90,6 +90,7 @@ import { wire } from "./wb-wire.ts";
 import { wireArrowKeys } from "./wb-arrow-keys.ts";
 import { wireCommands } from "./wb-commands.ts";
 import { iconDirective } from "./wb-icon.ts";
+import { textDirective } from "./wb-text.ts";
 import { projectsStore } from "./wb-projects-store.ts";
 import { connectionStore } from "./wb-connection-store.ts";
 import { runsStore } from "./wb-runs-store.ts";
@@ -143,6 +144,7 @@ wireCommands(document, (fromTerminal) =>
   Alpine.store("modals").consoleShortcutsBlocked(fromTerminal),
 );
 Alpine.directive("icon", iconDirective);
+Alpine.directive("text", textDirective);
 // The modal stack, the confirm, the prompt and the flash line, first: the
 // door and every store and component after it flash and ask through it. It
 // has no `init`, and it never calls the door.
