@@ -10,9 +10,10 @@ use anyhow::{Context, Result};
 use crate::routes::{
     poll_releases, router_hosting_consoles, RouterDependencies, RELEASE_POLL_EVERY,
 };
-use crate::{auth, epoch, identity, mux, pidfile, registry, sealed, session, shutdown_mark, usage};
+use crate::{auth, epoch, identity, mux, pidfile, registry, session, shutdown_mark, usage};
 use crate::{bind_addr, DaemonConfig, StorePaths};
 
+mod first_sealing;
 mod listen;
 mod peers;
 #[cfg(windows)]
@@ -21,6 +22,9 @@ mod session_end;
 pub mod socket;
 mod stop;
 
+#[cfg(test)]
+pub(crate) use first_sealing::prepare_store;
+use first_sealing::seal_then_read_token;
 use listen::serve_until_stopped;
 #[cfg(test)]
 use listen::{serve_listeners, SOCKETS_WAIT};
@@ -110,7 +114,7 @@ pub(crate) async fn serve(
     let token_from_env = env_token.as_deref().is_some_and(|token| !token.is_empty());
     let token = seal_then_read_token(
         store.as_deref(),
-        (&tokens_in_settings, &peer_stores),
+        (tokens_in_settings, peer_stores.clone()),
         addr,
         env_token,
     )?;
@@ -224,66 +228,6 @@ fn boot_auth(
     let state = auth::AuthState::boot(addr, token, session_epoch, allowed_hosts, daemon_id)?;
     state.set_token_from_env(given.as_deref());
     Ok(state)
-}
-
-/// The token the daemon starts with. The first sealing runs before this first read of a login
-/// secret, because it writes each one again.
-fn seal_then_read_token(
-    store: Option<&Path>,
-    (in_settings, peer_stores): (&[sealed::TokenInSettings], &[PathBuf]),
-    addr: SocketAddr,
-    env_token: Option<String>,
-) -> Result<Option<String>> {
-    if let Some(store) = store {
-        prepare_store(store, in_settings, peer_stores);
-    }
-    auth::token_at_boot(addr.ip(), env_token)
-}
-
-/// The Windows account can only protect a store key when its Ralphy is known before the sealing.
-pub(crate) fn prepare_store(
-    store: &Path,
-    in_settings: &[sealed::TokenInSettings],
-    peer_stores: &[PathBuf],
-) {
-    if let Some(peer_store) = peer_stores.first() {
-        keep_windows_folder(store, peer_store);
-    }
-    seal_store(store, in_settings);
-}
-
-/// In WSL, the store key can be protected by the Windows account, whose Ralphy is found through
-/// the first peer store. A failure leaves the folder that was kept before.
-fn keep_windows_folder(store: &Path, peer_store: &Path) {
-    if let Err(e) = sealed::keep_windows_folder(store, peer_store) {
-        tracing::warn!(error = %format!("{e:#}"), "the folder of Ralphy on Windows is not kept");
-    }
-}
-
-/// Run what is left of the first sealing. A failure never stops the daemon here: the login
-/// policy, computed next, decides whether it can start without the secret.
-fn seal_store(store: &Path, in_settings: &[sealed::TokenInSettings]) {
-    let first = sealed::first_sealing(store, in_settings);
-    sealed::keep_standing(store, &first);
-    let sealed::FirstSealing {
-        level,
-        closed,
-        undone,
-    } = first;
-    match level {
-        Ok(level) => tracing::debug!(?level, "the store key opens"),
-        Err(e) => tracing::warn!(error = %e, "the secrets of this store cannot be sealed"),
-    }
-    for error in closed {
-        tracing::warn!(%error, "a secret is not sealed yet; the next start tries again");
-    }
-    for error in undone {
-        let error = format!("{error:#}");
-        tracing::warn!(
-            error,
-            "a step of the first sealing failed; the next start tries again"
-        );
-    }
 }
 
 /// Serve until the stop, wait for the operations on containers and the shells in them, then

@@ -20,6 +20,7 @@ use crate::events::config::tokens_in_settings;
 use crate::tray::login_choice::{self, LoginChoice};
 use crate::tray::presence;
 
+mod about;
 pub(crate) mod bearer;
 mod bootstrap;
 mod cloud;
@@ -35,6 +36,7 @@ mod shared_host;
 pub(crate) mod start;
 mod status;
 pub(crate) mod stop;
+pub(crate) mod successor;
 
 pub(crate) use locate::daemon_port;
 pub(crate) use register::register_repo;

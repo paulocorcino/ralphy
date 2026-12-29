@@ -24,6 +24,16 @@ becomes SIGINT.** The line discipline still has `ISIG` on, so the child dies
 and never reads the byte. A test child sets raw mode before it prints that it
 is ready.
 
+## A process that must outlive its starter
+
+**On Linux, `setsid` does not leave a systemd unit.** `systemctl stop` ends every
+process of the unit, whatever its session is. Only `systemd-run --user` starts a
+process outside it. Measured 2026-12-29 with systemd 249.
+
+**On macOS, a child of an SSH session with a terminal ends when the connection is
+cut**, but not when the session closes normally. A test that only closes the
+session passes without `setsid`. Measured 2026-12-29 on macOS 12.7.6.
+
 ## In-process Axum server with WebSockets
 
 **Aborting an in-process Axum `serve` task leaves running the WebSocket upgrade

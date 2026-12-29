@@ -18,6 +18,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use ralphy_daemon::cookie::{self, Claims, CookieNames, LoginId, SessionKind};
+use ralphy_daemon::update_record::{Before, UpdateRecord, UpdateResult, Writer};
 use ralphy_daemon::{auth, identity, peer, release, totp, DaemonConfig};
 
 const TOKEN: &str = "the-token-of-an-older-version";
@@ -108,6 +109,63 @@ fn the_token_that_the_operator_gave_is_not_replaced() {
     assert!(signed_in.starts_with("HTTP/1.1 200"), "{signed_in}");
     let kept = auth::load_token_from(&token).expect("the token opens");
     assert_eq!(kept.as_deref(), Some(TOKEN));
+    let stopped = request(port, "POST /api/daemon/stop", &cookie);
+    assert!(stopped.starts_with("HTTP/1.1 202"), "{stopped}");
+    daemon
+        .join()
+        .expect("the daemon does not panic")
+        .expect("a clean stop");
+}
+
+/// The old binary cannot read a sealed secret, and it can still come back.
+#[test]
+fn the_first_sealing_waits_for_the_result_of_an_update() {
+    let root = tempfile::tempdir().expect("a temporary folder");
+    let (store, announced) = set_up(root.path());
+    let (token, seed) = (auth::token_path_in(&store), totp::seed_path_in(&store));
+    auth::save_token_to(TOKEN, &token).expect("the token");
+    totp::save_seed_to(&totp::generate_seed(), &seed).expect("the seed");
+    auth::set_require_login_in(&store, true).expect("the login");
+    let toml = store.join("daemon.toml");
+    let id = identity::baptize(&toml, "updated".to_owned(), "🦊".to_owned()).expect("an identity");
+    let mut update = UpdateRecord {
+        expected: ralphy_daemon::VERSION.to_owned(),
+        before: Before {
+            program: None,
+            args: Vec::new(),
+            autostart: false,
+        },
+        writer: Writer::this_process(),
+        in_place: true,
+        result: None,
+    };
+    update.write_in(&store).expect("the update record");
+    let sealed = |file: &PathBuf| {
+        let file = std::fs::read(file).expect("a secret");
+        file.starts_with(b"RALPHY-SEALED 1\n")
+    };
+
+    let daemon = start_daemon(&announced);
+    let port = announced_port(&announced, &daemon);
+    let mut cookie = old_cookie(&id.id.to_string());
+    let signed_in = request(port, "GET /api/about", &cookie);
+    assert!(signed_in.starts_with("HTTP/1.1 200"), "{signed_in}");
+    assert_eq!(std::fs::read(&token).expect("the token"), TOKEN.as_bytes());
+    assert!(!sealed(&seed), "the seed is as the old version left it");
+
+    update.result = Some(UpdateResult {
+        healthy: true,
+        why: None,
+    });
+    update.write_in(&store).expect("the result");
+    let deadline = Instant::now() + START_WAIT;
+    while !(sealed(&token) && sealed(&seed)) {
+        assert!(Instant::now() < deadline, "the secrets are not sealed");
+        // The daemon reads its secrets for each request while it seals them.
+        let reply = request(port, "GET /api/about", &cookie);
+        assert!(reply.starts_with("HTTP/1.1 200"), "{reply}");
+        cookie = cookie_set_by(&reply).unwrap_or(cookie);
+    }
     let stopped = request(port, "POST /api/daemon/stop", &cookie);
     assert!(stopped.starts_with("HTTP/1.1 202"), "{stopped}");
     daemon
