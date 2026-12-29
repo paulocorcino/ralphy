@@ -4,6 +4,9 @@ Status: proposed
 Kind: structural
 Protects: integrity of change, operability
 
+Amended by ADR-0112 (proposed: in a joined project the queue is the store of work items, not the
+forge (D13); D1 holds inside one project; the coordinator adds a durable item as a proposal (D14)).
+
 _Nothing below is built. When a rule is built, the same change amends the ADR
 it touches: [ADR-0045](./0045-blocked-by-gating.md) (D17),
 [ADR-0046](./0046-orchestrator-side-push.md) §5 and
