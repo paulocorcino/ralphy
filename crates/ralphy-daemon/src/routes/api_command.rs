@@ -45,6 +45,7 @@ pub(crate) fn command_http_routes(s: &RouterShared) -> Router {
     let bound_port = s.bound_port;
     let cloud_storage = s.cloud_storage.clone();
     let cloud_now = s.cloud_now.clone();
+    let host_updates = std::sync::Arc::clone(&s.host_updates);
     Router::new()
         .route(
             "/api/command",
@@ -62,6 +63,7 @@ pub(crate) fn command_http_routes(s: &RouterShared) -> Router {
                         bound_port,
                         cloud_storage: cloud_storage.clone(),
                         cloud_now: cloud_now.clone(),
+                        host_updates: std::sync::Arc::clone(&host_updates),
                     };
                     let who = SocketAudit::of(std::sync::Arc::clone(&audit), caller);
                     async move { Json(reply(&ctx, &cmd, &who).await) }

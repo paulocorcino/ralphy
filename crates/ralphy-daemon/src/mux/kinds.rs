@@ -160,6 +160,8 @@ pub(crate) struct Ctx {
     pub(crate) repo_facts: Arc<crate::repo_facts::RepoFactsFlight>,
     pub(crate) cloud_storage: Option<Arc<dyn ralphy_cloud_storage::CloudStorage>>,
     pub(crate) cloud_now: crate::peer::cloud_sender::SendNow,
+    /// The updates of hosts that this daemon does.
+    pub(crate) host_updates: Arc<crate::update_job::UpdateJobs>,
     /// The CPU and memory of this daemon's machine, read every 5 s.
     pub(crate) machine: Arc<crate::machine::Machine>,
     /// The container engines of this machine, read only for a page.
@@ -189,6 +191,7 @@ impl Ctx {
             bound_port: self.host.bound_port,
             cloud_storage: self.cloud_storage.clone(),
             cloud_now: self.cloud_now.clone(),
+            host_updates: Arc::clone(&self.host_updates),
         }
     }
 }

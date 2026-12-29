@@ -39,12 +39,9 @@ export function releaseDialogs() {
     whatsNewOpen: false,
     // The update the page asks for (ADR-0056 §11). `phase` goes idle →
     // confirm → running → restarting, or to error. `consoles` are the ones that
-    // close with the daemon; `peers` are the WSL peers updated after it;
-    // `needCode` is a live TOTP seed.
+    // close with the daemon; `peers` are the WSL peers updated after it.
     relUpdate: {
       phase: "idle",
-      code: "",
-      needCode: false,
       consoles: [] as string[],
       peers: [] as (string | undefined)[],
       peerConsoles: 0,
@@ -93,14 +90,6 @@ export function releaseDialogs() {
       }
     },
     async beginUpdate() {
-      let needCode = false;
-      try {
-        const r = await apiFetch("GET /api/security/state");
-        if (r.ok) needCode = (await r.json()).totp_enrolled;
-      } catch (e) {
-        // The daemon asks for the code anyway; the page then shows its refusal.
-        devWarn("security state:", e);
-      }
       // The list as it is now, not as the last poll left it.
       await this.$store.projects.refreshLive();
       const consoles = this.$store.projects
@@ -121,8 +110,6 @@ export function releaseDialogs() {
       );
       this.relUpdate = {
         phase: "confirm",
-        code: "",
-        needCode,
         consoles,
         peers,
         peerConsoles,
@@ -145,8 +132,6 @@ export function releaseDialogs() {
     cancelUpdate() {
       this.relUpdate = {
         phase: "idle",
-        code: "",
-        needCode: false,
         consoles: [],
         peers: [],
         peerConsoles: 0,
@@ -155,36 +140,22 @@ export function releaseDialogs() {
     },
     async confirmUpdate() {
       const u = this.relUpdate;
-      const code = u.code.trim();
-      if (u.needCode && code.length !== 6) return;
       this.relUpdate = { ...u, phase: "running", error: "" };
       let result;
       try {
-        result = await WBRelease.update(u.needCode ? code : "");
+        result = await WBRelease.update();
       } catch (e) {
         result = { ok: false, status: 0, message: "" };
       }
       if (!result.ok) {
-        this.relUpdate = { ...u, phase: "confirm", code: "", error: this.updateRefusal(result) };
+        this.relUpdate = { ...u, phase: "confirm", error: this.updateRefusal(result) };
         return;
       }
-      this.relUpdate = { ...u, phase: "restarting", code: "" };
+      this.relUpdate = { ...u, phase: "restarting" };
       void this.awaitNewBuild(this.$store.release.release.current);
     },
     // The line under the question when the daemon refused or the update failed.
-    updateRefusal(result: {
-      ok: boolean;
-      status?: number;
-      retryAfter?: string | null;
-      message?: string;
-    }) {
-      if (result.status === 401) {
-        return "Code rejected. Enter the current code from your authenticator app.";
-      }
-      if (result.status === 429) {
-        const wait = (result.retryAfter ?? "") || "a few";
-        return `Too many attempts. Wait ${wait} seconds and try again.`;
-      }
+    updateRefusal(result: { ok: boolean; status?: number; message?: string }) {
       if (result.status === 0) return "Could not reach Ralphy. Try again.";
       return (result.message ?? "") || `The update did not start (${result.status}).`;
     },

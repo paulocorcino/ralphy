@@ -2,14 +2,6 @@
 //! (ADR-0067, amendment of 2026-12-29, V5). The host gives facts; this rule is the only place
 //! that decides on them.
 
-#![cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the update of a host, the next slice of #1602, calls it"
-    )
-)]
-
 use ralphy_release::Order;
 
 use crate::update::checklist::Checklist;
@@ -46,23 +38,11 @@ pub(super) struct Finding {
 /// computer sends. An answer that is not known counts as a bad one, except the order of two
 /// versions: the operator can know it.
 pub(super) fn findings(host: Order, facts: &Checklist) -> Vec<Finding> {
-    let newer = match host {
-        Order::Newer => Some(true),
-        Order::Older | Order::Same => Some(false),
-        Order::Unknown => None,
-    };
-    let unordered = newer.is_none();
     let no_space = facts
         .needs_bytes
         .zip(facts.free_bytes)
         .map(|(needs, free)| free < needs);
-    let version = if unordered {
-        Action::Ask
-    } else {
-        Action::Block
-    };
     let answers = [
-        (Question::HostIsNewer, version, newer),
         (Question::NoSpace, Action::Block, no_space),
         (
             Question::UpdateInProgress,
@@ -83,13 +63,40 @@ pub(super) fn findings(host: Order, facts: &Checklist) -> Vec<Finding> {
         ),
     ];
     let not_good = answers.into_iter().filter(|(.., bad)| *bad != Some(false));
-    not_good
-        .map(|(question, action, bad)| Finding {
-            question,
-            action,
-            known: bad.is_some(),
-        })
-        .collect()
+    let of_facts = not_good.map(|(question, action, bad)| Finding {
+        question,
+        action,
+        known: bad.is_some(),
+    });
+    version_finding(host).into_iter().chain(of_facts).collect()
+}
+
+/// The finding that needs only the two versions.
+pub(super) fn version_finding(host: Order) -> Option<Finding> {
+    let (action, known) = match host {
+        Order::Older | Order::Same => return None,
+        Order::Newer => (Action::Block, true),
+        Order::Unknown => (Action::Ask, false),
+    };
+    Some(Finding {
+        question: Question::HostIsNewer,
+        action,
+        known,
+    })
+}
+
+/// Whether the update ends or disturbs more `now` than what the operator `agreed` to. What
+/// was not known then was agreed to as not known.
+pub(super) fn more_than(agreed: &Checklist, now: &Checklist) -> bool {
+    let more = |then: Option<usize>, now: Option<usize>| match (then, now) {
+        (None, _) => false,
+        (Some(_), None) => true,
+        (Some(then), Some(now)) => now > then,
+    };
+    more(agreed.consoles, now.consoles)
+        || more(agreed.consoles_at_work, now.consoles_at_work)
+        || more(agreed.runs, now.runs)
+        || (agreed.person_present == Some(false) && now.person_present != Some(false))
 }
 
 /// Work that is known is work, whatever else is not known.

@@ -31,7 +31,7 @@ impl Consoles {
     }
 
     /// What the restart ends on `host`; `None` when it ends nothing.
-    fn ended_on(self, host: &str) -> Option<String> {
+    pub(super) fn ended_on(self, host: &str) -> Option<String> {
         match self {
             Consoles::None => None,
             Consoles::Open(1) => Some(format!(
@@ -76,24 +76,24 @@ impl Consent {
 #[error("{0}")]
 pub(crate) struct ClosesConsoles(String);
 
-/// Go on only when the restart of the daemon on `host` closes nothing, or when the
-/// operator agrees.
-pub(crate) fn agree_to_restart(
+/// Go on only when the operator agrees to `ends`, what the change of Ralphy on `host` ends or
+/// disturbs. `None` needs no agreement. Whether somebody read it.
+pub(crate) fn agree(
     (consent, json): (Consent, bool),
     host: &str,
-    consoles: Consoles,
+    ends: Option<String>,
     ask: impl FnOnce(&str) -> Result<String>,
     out: &mut impl Write,
-) -> Result<()> {
-    let Some(ends) = consoles.ended_on(host) else {
-        return Ok(());
+) -> Result<bool> {
+    let Some(ends) = ends else {
+        return Ok(consent != Consent::Given);
     };
     match consent {
-        Consent::Given => Ok(()),
+        Consent::Given => Ok(false),
         Consent::Terminal => {
             writeln!(out, "{ends}.")?;
             if crate::daemon::confirm::agrees(&ask("Continue?")?) {
-                return Ok(());
+                return Ok(true);
             }
             bail!("stopped before any change to Ralphy on {host}")
         }
@@ -109,12 +109,12 @@ mod tests {
     use super::*;
     use crate::host::checks::tests::description;
 
-    fn decide(consent: Consent, consoles: Consoles, answer: &str) -> (Result<()>, bool) {
+    fn decide(consent: Consent, consoles: Consoles, answer: &str) -> (Result<bool>, bool) {
         let mut asked = false;
-        let result = agree_to_restart(
+        let result = agree(
             (consent, false),
             "lab",
-            consoles,
+            consoles.ended_on("lab"),
             |_| {
                 asked = true;
                 Ok(answer.to_owned())
@@ -133,9 +133,15 @@ mod tests {
             let (declined, asked) = decide(Consent::Terminal, consoles, "n\n");
             assert!(asked && declined.is_err(), "{consoles:?}");
             let (agreed, asked) = decide(Consent::Terminal, consoles, "y\n");
-            assert!(asked && agreed.is_ok(), "{consoles:?}");
+            assert!(
+                asked && agreed.expect("agreed"),
+                "somebody read {consoles:?}"
+            );
             let (given, asked) = decide(Consent::Given, consoles, "");
-            assert!(!asked && given.is_ok(), "{consoles:?}");
+            assert!(
+                !asked && !given.expect("agreed"),
+                "nobody read {consoles:?}"
+            );
         }
         for consent in [Consent::Nobody, Consent::Terminal] {
             let (nothing_open, asked) = decide(consent, Consoles::None, "");

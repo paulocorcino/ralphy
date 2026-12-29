@@ -1,6 +1,6 @@
 //! Which port and address the daemon of this account uses.
 
-use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener};
 use std::path::Path;
 use std::time::Duration;
 
@@ -21,6 +21,21 @@ pub(crate) fn daemon_port(store: &Path) -> u16 {
             ralphy_daemon::DEFAULT_PORT
         }
     }
+}
+
+/// Where this computer reaches the daemon of `store`: a daemon on one address of the network does
+/// not answer on 127.0.0.1.
+pub(crate) fn daemon_address(store: &Path, port: u16) -> SocketAddr {
+    let bind = listen::recorded_bind(store).unwrap_or_else(|e| {
+        tracing::warn!(error = %format!("{e:#}"), "could not read the stored address");
+        Ipv4Addr::LOCALHOST.into()
+    });
+    let reached = match bind {
+        IpAddr::V4(ip) if ip.is_unspecified() => Ipv4Addr::LOCALHOST.into(),
+        IpAddr::V6(ip) if ip.is_unspecified() => Ipv6Addr::LOCALHOST.into(),
+        IpAddr::V4(_) | IpAddr::V6(_) => bind,
+    };
+    SocketAddr::new(reached, port)
 }
 
 /// The port `ralphy daemon` listens on: the `--port` flag, else the port stored
@@ -121,6 +136,21 @@ mod tests {
         assert_eq!(daemon_port(spaced.path()), 7300);
         let equals = store_with_args(&["daemon", "--port=7301"]);
         assert_eq!(daemon_port(equals.path()), 7301);
+    }
+
+    #[test]
+    fn the_daemon_is_reached_at_its_own_address() {
+        let rows = [
+            (vec!["daemon"], "127.0.0.1:7300"),
+            (vec!["daemon", "--bind", "0.0.0.0"], "127.0.0.1:7300"),
+            (vec!["daemon", "--bind", "::"], "[::1]:7300"),
+            (vec!["daemon", "--bind=100.64.0.1"], "100.64.0.1:7300"),
+        ];
+        for (started_with, address) in rows {
+            let store = store_with_args(&started_with);
+            let reached = daemon_address(store.path(), 7300);
+            assert_eq!(reached.to_string(), address);
+        }
     }
 
     #[test]

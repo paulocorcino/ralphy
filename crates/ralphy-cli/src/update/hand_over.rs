@@ -10,14 +10,14 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use anyhow::{bail, Context, Result};
-use ralphy_daemon::update_record::{Before, UpdateRecord, UpdateResult, Writer};
+use ralphy_daemon::update_record::{self, Before, UpdateRecord, UpdateResult, Writer};
 use ralphy_release::Channel;
 
 use super::log::Log;
 use crate::daemon::restart::started;
 use crate::daemon::successor::{self, Successor};
 
-/// Longer than the daemon's own fallback exit (20 s in `api_update.rs`), so a
+/// Longer than the daemon's own fallback exit (20 s in `own_update.rs`), so a
 /// daemon that exits late is still waited for.
 const OLD_EXIT_TIMEOUT: Duration = Duration::from_secs(45);
 /// How long the new daemon has to answer with its version.
@@ -28,6 +28,9 @@ const POLL: Duration = Duration::from_millis(300);
 pub(super) fn run(dest: &Path, after: Option<u32>, channel: Channel) -> Result<ExitCode> {
     let store = ralphy_daemon::auth::store_dir()?;
     let mut log = Log::open(&store)?;
+    // The record belongs to the update that runs: this one does not write it.
+    let _turn =
+        update_record::own_update(&store).inspect_err(|e| log.line(&format!("error: {e:#}")))?;
     let mut record = UpdateRecord {
         expected: ralphy_daemon::VERSION.to_owned(),
         before: successor::before(&store),
@@ -66,23 +69,12 @@ fn change(
     record: &mut UpdateRecord,
     log: &mut Log,
 ) -> Result<()> {
-    let new = ralphy_proc_util::exe::running_exe()?;
     let daemon = Successor::of(store);
+    let old_version = daemon.version();
     let old = other_program(dest, &record.before);
     // The entry that starts the daemon at sign-in follows the program.
     let entry_moves = old.is_some() && record.before.autostart;
-    let parked = crate::install::replace_binary(dest, &new)?;
-    if let (Some(from), Some(to)) = (new.parent(), dest.parent()) {
-        if let Err(e) = crate::install::place_companions(from, to) {
-            log.line(&format!("warning: {e:#}"));
-        }
-    }
-    record.in_place = true;
-    if let Err(e) = record.write_in(store) {
-        restore(dest, parked.as_deref())?;
-        return Err(e);
-    }
-    log.line(&format!("replaced {}", dest.display()));
+    let parked = put_in_place(dest, store, record, log)?;
     if record.before.program.is_none() {
         log.line("no daemon was running");
         remove_parked(parked.as_deref(), log);
@@ -98,21 +90,47 @@ fn change(
         },
         start_new: &|| {
             daemon.start(dest)?;
-            wait_until_healthy(&daemon, &expected)
+            wait_until_healthy(&daemon, Some(&expected))
         },
         stop_new: &|| daemon.stop(),
-        restore: &|| {
-            restore(dest, parked.as_deref())?;
-            match &old {
-                Some(old) if entry_moves => successor::register(old),
-                _ => Ok(()),
+        restore: &|| restore(dest, parked.as_deref()),
+        run_old: &|| {
+            if !daemon.runs() {
+                daemon.start(old.as_deref().unwrap_or(dest))?;
             }
+            wait_until_healthy(&daemon, old_version.as_deref())
         },
-        start_old: &|| daemon.start(old.as_deref().unwrap_or(dest)),
+        restore_entry: &|| match &old {
+            Some(old) if entry_moves => successor::register(old),
+            _ => Ok(()),
+        },
     };
     hand_over(&steps, &mut |line| log.line(line))?;
     remove_parked(parked.as_deref(), log);
     Ok(())
+}
+
+/// Put this binary at `dest`, and give where the old one is parked.
+fn put_in_place(
+    dest: &Path,
+    store: &Path,
+    record: &mut UpdateRecord,
+    log: &mut Log,
+) -> Result<Option<PathBuf>> {
+    let new = ralphy_proc_util::exe::running_exe()?;
+    let parked = crate::install::replace_binary(dest, &new)?;
+    if let (Some(from), Some(to)) = (new.parent(), dest.parent()) {
+        if let Err(e) = crate::install::place_companions(from, to) {
+            log.line(&format!("warning: {e:#}"));
+        }
+    }
+    record.in_place = true;
+    if let Err(e) = record.write_in(store) {
+        restore(dest, parked.as_deref())?;
+        return Err(e);
+    }
+    log.line(&format!("replaced {}", dest.display()));
+    Ok(parked)
 }
 
 /// The program of the old daemon, when it is another file than `dest`: a host can run its
@@ -134,51 +152,82 @@ struct Steps<'a> {
     /// Start the new daemon, and wait until it is healthy.
     start_new: &'a dyn Fn() -> Result<()>,
     stop_new: &'a dyn Fn() -> Result<()>,
-    /// Put the old binary back, and its autostart entry.
+    /// Put the old binary back.
     restore: &'a dyn Fn() -> Result<()>,
-    start_old: &'a dyn Fn() -> Result<()>,
+    /// Start the old daemon when it does not run, and wait until it answers.
+    run_old: &'a dyn Fn() -> Result<()>,
+    /// Let the old program start at sign-in again.
+    restore_entry: &'a dyn Fn() -> Result<()>,
 }
 
 /// Change the daemon. An error means that the new one does not run, and says what does.
 fn hand_over(steps: &Steps<'_>, say: &mut dyn FnMut(&str)) -> Result<()> {
-    if let Err(e) = (steps.stop_old)() {
-        (steps.restore)().context("restoring the previous binary")?;
-        return Err(e.context("the previous version still runs"));
-    }
-    say("the daemon has stopped; starting the new version");
-    let Err(failed) = (steps.start_new)() else {
-        return Ok(());
+    let failed = if let Err(e) = (steps.stop_old)() {
+        format!("{e:#}")
+    } else {
+        say("the daemon has stopped; starting the new version");
+        let Err(e) = (steps.start_new)() else {
+            return Ok(());
+        };
+        let failed = format!("the new version does not run: {e:#}");
+        say(&format!("{failed}; going back"));
+        if let Err(e) = (steps.stop_new)() {
+            say(&format!("the new version did not stop: {e:#}"));
+        }
+        failed
     };
-    let failed = format!("{failed:#}");
-    say(&format!("{failed}; going back"));
-    if let Err(e) = (steps.stop_new)() {
-        say(&format!("the new version did not stop: {e:#}"));
-    }
-    (steps.restore)().with_context(|| format!("{failed}; restoring the previous binary"))?;
-    (steps.start_old)().with_context(|| format!("{failed}; starting the previous version"))?;
-    bail!("{failed}; the previous version runs again")
+    bail!("{failed}; {}", go_back(steps))
 }
 
-/// The daemon answers with `expected` (ADR-0056 §13). A process id alone is no proof.
-fn wait_until_healthy(daemon: &Successor, expected: &str) -> Result<()> {
-    let answers = || daemon.version().as_deref() == Some(expected);
+/// Give the computer its old version again, and say what came back. No step stops the next one:
+/// a computer with no daemon is the worst end.
+fn go_back(steps: &Steps<'_>) -> String {
+    let binary = (steps.restore)();
+    let daemon = (steps.run_old)();
+    let entry = (steps.restore_entry)();
+    let mut said = match daemon {
+        Ok(()) => "the previous version runs".to_owned(),
+        Err(e) => format!("the previous version does not run: {e:#}"),
+    };
+    for (what, end) in [
+        ("the previous binary is not back", binary),
+        ("the previous version does not start at sign-in", entry),
+    ] {
+        if let Err(e) = end {
+            said = format!("{said}; {what}: {e:#}");
+        }
+    }
+    said
+}
+
+/// The daemon answers with the version `wanted`, or with any version when none is known
+/// (ADR-0056 §13). A process id alone is no proof.
+fn wait_until_healthy(daemon: &Successor, wanted: Option<&str>) -> Result<()> {
+    let ended = || daemon.has_ended();
+    healthy_within(HEALTHY_TIMEOUT, &ended, &|| daemon.version(), wanted)
+}
+
+fn healthy_within(
+    limit: Duration,
+    has_ended: &dyn Fn() -> bool,
+    version: &dyn Fn() -> Option<String>,
+    wanted: Option<&str>,
+) -> Result<()> {
+    let answers = || version().is_some_and(|v| wanted.is_none_or(|wanted| wanted == v));
     let mut ended = false;
     let settled = started(
         || {
-            ended = daemon.has_ended();
+            ended = has_ended();
             ended || answers()
         },
-        HEALTHY_TIMEOUT,
+        limit,
         POLL,
     );
     if ended {
-        bail!("the new version stopped at its start: see daemon.log");
+        bail!("it stopped at its start: see daemon.log");
     }
     if !settled {
-        bail!(
-            "the new version did not answer within {} seconds",
-            HEALTHY_TIMEOUT.as_secs()
-        );
+        bail!("it did not answer within {} seconds", limit.as_secs());
     }
     Ok(())
 }

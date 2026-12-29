@@ -21,6 +21,7 @@ mod stream;
 mod survey_verbs;
 #[cfg(test)]
 mod tests;
+mod update_verbs;
 mod vault_from_peer;
 mod vault_on_peer;
 mod vault_verbs;
@@ -54,6 +55,8 @@ pub(crate) struct CommandCtx {
     pub(crate) cloud_storage: Option<Arc<dyn ralphy_cloud_storage::CloudStorage>>,
     /// Where `vault.cloud.send` for a peer checkout asks this daemon's sender for a send now.
     pub(crate) cloud_now: peer::cloud_sender::SendNow,
+    /// The updates of hosts that this daemon does.
+    pub(crate) host_updates: Arc<crate::update_job::UpdateJobs>,
 }
 
 /// How a command is answered: one reply, or a run whose output streams.
@@ -78,6 +81,11 @@ pub(crate) async fn answer_one(ctx: &CommandCtx, cmd: &Command, who: &SocketAudi
     // Recorded before any routing: a verb relayed to a peer or refused here
     // was still asked for by this device.
     who.record(verb, cmd);
+    // A host verb names no repo and acts on THIS computer: served here, before
+    // any repo routing, and never relayed to a peer.
+    if verb.is_host() {
+        return host::answer(ctx, cmd, verb, who).await;
+    }
     if verb.effect_class() == dispatch::EffectClass::Spawn {
         return Answer::Stream(verb);
     }
@@ -96,13 +104,6 @@ pub(crate) async fn answer_one(ctx: &CommandCtx, cmd: &Command, who: &SocketAudi
         return Answer::Reply(reply);
     }
     let daemon_id = ctx.daemon_id.as_deref();
-    // A host verb names no repo and acts on THIS computer: served here, before
-    // any repo routing, and never relayed to a peer.
-    if verb.is_host() {
-        let store_dir = store_dir(&ctx.peers_dir);
-        let reply = host::host_reply(cmd, verb, &store_dir, daemon_id, ctx.secret_ok).await;
-        return Answer::Reply(reply);
-    }
     if verb.is_registry() {
         let caller = crate::vault::VaultCaller::of(who.actor);
         let reply = serve_registry_verb(ctx, cmd, verb, caller).await;

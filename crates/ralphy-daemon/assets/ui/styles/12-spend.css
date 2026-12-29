@@ -966,8 +966,6 @@
 }
 .rel-confirm p { margin: 0 0 8px; }
 .rel-confirm-body { display: flex; flex-direction: column; }
-.rel-code { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
-.rel-code .set-input { width: 90px; }
 .rel-error { white-space: pre-wrap; }
 .rel-confirm-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .rel-cmd {

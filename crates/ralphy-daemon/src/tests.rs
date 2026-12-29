@@ -437,6 +437,7 @@ mod fleet_routes;
 /// The golden-file check, loaded once for every unit test of the crate.
 #[path = "../tests/support/golden.rs"]
 pub(crate) mod golden;
+mod host_updates;
 mod live_identity;
 mod module_graph;
 mod page_wiring;

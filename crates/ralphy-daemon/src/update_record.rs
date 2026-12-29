@@ -88,17 +88,31 @@ impl UpdateRecord {
     }
 }
 
+/// Take the update of `store` for this process, held while the returned file is open. Two
+/// updates at once can leave no binary.
+pub fn own_update(store: &Path) -> Result<std::fs::File> {
+    crate::pidfile::exclusive(&store.join("update.lock"))?
+        .context("another update of this computer is running")
+}
+
 fn path_in(store: &Path) -> PathBuf {
     store.join("update-record.json")
+}
+
+/// The bytes of a file of the store; `None` when nothing wrote it yet.
+pub(crate) fn read_if_there(path: &Path) -> Result<Option<Vec<u8>>> {
+    match std::fs::read(path) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e).with_context(|| format!("reading {}", path.display())),
+    }
 }
 
 /// The record in `store`; `None` when no update wrote one.
 pub fn read_in(store: &Path) -> Result<Option<UpdateRecord>> {
     let path = path_in(store);
-    let text = match std::fs::read(&path) {
-        Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(e).with_context(|| format!("reading {}", path.display())),
+    let Some(text) = read_if_there(&path)? else {
+        return Ok(None);
     };
     serde_json::from_slice(&text)
         .map(Some)
@@ -117,6 +131,12 @@ pub fn in_progress_in(store: &Path) -> bool {
     }
 }
 
+/// Whether the last update of `store` gave the old binary back.
+pub fn went_back_in(store: &Path) -> bool {
+    let result = read_in(store).ok().flatten().and_then(|r| r.result);
+    result.is_some_and(|result| !result.healthy)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -133,6 +153,16 @@ mod tests {
             in_place: false,
             result,
         }
+    }
+
+    #[test]
+    fn one_process_at_a_time_updates_a_store() {
+        let store = tempfile::tempdir().expect("a store");
+        let first = own_update(store.path()).expect("the first update");
+        let second = own_update(store.path()).expect_err("a second one is refused");
+        assert!(second.to_string().contains("another update"), "{second}");
+        drop(first);
+        own_update(store.path()).expect("the store is free again");
     }
 
     #[test]
@@ -156,6 +186,14 @@ mod tests {
             let record = record(writer, result);
             record.write_in(store.path()).expect("the record");
             assert_eq!(in_progress_in(store.path()), want, "{record:?}");
+            assert!(!went_back_in(store.path()), "{record:?}");
         }
+        let back = UpdateResult {
+            healthy: false,
+            why: None,
+        };
+        let back = record(Writer::this_process(), Some(back));
+        back.write_in(store.path()).expect("the record");
+        assert!(went_back_in(store.path()));
     }
 }

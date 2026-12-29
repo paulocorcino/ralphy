@@ -233,23 +233,37 @@ pub(crate) fn restore_parked(parked: Option<&Path>, dest: &Path) {
     }
 }
 
-/// Copy `src` over `dest`, parking whatever was there first. Returns the parked
+/// Put a copy of `src` at `dest`, parking whatever was there first. Returns the parked
 /// path, or `None` when the destination was free.
 ///
 /// The shared primitive: `ralphy install --copy` and `ralphy update` both place a
-/// binary this way, so both work over a running image.
+/// binary this way, so both work over a running image. The copy is whole beside `dest`
+/// before it gets the name: a full disk or a crash leaves no half binary there.
 pub(crate) fn replace_binary(dest: &Path, src: &Path) -> Result<Option<PathBuf>> {
-    let parked = park_existing(dest)?;
-    match std::fs::copy(src, dest) {
-        Ok(_) => {
-            copy_permissions(parked.as_deref(), dest);
-            Ok(parked)
-        }
-        Err(e) => {
-            restore_parked(parked.as_deref(), dest);
-            Err(e).with_context(|| format!("putting the new binary at {}", dest.display()))
+    let putting = || format!("putting the new binary at {}", dest.display());
+    let mut name = dest.file_name().unwrap_or_default().to_os_string();
+    name.push(".new");
+    let copy = dest.with_file_name(name);
+    let written = std::fs::copy(src, &copy).and_then(|_| {
+        copy_permissions(Some(dest).filter(|dest| dest.exists()), &copy);
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&copy)?
+            .sync_all()
+    });
+    let placed = written.with_context(putting).and_then(|()| {
+        let parked = park_existing(dest)?;
+        std::fs::rename(&copy, dest)
+            .inspect_err(|_| restore_parked(parked.as_deref(), dest))
+            .with_context(putting)?;
+        Ok(parked)
+    });
+    if placed.is_err() {
+        if let Err(e) = std::fs::remove_file(&copy) {
+            tracing::debug!(error = %e, path = %copy.display(), "no copy to remove");
         }
     }
+    placed
 }
 
 /// The binaries that travel beside `ralphy`: on Windows, the launcher the
@@ -270,7 +284,8 @@ pub(crate) fn place_companions(from: &Path, to: &Path) -> Result<Vec<PathBuf>> {
     for name in companions() {
         let src = from.join(name);
         let dest = to.join(name);
-        if src.is_file() {
+        // The part file of another computer is in the folder it changes.
+        if src != dest && src.is_file() {
             if let Some(parked) = replace_binary(&dest, &src)? {
                 report_parked(&parked);
             }

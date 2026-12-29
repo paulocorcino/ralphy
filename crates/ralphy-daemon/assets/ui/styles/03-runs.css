@@ -944,8 +944,14 @@ body.runs-open .runs {
   border-radius: var(--radius-md);
   padding: 0.45rem var(--space-6);
 }
+.host-all {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
 .host-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.55rem;
   min-width: 0;
@@ -986,7 +992,8 @@ body.runs-open .runs {
 .host-row .peer-state.fault {
   color: var(--danger);
 }
-.host-remove {
+.host-remove,
+.host-update {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);

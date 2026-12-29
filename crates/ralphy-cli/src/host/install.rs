@@ -9,17 +9,19 @@ use std::path::Path;
 use anyhow::{anyhow, bail, Context, Result};
 use ralphy_daemon::peer::key::NewKey;
 use ralphy_release::{target_for, version_to_send, Release, Sent};
-use sha2::{Digest, Sha256};
 
 use super::checks::{
     classify_describe, parse_facts, CheckId, CheckStatus, HostCheck, HostFacts, RalphyOnHost,
 };
 use super::consent::Consoles;
-use super::pair::{connect, saved_by_name, Destination, Local, Session};
+use super::pair::{sign_in, Destination, Local, Session};
 use super::report::Report;
-use super::shell::{installed_folder, HostOp, HostOs, InstalledOp};
+use super::send;
+use super::shell::{installed_folder, HostOp, HostOs};
 use super::ssh::HostShell;
+use super::update::{keep_autostart, refuse_blocked_install};
 use crate::update::apply::{binary_for_target, download, parse_checksum, unpack_binary, verify};
+use crate::update::checklist::Checklist;
 
 /// Where the binary comes from (D1).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -96,12 +98,7 @@ pub(super) fn old_version<S: HostShell>(
     if released || !matches!(ralphy, RalphyOnHost::Old { .. }) {
         return Ok(None);
     }
-    let printed = s.run(&HostOp::Version, b"")?.stdout;
-    Ok(printed
-        .lines()
-        .rev()
-        .find_map(|l| l.trim().strip_prefix("ralphy "))
-        .map(str::to_owned))
+    Ok(send::version_in(&s.run(&HostOp::Version, b"")?))
 }
 
 /// What `ralphy host install` sends to a host with `facts`, or why it cannot.
@@ -268,15 +265,6 @@ pub(crate) fn release_binary(
     binary
 }
 
-/// The hash the host printed: the first word of the last line, from
-/// `sha256sum`, `shasum -a 256` or `Get-FileHash`.
-fn printed_hash(stdout: &str) -> Option<String> {
-    let line = stdout.lines().rev().find(|l| !l.trim().is_empty())?;
-    let hash = line.split_whitespace().next()?;
-    (hash.len() == 64 && hash.chars().all(|c| c.is_ascii_hexdigit()))
-        .then(|| hash.to_ascii_lowercase())
-}
-
 /// `ralphy host install`: send this computer's version to `dest`, then move a
 /// running daemon to it (D8). Nothing on the host changes before the copy's
 /// hash matches, and an older version is never installed.
@@ -287,16 +275,8 @@ pub(crate) fn install(
     fetch: &mut impl Fetch,
     out: &mut Report<impl Write>,
 ) -> Result<()> {
-    let dest = destination.dest;
-    let by_name = saved_by_name(local.store, dest);
-    let (identity, os) = connect(shell, local.store, (destination, by_name), out)?;
-    out.connected(os)?;
-    let mut s = Session {
-        shell,
-        dest,
-        identity,
-        os,
-    };
+    let mut s = sign_in(shell, local, destination, out)?;
+    let (dest, os) = (s.dest, s.os);
     let probe = s.run(&HostOp::Probe, b"")?;
     let facts = parse_facts(os, &probe.stdout);
     let ralphy = classify_describe(&s.run(&HostOp::Describe { with_token: false }, b"")?)?;
@@ -316,8 +296,17 @@ pub(crate) fn install(
     let offer = offer(&facts, on_host.as_deref(), local).map_err(|why| anyhow!(why))?;
 
     out.agree_to_restart(dest, Consoles::of(&ralphy))?;
-    send_binary(&mut s, fetch, &offer, out)?;
-    move_daemon(&mut s, local, out)?;
+    let has_none = ralphy == RalphyOnHost::Missing;
+    let changed = send_and_change(&mut s, (fetch, has_none), &offer, out);
+    send::discard(&mut s);
+    let before = changed?;
+    keep_autostart(&mut s, &before)?;
+    out.note(&format!("Installed Ralphy in {} on {dest}.", offer.folder))?;
+    if before.daemon_runs {
+        out.note(&format!(
+            "Restarted the daemon on {dest} with the installed Ralphy."
+        ))?;
+    }
     if matches!(ralphy, RalphyOnHost::Old { .. }) {
         out.note(&format!(
             "`ralphy` on the PATH of {dest} is still the old version. \
@@ -333,78 +322,27 @@ pub(crate) fn install(
     Ok(())
 }
 
-/// Send the offered binary to the host and put it in place, only when the hash
-/// the host computed for its copy matches the bytes that were sent.
-fn send_binary<S: HostShell>(
+/// The phases that `ralphy host update` has too, after the choice of the version. A host that
+/// `has_none` has nothing to replace, so it can also get a version that cannot replace one.
+fn send_and_change<S: HostShell>(
     s: &mut Session<'_, S>,
-    fetch: &mut impl Fetch,
+    (fetch, has_none): (&mut impl Fetch, bool),
     offer: &Offer,
     out: &mut Report<impl Write>,
-) -> Result<()> {
-    let dest = s.dest;
-    let bytes = fetch.binary(&offer.source, offer.target)?;
-    let expected = format!("{:x}", Sha256::digest(&bytes));
-    #[expect(
-        clippy::as_conversions,
-        clippy::cast_precision_loss,
-        reason = "a size shown in MB with one decimal; a loss above 2^53 bytes is far below it"
-    )]
-    out.note(&format!(
-        "Sending Ralphy {} for {} from {} to {dest} ({:.1} MB).",
-        offer.version,
-        offer.target,
-        offer.source.describe(),
-        bytes.len() as f64 / 1_048_576.0
-    ))?;
-    let written = s.run_ok(&HostOp::WriteBinary, &bytes)?;
-    match printed_hash(&written.stdout) {
-        Some(hash) if hash == expected => {}
-        Some(hash) => bail!(
-            "the copy on {dest} is not the binary that was sent (expected {expected}, \
-             the host computed {hash}), so nothing was replaced"
-        ),
-        None => bail!(
-            "{dest} did not print the hash of the copy, so nothing was replaced: {}",
-            written.stdout.trim()
-        ),
-    }
-    s.run_ok(&HostOp::CommitBinary, b"")?;
-    out.note(&format!("Installed Ralphy in {} on {dest}.", offer.folder))?;
-    Ok(())
-}
-
-/// Move the daemon of the host to the installed binary: its autostart entry
-/// and, when it runs, the daemon itself.
-fn move_daemon<S: HostShell>(
-    s: &mut Session<'_, S>,
-    local: &Local<'_>,
-    out: &mut Report<impl Write>,
-) -> Result<()> {
-    let dest = s.dest;
-    let now = s.run_ok(&HostOp::Installed(InstalledOp::Describe), b"")?;
-    let RalphyOnHost::Described(d) = classify_describe(&now)? else {
-        bail!(
-            "the Ralphy installed on {dest} does not answer as this computer's version{}",
-            if local.build.ahead {
-                ": this development build speaks another peer protocol than the latest release"
-            } else {
-                ""
-            }
-        );
+) -> Result<Checklist> {
+    send::prepare(s, fetch, offer, out)?;
+    let facts = if has_none {
+        let Some(facts) = send::checklist_if_any(s)? else {
+            s.run_ok(&HostOp::PlacePart, b"")?;
+            return Ok(Checklist::default());
+        };
+        facts
+    } else {
+        send::checklist(s, offer)?
     };
-    if d.autostart {
-        s.run_ok(&HostOp::Installed(InstalledOp::InstallAutostart), b"")?;
-        out.note(&format!(
-            "The daemon on {dest} now starts with the installed Ralphy."
-        ))?;
-    }
-    if d.running {
-        s.run_ok(&HostOp::Installed(InstalledOp::Restart), b"")?;
-        out.note(&format!(
-            "Restarted the daemon on {dest} with the installed Ralphy."
-        ))?;
-    }
-    Ok(())
+    refuse_blocked_install(s.dest, offer, &facts)?;
+    send::put_in_place(s, &|| std::thread::sleep(send::BETWEEN_ASKS))?;
+    Ok(facts)
 }
 
 #[cfg(test)]

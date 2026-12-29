@@ -216,6 +216,24 @@
       "cause": "only the ADE can change a container",
       "note": "An Engine verb or a shell came with the daemon token, and not for a page of another daemon. Only a browser session of the ADE may change a container."
     },
+    "hosts-operator-only": {
+      "cause": "the access token cannot add, change or update a host",
+      "note": "A host verb came with the daemon token. Only a browser session of the ADE may use one."
+    },
+    "host-update-bad-target": {
+      "cause": "this computer cannot update that host",
+      "remedy": "Only a host that was added over SSH can be updated.",
+      "note": "The host.update verb names no host of the peer store that has a tunnel, or names more than one."
+    },
+    "host-update-runs": {
+      "cause": "another host is being updated",
+      "remedy": "Wait until its update ends.",
+      "note": "The host.update verb came while an update job is active. One job runs at a time."
+    },
+    "host-update-not-open": {
+      "cause": "this update does not wait for an answer now",
+      "note": "The answer or the stop names an update job that ended, or one that asks nothing now."
+    },
     "containers-off": {
       "cause": "the containers view is off",
       "remedy": "Turn it on in Settings.",

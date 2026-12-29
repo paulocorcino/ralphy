@@ -73,18 +73,42 @@ pub(crate) enum HostOp {
     /// Write standard input to the installed binary's `.part` file and print
     /// its SHA-256.
     WriteBinary,
-    /// Put the `.part` file in place, the previous binary renamed to `.old`.
-    CommitBinary,
+    /// A command of the binary in the `.part` file.
+    Part(PartOp),
+    DiscardPart,
+    /// Give the `.part` file the name of the installed binary, on a host that has none.
+    PlacePart,
     /// A command of the installed binary itself, never the one on `PATH`.
     Installed(InstalledOp),
 }
 
-/// What `ralphy host install` asks the binary it has just written.
+/// What the new binary is asked before and while it takes its place.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PartOp {
+    Version,
+    Checklist,
+    /// Take the place of the installed binary, and start the daemon again.
+    TakePlace,
+    /// The record of the last update of the host.
+    LastUpdate,
+}
+
+impl PartOp {
+    fn args(self) -> &'static str {
+        match self {
+            PartOp::Version => "--version",
+            PartOp::Checklist => "update --checklist",
+            PartOp::TakePlace => "update --take-place",
+            PartOp::LastUpdate => "update --last",
+        }
+    }
+}
+
+/// What the installed binary is asked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum InstalledOp {
     Describe,
     InstallAutostart,
-    Restart,
 }
 
 /// No terminal answers a question there: each flow asks before it changes the host.
@@ -95,7 +119,6 @@ impl InstalledOp {
         match self {
             InstalledOp::Describe => "daemon describe",
             InstalledOp::InstallAutostart => "daemon install",
-            InstalledOp::Restart => RESTART,
         }
     }
 }
@@ -130,6 +153,9 @@ const WINDOWS_PROBE: &str = concat!(
 const UNIX_INSTALLED: &str = r#""$HOME/.ralphy/bin/ralphy""#;
 const WINDOWS_INSTALLED: &str = r#""%USERPROFILE%\.ralphy\bin\ralphy.exe""#;
 
+const UNIX_PART: &str = r#""$HOME/.ralphy/bin/ralphy.part""#;
+const WINDOWS_PART: &str = r#""%USERPROFILE%\.ralphy\bin\ralphy.exe.part""#;
+
 /// The folder of the installed binary, as the operator types it.
 pub(crate) fn installed_folder(os: HostOs) -> &'static str {
     match os {
@@ -161,21 +187,10 @@ const WINDOWS_WRITE_BINARY: &str = "powershell -NoProfile -NonInteractive -Comma
  -LiteralPath $p).Hash\"";
 
 const UNIX_WRITE_BINARY: &str = concat!(
-    r#"mkdir -p "$HOME/.ralphy/bin" && cat > "$HOME/.ralphy/bin/ralphy.part" && { sha256sum "#,
+    r#"mkdir -p "$HOME/.ralphy/bin" && cat > "$HOME/.ralphy/bin/ralphy.part" && chmod +x "#,
+    r#""$HOME/.ralphy/bin/ralphy.part" && { sha256sum "#,
     r#""$HOME/.ralphy/bin/ralphy.part" 2>/dev/null || shasum -a 256 "#,
     r#""$HOME/.ralphy/bin/ralphy.part"; }"#,
-);
-
-// A running binary cannot be overwritten on Windows, but it can be renamed.
-const WINDOWS_COMMIT_BINARY: &str = concat!(
-    r#"cd /d "%USERPROFILE%\.ralphy\bin" && (if exist ralphy.exe.old del /f /q ralphy.exe.old) "#,
-    r#"&& (if exist ralphy.exe move /y ralphy.exe ralphy.exe.old) && move /y ralphy.exe.part "#,
-    r#"ralphy.exe"#,
-);
-
-const UNIX_COMMIT_BINARY: &str = concat!(
-    r#"cd "$HOME/.ralphy/bin" && { if [ -e ralphy ]; then mv -f ralphy ralphy.old; fi; } && "#,
-    r#"chmod +x ralphy.part && mv -f ralphy.part ralphy"#,
 );
 
 /// One word for a POSIX shell: bare when every character is safe, else single
@@ -221,7 +236,9 @@ pub(crate) fn render(os: Option<HostOs>, op: &HostOp) -> Result<String> {
         | HostOp::WriteKeys { .. }
         | HostOp::AppendKey { .. }
         | HostOp::WriteBinary
-        | HostOp::CommitBinary
+        | HostOp::Part(_)
+        | HostOp::DiscardPart
+        | HostOp::PlacePart
         | HostOp::Installed(_) => {}
     }
     let Some(os) = os else {
@@ -266,8 +283,14 @@ pub(crate) fn render(os: Option<HostOs>, op: &HostOp) -> Result<String> {
         } => append_key_script(os, *admin, *bytes, unless.as_deref())?,
         HostOp::WriteBinary if windows => WINDOWS_WRITE_BINARY.to_owned(),
         HostOp::WriteBinary => UNIX_WRITE_BINARY.to_owned(),
-        HostOp::CommitBinary if windows => WINDOWS_COMMIT_BINARY.to_owned(),
-        HostOp::CommitBinary => UNIX_COMMIT_BINARY.to_owned(),
+        HostOp::Part(op) if windows => format!("{WINDOWS_PART} {}", op.args()),
+        HostOp::Part(op) => format!("{UNIX_PART} {}", op.args()),
+        HostOp::DiscardPart if windows => {
+            format!("if exist {WINDOWS_PART} del /f /q {WINDOWS_PART}")
+        }
+        HostOp::DiscardPart => format!("rm -f {UNIX_PART}"),
+        HostOp::PlacePart if windows => format!("move /y {WINDOWS_PART} {WINDOWS_INSTALLED}"),
+        HostOp::PlacePart => format!("mv -f {UNIX_PART} {UNIX_INSTALLED}"),
         HostOp::Installed(op) if windows => format!("{WINDOWS_INSTALLED} {}", op.args()),
         HostOp::Installed(op) => format!("{UNIX_INSTALLED} {}", op.args()),
     };
@@ -306,7 +329,8 @@ fn wrap(os: HostOs, op: &HostOp, script: String) -> String {
             | HostOp::WriteKeys { .. }
             | HostOp::AppendKey { .. }
             | HostOp::WriteBinary
-            | HostOp::CommitBinary
+            | HostOp::DiscardPart
+            | HostOp::PlacePart
     );
     match os {
         HostOs::Linux | HostOs::MacOs if keys => format!("sh -c {}", quote_posix(&script)),

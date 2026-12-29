@@ -10,6 +10,7 @@ use crate::{dispatch, DaemonFailure};
 const MOVED_VERBS: &[dispatch::Verb] = &[
     dispatch::Verb::ChangesCommit,
     dispatch::Verb::ChangesUntrack,
+    dispatch::Verb::HostUpdateStop,
 ];
 
 /// Whether `verb` replies with a `failure`.

@@ -137,7 +137,9 @@ fn render_the_binary_write_skips_the_login_shell_and_prints_the_hash() {
         "{linux}"
     );
     assert!(
-        linux.contains("sha256sum") && linux.contains("shasum -a 256"),
+        linux.contains("chmod +x")
+            && linux.contains("sha256sum")
+            && linux.contains("shasum -a 256"),
         "{linux}"
     );
 
@@ -160,21 +162,48 @@ fn render_the_binary_write_skips_the_login_shell_and_prints_the_hash() {
     assert!(!script.contains('"') && !script.contains('%'), "{script}");
 }
 
+/// No terminal answers the question about open consoles there.
 #[test]
-fn render_the_binary_commit_sets_the_old_one_aside() {
+fn render_the_restart_asks_nothing() {
+    let restart = render(Some(HostOs::Windows), &HostOp::Restart).unwrap();
     assert_eq!(
-        render(Some(HostOs::MacOs), &HostOp::CommitBinary).unwrap(),
+        restart.matches("daemon restart --yes").count(),
+        2,
+        "{restart}"
+    );
+}
+
+#[test]
+fn render_the_part_file_runs_and_goes_by_its_own_name() {
+    let of = |os, op| render(Some(os), &op).unwrap();
+    assert_eq!(
+        of(HostOs::Linux, HostOp::Part(PartOp::Checklist)),
+        r#"sh -lc '"$HOME/.ralphy/bin/ralphy.part" update --checklist'"#
+    );
+    assert_eq!(
+        of(HostOs::Windows, HostOp::Part(PartOp::TakePlace)),
+        r#""%USERPROFILE%\.ralphy\bin\ralphy.exe.part" update --take-place"#
+    );
+    assert_eq!(
+        of(HostOs::Linux, HostOp::PlacePart),
+        r#"sh -c 'mv -f "$HOME/.ralphy/bin/ralphy.part" "$HOME/.ralphy/bin/ralphy"'"#
+    );
+    assert_eq!(
+        of(HostOs::Windows, HostOp::PlacePart),
         concat!(
-            r#"sh -c 'cd "$HOME/.ralphy/bin" && { if [ -e ralphy ]; then mv -f ralphy "#,
-            r#"ralphy.old; fi; } && chmod +x ralphy.part && mv -f ralphy.part ralphy'"#,
+            r#"move /y "%USERPROFILE%\.ralphy\bin\ralphy.exe.part" "#,
+            r#""%USERPROFILE%\.ralphy\bin\ralphy.exe""#,
         )
     );
     assert_eq!(
-        render(Some(HostOs::Windows), &HostOp::CommitBinary).unwrap(),
+        of(HostOs::MacOs, HostOp::DiscardPart),
+        r#"sh -c 'rm -f "$HOME/.ralphy/bin/ralphy.part"'"#
+    );
+    assert_eq!(
+        of(HostOs::Windows, HostOp::DiscardPart),
         concat!(
-            r#"cd /d "%USERPROFILE%\.ralphy\bin" && (if exist ralphy.exe.old del /f /q "#,
-            r#"ralphy.exe.old) && (if exist ralphy.exe move /y ralphy.exe ralphy.exe.old) && "#,
-            r#"move /y ralphy.exe.part ralphy.exe"#,
+            r#"if exist "%USERPROFILE%\.ralphy\bin\ralphy.exe.part" del /f /q "#,
+            r#""%USERPROFILE%\.ralphy\bin\ralphy.exe.part""#,
         )
     );
 }
@@ -184,10 +213,10 @@ fn render_the_installed_binary_never_falls_back_to_path() {
     assert_eq!(
         render(
             Some(HostOs::Linux),
-            &HostOp::Installed(InstalledOp::Restart)
+            &HostOp::Installed(InstalledOp::Describe)
         )
         .unwrap(),
-        r#"sh -lc '"$HOME/.ralphy/bin/ralphy" daemon restart --yes'"#
+        r#"sh -lc '"$HOME/.ralphy/bin/ralphy" daemon describe'"#
     );
     assert_eq!(
         render(

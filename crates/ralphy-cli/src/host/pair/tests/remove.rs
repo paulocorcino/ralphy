@@ -227,7 +227,7 @@ fn remove_rotate_token_on_a_silent_host_keeps_the_descriptor() {
 }
 
 /// A paired host saved by its address, which has a name on the local network.
-pub(super) fn paired_by_name() -> (tempfile::TempDir, PeerDescriptor) {
+pub(in crate::host) fn paired_by_name() -> (tempfile::TempDir, PeerDescriptor) {
     let store = tempfile::tempdir().unwrap();
     let mut host = paired_with_the_peer_key(store.path(), "paulo@192.168.1.20");
     host.tunnel.as_mut().unwrap().local_name = Some("svr".to_owned());

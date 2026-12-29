@@ -206,6 +206,8 @@ export function connectionStore(deps: ConnectionStoreDeps) {
         sendWindow(window, "workbench:logins-reread");
       } else if (verb === "setup.dirty") {
         sendWindow(window, "workbench:setup-reread");
+      } else if (verb === "updates.dirty") {
+        sendWindow(window, "workbench:updates-reread");
       }
     },
 
@@ -221,6 +223,7 @@ export function connectionStore(deps: ConnectionStoreDeps) {
       sendWindow(window, "workbench:attention-reread");
       sendWindow(window, "workbench:logins-reread");
       sendWindow(window, "workbench:setup-reread");
+      sendWindow(window, "workbench:updates-reread");
       sendWindow(window, "workbench:board-refresh", { trigger: "reopen" });
       if ((window.Alpine.store("projects").openSlug ?? "") !== "") {
         void window.Alpine.store("runs").hydrateRuns();
