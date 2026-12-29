@@ -72,7 +72,11 @@ pub(crate) fn restart(yes: bool) -> Result<()> {
 }
 
 /// Whether `answers` turns true before `timeout` ends, asked every `poll`.
-pub(crate) fn started(answers: impl Fn() -> bool, timeout: Duration, poll: Duration) -> bool {
+pub(crate) fn started(
+    mut answers: impl FnMut() -> bool,
+    timeout: Duration,
+    poll: Duration,
+) -> bool {
     let deadline = Instant::now() + timeout;
     loop {
         if answers() {
@@ -83,25 +87,6 @@ pub(crate) fn started(answers: impl Fn() -> bool, timeout: Duration, poll: Durat
         }
         std::thread::sleep(poll);
     }
-}
-
-/// Restart only a daemon that is actually running, bringing back `exe`.
-///
-/// `ralphy update` uses this rather than [`restart`] for two reasons: an update
-/// must not start a daemon on a machine that had none, and the binary it just
-/// wrote is the one that must come back — see the module note on
-/// `current_exe()`.
-pub(crate) fn restart_if_running(exe: &Path) -> Result<bool> {
-    let store = ralphy_daemon::auth::store_dir()?;
-    if restarted_by_systemd(&store)? || restarted_by_launchd(&store)? {
-        return Ok(true);
-    }
-    let args = ralphy_daemon::pidfile::read_args_in(&store);
-    if !stop_and_free_port(&store, super::locate::daemon_port(&store))? {
-        return Ok(false);
-    }
-    spawn_detached(exe, &effective(&args), &store)?;
-    Ok(true)
 }
 
 fn current_exe() -> Result<PathBuf> {
@@ -168,13 +153,18 @@ fn stop_and_free_port(store: &Path, port: u16) -> Result<bool> {
     if !stop(store)? {
         return Ok(false);
     }
-    if !started(|| port_is_free(port), EXIT_TIMEOUT, POLL_PORT) {
+    if !wait_for_port(port) {
         bail!(
             "port {port} was still in use {}s after the old daemon exited",
             EXIT_TIMEOUT.as_secs()
         );
     }
     Ok(true)
+}
+
+/// Whether `port` can be bound before [`EXIT_TIMEOUT`] ends.
+pub(super) fn wait_for_port(port: u16) -> bool {
+    started(|| port_is_free(port), EXIT_TIMEOUT, POLL_PORT)
 }
 
 /// Whether a listener can be bound on `port` of the loopback address now.

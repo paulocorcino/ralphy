@@ -94,6 +94,7 @@ pub mod telegram_state;
 pub mod textcodec;
 pub mod totp;
 pub mod tree;
+pub mod update_record;
 pub(crate) mod uploads;
 pub mod usage;
 mod vault;
@@ -130,6 +131,9 @@ use serve::serve;
 
 /// The daemon's default TCP port. "ralphy" on a phone keypad starts 7-2-5-7.
 pub const DEFAULT_PORT: u16 = 7257;
+
+/// The version of this build, as `GET /api/about` gives it.
+pub const VERSION: &str = env!("RALPHY_VERSION");
 
 /// The last port a daemon of this host may store; with [`DEFAULT_PORT`] it bounds
 /// [`PORT_RANGE`], one port per account of a shared host (ADR-0032 amendment).

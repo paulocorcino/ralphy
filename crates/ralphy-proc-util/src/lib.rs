@@ -45,6 +45,24 @@ pub fn own_process_group(cmd: &mut Command) {
     let _: &mut Command = cmd;
 }
 
+/// Put `cmd`'s child into its own session, so it outlives the terminal or the SSH session that
+/// started it. Measured 2026-12-29 on macOS 12.7.6: when a connection with a terminal is cut,
+/// a plain background child ends and one in its own session does not.
+#[cfg(unix)]
+#[expect(unsafe_code, reason = "FFI: libc::setsid in the child before exec")]
+pub fn own_session(cmd: &mut Command) {
+    use std::os::unix::process::CommandExt;
+    let new_session = || {
+        // SAFETY: setsid(2) takes no argument and is async-signal-safe.
+        if unsafe { libc::setsid() } == -1 {
+            return Err(std::io::Error::last_os_error());
+        }
+        Ok(())
+    };
+    // SAFETY: the closure allocates nothing and takes no lock.
+    unsafe { cmd.pre_exec(new_session) };
+}
+
 /// Prepend `dir` to a `PATH` value, or `None` when it is already there.
 /// Entries compare by path equality, so pass a resolved directory.
 pub fn path_with_dir(dir: &Path, current: Option<&std::ffi::OsStr>) -> Option<std::ffi::OsString> {

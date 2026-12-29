@@ -714,12 +714,11 @@ a step of the first sealing.
 ADE, writes no update record, so its new daemon seals at its first start. After
 the confirmation there is no way back, as before.
 
-**Not measured yet:** the first sealing in a daemon that already serves, with
-requests that read the secrets at the same time.
-
-**Compliance.** Not checked by code until the implementation adds its test: a
-start with an update record and no result leaves every secret as it was.
-Reviewed in the PR.
+**Compliance.** `the_first_sealing_waits_for_the_result_of_an_update`
+(`crates/ralphy-daemon/tests/first_sealing.rs`) starts a daemon with an update
+record and no result, finds each secret as it was, and asks the daemon again and
+again while the late sealing runs. The replacement of the peer key waits for the
+next time a tunnel comes up.
 
 ## Compliance
 

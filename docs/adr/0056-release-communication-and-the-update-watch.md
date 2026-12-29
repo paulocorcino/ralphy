@@ -641,10 +641,20 @@ maintain.
 **Rejected: a copy of the store before the update.** A copy made before the
 first sealing keeps the secrets in clear, which ADR-0109 rejects.
 
-**Not measured yet:** a process that outlives its SSH session, on Windows under
-OpenSSH, on Linux when logind ends the processes of a session, and on macOS; a
-process outside the unit of the daemon under systemd; going back on the three
-systems; and whether 60 seconds is enough for a slow computer.
+**A new daemon that ends at its start is not waited for.** The 60 seconds are for
+a daemon that is slow. When the process that the hand-over started has ended,
+the old binary comes back at once.
+
+**Measured on 2026-12-29.** On macOS 12.7.6, a process in its own session
+outlives an SSH session that closes and one that is cut; a plain background
+process ends when a connection with a terminal is cut. On Linux with systemd 249,
+a child of the unit of the daemon ends with the unit, in its own session too, and
+a process that `systemd-run --user` starts does not. `cmd.exe` runs a file whose
+name ends in `.part`.
+
+**Not measured yet:** a process that outlives its SSH session on Windows under
+OpenSSH, and on Linux when logind ends the processes of a session; going back on
+macOS; and whether 60 seconds is enough for a slow computer.
 
 ## Consequences
 

@@ -137,6 +137,15 @@ fn bootstrap_argv(uid: &str, plist: &Path) -> Vec<String> {
 /// when one exists, else detached from `installed` with the arguments the last
 /// daemon was started with.
 pub(crate) fn start_through_owner(installed: &Path, store: &Path) -> Result<()> {
+    start_by_owner(store, &|| {
+        let args = effective(&ralphy_daemon::pidfile::read_args_in(store));
+        spawn_detached(installed, &args, store).map(drop)
+    })
+}
+
+/// Start the daemon of `store` through the systemd unit or the launchd agent when one exists,
+/// else with `spawn`.
+pub(super) fn start_by_owner(store: &Path, spawn: &dyn Fn() -> Result<()>) -> Result<()> {
     let home = ralphy_proc_util::home_dir().context("could not resolve the home directory")?;
     let entries = Entries::under(&home, service::is_managed_store(store));
     let route = start_route(System::current(), &entries, service::launchd_agent());
@@ -146,10 +155,7 @@ pub(crate) fn start_through_owner(installed: &Path, store: &Path) -> Result<()> 
         &Effects {
             run: &service::run_command,
             uid: &service::current_uid,
-            spawn: &|| {
-                let args = effective(&ralphy_daemon::pidfile::read_args_in(store));
-                spawn_detached(installed, &args, store).map(drop)
-            },
+            spawn,
         },
     )
 }

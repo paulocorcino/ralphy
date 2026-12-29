@@ -7,7 +7,10 @@
 //! rather than offering itself an update.
 
 pub(crate) mod apply;
+mod hand_over;
 mod handoff;
+mod log;
+mod staged;
 // The peers only a Windows host reaches through `wsl.exe`; the pure parts are
 // tested everywhere.
 #[cfg(any(windows, test))]
@@ -23,6 +26,7 @@ use clap::builder::{PossibleValuesParser, TypedValueParser};
 use clap::Args;
 use ralphy_release::fetch::{self, RefreshOpts};
 use ralphy_release::{standing, Build, Channel, Release, Standing};
+use staged::Staged;
 
 #[derive(Args, Debug)]
 pub(crate) struct UpdateArgs {
@@ -44,6 +48,15 @@ pub(crate) struct UpdateArgs {
     #[arg(long, value_name = "PID", hide = true)]
     pub(crate) handoff: Option<u32>,
 
+    /// Put this binary in place of the one at this path and start the daemon again. The
+    /// update of another version runs it, so it changes only by addition.
+    #[arg(long, value_name = "PATH", hide = true)]
+    pub(crate) apply: Option<PathBuf>,
+
+    /// With `--apply`: wait for the daemon with this pid to stop by itself.
+    #[arg(long, value_name = "PID", hide = true, requires = "apply")]
+    pub(crate) after: Option<u32>,
+
     /// Do not ask before closing the open consoles of the daemon.
     #[arg(long)]
     pub(crate) yes: bool,
@@ -56,6 +69,9 @@ fn channel_parser() -> impl TypedValueParser<Value = Channel> {
 
 pub(crate) fn run(args: &UpdateArgs) -> Result<ExitCode> {
     let channel = args.channel;
+    if let Some(dest) = &args.apply {
+        return hand_over::run(dest, args.after, channel);
+    }
     if let Some(daemon_pid) = args.handoff {
         return handoff::run(daemon_pid, channel, args.force);
     }
@@ -74,7 +90,7 @@ fn report_and_take(args: &UpdateArgs, channel: Channel) -> Result<()> {
             if !crate::daemon::confirm::confirm_recorded_daemon(args.yes)? {
                 return Ok(());
             }
-            take(&gap[0])
+            gap.first().map_or(Ok(()), |release| take(release, channel))
         }
         Standing::Behind(_) | Standing::Level | Standing::Ahead | Standing::Unknown => Ok(()),
     }
@@ -97,18 +113,9 @@ fn read_standing(channel: Channel, force: bool) -> Result<(Build, Standing)> {
     Ok((build, standing))
 }
 
-/// What a taken release left on disk.
-struct Installed {
-    /// The path the new binary now occupies — this executable's path.
-    dest: PathBuf,
-    /// Where the previous binary was moved, when there was one.
-    parked: Option<PathBuf>,
-}
-
-/// Take `release`: download it, refuse it unless it matches the published
-/// checksum, and put it where this binary is (ADR-0056 §8). `say` receives each
-/// line of progress, so the terminal and the hand-over report the same steps.
-fn install_release(release: &Release, say: &mut dyn FnMut(&str)) -> Result<Installed> {
+/// Download `release`, refuse it unless it matches the published checksum, and unpack it next
+/// to this binary (ADR-0056 §8). `say` receives each line of progress.
+fn stage_release(release: &Release, say: &mut dyn FnMut(&str)) -> Result<Staged> {
     let Some(target) = apply::host_target() else {
         bail!(
             "no release is published for {}/{}",
@@ -132,60 +139,21 @@ fn install_release(release: &Release, say: &mut dyn FnMut(&str)) -> Result<Insta
     apply::verify(&bytes, &expected)?;
     say("checksum ok");
 
-    let staging = std::env::temp_dir().join(format!("ralphy-update-{}", std::process::id()));
-    // the scratch directory may be gone
-    if let Err(rm_err) = std::fs::remove_dir_all(&staging) {
-        tracing::debug!(
-            "could not remove the directory {}: {rm_err}",
-            staging.display()
-        );
-    }
-    let staged = apply::unpack(&bytes, &archive.name, &staging)?;
-
     let dest = ralphy_proc_util::exe::running_exe()?;
-    // The same primitive `ralphy install` places through, so both replace a
-    // running image the same way.
-    let parked = crate::install::replace_binary(&dest, &staged)?;
-    if let (Some(from), Some(to)) = (staged.parent(), dest.parent()) {
-        crate::install::place_companions(from, to)?;
-    }
-    // the scratch directory may be gone
-    if let Err(rm_err) = std::fs::remove_dir_all(&staging) {
-        tracing::debug!(
-            "could not remove the directory {}: {rm_err}",
-            staging.display()
-        );
-    }
-    say(&format!("replaced {}", dest.display()));
-    Ok(Installed { dest, parked })
+    let program = apply::unpack(&bytes, &archive.name, &staged::empty_folder(&dest)?)?;
+    Ok(Staged { program, dest })
 }
 
-/// Take `release` from a terminal, then restart the daemon if one is running.
-fn take(release: &Release) -> Result<()> {
+/// Take `release` from a terminal: the new binary does the rest, also when this terminal
+/// closes, and this process shows what it does.
+fn take(release: &Release, channel: Channel) -> Result<()> {
     outln!();
-    let Installed { dest, parked } = install_release(release, &mut |line| outln!("{line}"))?;
-    if let Some(parked) = parked {
-        // On Windows the parked file is the image this very process is running
-        // from, so it cannot go until the next run. Removing it is best-effort
-        // by nature, never a failure of the update.
-        if std::fs::remove_file(&parked).is_err() {
-            outln!("the previous binary is parked at {}", parked.display());
-        }
-    }
-
-    // `dest`, not a fresh `current_exe()`: on Linux that reads /proc/self/exe,
-    // which follows the rename `replace_binary` performed and the unlink above,
-    // so it would name `ralphy.old (deleted)` — and the old daemon has already
-    // been killed by the time the spawn fails.
-    match crate::daemon::restart::restart_if_running(&dest) {
-        Ok(true) => outln!("restarted the daemon on the new build"),
-        Ok(false) => outln!("no daemon was running"),
-        // The binary is already replaced; a daemon that would not come back is
-        // worth reporting loudly, but it does not un-take the release.
-        Err(e) => outln!("the daemon did not restart: {e:#}"),
-    }
-    crate::install::put_on_path_after_update(&dest);
-    outln!("now on {}", release.tag_name);
+    let store = ralphy_daemon::auth::store_dir()?;
+    staged::refuse_a_second(&store)?;
+    let staged = stage_release(release, &mut |line| outln!("{line}"))?;
+    let mut hand_over = staged.start(&store, channel, None)?;
+    hand_over.follow(staged::Until::TheResult, &mut |line| outln!("{line}"))?;
+    crate::install::put_on_path_after_update(&staged.dest);
     Ok(())
 }
 
@@ -303,8 +271,11 @@ mod tests {
     fn a_release_with_no_archive_for_this_host_is_refused_by_name() {
         // A tag published before this platform was built for: the refusal must
         // name what is missing rather than download something else.
-        let err = take(&release("v0.1.0-rc.21", "2026-09-08T10:00:00Z"))
-            .expect_err("a release with no assets cannot be taken");
+        let err = take(
+            &release("v0.1.0-rc.21", "2026-09-08T10:00:00Z"),
+            Channel::Rc,
+        )
+        .expect_err("a release with no assets cannot be taken");
         assert!(err.to_string().contains("v0.1.0-rc.21"), "{err}");
         assert!(err.to_string().contains("archive"), "{err}");
     }
