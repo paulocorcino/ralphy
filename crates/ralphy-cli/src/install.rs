@@ -270,7 +270,8 @@ pub(crate) fn place_companions(from: &Path, to: &Path) -> Result<Vec<PathBuf>> {
     for name in companions() {
         let src = from.join(name);
         let dest = to.join(name);
-        if src.is_file() {
+        // The part file of another computer is in the folder it changes.
+        if src != dest && src.is_file() {
             if let Some(parked) = replace_binary(&dest, &src)? {
                 report_parked(&parked);
             }

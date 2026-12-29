@@ -9,7 +9,7 @@ use ralphy_daemon::peer::{PeerDescriptor, HOST_KEEPS_TOKEN, TOKEN_UNCHANGED};
 use serde_json::{json, Value};
 
 use super::checks::{print_checks, CheckId, CheckStatus, HostCheck};
-use super::consent::{agree_to_restart, ClosesConsoles, Consent, Consoles};
+use super::consent::{agree, ClosesConsoles, Consent, Consoles};
 use super::install::Offer;
 use super::pair::{HostKeepsToken, TokenUnchanged};
 use super::shell::{render, HostOs};
@@ -44,10 +44,16 @@ impl<W: Write> Report<W> {
 
     /// Go on only when the operator agrees to what the restart of the daemon on `host` closes.
     pub(crate) fn agree_to_restart(&mut self, host: &str, consoles: Consoles) -> Result<()> {
-        agree_to_restart(
+        self.agree(host, consoles.ended_on(host)).map(|_| ())
+    }
+
+    /// Go on only when the operator agrees to `ends`. `false`: they agreed before the command
+    /// started, to whatever it finds.
+    pub(crate) fn agree(&mut self, host: &str, ends: Option<String>) -> Result<bool> {
+        agree(
             (self.consent, self.json),
             host,
-            consoles,
+            ends,
             |q| crate::init::ask_yes_no(q, false),
             &mut self.out,
         )

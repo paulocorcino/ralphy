@@ -4,7 +4,7 @@
 use std::path::Path;
 
 use anyhow::Result;
-use ralphy_daemon::peer::{self, tunnel::by_name_options};
+use ralphy_daemon::peer::{self, tunnel::by_name_options, PeerDescriptor};
 
 use super::super::shell::{render, HostOp};
 use super::super::ssh::{classify, HostOutput, HostShell, SshFailure};
@@ -12,10 +12,19 @@ use super::super::ssh::{classify, HostOutput, HostShell, SshFailure};
 /// The options of the attempt by name for the paired host that is saved at `dest`; `None` when
 /// no such host has a name on the local network.
 pub(in crate::host) fn saved_by_name(store: &Path, dest: &str) -> Option<Vec<String>> {
-    let hosts = peer::known_in(&store.join("peers"));
-    let mut tunnels = hosts.iter().filter_map(|host| host.tunnel.as_ref());
-    let tunnel = tunnels.find(|tunnel| tunnel.destination == dest)?;
+    let tunnel = saved_host(store, dest)?.tunnel?;
     by_name_options(dest, tunnel.local_name.as_deref())
+}
+
+/// The paired host that is saved at `dest`.
+pub(in crate::host) fn saved_host(store: &Path, dest: &str) -> Option<PeerDescriptor> {
+    let saved_at = |host: &PeerDescriptor| {
+        let tunnel = host.tunnel.as_ref();
+        tunnel.is_some_and(|tunnel| tunnel.destination == dest)
+    };
+    peer::known_in(&store.join("peers"))
+        .into_iter()
+        .find(saved_at)
 }
 
 /// `uname -s` as `identity`, at the address that [`reach_with`] finds.

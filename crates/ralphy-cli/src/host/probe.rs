@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use anyhow::{anyhow, Context as _};
 use ralphy_daemon::peer::askpass::{serve_peer_key, spawn_waited, KeyRefused};
 use ralphy_daemon::peer::tunnel::{ssh_program, tunnel_argv, tunnel_command};
-use ralphy_daemon::peer::TunnelSpec;
+use ralphy_daemon::peer::{PeerDescriptor, TunnelSpec};
 
 use super::ssh::open_peer_key;
 
@@ -22,10 +22,25 @@ const POLL: Duration = Duration::from_millis(100);
 /// did. The tunnel uses a free local port of its own, so it never meets the
 /// tunnel the daemon may already hold for this host.
 pub(crate) fn probe(spec: &TunnelSpec, token: Option<&str>) -> Result<String, String> {
-    try_tunnel(spec, token).map_err(|e| format!("{e:#}"))
+    try_tunnel(spec, token, HELLO).map_err(|e| format!("{e:#}"))
 }
 
-fn try_tunnel(spec: &TunnelSpec, token: Option<&str>) -> anyhow::Result<String> {
+/// The version of the daemon that answers through a tunnel to the paired `host`.
+pub(crate) fn version(host: &PeerDescriptor) -> Result<String, String> {
+    let spec = host.tunnel.as_ref().ok_or("it has no tunnel")?;
+    try_tunnel(spec, Some(&host.token), ABOUT).map_err(|e| format!("{e:#}"))
+}
+
+/// A route of the daemon, and the field of its answer that is read.
+type Question = (&'static str, &'static str);
+const HELLO: Question = ("/api/peer/hello", "daemon_id");
+const ABOUT: Question = ("/api/about", "version");
+
+fn try_tunnel(
+    spec: &TunnelSpec,
+    token: Option<&str>,
+    question: Question,
+) -> anyhow::Result<String> {
     let ssh = ssh_program().context("this computer has no ssh")?;
     let port = free_port()?;
     let mut spec = TunnelSpec {
@@ -36,15 +51,16 @@ fn try_tunnel(spec: &TunnelSpec, token: Option<&str>) -> anyhow::Result<String> 
         let key = open_peer_key(&ralphy_daemon::auth::store_dir()?)?;
         spec.identity_file = Some(key.path.display().to_string());
         let argv = tunnel_argv(&ssh, &spec);
-        let ((answer, said), asked) =
-            serve_peer_key(&key, |env| open_and_ask(&argv, env, port, token))?;
+        let ((answer, said), asked) = serve_peer_key(&key, |env| {
+            open_and_ask(&argv, env, (port, token), question)
+        })?;
         let words = said.as_deref().unwrap_or_default();
         if let Some(why) = KeyRefused::find(&key.path, &asked, words) {
             return Err(why.into());
         }
         (answer, said)
     } else {
-        open_and_ask(&tunnel_argv(&ssh, &spec), &[], port, token)?
+        open_and_ask(&tunnel_argv(&ssh, &spec), &[], (port, token), question)?
     };
     // The line `ssh` printed names the refusal; the local socket error that
     // came with it says only that the connection was closed.
@@ -59,12 +75,12 @@ fn try_tunnel(spec: &TunnelSpec, token: Option<&str>) -> anyhow::Result<String> 
 fn open_and_ask(
     argv: &[String],
     env: &[(String, String)],
-    port: u16,
-    token: Option<&str>,
+    at: (u16, Option<&str>),
+    question: Question,
 ) -> anyhow::Result<(Result<String, String>, Option<String>)> {
     let mut cmd = tunnel_command(argv)?;
     let (mut child, _session) = spawn_waited(&mut cmd, env).context("could not start ssh")?;
-    let answer = hello_through(&mut child, port, token);
+    let answer = ask_through(&mut child, at, question);
     Ok((answer, end(child)))
 }
 
@@ -75,8 +91,12 @@ fn free_port() -> anyhow::Result<u16> {
         .context("no free local port")
 }
 
-/// Wait for the local end, then ask the daemon who it is.
-fn hello_through(child: &mut Child, port: u16, token: Option<&str>) -> Result<String, String> {
+/// Wait for the local end, then ask the daemon.
+fn ask_through(
+    child: &mut Child,
+    (port, token): (u16, Option<&str>),
+    (route, field): Question,
+) -> Result<String, String> {
     let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
     let deadline = Instant::now() + OPEN_TIMEOUT;
     loop {
@@ -100,7 +120,7 @@ fn hello_through(child: &mut Child, port: u16, token: Option<&str>) -> Result<St
         .http_status_as_error(false)
         .build()
         .into();
-    let mut req = agent.get(&format!("http://127.0.0.1:{port}/api/peer/hello"));
+    let mut req = agent.get(&format!("http://127.0.0.1:{port}{route}"));
     if let Some(token) = token.filter(|t| !t.is_empty()) {
         req = req.header("Authorization", &format!("Bearer {token}"));
     }
@@ -118,10 +138,10 @@ fn hello_through(child: &mut Child, port: u16, token: Option<&str>) -> Result<St
         .body_mut()
         .read_json()
         .map_err(|e| format!("the daemon's answer is not JSON: {e}"))?;
-    body["daemon_id"]
-        .as_str()
+    body.get(field)
+        .and_then(serde_json::Value::as_str)
         .map(str::to_owned)
-        .ok_or_else(|| "the daemon's answer has no daemon_id".to_owned())
+        .ok_or_else(|| format!("the daemon's answer has no {field}"))
 }
 
 /// End the probe's `ssh` and return the last line it wrote.

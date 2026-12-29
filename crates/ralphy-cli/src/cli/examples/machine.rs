@@ -170,6 +170,13 @@ pub(super) const EXAMPLES: &[CommandExamples] = &[
         )],
     ),
     (
+        "host update",
+        &[(
+            "Update the host build-box to the version of Ralphy of this computer",
+            "ralphy host update build-box",
+        )],
+    ),
+    (
         "host remove",
         &[
             (

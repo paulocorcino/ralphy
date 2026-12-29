@@ -94,3 +94,24 @@ fn a_run_is_work_and_a_silent_console_can_be() {
     let silent = found(Order::Older, |f| f.consoles_silent = Some(1));
     assert_eq!(silent, [(work, Action::Ask, false)]);
 }
+
+#[test]
+fn only_work_that_grew_is_more_than_what_was_agreed() {
+    let more = |then: Change, now: Change| {
+        let (mut agreed, mut later) = (good(), good());
+        then(&mut agreed);
+        now(&mut later);
+        more_than(&agreed, &later)
+    };
+    assert!(!more(|_| {}, |_| {}));
+    assert!(!more(|f| f.runs = Some(2), |f| f.runs = Some(1)));
+    assert!(
+        !more(|f| f.runs = None, |f| f.runs = Some(1)),
+        "agreed as not known"
+    );
+    assert!(more(|_| {}, |f| f.runs = Some(1)));
+    assert!(more(|_| {}, |f| f.consoles = Some(2)));
+    assert!(more(|_| {}, |f| f.consoles_at_work = Some(1)));
+    assert!(more(|_| {}, |f| f.consoles_at_work = None));
+    assert!(more(|_| {}, |f| f.person_present = Some(true)));
+}
