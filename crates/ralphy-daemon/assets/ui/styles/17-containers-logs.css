@@ -1,0 +1,100 @@
+/* 17-containers-logs — the Logs tab of the detail pane of a container
+   (docs/design-system/detail-pane.md).
+
+   One partial of the workbench stylesheet, linked after 16-containers-detail.css.
+   --------------------------------------------------------------------- */
+
+/* It takes the rest of the pane and no more, so the log scrolls in its own box. */
+.containers-logs-host {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 16rem;
+}
+.containers-logs {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-height: 0;
+}
+.containers-logs-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-6);
+}
+.containers-logs-check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--fs-sm);
+}
+.containers-logs-find {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-3);
+}
+.containers-logs-search {
+  flex: 1;
+  min-width: 8rem;
+  max-width: 20rem;
+}
+.containers-logs-found {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.containers-logs-count {
+  margin-left: auto;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+.containers-log {
+  /* The offset of a line is then its place in the text. */
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  padding: var(--space-4) var(--space-6);
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--window-bg);
+  font-size: var(--fs-sm);
+  white-space: pre;
+}
+.containers-log.wrap {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* As wide as its text, so the ground of the current line is too. */
+.containers-log:not(.wrap) .containers-log-line {
+  width: max-content;
+  min-width: 100%;
+  /* Not with Wrap: the height of a line is then not known, and the end would move. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 0 auto 1lh;
+}
+.containers-logs-news {
+  position: absolute;
+  bottom: var(--space-8);
+  left: 50%;
+  transform: translateX(-50%);
+}
+.containers-log-time {
+  margin-right: var(--space-4);
+  color: var(--text-muted);
+}
+.containers-log-line.failed {
+  color: var(--danger);
+}
+.containers-log-line.current {
+  background: var(--console-bg);
+  box-shadow: -2px 0 var(--console-text);
+}
+::highlight(containers-log-match) {
+  background-color: var(--console-text);
+  color: var(--window-bg);
+}

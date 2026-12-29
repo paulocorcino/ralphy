@@ -3,7 +3,7 @@
 import type { KeptLine } from "./wb-containers-log-lines.ts";
 import { escapeRegExp } from "./wb-regexp.ts";
 
-/** The name of the marked words in `16-containers-detail.css`. */
+/** The name of the marked words in `17-containers-logs.css`. */
 const WORDS = "containers-log-match";
 
 export function logSearch() {

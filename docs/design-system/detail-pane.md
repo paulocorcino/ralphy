@@ -169,6 +169,7 @@ to the next match, Shift+Enter to the one before, and Escape clears the field.
 ## Files
 
 - `styles/16-containers-detail.css`
+- `styles/17-containers-logs.css`
 - `wb-containers-detail.part.html`, `wb-containers-detail.ts`, `wb-containers-facts.ts`, `wb-containers-actions.ts`,
   `wb-containers-logs.ts`, `wb-containers-log-lines.ts`,
   `wb-containers-log-search.ts`, `wb-containers-log-earlier.ts`, `wb-containers-origin.ts`,
