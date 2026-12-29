@@ -64,7 +64,15 @@ fn a_failed_put_restores_the_original() {
     let dir = scratch("restore");
     let dest = dir.join(binary_name());
     std::fs::write(&dest, b"old").expect("old");
-    // A source that does not exist: the copy fails after the park.
+    // The copy is made beside the binary first, and this folder has its name.
+    let beside = dir.join(format!("{}.new", binary_name()));
+    std::fs::create_dir(&beside).expect("a folder");
+    let new = dir.join("staged");
+    std::fs::write(&new, b"new").expect("new");
+    replace_binary(&dest, &new).expect_err("no copy, so no change");
+    assert_eq!(std::fs::read(&dest).expect("read"), b"old");
+    std::fs::remove_dir(&beside).expect("the folder goes");
+    // A source that does not exist.
     let err = replace_binary(&dest, &dir.join("missing")).expect_err("copy must fail");
     assert!(err.to_string().contains("putting the new binary"), "{err}");
     assert_eq!(

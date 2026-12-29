@@ -133,6 +133,35 @@ fn this_computer_is_the_first_and_a_new_daemon_goes_on() {
     let left = daemon.jobs.view()["job"].clone();
     assert_eq!(left["this"]["phase"], "changing");
     assert_eq!(phases(&left), ["waiting"], "the new daemon does it");
+    let id = left["id"].as_str().expect("an id");
+    daemon.jobs.stop(id).expect("stopped");
+    let stopped = daemon.jobs.view()["job"].clone();
+    assert_eq!(phases(&stopped), ["cancelled"]);
+    assert_eq!(stopped["active"], true, "this computer did not end");
+}
+
+#[test]
+fn the_reason_of_an_earlier_update_is_not_the_reason_of_this_one() {
+    let store = tempfile::tempdir().expect("a store");
+    let writer = Writer::this_process();
+    let end = UpdateResult {
+        healthy: false,
+        why: Some("no answer last week".to_owned()),
+    };
+    let earlier = json!({
+        "expected": "rc.30", "before": {"program": null, "args": [], "autostart": false},
+        "writer": writer, "result": end,
+    });
+    std::fs::write(store.path().join("update-record.json"), earlier.to_string()).expect("a file");
+    let own = json!({
+        "phase": "changing", "from": env!("RALPHY_VERSION"), "earlier": writer,
+    });
+    let job = json!({"format": 1, "id": "job", "all": true, "this": own, "hosts": []});
+    std::fs::write(path_in(store.path()), job.to_string()).expect("the file of the job");
+    let daemon = Daemon::on(store.path(), &Cli::default());
+    daemon.jobs.resume();
+    let why = daemon.end()["this"]["why"].clone();
+    assert_eq!(why, "the new version did not start its update");
 }
 
 /// The new daemon can start before the update knows if it stays, so it waits for that.
@@ -164,7 +193,8 @@ fn a_new_daemon_updates_the_hosts_only_when_it_has_the_new_version() {
         let cli = Cli::printing(&[NO_QUESTION, CHANGED]);
         let daemon = Daemon::on(store.path(), &cli);
         daemon.jobs.resume();
-        std::thread::sleep(Duration::from_millis(50));
+        // Longer than two looks at the record.
+        std::thread::sleep(Duration::from_millis(250));
         assert_eq!(
             cli.ran(),
             Vec::<String>::new(),

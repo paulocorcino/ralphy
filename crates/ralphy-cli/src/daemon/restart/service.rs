@@ -175,6 +175,17 @@ pub(in crate::daemon) fn current_uid() -> Result<String> {
     bail!("a launchd agent exists only on macOS")
 }
 
+/// Wait until launchd has unloaded the agent: until then a `bootstrap` of it fails.
+#[cfg(target_os = "macos")]
+pub(in crate::daemon) fn wait_for_unload() -> Result<()> {
+    ralphy_daemon::autostart::wait_for_unload()
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(in crate::daemon) fn wait_for_unload() -> Result<()> {
+    bail!("a launchd agent exists only on macOS")
+}
+
 /// The agent's state, as `launchctl list` reports it.
 #[cfg(target_os = "macos")]
 pub(in crate::daemon) fn launchd_agent() -> LaunchdAgent {

@@ -456,3 +456,5 @@ fn a_release_archive_is_downloaded_once_and_checked_each_time() {
         "a damaged cache is downloaded again"
     );
 }
+
+mod replaces;

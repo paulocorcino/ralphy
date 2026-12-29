@@ -93,6 +93,10 @@ impl HandOver {
     /// reason why the new version does not run.
     pub(super) fn follow(&mut self, until: Until, say: &mut dyn FnMut(&str)) -> Result<()> {
         if !crate::daemon::restart::started(|| self.record().is_some(), START_TIMEOUT, POLL) {
+            // A new binary that refuses to start its update says why there.
+            for line in self.log.new_lines() {
+                say(&line);
+            }
             bail!("the new version did not start its update");
         }
         loop {
@@ -158,8 +162,12 @@ fn detach(program: &Path, args: &[std::ffi::OsString], _store: &Path) -> Result<
 #[cfg(unix)]
 fn detach(program: &Path, args: &[std::ffi::OsString], store: &Path) -> Result<()> {
     if crate::daemon::successor::unit_runs(store) {
+        // The unit of the update writes the unit of the daemon, which keeps the PATH it sees.
+        let mut path = std::ffi::OsString::from("--setenv=PATH=");
+        path.push(std::env::var_os("PATH").unwrap_or_default());
         let status = Command::new("systemd-run")
             .args(["--user", "--collect", "--quiet"])
+            .arg(path)
             .arg(program)
             .args(args)
             .status()

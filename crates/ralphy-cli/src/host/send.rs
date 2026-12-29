@@ -5,7 +5,7 @@ use std::io::Write;
 use std::time::Duration;
 
 use anyhow::{bail, Context, Result};
-use ralphy_daemon::update_record::UpdateRecord;
+use ralphy_daemon::update_record::{UpdateRecord, UpdateResult};
 use serde::de::DeserializeOwned;
 use sha2::{Digest, Sha256};
 
@@ -17,8 +17,8 @@ use super::ssh::{HostOutput, HostShell};
 use crate::update::checklist::Checklist;
 
 /// How often a host that was lost during its update is asked for the result. The hand-over
-/// waits at most two minutes for the two daemons.
-const ASKS: u32 = 30;
+/// waits less than four minutes for the stop and the start of the two daemons.
+const ASKS: u32 = 40;
 pub(super) const BETWEEN_ASKS: Duration = Duration::from_secs(6);
 
 /// Write the offered binary beside the installed one, and see that it runs there. The Ralphy
@@ -86,16 +86,24 @@ pub(super) fn version_in(said: &HostOutput) -> Option<String> {
 
 /// The facts of the host, from the binary that was prepared there.
 pub(super) fn checklist<S: HostShell>(s: &mut Session<'_, S>, offer: &Offer) -> Result<Checklist> {
-    let said = s.run(&HostOp::Part(PartOp::Checklist), b"")?;
-    if said.stderr.contains("unexpected argument") {
-        bail!(
+    checklist_if_any(s)?.with_context(|| {
+        format!(
             "nothing was replaced on {}: Ralphy {} cannot take the place of another version, \
              only a later release can",
-            s.dest,
-            offer.version
-        );
+            s.dest, offer.version
+        )
+    })
+}
+
+/// [`checklist`]; `None` when the prepared version is too old to give one.
+pub(super) fn checklist_if_any<S: HostShell>(s: &mut Session<'_, S>) -> Result<Option<Checklist>> {
+    let said = s.run(&HostOp::Part(PartOp::Checklist), b"")?;
+    if said.stderr.contains("unexpected argument") {
+        return Ok(None);
     }
-    json_of(&said).with_context(|| format!("reading the checklist of {}", s.dest))
+    json_of(&said)
+        .map(Some)
+        .with_context(|| format!("reading the checklist of {}", s.dest))
 }
 
 fn json_of<T: DeserializeOwned>(said: &HostOutput) -> Result<T> {
@@ -126,7 +134,7 @@ pub(super) fn put_in_place<S: HostShell>(s: &mut Session<'_, S>, wait: &dyn Fn()
         }
         match update.result {
             Some(result) if result.healthy => return Ok(()),
-            Some(result) => bail!("{}", result.why.unwrap_or_default()),
+            Some(result) => bail!("{}", why_of(result)),
             None => {}
         }
     }
@@ -152,11 +160,16 @@ pub(super) fn wait_for_the_end<S: HostShell>(
         };
         match last.map(|update| update.result) {
             Some(None) => wait(),
-            Some(Some(result)) if !result.healthy => bail!("{}", result.why.unwrap_or_default()),
+            Some(Some(result)) if !result.healthy => bail!("{}", why_of(result)),
             Some(Some(_)) | None => return Ok(()),
         }
     }
     bail!("the update of {} did not end", s.dest)
+}
+
+fn why_of(result: UpdateResult) -> String {
+    let no_reason = || "the new version does not run, and the host did not say why".to_owned();
+    result.why.unwrap_or_else(no_reason)
 }
 
 fn last_update<S: HostShell>(s: &mut Session<'_, S>) -> Result<Option<UpdateRecord>> {

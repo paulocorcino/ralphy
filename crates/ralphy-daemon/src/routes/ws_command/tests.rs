@@ -268,8 +268,12 @@ async fn an_update_starts_and_stops_with_one_reply_each() {
     let mut ctx = ctx(dir.path());
     ctx.host_updates = crate::update_job::tests::that_ask(dir.path());
     let mut cmd = command("host.update");
+    let mut away = host.clone();
+    (away.daemon_id, away.tunnel) = ("no-tunnel".to_owned(), None);
+    peer::write_descriptor(dir.path(), &away).expect("the descriptor");
     // Two hosts are Update all. A build from source has nothing to take for this computer.
     for payload in [
+        serde_json::json!({"hosts": [away.daemon_id]}),
         serde_json::json!({"hosts": [host.daemon_id, host.daemon_id]}),
         serde_json::json!({"hosts": [host.daemon_id], "all": true, "this": true}),
     ] {
@@ -281,6 +285,19 @@ async fn an_update_starts_and_stops_with_one_reply_each() {
             Answer::Stream(verb) => panic!("streamed {verb:?}"),
         }
     }
+    let mut updates_all = command("host.update");
+    let both = serde_json::json!({"hosts": [host.daemon_id, host.daemon_id], "all": true});
+    updates_all.payload = both;
+    let other = tempfile::tempdir().expect("a temp dir is writable");
+    let jobs = std::mem::replace(
+        &mut ctx.host_updates,
+        crate::update_job::tests::that_ask(other.path()),
+    );
+    let Answer::Reply(all) = answer_one(&ctx, &updates_all, &nobody()).await else {
+        panic!("a stream");
+    };
+    assert_eq!(all["status"], "spawned", "{all}");
+    ctx.host_updates = jobs;
     cmd.payload = serde_json::json!({"hosts": [host.daemon_id]});
     let Answer::Reply(started) = answer_one(&ctx, &cmd, &nobody()).await else {
         panic!("a stream");

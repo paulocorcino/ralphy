@@ -37,8 +37,8 @@ pub(crate) enum Step {
     Finish(Box<Checklist>),
     /// The operator said no.
     Discard,
-    /// Only read how the change ended: the command that made it is gone.
-    Outcome,
+    /// Only read how the change to this version ended: the command that made it is gone.
+    Outcome(String),
 }
 
 pub(crate) fn update(
@@ -58,7 +58,7 @@ pub(crate) fn update(
             send::discard(&mut s);
             return Ok(());
         }
-        Step::Outcome => return outcome(&mut s, local, (outside, out)),
+        Step::Outcome(sent) => return outcome(&mut s, sent, (outside, out)),
         Step::Whole | Step::Prepare | Step::Finish(_) => {}
     }
     let change = change_for(&mut s, local);
@@ -79,7 +79,7 @@ pub(crate) fn update(
             return out.decision(&decision, &seen);
         }
         Step::Finish(agreed) => hand_over(&mut s, &change, Some(agreed), (outside, out)),
-        Step::Whole | Step::Discard | Step::Outcome => {
+        Step::Whole | Step::Discard | Step::Outcome(_) => {
             whole(&mut s, &change, (fetch, outside), out)
         }
     };
@@ -95,23 +95,28 @@ pub(crate) fn update(
     out.updated(&change.offer.version)
 }
 
-/// How the change of a command that is gone ended. It changes nothing but the part file.
+/// How the change to the version `sent` ended, whose command is gone. This computer can have
+/// another version by now. It changes nothing but the part file.
 fn outcome<S: HostShell>(
     s: &mut Session<'_, S>,
-    local: &Local<'_>,
+    sent: &str,
     (outside, out): (&Outside<'_>, &mut Report<impl Write>),
 ) -> Result<()> {
     let ended = send::wait_for_the_end(s, outside.wait);
-    let left = ended.and_then(|()| change_for(s, local));
+    let now = ended.and_then(|()| s.run(&HostOp::Version, b""));
     send::discard(s);
-    match left? {
-        None => out.updated(&local.build.raw),
-        Some(change) => bail!(
-            "the update of {} did not start: it still has Ralphy {}",
-            change.dest,
-            change.from
-        ),
+    let now = send::version_in(&now?).unwrap_or_else(unknown_version);
+    if now == sent {
+        return out.updated(sent);
     }
+    bail!(
+        "the update of {} did not start: it still has Ralphy {now}",
+        s.dest
+    )
+}
+
+fn unknown_version() -> String {
+    "an unknown version".to_owned()
 }
 
 /// What an update changes on `dest`.
@@ -132,7 +137,7 @@ fn change_for<S: HostShell>(s: &mut Session<'_, S>, local: &Local<'_>) -> Result
         bail!("{dest} has no Ralphy: run `ralphy host install {dest}`");
     }
     let from = send::version_in(&s.run(&HostOp::Version, b"")?);
-    let from = from.unwrap_or_else(|| "an unknown version".to_owned());
+    let from = from.unwrap_or_else(unknown_version);
     let offer = offer(&facts, Some(&from), local).map_err(|why| anyhow!(why))?;
     let order = if ralphy.is_newer() {
         Order::Newer
@@ -215,6 +220,14 @@ fn hand_over<S: HostShell>(
             change.dest
         );
     }
+    // Another computer can send its version to the same part file.
+    if now.version != change.offer.version {
+        bail!(
+            "another computer sent Ralphy {} to {}, so nothing was changed. Run the update again",
+            now.version,
+            change.dest
+        );
+    }
     out.changing(&change.dest)?;
     send::put_in_place(s, outside.wait)?;
     Ok(now)
@@ -254,7 +267,13 @@ fn blocked_by(change: &Change, finding: Finding) -> String {
         (Question::UpdateInProgress, false) => {
             format!("{dest} did not say whether another update runs there")
         }
-        (other, _) => format!("{dest} cannot be updated ({other:?})"),
+        (
+            Question::HasWork
+            | Question::PersonPresent
+            | Question::OtherProgram
+            | Question::NoStartAfterReboot,
+            _,
+        ) => format!("{dest} cannot be updated ({:?})", finding.question),
     }
 }
 
@@ -269,8 +288,24 @@ fn informs_of(change: &Change, finding: Finding, facts: &Checklist) -> String {
             format!("It is not known from which folder the daemon on {dest} runs.")
         }
         (Question::OtherProgram, false) => format!("No daemon runs on {dest}."),
-        (_, true) => format!("The daemon on {dest} does not start again after a reboot."),
-        (_, false) => {
+        (
+            Question::HostIsNewer
+            | Question::NoSpace
+            | Question::UpdateInProgress
+            | Question::HasWork
+            | Question::PersonPresent
+            | Question::NoStartAfterReboot,
+            true,
+        ) => format!("The daemon on {dest} does not start again after a reboot."),
+        (
+            Question::HostIsNewer
+            | Question::NoSpace
+            | Question::UpdateInProgress
+            | Question::HasWork
+            | Question::PersonPresent
+            | Question::NoStartAfterReboot,
+            false,
+        ) => {
             format!("It is not known whether the daemon on {dest} starts again after a reboot.")
         }
     }
@@ -306,15 +341,33 @@ fn asks_about(change: &Change, finding: Finding, facts: &Checklist) -> String {
         }
         (Question::HasWork, true) => format!(
             "Work that did not end: {} agents in consoles, {} runs",
-            facts.consoles_at_work.unwrap_or_default(),
-            facts.runs.unwrap_or_default()
+            counted(facts.consoles_at_work),
+            counted(facts.runs)
         ),
         (Question::HasWork, false) => {
             format!("It is not known whether something works on {dest} now")
         }
-        (_, true) => format!("A person uses the ADE of {dest} now"),
-        (_, false) => format!("It is not known whether a person uses the ADE of {dest} now"),
+        (
+            Question::PersonPresent
+            | Question::NoSpace
+            | Question::UpdateInProgress
+            | Question::OtherProgram
+            | Question::NoStartAfterReboot,
+            true,
+        ) => format!("A person uses the ADE of {dest} now"),
+        (
+            Question::PersonPresent
+            | Question::NoSpace
+            | Question::UpdateInProgress
+            | Question::OtherProgram
+            | Question::NoStartAfterReboot,
+            false,
+        ) => format!("It is not known whether a person uses the ADE of {dest} now"),
     }
+}
+
+fn counted(number: Option<usize>) -> String {
+    number.map_or_else(|| "an unknown number of".to_owned(), |n| n.to_string())
 }
 
 /// An autostart entry with no daemon that runs can name the old program. The hand-over moves

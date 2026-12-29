@@ -23,7 +23,7 @@ fn started_gives_up_after_the_timeout() {
 #[test]
 fn a_port_with_a_listener_is_not_free() {
     let held = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).unwrap();
-    let port = held.local_addr().unwrap().port();
+    let port = held.local_addr().unwrap();
     assert!(!port_is_free(port));
     drop(held);
     assert!(port_is_free(port));

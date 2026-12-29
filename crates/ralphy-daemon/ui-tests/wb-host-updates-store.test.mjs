@@ -116,16 +116,16 @@ test("Update all is offered for two computers, and this one is the first of them
   assert.equal(
     scope.allText(PAIR),
     "Update this computer first: Ralphy restarts here and 1 console closes. " +
-      "Then one host at a time: mac, vps. A host with open work is skipped.",
+      "Then each host with an older version: mac, vps. A host that needs your answer is skipped.",
   );
   await scope.startAll(PAIR);
   await next("waiting", {}, { all: true, this: { phase: "changing", why: null } });
   assert.match(scope.allText(PAIR), /^Updating this computer/u);
-  assert.equal(scope.canStop(), true);
+  assert.equal(scope.canStop(PAIR), true);
   await scope.stopAll();
   await next("changing", {}, { all: true, stop: true });
   assert.deepEqual(
-    [scope.canStop(), scope.allText(PAIR)],
+    [scope.canStop(PAIR), scope.allText(PAIR)],
     [false, "Stopping after the host in progress."],
   );
   assert.deepEqual(sent, [
@@ -157,6 +157,45 @@ test("a refused request says why in the row of its host", async (t) => {
   await scope.startAll([MAC]);
   assert.match(scope.allText([MAC]), /another host is being updated/u);
   assert.equal(scope.shown(MAC), false, "the refusal is about the list");
+});
+
+test("a second click and an older reply change nothing", async (t) => {
+  const { scope, sent, reply, next } = rows(t, { job: null });
+  const first = scope.start(MAC);
+  await Promise.all([first, scope.start(MAC)]);
+  assert.equal(sent.length, 1);
+
+  Object.assign(reply, { status: "error", message: "another host is being updated" });
+  await scope.start(MAC);
+  assert.equal(scope.failed(MAC), true);
+  await next("preparing");
+  assert.equal(scope.failed(MAC), false, "the refusal was about an earlier step");
+
+  const answers = [];
+  globalThis.fetch = () =>
+    new Promise((resolve) => {
+      answers.push(resolve);
+    });
+  const reads = [scope.read(), scope.read()];
+  const { job } = fixture("api-updates");
+  const answer = (at, id) => {
+    const body = { job: { ...job, id } };
+    answers[at]({ ok: true, status: 200, json: () => Promise.resolve(body) });
+  };
+  answer(1, "new");
+  await reads[1];
+  answer(0, "old");
+  await reads[0];
+  assert.equal(scope.job.id, "new");
+});
+
+test("the update of a host that was removed here can be stopped", async (t) => {
+  const { scope, next } = rows(t, { job: null });
+  await next("asking");
+  assert.equal(scope.canStop([MAC]), false, "its row has Cancel");
+  assert.equal(scope.allText([MAC]), "");
+  assert.equal(scope.canStop([]), true);
+  assert.equal(scope.allText([]), "The update of mac did not end.");
 });
 
 test("the markup of a host row uses the methods of the store", (t) => {

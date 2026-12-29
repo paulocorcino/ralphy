@@ -32,6 +32,7 @@ impl Recorder {
             &Effects {
                 run: &run,
                 uid: &|| Ok("501".to_owned()),
+                wait_for_unload: &|| run(&["wait for the unload".to_owned()]),
                 kill_recorded: &kill,
             },
         )
@@ -91,6 +92,7 @@ fn the_managed_routes_never_kill_the_pid() {
             &Effects {
                 run: &run,
                 uid: &|| Ok("501".to_owned()),
+                wait_for_unload: &|| Ok(()),
                 kill_recorded: &never_kill,
             },
         )
@@ -118,7 +120,8 @@ fn a_daemon_outside_the_agent_is_killed_and_the_agent_stopped() {
     let stopped = recorder.stop(Route::RecordedPidThenLaunchd, true);
     assert_eq!(stopped, Stopped::Manager(LAUNCHD_LABEL));
     assert_eq!(*recorder.kills.borrow(), 1);
-    assert_eq!(*recorder.commands.borrow(), [bootout_argv("501")]);
+    let unloaded = vec!["wait for the unload".to_owned()];
+    assert_eq!(*recorder.commands.borrow(), [bootout_argv("501"), unloaded]);
 }
 
 #[test]

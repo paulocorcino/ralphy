@@ -296,7 +296,8 @@ pub(crate) fn install(
     let offer = offer(&facts, on_host.as_deref(), local).map_err(|why| anyhow!(why))?;
 
     out.agree_to_restart(dest, Consoles::of(&ralphy))?;
-    let changed = send_and_change(&mut s, fetch, &offer, out);
+    let has_none = ralphy == RalphyOnHost::Missing;
+    let changed = send_and_change(&mut s, (fetch, has_none), &offer, out);
     send::discard(&mut s);
     let before = changed?;
     keep_autostart(&mut s, &before)?;
@@ -321,15 +322,24 @@ pub(crate) fn install(
     Ok(())
 }
 
-/// The phases that `ralphy host update` has too, after the choice of the version.
+/// The phases that `ralphy host update` has too, after the choice of the version. A host that
+/// `has_none` has nothing to replace, so it can also get a version that cannot replace one.
 fn send_and_change<S: HostShell>(
     s: &mut Session<'_, S>,
-    fetch: &mut impl Fetch,
+    (fetch, has_none): (&mut impl Fetch, bool),
     offer: &Offer,
     out: &mut Report<impl Write>,
 ) -> Result<Checklist> {
     send::prepare(s, fetch, offer, out)?;
-    let facts = send::checklist(s, offer)?;
+    let facts = if has_none {
+        let Some(facts) = send::checklist_if_any(s)? else {
+            s.run_ok(&HostOp::PlacePart, b"")?;
+            return Ok(Checklist::default());
+        };
+        facts
+    } else {
+        send::checklist(s, offer)?
+    };
     refuse_blocked_install(s.dest, offer, &facts)?;
     send::put_in_place(s, &|| std::thread::sleep(send::BETWEEN_ASKS))?;
     Ok(facts)

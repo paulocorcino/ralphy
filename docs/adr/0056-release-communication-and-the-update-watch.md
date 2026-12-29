@@ -593,6 +593,14 @@ more than one way. This section is that one rule. It lives in
 4. Wait until the new daemon is healthy, or go back.
 5. Write the result in the update record.
 
+**One update at a time.** The process that does the hand-over holds a lock on a
+file of the store from step 1 to step 5. A second one ends with that reason, and
+does not touch the record or the binary. Two at once could leave a computer with
+no binary and no daemon.
+
+**The binary is never half there.** The new one is copied beside the old one
+first, and then takes its name.
+
 **Healthy has one meaning.** The daemon answers `GET /api/about` with the
 expected version within 60 seconds. A recorded pid is not enough, which corrects
 step 5 of §11: `serve` writes its pid before it prepares the login, so a daemon
@@ -601,7 +609,10 @@ that failed after that counted as a success, and its old binary was deleted.
 **Going back restores what ran before.** The old binary starts again from the
 path in the record, and the autostart entry goes back to its value. This matters
 on a host whose daemon ran from a development checkout: there, the folder of the
-new binary holds no old one.
+new binary holds no old one. The three parts are the binary, the daemon and the
+entry, in that order, and a part that fails does not stop the next one: the
+worst end is a computer with no daemon. The result says that the previous
+version runs only after that daemon answered.
 
 **Nothing that an older build cannot read is written before the update is
 confirmed.** Going back is safe only while the old binary can read the store. An
@@ -748,6 +759,7 @@ terminal the operator sees a failed start and can act on it.
   with `a_host_older_than_doctor_shows_the_probe_result` in
   `crates/ralphy-cli`). That `ralphy host add` keeps working with no
   terminal and as root is a live check, reviewed in the PR.
-- §13 (one hand-over, one meaning of healthy, and no write that an older build
-  cannot read before the confirmation): not checked by code until the
-  implementation adds its tests. Reviewed in the PR.
+- §13: checked by tests in `crates/ralphy-cli/src/update/` (the order of the
+  steps, the way back and the one meaning of healthy) and in `crates/ralphy-daemon`
+  (`one_process_at_a_time_updates_a_store`,
+  `a_daemon_whose_update_went_back_seals_nothing`).

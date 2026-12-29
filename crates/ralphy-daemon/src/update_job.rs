@@ -254,7 +254,7 @@ impl UpdateJobs {
             format: FORMAT,
             id: id.clone(),
             all: asked.all,
-            this: asked.this_computer.then(OwnUpdate::waiting),
+            this: asked.this_computer.then(|| OwnUpdate::waiting(&self.store)),
             hosts: asked.hosts.iter().map(HostUpdate::waiting).collect(),
             stop: false,
             ended: None,

@@ -9,10 +9,10 @@ use serde::{Deserialize, Serialize};
 
 use super::{Job, Phase, UpdateJobs};
 use crate::own_update::{self, NotStarted};
-use crate::update_record;
+use crate::update_record::{self, Writer};
 
 /// How often a new daemon looks whether the update that started it ended.
-const LOOK_AGAIN: Duration = Duration::from_millis(250);
+const LOOK_AGAIN: Duration = Duration::from_millis(100);
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(super) struct OwnUpdate {
@@ -21,14 +21,22 @@ pub(super) struct OwnUpdate {
     pub(super) from: String,
     #[serde(default)]
     pub(super) why: Option<String>,
+    /// The process of the last update before this one: its record says nothing of this one.
+    #[serde(default)]
+    earlier: Option<Writer>,
 }
 
 impl OwnUpdate {
-    pub(super) fn waiting() -> OwnUpdate {
+    pub(super) fn waiting(store: &Path) -> OwnUpdate {
+        let earlier = update_record::read_in(store).unwrap_or_else(|e| {
+            tracing::warn!(error = %format!("{e:#}"), "the last update is not known");
+            None
+        });
         OwnUpdate {
             phase: Phase::Waiting,
             from: env!("RALPHY_VERSION").to_owned(),
             why: None,
+            earlier: earlier.map(|record| record.writer),
         }
     }
 }
@@ -80,15 +88,20 @@ impl UpdateJobs {
         if own.is_some_and(|own| own.from != env!("RALPHY_VERSION")) {
             return Ok(());
         }
-        Err(why_it_went_back(&self.store))
+        let earlier = own.and_then(|own| own.earlier.as_ref());
+        Err(why_it_went_back(&self.store, earlier))
     }
 }
 
-fn why_it_went_back(store: &Path) -> String {
-    let record = update_record::read_in(store).ok().flatten();
-    let why = record
-        .and_then(|record| record.result)
-        .and_then(|end| end.why);
+fn why_it_went_back(store: &Path, earlier: Option<&Writer>) -> String {
+    let record = match update_record::read_in(store) {
+        Ok(record) => record.filter(|record| Some(&record.writer) != earlier),
+        Err(e) => return format!("{e:#}"),
+    };
+    let Some(record) = record else {
+        return "the new version did not start its update".to_owned();
+    };
+    let why = record.result.and_then(|end| end.why);
     why.unwrap_or_else(|| "the old version runs again".to_owned())
 }
 

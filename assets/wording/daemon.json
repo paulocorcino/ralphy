@@ -217,7 +217,7 @@
       "note": "An Engine verb or a shell came with the daemon token, and not for a page of another daemon. Only a browser session of the ADE may change a container."
     },
     "hosts-operator-only": {
-      "cause": "only the ADE can add, change or update a host",
+      "cause": "the access token cannot add, change or update a host",
       "note": "A host verb came with the daemon token. Only a browser session of the ADE may use one."
     },
     "host-update-bad-target": {

@@ -64,6 +64,13 @@ pub(crate) fn that_ask(store: &Path) -> Arc<UpdateJobs> {
     UpdateJobs::with(store, broadcast::channel(1).0, Box::new(cli), || {})
 }
 
+/// Leave a job in `store`, as a daemon that ended does. The next daemon ends it with no command.
+pub(crate) fn leave_a_job(store: &Path) {
+    let own = json!({"phase": "changing", "from": env!("RALPHY_VERSION")});
+    let job = json!({"format": 1, "id": "job", "this": own, "hosts": []});
+    std::fs::write(path_in(store), job.to_string()).expect("the file of the job");
+}
+
 pub(crate) fn host() -> PeerDescriptor {
     let descriptor = json!({
         "daemon_id": "mac-id", "name": "mac", "avatar": "", "address": "127.0.0.1", "port": 1,
@@ -113,7 +120,7 @@ impl Daemon {
 const PREPARE: &str = "host update user@mac --json --step prepare";
 const FINISH: &str = r#"host update user@mac --json --step finish --agreed {"runs":1}"#;
 const DISCARD: &str = "host update user@mac --json --step discard";
-const OUTCOME: &str = "host update user@mac --json --step outcome";
+const OUTCOME: &str = "host update user@mac --json --step outcome --sent rc.30";
 
 #[test]
 fn a_host_is_updated_after_the_operator_agrees() {
@@ -144,6 +151,24 @@ fn a_no_removes_what_was_sent() {
     daemon.jobs.stop(&id).expect("stopped");
     daemon.wait_for("cancelled");
     assert_eq!(cli.ran(), [PREPARE, DISCARD]);
+}
+
+/// A version that is on its way to its place is not stopped: the host would stay half changed.
+#[test]
+fn a_stop_lets_the_change_of_a_host_end() {
+    let store = tempfile::tempdir().expect("a store");
+    let cli = Cli::printing(&[DECISION, CHANGED]);
+    let sends = Arc::clone(&cli.prints);
+    let mut daemon = Daemon::on(store.path(), &cli);
+    let id = daemon.jobs.start(&one()).expect("started");
+    daemon.wait_for("asking");
+    let held = sends.lock().expect("not poisoned");
+    daemon.jobs.agree(&id).expect("agreed");
+    daemon.jobs.stop(&id).expect("stopped");
+    assert_eq!(daemon.jobs.view()["job"]["hosts"][0]["phase"], "agreed");
+    drop(held);
+    daemon.wait_for("done");
+    assert_eq!(cli.ran(), [PREPARE, FINISH]);
 }
 
 /// The command that sends the new version runs to its end, and nobody is asked then.
@@ -188,8 +213,10 @@ fn a_new_daemon_goes_on_with_the_job() {
     ];
     for (left, stop, says, end, runs) in rows {
         let store = tempfile::tempdir().expect("a store");
+        let decision = json!({"from": "rc.29", "to": "rc.30", "informs": [], "facts": {}});
         let job = json!({"format": 1, "id": "job", "stop": stop, "hosts": [
-            {"daemon_id": "mac-id", "name": "mac", "destination": "user@mac", "phase": left},
+            {"daemon_id": "mac-id", "name": "mac", "destination": "user@mac", "phase": left,
+             "decision": decision},
         ]});
         std::fs::write(path_in(store.path()), job.to_string()).expect("the file of the job");
         let cli = Cli::printing(&[says]);
