@@ -6,6 +6,7 @@ use ralphy_release::{Asset, Build, Release};
 use super::*;
 use crate::host::checks::tests::description;
 use crate::host::checks::{evaluate, CheckStatus};
+use crate::host::consent::Consent;
 use crate::host::pair;
 use crate::host::ssh::tests::{out, FakeHost};
 use crate::host::ssh::HostOutput;
@@ -81,7 +82,16 @@ fn no_keygen(_: &NewKey<'_>) -> Result<()> {
 }
 
 fn run(fake: &mut FakeHost, local: &Local<'_>, fetch: &mut Fixed) -> (Result<()>, String) {
-    let mut printed = Report::text(Vec::new());
+    run_with(Consent::Given, fake, local, fetch)
+}
+
+fn run_with(
+    consent: Consent,
+    fake: &mut FakeHost,
+    local: &Local<'_>,
+    fetch: &mut Fixed,
+) -> (Result<()>, String) {
+    let mut printed = Report::text(Vec::new()).with_consent(consent);
     let svrapp = Destination {
         dest: "svrapp",
         key_file: None,
@@ -127,7 +137,7 @@ fn an_old_ralphy_gets_the_exact_bytes_and_its_daemon_moves_to_them() {
     };
     let describe = installed("daemon describe").expect("the installed binary described");
     let autostart = installed("daemon install").expect("autostart re-registered");
-    let restart = installed("daemon restart").expect("the daemon restarted");
+    let restart = installed("daemon restart --yes").expect("the daemon restarted");
     assert!(
         write < commit && commit < describe && describe < autostart && autostart < restart,
         "{:?}",
@@ -140,6 +150,18 @@ fn an_old_ralphy_gets_the_exact_bytes_and_its_daemon_moves_to_them() {
         );
     }
     assert!(printed.contains("still the old version"), "{printed}");
+}
+
+#[test]
+fn nothing_is_sent_while_nobody_agreed_to_close_the_consoles() {
+    let store = tempfile::tempdir().unwrap();
+    let after = json(&description("linux"));
+    let mut fake = linux_host(LINUX_PROBE, clap_refusal(), after, &sha(BINARY));
+    let here = local(store.path(), "v0.1.0-rc.30", "linux-x64");
+    let (result, _) = run_with(Consent::Nobody, &mut fake, &here, &mut Fixed::default());
+    let err = format!("{:#}", result.unwrap_err());
+    assert!(err.contains("could not count them"), "{err}");
+    assert!(!sent_a_binary(&fake), "{:?}", fake.commands());
 }
 
 #[test]

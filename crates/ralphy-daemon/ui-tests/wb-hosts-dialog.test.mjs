@@ -4,52 +4,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { assembledPage, loadComponent, partMarkup, UI, withoutComments } from "./harness.mjs";
+import { assembledPage, partMarkup, UI, withoutComments } from "./harness.mjs";
+import { dialog, line, tick, VPS_ID } from "./wb-hosts-fixture.mjs";
 
-const ALIASES = [
-  { alias: "svrapp", hostname: "10.0.0.5", user: "deploy", port: 2222 },
-  { alias: "web", hostname: "web.lan", user: "me", port: 22 },
-];
-
-const VPS_ID = "01TUNNELPEER0000000000000A";
 const PART = "wb-hosts-dialog.part.html";
-const line = (o) => JSON.stringify(o) + "\n";
-
-// `state` is the scope the dialog's code sees; `shell` is the shell() object
-// around it, where a test sets the fleet and reads what a shell() method did.
-function dialog(opts = {}) {
-  // No DOM here: the scroll to an opened row is checked in the browser.
-  const { scope: state, data, shell, window } = loadComponent(
-    "wbHostsDialog",
-    Object.assign({ magics: { $nextTick: () => {} } }, opts),
-  );
-  const calls = [];
-  const replies = { "host.aliases": { status: "ok", aliases: ALIASES } };
-  const scripts = {};
-  window.WBDaemon = {
-    observe: (verb, payload) => {
-      calls.push({ verb, payload });
-      return Promise.resolve(replies[verb] || { status: "ok" });
-    },
-    spawn: (verb, payload, onStatus) => {
-      calls.push({ verb, payload });
-      for (const st of scripts[verb] || []) onStatus(st);
-      return 1;
-    },
-  };
-  const reloads = [];
-  shell.$store.projects.loadRepos = () => {
-    reloads.push(1);
-    shell.$store.projects.setProjects([{ key: VPS_ID + "/me/app", slug: "me/app", path: "/srv/app", daemon: VPS_ID }]);
-    shell.$store.projects.fleetPeers = [
-      { daemon_id: VPS_ID, name: "vps", environment: "Linux", state: "reachable", tunnel: true },
-    ];
-  };
-  const verbs = () => calls.map((c) => c.verb);
-  return { state, data, shell, window, calls, replies, scripts, reloads, verbs };
-}
-
-const tick = () => new Promise((resolve) => { setTimeout(resolve, 0); });
 
 test("dialog: the dialog opens with a fleet of one and lists the SSH config hosts", async () => {
   const { state, shell, verbs } = dialog();

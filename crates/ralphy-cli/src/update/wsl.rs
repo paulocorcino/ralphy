@@ -43,7 +43,8 @@ fn exec_start_path(text: &str) -> Option<String> {
 }
 
 /// The `wsl.exe` argv that updates the peer. `--force` reads the releases
-/// again: the peer's cache may predate the release this host just took.
+/// again: the peer's cache may predate the release this host just took. `--yes`: no
+/// terminal can answer there, and the ADE named the consoles of the peer in its question.
 fn update_argv(spec: &NudgeSpec, program: &str, channel: Channel) -> Vec<String> {
     vec![
         "-d".to_owned(),
@@ -54,6 +55,7 @@ fn update_argv(spec: &NudgeSpec, program: &str, channel: Channel) -> Vec<String>
         "--channel".to_owned(),
         channel.to_string(),
         "--force".to_owned(),
+        "--yes".to_owned(),
     ]
 }
 
@@ -188,7 +190,8 @@ mod tests {
                 "update",
                 "--channel",
                 "rc",
-                "--force"
+                "--force",
+                "--yes"
             ]
         );
         assert_eq!(

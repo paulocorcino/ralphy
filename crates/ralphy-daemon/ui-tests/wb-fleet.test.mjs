@@ -452,5 +452,5 @@ test("a host verb that is refused or exits non-zero is still a failure", async (
     { status: "spawned", pid: 7 },
     { status: "exited", code: 2 },
   ]);
-  assert.match(ended, /code 2/u);
+  assert.match(ended?.message, /code 2/u);
 });

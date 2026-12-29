@@ -41,6 +41,7 @@ pub(crate) fn description(token: Option<&str>) -> DaemonDescription {
         require_token: true,
         autostart: true,
         running: true,
+        open_consoles: Some(0),
         socket: Some("/home/me/.ralphy/daemon.sock".to_owned()),
         token: token.map(str::to_owned),
     }

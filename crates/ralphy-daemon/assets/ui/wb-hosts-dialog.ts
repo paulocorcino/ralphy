@@ -39,7 +39,13 @@ function closedRemoveHost(): RemoveHost {
   };
 }
 
-type HostPayload = { destination: string; identity?: string; name?: string; password?: string };
+type HostPayload = {
+  destination: string;
+  identity?: string;
+  name?: string;
+  password?: string;
+  close_consoles?: true;
+};
 
 // What an ended `host` run leads to, read from the state after its exit.
 // An add that saved the host (`done`) but ended non-zero (the tunnel is not
@@ -171,11 +177,15 @@ export function hostsDialog() {
       return this.addHost.editing ? "Edit " + this.addHost.editing.name : "Add a host";
     },
     hostSubmitLabel() {
+      if (WBHosts.asksToClose(this.addHost.failure)) return "Continue";
       return this.addHost.editing ? "Save" : "Add host";
     },
     hostRowClass(h: FleetPeer) {
       const fault = this.$store.projects.peerFault(this.hostRowGroup(h));
       return [h.state, fault ? "fault" : ""];
+    },
+    removeHostLabel() {
+      return WBHosts.asksToClose(this.removeHost.failure) ? "Continue" : "Remove";
     },
     removeHostMessage() {
       return this.removeHost.failure?.message ?? "";
@@ -234,6 +244,7 @@ export function hostsDialog() {
       if (s.signIn === "config" && s.password && this.hostPasswordAllowed()) {
         payload.password = s.password;
       }
+      if (WBHosts.asksToClose(s.failure)) payload.close_consoles = true;
       return payload;
     },
     // The daemon takes a password only over https or from this computer.
@@ -347,9 +358,11 @@ export function hostsDialog() {
     },
     // Stream a `host check|add|install` run: its output is the CLI's JSON lines.
     _runHostVerb(verb: string) {
+      const payload = this.addHostPayload();
+      if (payload.close_consoles) this.addHostStep({ type: "agreed" });
       this.addHostStep({ type: "busy", value: true });
       let buf = "";
-      window.WBDaemon.spawn(verb, this.addHostPayload(), (st) => {
+      window.WBDaemon.spawn(verb, payload, (st) => {
         if (st.status === "output") {
           const fed = WBHosts.feed(buf, st.chunk);
           buf = fed.rest;
@@ -398,16 +411,19 @@ export function hostsDialog() {
     // cannot name a second host.
     confirmRemoveHost() {
       if (this.removeHost.busy) return;
+      const agreed = WBHosts.asksToClose(this.removeHost.failure);
       Object.assign(this.removeHost, { busy: true, lines: [], failure: null });
       let s = WBHosts.initial();
       window.WBDaemon.spawn(
         "host.remove",
-        { host: this.removeHost.daemon, rotate_token: this.removeHost.rotate },
+        {
+          host: this.removeHost.daemon,
+          rotate_token: this.removeHost.rotate,
+          ...(agreed ? { close_consoles: true } : {}),
+        },
         (st) => {
           if (st.status === "output") {
-            const fed = WBHosts.feed(s.buf, st.chunk);
-            s = Object.assign({}, s, { buf: fed.rest });
-            for (const event of fed.events) s = WBHosts.next(s, { type: "event", event });
+            s = WBHosts.fedState(s, st.chunk);
           } else if (st.status === "exited") {
             s = WBHosts.next(s, { type: "exit", verb: "host.remove", code: st.code });
             if (st.code === 0) {

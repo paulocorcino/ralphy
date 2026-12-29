@@ -37,6 +37,17 @@ pub(crate) enum Sessions {
     Unknown,
 }
 
+impl Sessions {
+    /// How many consoles are open; `None` when the daemon did not say.
+    pub(crate) fn count(&self) -> Option<usize> {
+        match self {
+            Sessions::NoDaemon | Sessions::None => Some(0),
+            Sessions::Open(open) => Some(open.len()),
+            Sessions::Unknown => None,
+        }
+    }
+}
+
 /// Whether the command may go on and end the daemon. `ask` gets the question
 /// and returns the raw answer line; only `y` and `yes` agree.
 pub(crate) fn confirm_close(

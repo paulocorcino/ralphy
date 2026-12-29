@@ -9,6 +9,7 @@ use ralphy_daemon::peer::{PeerDescriptor, HOST_KEEPS_TOKEN, TOKEN_UNCHANGED};
 use serde_json::{json, Value};
 
 use super::checks::{print_checks, CheckId, CheckStatus, HostCheck};
+use super::consent::{agree_to_restart, ClosesConsoles, Consent, Consoles};
 use super::install::Offer;
 use super::pair::{HostKeepsToken, TokenUnchanged};
 use super::shell::{render, HostOs};
@@ -17,15 +18,39 @@ use super::ssh::SshError;
 pub(crate) struct Report<W: Write> {
     out: W,
     json: bool,
+    consent: Consent,
 }
 
 impl<W: Write> Report<W> {
     pub(crate) fn text(out: W) -> Self {
-        Report { out, json: false }
+        Report {
+            out,
+            json: false,
+            consent: Consent::Nobody,
+        }
     }
 
     pub(crate) fn json(out: W) -> Self {
-        Report { out, json: true }
+        Report {
+            out,
+            json: true,
+            consent: Consent::Nobody,
+        }
+    }
+
+    pub(crate) fn with_consent(self, consent: Consent) -> Self {
+        Report { consent, ..self }
+    }
+
+    /// Go on only when the operator agrees to what the restart of the daemon on `host` closes.
+    pub(crate) fn agree_to_restart(&mut self, host: &str, consoles: Consoles) -> Result<()> {
+        agree_to_restart(
+            (self.consent, self.json),
+            host,
+            consoles,
+            |q| crate::init::ask_yes_no(q, false),
+            &mut self.out,
+        )
     }
 
     #[cfg(test)]
@@ -162,6 +187,7 @@ impl<W: Write> Report<W> {
         let kind = match ssh {
             Some(ssh) => ssh.kind.key(),
             None if e.is::<HostKeepsToken>() => HOST_KEEPS_TOKEN,
+            None if e.is::<ClosesConsoles>() => "closes_consoles",
             None if e.is::<TokenUnchanged>() => TOKEN_UNCHANGED,
             None => "other",
         };

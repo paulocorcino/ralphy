@@ -626,10 +626,11 @@ the unit of the daemon.
 **The consent is asked once, by the entry point.** Each entry point asks before
 the hand-over, or was already asked, and the restart then gets `--yes`.
 `daemon restart` and `ralphy update` refuse to end open consoles when there is
-no terminal and no `--yes`. These callers have no terminal and do not pass it, so
-an open console stops them half-way: the WSL peer update, `host install`, `host
-add` and `host remove --rotate-token`. Found by reading the code on 2026-12-29,
-not reproduced.
+no terminal and no `--yes`. These callers have no terminal and did not pass it, so
+an open console stopped them half-way: the WSL peer update, `host install`, `host
+add` and `host remove --rotate-token`. The refusal was reproduced on 2026-12-29.
+Since then each host command asks before its first change on the host, and the
+WSL peer update passes the agreement that the ADE already asked for.
 
 **Rejected: a number for the format of the store.** Each build would carry a
 level, and the old binary would come back only when it can read the level of the

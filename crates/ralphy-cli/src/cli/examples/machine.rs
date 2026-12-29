@@ -180,6 +180,10 @@ pub(super) const EXAMPLES: &[CommandExamples] = &[
                 "Remove the host lab and change its access token",
                 "ralphy host remove lab --rotate-token",
             ),
+            (
+                "Do the same, and close the consoles open on lab without a question",
+                "ralphy host remove lab --rotate-token --yes",
+            ),
         ],
     ),
     (

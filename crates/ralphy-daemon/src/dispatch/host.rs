@@ -102,12 +102,16 @@ fn fingerprint(payload: &serde_json::Value) -> Result<&str, ArgvError> {
     ok.then_some(fp).ok_or(ArgvError::BadParam("fingerprint"))
 }
 
-fn rotate_token(payload: &serde_json::Value) -> Result<bool, ArgvError> {
-    match payload.get("rotate_token") {
+/// An optional yes or no: absent and `null` mean no.
+fn flag(payload: &serde_json::Value, key: &'static str) -> Result<bool, ArgvError> {
+    match payload.get(key) {
         None | Some(serde_json::Value::Null) => Ok(false),
-        Some(v) => v.as_bool().ok_or(ArgvError::BadParam("rotate_token")),
+        Some(v) => v.as_bool().ok_or(ArgvError::BadParam(key)),
     }
 }
+
+/// The operator agreed in the ADE that the restart closes the consoles of the host.
+const CLOSE_CONSOLES: &str = "close_consoles";
 
 /// The longest password a host verb accepts.
 const MAX_PASSWORD: usize = 1024;
@@ -185,14 +189,21 @@ fn sign_in_argv<'a>(
     if host_password(verb, payload)?.is_some() {
         parts.push("--password-stdin");
     }
+    // `check` restarts nothing, and has no such flag.
+    if verb != Verb::HostCheck && flag(payload, CLOSE_CONSOLES)? {
+        parts.push("--yes");
+    }
     Ok(parts)
 }
 
 /// The words after `host` for `remove`.
 fn remove_argv(payload: &serde_json::Value) -> Result<Vec<&str>, ArgvError> {
     let mut parts = vec!["remove", destination(payload, "host")?, "--json"];
-    if rotate_token(payload)? {
+    if flag(payload, "rotate_token")? {
         parts.push("--rotate-token");
+    }
+    if flag(payload, CLOSE_CONSOLES)? {
+        parts.push("--yes");
     }
     Ok(parts)
 }

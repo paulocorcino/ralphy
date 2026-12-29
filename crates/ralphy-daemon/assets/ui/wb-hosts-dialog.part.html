@@ -48,7 +48,7 @@
                   <p class="side-error host-remove-error" x-show="removeHost.failure" x-text="removeHostMessage()"></p>
                   <span class="host-foot">
                     <button class="btn" @click="closeRemoveHost()" :disabled="removeHost.busy">Cancel</button>
-                    <button class="btn danger" @click="confirmRemoveHost()" :disabled="removeHost.busy">Remove</button>
+                    <button class="btn danger" @click="confirmRemoveHost()" :disabled="removeHost.busy" x-text="removeHostLabel()"></button>
                   </span>
                 </div>
               </li>

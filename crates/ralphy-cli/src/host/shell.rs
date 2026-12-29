@@ -87,12 +87,15 @@ pub(crate) enum InstalledOp {
     Restart,
 }
 
+/// No terminal answers a question there: each flow asks before it changes the host.
+const RESTART: &str = "daemon restart --yes";
+
 impl InstalledOp {
     fn args(self) -> &'static str {
         match self {
             InstalledOp::Describe => "daemon describe",
             InstalledOp::InstallAutostart => "daemon install",
-            InstalledOp::Restart => "daemon restart",
+            InstalledOp::Restart => RESTART,
         }
     }
 }
@@ -247,7 +250,7 @@ pub(crate) fn render(os: Option<HostOs>, op: &HostOp) -> Result<String> {
             "loginctl enable-linger".to_owned()
         }
         HostOp::RequireTokenOn => ralphy(os, "daemon require-token on"),
-        HostOp::Restart => ralphy(os, "daemon restart"),
+        HostOp::Restart => ralphy(os, RESTART),
         HostOp::RotateToken => ralphy(os, "daemon rotate-token"),
         HostOp::ReadKeys { admin } => keys_file_script(
             os,

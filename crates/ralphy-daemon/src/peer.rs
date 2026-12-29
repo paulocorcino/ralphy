@@ -161,6 +161,9 @@ pub struct DaemonDescription {
     pub require_token: bool,
     pub autostart: bool,
     pub running: bool,
+    /// The consoles open on the daemon. Absent when it did not say, and from an older Ralphy.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub open_consoles: Option<usize>,
     /// The absolute path of the daemon's socket, set only when a connection
     /// to it succeeded. Optional: an older daemon and Windows never set it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -201,6 +204,7 @@ impl std::fmt::Debug for DaemonDescription {
             .field("require_token", &self.require_token)
             .field("autostart", &self.autostart)
             .field("running", &self.running)
+            .field("open_consoles", &self.open_consoles)
             .field("socket", &self.socket)
             .finish_non_exhaustive()
     }

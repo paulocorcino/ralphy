@@ -114,6 +114,9 @@ pub(crate) fn describe(dir: &Path, with_token: bool, out: &mut impl Write) -> Re
     } else {
         None
     };
+    let open_consoles = running
+        .then(|| super::confirm::fetch_sessions(dir, port).count())
+        .flatten();
     let description = DaemonDescription {
         daemon_id: id.as_ref().map(|i| i.id.to_string()),
         name: id.as_ref().map(|i| i.name.clone()),
@@ -125,6 +128,7 @@ pub(crate) fn describe(dir: &Path, with_token: bool, out: &mut impl Write) -> Re
         require_token: auth::require_token_enabled_in(dir)?,
         autostart,
         running,
+        open_consoles,
         socket,
         token,
     };

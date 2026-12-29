@@ -405,6 +405,7 @@ fn paired_descriptor_refuses_an_id_that_is_not_a_ulid() {
         require_token: true,
         autostart: true,
         running: true,
+        open_consoles: Some(0),
         socket: None,
         token: Some("tok".to_owned()),
     };
