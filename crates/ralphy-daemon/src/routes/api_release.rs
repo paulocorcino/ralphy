@@ -10,9 +10,7 @@ use axum::routing::{get, post};
 use axum::Json;
 use axum::Router;
 
-use super::{
-    release_update_route, release_watch_route, ReleaseWatchForm, RouterShared, UpdateForm,
-};
+use super::{release_update_route, release_watch_route, ReleaseWatchForm, RouterShared};
 use crate::release;
 
 /// How often the daemon asks what has been published. Four reads a day notices a
@@ -51,7 +49,8 @@ pub(crate) fn release_route(store: Option<&Path>) -> Response {
         ralphy_release::Channel::Rc,
         disabled,
     );
-    let can_update = store.is_some() && super::updatable(&view.standing, release::under_systemd());
+    let can_update =
+        store.is_some() && crate::own_update::updatable(&view.standing, release::under_systemd());
     Json(ReleaseReply { view, can_update }).into_response()
 }
 
@@ -84,11 +83,8 @@ pub(crate) fn release_routes(s: &RouterShared) -> Router {
         .route(
             "/api/release/update",
             post({
-                let auth = std::sync::Arc::clone(&s.auth);
                 let store = s.release_store.clone();
-                move |headers: axum::http::HeaderMap, form: Form<UpdateForm>| {
-                    release_update_route(std::sync::Arc::clone(&auth), store.clone(), headers, form)
-                }
+                move |headers: axum::http::HeaderMap| release_update_route(store.clone(), headers)
             }),
         )
 }

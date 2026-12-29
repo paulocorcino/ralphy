@@ -1607,5 +1607,8 @@ verbs of the amendment of 2026-09-29, with two differences.
   other host verb: each one can change another computer, and no command of the
   CLI uses them with a token.
 - **Local only**, as every host verb: a peer never receives it.
+- **Update all is one flag.** With `all`, the payload can name more than one
+  host in `hosts`, and `this` adds this computer. The operator agreed to the
+  list, so a host with a question is skipped.
 - When the job includes this computer, the daemon starts the hand-over of
   ADR-0056 §13 itself.

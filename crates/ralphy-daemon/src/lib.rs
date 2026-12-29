@@ -66,6 +66,7 @@ mod main_claim;
 mod mux;
 pub mod neighbors;
 pub mod note;
+mod own_update;
 pub mod owner_only;
 pub mod password;
 pub mod peer;

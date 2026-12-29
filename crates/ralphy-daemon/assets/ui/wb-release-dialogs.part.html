@@ -49,19 +49,10 @@
                 <span x-text="updatePeerText"></span>
                 The file .ralphy/update.log in your home folder shows the result.
               </p>
-              <label class="rel-code" x-show="relUpdate.needCode">
-                Code from your authenticator app
-                <input type="text" class="set-input" inputmode="numeric" pattern="[0-9]*" maxlength="6"
-                       placeholder="000000" x-model="relUpdate.code"
-                       @keydown.enter="confirmUpdate()" />
-              </label>
               <p class="rel-error" x-show="relUpdate.error" x-text="relUpdate.error"></p>
               <div class="rel-confirm-actions">
                 <button class="btn" @click="cancelUpdate()">Cancel</button>
-                <button class="btn accent" @click="confirmUpdate()"
-                        :disabled="relUpdate.needCode && relUpdate.code.trim().length !== 6">
-                  Update and restart
-                </button>
+                <button class="btn accent" @click="confirmUpdate()">Update and restart</button>
               </div>
             </div>
           </template>

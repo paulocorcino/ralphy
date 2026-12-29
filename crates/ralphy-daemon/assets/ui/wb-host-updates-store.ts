@@ -15,8 +15,9 @@ import { apiFetch } from "./wb-api.ts";
 import { WBFail } from "./wb-fail.ts";
 import { sentence } from "./wb-hosts-progress.ts";
 import { devWarn } from "./wb-log.ts";
+import { questionForAll, textOfAll, updatedByAll } from "./wb-host-updates-all.ts";
 
-type UpdatePhase =
+export type UpdatePhase =
   | "waiting"
   | "preparing"
   | "asking"
@@ -25,7 +26,8 @@ type UpdatePhase =
   | "refused"
   | "done"
   | "failed"
-  | "cancelled";
+  | "cancelled"
+  | "skipped";
 
 export type HostUpdate = {
   daemon_id: string;
@@ -40,8 +42,12 @@ export type HostUpdate = {
   why: string | null;
 };
 
-type UpdateJob = {
+export type UpdateJob = {
   id: string;
+  /** Update all: a host with a question is skipped. */
+  all: boolean;
+  /** This computer, when it is on the list. */
+  this: { phase: UpdatePhase; why: string | null } | null;
   active: boolean;
   stop: boolean;
   /** Why the whole job ended before its hosts did. */
@@ -69,7 +75,12 @@ function textOf(u: HostUpdate): string {
     case "refused":
     case "cancelled":
       return "";
+    case "skipped":
+      return u.asks === null
+        ? `Skipped. ${sentence(u.why)}.`
+        : "Skipped: it needs your answer. Use its Update button.";
     case "waiting":
+      return "Waiting.";
     case "preparing":
     case "agreed":
     case "changing":
@@ -81,6 +92,9 @@ function textOf(u: HostUpdate): string {
   }
 }
 
+// The place of a refusal that is about the whole list, where a host has its id.
+const ALL = "all";
+
 export type HostUpdatesStore = ReturnType<typeof hostUpdatesStore>;
 
 export function hostUpdatesStore() {
@@ -88,6 +102,8 @@ export function hostUpdatesStore() {
     job: null as UpdateJob | null,
     // The host whose request was refused, and the reason.
     refused: { host: "", text: "" },
+    // The operator reads the question of Update all.
+    confirming: false,
     // The job that this page saw at work: only that one can say "Updated.".
     seen: "",
 
@@ -143,26 +159,67 @@ export function hostUpdatesStore() {
       return this.asks(h) ? (this.updateOf(h)?.informs ?? []) : [];
     },
 
+    // Update all covers this computer too: a host gets the version that runs here.
+    ownUpdate(): boolean {
+      return window.Alpine.store("release").release.can_update;
+    },
+    allOffered(hosts: FleetPeer[]) {
+      if (this.confirming || this.job?.active === true) return false;
+      const sure = updatedByAll(hosts, this.ownUpdate()).filter((h) => h.update !== "unknown");
+      return sure.length + Number(this.ownUpdate()) > 1;
+    },
+    allText(hosts: FleetPeer[]): string {
+      if (this.refused.host === ALL) return this.refused.text;
+      if (!this.confirming) return textOfAll(this.job);
+      const consoles = window.Alpine.store("projects").localSessions().length;
+      return questionForAll(updatedByAll(hosts, this.ownUpdate()), this.ownUpdate(), consoles);
+    },
+    allLook() {
+      const failed = this.refused.host === ALL || this.job?.this?.phase === "failed";
+      return failed ? "side-error host-remove-error" : "run-help";
+    },
+    async openAll() {
+      this.refused = { host: "", text: "" };
+      // The consoles as they are now, not as the last poll left them.
+      await window.Alpine.store("projects").refreshLive();
+      this.confirming = true;
+    },
+    closeAll() {
+      this.confirming = false;
+    },
+    startAll(hosts: FleetPeer[]) {
+      this.confirming = false;
+      const own = this.ownUpdate();
+      const ids = updatedByAll(hosts, own).map((h) => h.daemon_id);
+      return this.send(ALL, "host.update", { hosts: ids, all: true, this: own });
+    },
+    canStop() {
+      return this.job?.active === true && this.job.all && !this.job.stop;
+    },
+    stopAll() {
+      return this.send(ALL, "host.update.stop", { job: this.job?.id ?? "" });
+    },
+
     start(h: FleetPeer) {
-      return this.send(h, "host.update", { hosts: [h.daemon_id] });
+      return this.send(h.daemon_id, "host.update", { hosts: [h.daemon_id] });
     },
     agree(h: FleetPeer) {
-      return this.send(h, "host.update", { agree: this.job?.id ?? "" });
+      return this.send(h.daemon_id, "host.update", { agree: this.job?.id ?? "" });
     },
     cancel(h: FleetPeer) {
-      return this.send(h, "host.update.stop", { job: this.job?.id ?? "" });
+      return this.send(h.daemon_id, "host.update.stop", { job: this.job?.id ?? "" });
     },
-    async send(h: FleetPeer, verb: string, payload: CommandPayload) {
+    async send(host: string, verb: string, payload: CommandPayload) {
       const fallback = "Could not update the host: the daemon did not answer.";
       this.refused = { host: "", text: "" };
       try {
         const reply = await window.WBDaemon.observe(verb, payload);
         if (WBFail.isError(reply)) {
-          this.refused = { host: h.daemon_id, text: WBFail.failed(reply, fallback) };
+          this.refused = { host, text: WBFail.failed(reply, fallback) };
         }
       } catch (e) {
         devWarn("host update:", e);
-        this.refused = { host: h.daemon_id, text: fallback };
+        this.refused = { host, text: fallback };
       }
       await this.read();
     },

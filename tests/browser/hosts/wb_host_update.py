@@ -12,7 +12,10 @@ Scenario 4  after the answer the row says what happens, and the button is away
 Scenario 5  the end is in the row, and the page reads the versions again. The version itself
             stays: this host has no tunnel, and the daemon asks only a connected host
 Scenario 6  Cancel removes what was sent, and the button is back
-Scenario 7  at phone width no part of the row is outside the dialog
+Scenario 7  Update all with a second host: one question, and a host that needs an answer of
+            its own is skipped with the reason. This computer is not on the list: a build from
+            source has nothing to take
+Scenario 8  at phone width no part of the row is outside the dialog
 
 Needs `cargo build -p ralphy-cli --bin ralphy` first (the UI is embedded).
 Run: python tests/browser/hosts/wb_host_update.py   (exit 0 = all pass)
@@ -58,6 +61,8 @@ hosts.PORT = 7498
 BASE = f"http://127.0.0.1:{hosts.PORT}/"
 WORK = Path(tempfile.mkdtemp(prefix="wb_host_update_"))
 PANEL = ".host-update"
+FIRST = f"[data-host=\"{hosts.PEER_ID}\"]"
+SECOND_ID = "01ARZ3NDEKTSV4RRFFQ69G5FD8"
 # As long as the version of a development build.
 VERSION = "v0.0.1-rc.50-909-gdf987df"
 
@@ -96,7 +101,7 @@ def shot(page, name):
 
 
 def scenarios(page):
-    update = page.locator(".host-row .btn:text-is('Update')")
+    update = page.locator(f"{FIRST} .host-row .btn:text-is('Update')")
     open_hosts(page)
     # A development build measures the host against the latest release, which it reads first.
     for _ in range(10):
@@ -104,41 +109,56 @@ def scenarios(page):
             break
         page.evaluate("() => Alpine.store('projects').loadRepos()")
         page.wait_for_timeout(1000)
-    row = page.inner_text(".host-row-version")
+    row = page.inner_text(f"{FIRST} .host-row-version")
     hosts.check("the row has the old version and the button", row == VERSION, row)
     shot(page, "row")
 
     update.click()
-    agree = page.locator(f"{PANEL} .btn.accent")
+    agree = page.locator(f"{FIRST} {PANEL} .btn.accent")
     agree.wait_for(state="visible", timeout=15000)
-    text = page.inner_text(PANEL)
+    text = page.inner_text(f"{FIRST} {PANEL}")
     asks = "2 open consoles close" in text and "after a reboot" in text and "Cancel" in text
     hosts.check("the question is in the row", asks and not update.is_visible(), repr(text))
     shot(page, "question")
 
     open_hosts(page)
     agree.wait_for(state="visible", timeout=10000)
-    hosts.check("another page has the same question", "2 open consoles" in page.inner_text(PANEL))
+    hosts.check("another page has the same question", "2 open consoles" in page.inner_text(f"{FIRST} {PANEL}"))
 
     agree.click()
     page.wait_for_function(
-        f"() => document.querySelector('{PANEL}').innerText.includes('Changing Ralphy')", timeout=15000
+        f"() => document.querySelector('{FIRST} {PANEL}').innerText.includes('Changing Ralphy')", timeout=15000
     )
     hosts.check("the row says what happens", not update.is_visible() and not agree.is_visible())
     shot(page, "changing")
 
     with page.expect_request("**/api/fleet", timeout=20000):
         (WORK / "go").touch()
-    page.wait_for_function(f"() => document.querySelector('{PANEL}').innerText.trim() === 'Updated.'", timeout=5000)
+    page.wait_for_function(f"() => document.querySelector('{FIRST} {PANEL}').innerText.trim() === 'Updated.'", timeout=5000)
     hosts.check("the end is in the row, and the page reads the versions again", True)
     shot(page, "done")
 
     open_hosts(page)
     update.click(timeout=15000)
-    page.locator(f"{PANEL} .btn:text-is('Cancel')").click(timeout=15000)
+    page.locator(f"{FIRST} {PANEL} .btn:text-is('Cancel')").click(timeout=15000)
     update.wait_for(state="visible", timeout=15000)
     steps = (WORK / "steps").read_text().split()
     hosts.check("Cancel removes what was sent", steps == ["prepare", "finish", "prepare", "discard"], str(steps))
+
+    page.click(".host-all .btn:text-is('Update all')")
+    page.wait_for_selector(".host-all .btn.accent", state="visible", timeout=5000)
+    question = page.inner_text(".host-all p")
+    hosts.check("one question names both hosts", "svrapp" in question and "second" in question, question)
+    shot(page, "all-question")
+    page.click(".host-all .btn.accent")
+    page.wait_for_function(
+        f"() => [...document.querySelectorAll('{PANEL}')]"
+        ".filter(p => p.innerText.startsWith('Skipped: it needs your answer.')).length === 2",
+        timeout=15000,
+    )
+    steps = (WORK / "steps").read_text().split()[4:]
+    hosts.check("each host with a question is skipped", steps == ["prepare", "discard"] * 2, str(steps))
+    shot(page, "all-skipped")
 
     page.set_viewport_size({"width": 390, "height": 844})
     outside = page.evaluate(
@@ -155,7 +175,12 @@ def main():
     hosts.setup(daemon_dir)
     port = hosts.free_port()
     stub = hosts.start_peer_stub(port)
-    hosts.seed_descriptor(daemon_dir, port, hosts.free_port())
+    first = hosts.seed_descriptor(daemon_dir, port, hosts.free_port())
+    second_port = hosts.free_port()
+    second_stub = hosts.start_peer_stub(second_port)
+    text = first.read_text(encoding="utf-8").replace(str(port), str(second_port))
+    text = text.replace(hosts.PEER_ID, SECOND_ID).replace(hosts.PEER_NAME, "second")
+    (first.parent / f"{SECOND_ID}.toml").write_text(text, encoding="utf-8")
     os.environ.update(RALPHY_EXE_OVERRIDE=stand_in(daemon_dir), WB_UPDATE_DIR=str(WORK))
     proc = hosts.launch(daemon_dir)
     thrown = []
@@ -176,10 +201,11 @@ def main():
         hosts.check("no page errors were thrown", not thrown, str(thrown))
     finally:
         hosts.stop(proc)
-        stub.shutdown()
-        stub.server_close()
+        for server in (stub, second_stub):
+            server.shutdown()
+            server.server_close()
     print(f"\n{sum(hosts.results)}/{len(hosts.results)} checks passed", flush=True)
-    sys.exit(0 if all(hosts.results) and len(hosts.results) == 8 else 1)
+    sys.exit(0 if all(hosts.results) and len(hosts.results) == 10 else 1)
 
 
 if __name__ == "__main__":

@@ -7,7 +7,8 @@ use std::sync::{Arc, MutexGuard};
 use anyhow::{Context, Result};
 use serde::Deserialize;
 
-use super::{Decision, HostUpdate, Phase, State, UpdateJobs};
+use super::own::{self, OwnStep};
+use super::{Decision, HostUpdate, Job, Phase, State, UpdateJobs};
 use crate::dispatch::{self, UpdateStep};
 
 /// A line of the command that the job uses. The other lines are for a page that adds a host.
@@ -25,6 +26,12 @@ enum Line {
     },
     #[serde(other)]
     Other,
+}
+
+/// What the thread does next.
+enum Work {
+    ThisComputer(OwnStep),
+    Host(Task),
 }
 
 /// One command to run.
@@ -51,30 +58,33 @@ impl UpdateJobs {
     }
 
     fn work_to_the_end(&self) {
-        while let Some(task) = self.next() {
-            let ran = self.run(&task);
-            self.ended(&task, ran);
+        while let Some(work) = self.next() {
+            match work {
+                Work::ThisComputer(step) => {
+                    if !self.update_this_computer(&step) {
+                        return;
+                    }
+                }
+                Work::Host(task) => {
+                    let ran = self.run(&task);
+                    self.ended(&task, ran);
+                }
+            }
         }
     }
 
-    /// The next command, or `None` when the job ended or waits for an answer.
-    fn next(&self) -> Option<Task> {
+    /// The next step, or `None` when the job ended or waits for an answer.
+    fn next(&self) -> Option<Work> {
         let mut state = self.lock();
-        let task = state.job.as_mut().and_then(|job| {
-            let mut hosts = job.hosts.iter_mut().enumerate();
-            let (at, host) = hosts.find(|(_, host)| !host.phase.is_the_end())?;
-            let step = step_for(host)?;
-            Some(Task {
-                host: at,
-                destination: host.destination.clone(),
-                step,
-            })
+        let work = state.job.as_mut().and_then(|job| {
+            let own = own::step_for(job).map(Work::ThisComputer);
+            own.or_else(|| next_host(job).map(Work::Host))
         });
-        match &task {
+        match &work {
             Some(_) => self.changed(&state),
             None => state.working = false,
         }
-        task
+        work
     }
 
     fn run(&self, task: &Task) -> Result<()> {
@@ -101,11 +111,15 @@ impl UpdateJobs {
             tracing::debug!(%line, "the update of a host said something else");
             return;
         };
-        self.change(at, |host, _| match line {
+        self.change(at, |host, rules| match line {
             Line::Note { text } => host.note = Some(text),
             Line::Decision(decision) => {
+                host.phase = match &decision.asks {
+                    _ if !rules.all => Phase::Asking,
+                    Some(_) => Phase::Refused,
+                    None => Phase::Agreed,
+                };
                 host.decision = Some(decision);
-                host.phase = Phase::Asking;
             }
             Line::Changing => host.phase = Phase::Changing,
             Line::Updated => host.phase = Phase::Done,
@@ -116,36 +130,75 @@ impl UpdateJobs {
 
     /// The command of `task` ended. One that said nothing of its end did not update the host.
     fn ended(&self, task: &Task, ran: Result<()>) {
-        self.change(task.host, |host, stop| {
+        self.change(task.host, |host, rules| {
             if matches!(task.step, UpdateStep::Discard) {
-                host.phase = Phase::Cancelled;
+                host.phase = after_discard(host, &rules);
                 return;
             }
             if let Err(e) = ran {
                 host.why = Some(format!("{e:#}"));
             }
-            if stop && host.phase == Phase::Asking {
+            if rules.stop && host.phase == Phase::Asking {
                 host.phase = Phase::Refused;
             }
             if did_not_end(&task.step, host.phase) {
-                host.phase = Phase::Failed;
+                host.phase = without_an_end(host.phase, &rules);
                 let no_reason = || "the update ended and did not say why".to_owned();
                 host.why.get_or_insert_with(no_reason);
             }
         });
     }
 
-    /// Change the host `at`; `edit` also gets whether the operator stopped the job.
-    fn change(&self, at: usize, edit: impl FnOnce(&mut HostUpdate, bool)) {
+    fn change(&self, at: usize, edit: impl FnOnce(&mut HostUpdate, Rules)) {
         let mut state = self.lock();
         if let Some(job) = state.job.as_mut() {
-            let stop = job.stop;
+            let rules = Rules {
+                all: job.all,
+                stop: job.stop,
+            };
             if let Some(host) = job.hosts.get_mut(at) {
-                edit(host, stop);
+                edit(host, rules);
             }
         }
         self.changed(&state);
     }
+}
+
+/// What the whole job says about each host.
+struct Rules {
+    all: bool,
+    stop: bool,
+}
+
+/// In Update all nobody said no: the host had a question.
+fn after_discard(host: &HostUpdate, rules: &Rules) -> Phase {
+    let asked = host.decision.as_ref().is_some_and(|d| d.asks.is_some());
+    if rules.all && asked {
+        Phase::Skipped
+    } else {
+        Phase::Cancelled
+    }
+}
+
+/// Update all skips a host that it could not start to change.
+fn without_an_end(phase: Phase, rules: &Rules) -> Phase {
+    if rules.all && phase != Phase::Changing {
+        Phase::Skipped
+    } else {
+        Phase::Failed
+    }
+}
+
+/// The command for the first host that has no end yet.
+fn next_host(job: &mut Job) -> Option<Task> {
+    let mut hosts = job.hosts.iter_mut().enumerate();
+    let (at, host) = hosts.find(|(_, host)| !host.phase.is_the_end())?;
+    let step = step_for(host)?;
+    Some(Task {
+        host: at,
+        destination: host.destination.clone(),
+        step,
+    })
 }
 
 /// Whether the command of `step` left the host where it was. The answer to a question can come
@@ -173,6 +226,11 @@ fn step_for(host: &mut HostUpdate) -> Option<UpdateStep> {
         }
         Phase::Changing => Some(UpdateStep::Outcome),
         Phase::Refused => Some(UpdateStep::Discard),
-        Phase::Preparing | Phase::Asking | Phase::Done | Phase::Failed | Phase::Cancelled => None,
+        Phase::Preparing
+        | Phase::Asking
+        | Phase::Done
+        | Phase::Failed
+        | Phase::Cancelled
+        | Phase::Skipped => None,
     }
 }

@@ -1,6 +1,7 @@
 {
   "job": {
     "active": true,
+    "all": false,
     "ended": null,
     "hosts": [
       {
@@ -18,6 +19,7 @@
       }
     ],
     "id": "<id>",
-    "stop": false
+    "stop": false,
+    "this": null
   }
 }
