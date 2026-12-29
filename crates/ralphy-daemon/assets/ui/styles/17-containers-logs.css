@@ -77,6 +77,10 @@
   content-visibility: auto;
   contain-intrinsic-size: auto 0 auto 1lh;
 }
+/* A copy of the whole log in Safari has no last line when that line is not laid out. */
+.containers-log:not(.wrap) .containers-log-line:is(:first-child, :last-child) {
+  content-visibility: visible;
+}
 .containers-logs-news {
   position: absolute;
   bottom: var(--space-8);
