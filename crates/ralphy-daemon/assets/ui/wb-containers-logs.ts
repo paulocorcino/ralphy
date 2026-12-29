@@ -124,6 +124,9 @@ export function wbContainersLogs() {
   // When the page last followed the log again by itself, and the wait for the next time.
   let againAt = Number.NEGATIVE_INFINITY;
   let wait: ReturnType<typeof setTimeout> | undefined;
+  // The last line that came while the log was at its end, or null before the first one.
+  let seen: number | null = null;
+  let drawing = false;
   return component([], {
     timestamps: false,
     wraps: false,
@@ -132,6 +135,8 @@ export function wbContainersLogs() {
     /** Why no more lines come, or "". */
     ended: "",
     count: 0,
+    /** How many lines came since the reader left the end. */
+    news: 0,
     version: 0,
     /** Whether the page asked for the earlier lines, and whether they still come. */
     hasEarlier: false,
@@ -210,7 +215,7 @@ export function wbContainersLogs() {
             return;
           }
           ring.add(after(lines));
-          this.changed();
+          this.changedSoon();
         },
         onEnd: (end) => {
           earlier?.finish();
@@ -240,6 +245,7 @@ export function wbContainersLogs() {
         this.hasEarlier = true;
         scroll = "keep";
         ring.clear();
+        seen = null;
         ring.add(lines);
         this.changed();
       });
@@ -251,10 +257,21 @@ export function wbContainersLogs() {
     },
     wipe() {
       ring.clear();
+      seen = null;
       this.changed();
+    },
+    /** Draws once a frame, however many batches come: a hidden page draws nothing. */
+    changedSoon() {
+      if (drawing) return;
+      drawing = true;
+      window.requestAnimationFrame(() => {
+        drawing = false;
+        this.changed();
+      });
     },
     changed() {
       this.count = ring.lines().length;
+      this.countNews();
       search.look(this.shown());
       this.redraw();
     },
@@ -266,6 +283,11 @@ export function wbContainersLogs() {
     },
     shown() {
       return this.errorsOnly ? ring.lines().filter((line) => line.failed) : ring.lines();
+    },
+    countNews() {
+      if (this.following || seen === null) seen = ring.lines().at(-1)?.n ?? null;
+      const from = seen ?? 0;
+      this.news = this.following ? 0 : this.shown().filter(({ n }) => n > from).length;
     },
     // A box that gets lower or narrower would leave its end.
     watchSize(box: HTMLElement) {
@@ -292,10 +314,15 @@ export function wbContainersLogs() {
       if (line !== undefined) showLine(box, line, this.query);
     },
     scrolled(box: HTMLElement) {
-      this.following = box.scrollHeight - box.scrollTop - box.clientHeight <= AT_END;
+      this.setFollowing(box.scrollHeight - box.scrollTop - box.clientHeight <= AT_END);
+    },
+    setFollowing(following: boolean) {
+      if (following === this.following) return;
+      this.following = following;
+      this.countNews();
     },
     toggleFollow() {
-      this.following = !this.following;
+      this.setFollowing(!this.following);
     },
     toggleWrap() {
       this.wraps = !this.wraps;
@@ -307,6 +334,7 @@ export function wbContainersLogs() {
     },
     setErrorsOnly(errorsOnly: boolean) {
       this.errorsOnly = errorsOnly;
+      this.countNews();
       search.look(this.shown());
       this.redraw();
     },
@@ -338,6 +366,9 @@ export function wbContainersLogs() {
     },
     earlierText() {
       return this.loading ? "Loading…" : "Load earlier lines";
+    },
+    newsText() {
+      return this.news === 1 ? "1 new line" : `${count(this.news)} new lines`;
     },
     countText() {
       return this.count === 1 ? "1 line" : `${count(this.count)} lines`;

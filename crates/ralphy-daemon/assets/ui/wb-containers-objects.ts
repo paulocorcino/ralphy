@@ -4,8 +4,8 @@
 
    `wbContainersObjects` holds them, beside `wbContainers`, whose header says which
    list shows. A list is read when it is shown, and again with each read of the
-   containers, which follows a change. Only "Measure sizes" asks for the sizes of
-   the volumes; they are kept here. It holds the selected object too, which the pane
+   containers, which follows a change. The sizes of the volumes are measured once,
+   and again after a Refresh; they are kept here. It holds the selected object too, which the pane
    (`wb-containers-object-detail.ts`) hears as an event.
 
    `main.ts` registers it as `wbContainersObjects` (ADR-0075 D5).
@@ -54,6 +54,8 @@ export function wbContainersObjects() {
   };
   // Counts the ends of a measurement: a loop of before one goes no further.
   let measures = 0;
+  // Whether the next list of the volumes starts a measurement.
+  let due = true;
   return component([], {
     /** The list that shows, or `null` for the containers. */
     list: noList(),
@@ -90,7 +92,8 @@ export function wbContainersObjects() {
       sendWindow(window, "workbench:containers-pull-open");
     },
     // The containers were read again, after a change or a Refresh.
-    listed() {
+    listed(read?: { fresh: boolean }) {
+      if (read?.fresh === true) due = true;
       if (this.list !== null) void this.read(this.list);
     },
     // This page changed what an engine holds: a removal, or a pull that ended. Behind
@@ -111,6 +114,7 @@ export function wbContainersObjects() {
         if (list === this.list) {
           this.error = "";
           this.tally();
+          if (list === "volumes" && due) void this.measure();
         }
         // Only a list that was just read gives the header its number.
         sendWindow(window, "workbench:containers-list-read", { list, daemons });
@@ -177,26 +181,23 @@ export function wbContainersObjects() {
         at?.id === row.id && at.engine === section.engine && at.daemon === section.daemon;
       return same ? "selected" : "";
     },
-    measurable(this: Sectioned & Listed) {
-      return this.list === "volumes" && this.sections().some(({ rows }) => rows.length > 0);
-    },
     isMeasuring() {
       return this.measuring !== "";
     },
     measureNote() {
-      return this.measuring === ""
-        ? "Sizes take a few seconds to read."
-        : `Reading the sizes of ${this.measuring}…`;
+      return `Reading the sizes of ${this.measuring}…`;
     },
     // Another list shows. The engine that was asked still answers, and its sizes are kept.
     endMeasure() {
       measures += 1;
+      if (this.measuring !== "") due = true;
       this.measuring = "";
       this.failures = [];
     },
     // One engine at a time, so that the page can say which one it waits for.
-    async measure(this: AlpineMagics & Sectioned & Measured) {
+    async measure(this: AlpineMagics & Sectioned & Measured): Promise<void> {
       if (this.measuring !== "") return;
+      due = false;
       const turn = measures;
       const onScreen = this.sections().filter(({ rows }) => rows.length > 0);
       this.failures = [];
@@ -208,12 +209,17 @@ export function wbContainersObjects() {
         for (const one of answer.sizes) this.sizes[sizeKey(daemon, engine, one.name)] = one.size;
         this.tell();
         if (turn !== measures) return;
-        if (this.$store.tabs.active !== TAB) break;
+        if (this.$store.tabs.active !== TAB) {
+          due = true;
+          break;
+        }
         if (answer.cause !== "") {
           this.failures.push({ key, cause: answer.cause, engineText: answer.engineText });
         }
       }
       this.measuring = "";
+      // A Refresh came while the sizes were read.
+      if (due && this.$store.tabs.active === TAB) await this.measure();
     },
   });
 }
@@ -233,4 +239,5 @@ type Measured = {
   failures: SizeFailure[];
   sizes: Record<string, number>;
   tell(): void;
+  measure(): Promise<void>;
 };

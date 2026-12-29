@@ -1,6 +1,6 @@
         <div class="containers-object-list" x-data="wbContainersObjects" x-show="shown()" :class="listClass()"
              @workbench:containers-list.window="show($event.detail)"
-             @workbench:containers-listed.window="listed()"
+             @workbench:containers-listed.window="listed($event.detail)"
              @workbench:containers-operated.window="operated()"
              @workbench:containers-object-deselect.window="deselect()">
           <p class="containers-note containers-object-note" x-show="note()" x-text="note()"></p>
@@ -41,11 +41,7 @@
               </template>
             </div>
           </template>
-          <div class="containers-measure" x-show="measurable()">
-            <span class="containers-measure-note" x-text="measureNote()"></span>
-            <button type="button" class="btn containers-measure-sizes" :disabled="isMeasuring()" @click="measure()">
-              <i class="bi bi-rulers" aria-hidden="true"></i> Measure sizes</button>
-          </div>
+          <p class="containers-measure" x-show="isMeasuring()" role="status" x-text="measureNote()"></p>
           <template x-for="f in failures" :key="f.key">
             <div class="more-line engine-said">
               <p class="containers-reason containers-measure-error" role="alert" x-text="f.cause"></p>

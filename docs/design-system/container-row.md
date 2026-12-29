@@ -80,8 +80,9 @@ a name and three cells, under a header for the engine of one host, which is
 | Networks | Name                             | Driver, subnets, number of containers                                 |
 
 - The name of an object that nothing uses is muted.
-- Under the volumes: "Sizes take a few seconds to read." and the button
-  `Measure sizes`. While it runs, the line names the engine it waits for.
+- The sizes of the volumes are read by themselves when the list first shows, and
+  again after a Refresh. The list shows at once; under it a line names the engine
+  it waits for.
 - A click opens `.containers-object-detail`, a [detail pane](./detail-pane.md)
   with no tabs: the header, the facts, the layers of an image, and tables.
 - Up to 480px of the tab, each container of a network is a

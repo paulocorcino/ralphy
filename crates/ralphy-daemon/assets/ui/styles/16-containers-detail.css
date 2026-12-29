@@ -160,6 +160,7 @@
   min-height: 16rem;
 }
 .containers-logs {
+  position: relative;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -220,6 +221,15 @@
 .containers-log:not(.wrap) .containers-log-line {
   width: max-content;
   min-width: 100%;
+  /* Not with Wrap: the height of a line is then not known, and the end would move. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 0 auto 1lh;
+}
+.containers-logs-news {
+  position: absolute;
+  bottom: var(--space-8);
+  left: 50%;
+  transform: translateX(-50%);
 }
 .containers-log-time {
   margin-right: var(--space-4);

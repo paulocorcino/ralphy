@@ -75,6 +75,9 @@ function logsPage() {
   const sockets = pageSockets();
   const loaded = loadComponent("wbContainersLogs", { window: fakeWindow() });
   const { scope: logs, window } = loaded;
+  // A frame comes at once, until a test holds the frames.
+  const frames = { held: null };
+  window.requestAnimationFrame = (run) => (frames.held === null ? run() : frames.held.push(run));
   window.WBDaemon = sockets.d;
   // The page socket stays open while another user holds it, as presence does in the browser.
   sockets.withFakes(() => sockets.d.subscribeMachine("meter", () => {}));
@@ -102,7 +105,7 @@ function logsPage() {
     runIn(withLocals(logs, { $el: box }), binding("containers-log", "x-effect"));
     return box.children.map(textOf);
   };
-  return { ...sockets, logs, ws, box, tail, channel, opens, closes, send, draw };
+  return { ...sockets, frames, logs, ws, box, tail, channel, opens, closes, send, draw };
 }
 
 const line = (text, stream = "stdout") => ({ stream, text });
@@ -442,4 +445,51 @@ test("the earlier lines of a short log show after a quiet time, or at its end", 
     assert.equal(page.draw().length, 600);
     assert.equal(valueIn(page.logs, "loading"), false);
   }
+});
+
+test("the lines of many batches are drawn once a frame", () => {
+  const page = logsPage();
+  page.frames.held = [];
+  page.send("containers.log", texts("a"));
+  page.send("containers.log", texts("b", "c"));
+  assert.equal(page.frames.held.length, 1);
+  assert.equal(valueIn(page.logs, "count"), 0);
+  page.frames.held.pop()();
+  assert.deepEqual(page.draw(), ["a", "b", "c"]);
+  page.send("containers.log", texts("d"));
+  assert.equal(page.frames.held.length, 1, "the next batch asks for its own frame");
+});
+
+test("a reader who scrolled up sees how many lines came, and goes to them", () => {
+  const page = logsPage();
+  const news = () => [
+    Boolean(valueIn(page.logs, binding("containers-logs-news", "x-show"))),
+    valueIn(page.logs, "newsText()"),
+  ];
+  page.send("containers.log", texts("a", "b"));
+  page.draw();
+  assert.equal(news()[0], false, "at the end nothing is new");
+  scrollUp(page);
+  assert.equal(news()[0], false);
+  page.send("containers.log", texts("c"));
+  assert.deepEqual(news(), [true, "1 new line"]);
+  page.send("containers.log", texts("d", "error"));
+  assert.deepEqual(news(), [true, "3 new lines"]);
+  runIn(page.logs, binding("containers-logs-errors", "@click"));
+  assert.deepEqual(news(), [true, "1 new line"], "only the lines that show");
+  runIn(page.logs, binding("containers-logs-all", "@click"));
+
+  runIn(page.logs, binding("containers-logs-news", "@click"));
+  page.draw();
+  assert.equal(page.box.scrollTop, 500);
+  assert.deepEqual([news()[0], valueIn(page.logs, "following")], [false, true]);
+
+  // The earlier lines are not new ones.
+  page.send("containers.log", batch(100, 600));
+  page.draw();
+  scrollUp(page);
+  page.withFakes(() => runIn(page.logs, binding("containers-logs-earlier", "@click")));
+  page.send("containers.log", batch(0, 5000));
+  assert.equal(page.draw().length, 5000);
+  assert.equal(news()[0], false);
 });

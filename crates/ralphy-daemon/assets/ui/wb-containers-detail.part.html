@@ -324,6 +324,8 @@
             <p class="containers-detail-note" x-show="errorsOnly">Errors: lines from stderr, or with error, fatal, panic or exception.</p>
             <p class="containers-detail-note containers-logs-end" x-show="ended" x-text="ended"></p>
             <div class="containers-log" x-init="watchSize($el)" x-effect="paint($el)" @scroll="scrolled($el)" tabindex="0" role="log" aria-label="Log"></div>
+            <button type="button" class="btn containers-logs-news" x-show="news" @click="setFollowing(true)">
+              <span x-text="newsText()"></span> <i class="bi bi-arrow-down" aria-hidden="true"></i></button>
           </div>
           </div>
         </aside>
