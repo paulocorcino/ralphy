@@ -1487,6 +1487,21 @@ saved, and every console came back with its conversation.
 In the sign out and the restart, the screens were saved 13 to 54 ms before the
 first process ended, and the consoles came back after the login.
 
+*Linux, a reboot and a power off.* The computer was a container (podman, rootless)
+that runs systemd 257 of Debian 13, with a user service that starts at boot. The
+order in which systemd ends the services is that of a real computer. Two things
+are not: the kernel does not restart, and the boot identifier stays the same, so
+the rule for a record of another boot was not used. Each case had 3 consoles.
+
+| Case | Agents gone | Daemon gone |
+| --- | --- | --- |
+| `systemctl reboot`, `KillMode=mixed` | first | 46 to 50 ms after them |
+| `systemctl reboot`, no `KillMode` | first | 29 to 40 ms after them |
+| `systemctl poweroff`, `KillMode=mixed` | first | 51 to 55 ms after them |
+
+In each case the daemon logged a clean stop, no console was marked ended, the 3
+screens were saved, and the 3 consoles came back with their conversations.
+
 So `kickstart -k` is a clean stop: launchd sends SIGTERM. It started the new
 daemon 8 to 9 seconds later, which fits the 10 seconds that launchd keeps
 between two starts of a service.
@@ -1503,6 +1518,23 @@ Ralphy only: a real agent takes longer, and most of the memory is its own.
 
 On Windows, 30 consoles without their agents used about 160 MB of private
 memory: the daemon 75 MB, and a launcher and a `conhost` 3 MB for each console.
+
+*The same with real agents.* Claude Code 2.1.358 with Haiku on Windows, one short
+prompt in each console, after the daemon was killed. A console is ready when
+Claude reports the start of its session.
+
+| | 10 consoles | 30 consoles |
+| --- | --- | --- |
+| Every agent started | 0.6 s | 3.3 s |
+| Every agent ready | 4.7 s | 16.8 s |
+| Same conversation | 10 | 30 |
+| Private memory of the agents | 2.0 GB | 6.1 GB |
+| Private memory of Ralphy (daemon, launchers, `conhost`) | 59 MB | 166 MB |
+| Processor until all are ready, mean | 98 % | 85 % |
+
+An idle agent that comes back uses about 200 MB. The processor was fully used at
+the highest point in both cases, so the agents wait for the processor, not for
+Ralphy.
 
 **D6, changed. The daemon must listen for the shutdown of Windows.** The agents
 end first, so the rule of the amendment 2026-12-28 applies: #1589 is built. The
@@ -1532,8 +1564,7 @@ the cancel, and at a high level it has neither. Instead, on Windows:
 would also serve the operator who does not run the tray. A cancelled shutdown is
 rare and loses no conversation, so it is not worth one more process.
 
-**Not measured.** A restart of a Linux computer; the time and the memory of many
-real agents.
+**Not measured.** A restart of a real Linux computer, with a new boot identifier.
 
 **Compliance, added.**
 
