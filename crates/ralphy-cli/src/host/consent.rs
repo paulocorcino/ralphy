@@ -133,9 +133,15 @@ mod tests {
             let (declined, asked) = decide(Consent::Terminal, consoles, "n\n");
             assert!(asked && declined.is_err(), "{consoles:?}");
             let (agreed, asked) = decide(Consent::Terminal, consoles, "y\n");
-            assert!(asked && agreed.is_ok(), "{consoles:?}");
+            assert!(
+                asked && agreed.expect("agreed"),
+                "somebody read {consoles:?}"
+            );
             let (given, asked) = decide(Consent::Given, consoles, "");
-            assert!(!asked && given.is_ok(), "{consoles:?}");
+            assert!(
+                !asked && !given.expect("agreed"),
+                "nobody read {consoles:?}"
+            );
         }
         for consent in [Consent::Nobody, Consent::Terminal] {
             let (nothing_open, asked) = decide(consent, Consoles::None, "");

@@ -162,6 +162,17 @@ fn render_the_binary_write_skips_the_login_shell_and_prints_the_hash() {
     assert!(!script.contains('"') && !script.contains('%'), "{script}");
 }
 
+/// No terminal answers the question about open consoles there.
+#[test]
+fn render_the_restart_asks_nothing() {
+    let restart = render(Some(HostOs::Windows), &HostOp::Restart).unwrap();
+    assert_eq!(
+        restart.matches("daemon restart --yes").count(),
+        2,
+        "{restart}"
+    );
+}
+
 #[test]
 fn render_the_part_file_runs_and_goes_by_its_own_name() {
     let of = |os, op| render(Some(os), &op).unwrap();
@@ -172,6 +183,17 @@ fn render_the_part_file_runs_and_goes_by_its_own_name() {
     assert_eq!(
         of(HostOs::Windows, HostOp::Part(PartOp::TakePlace)),
         r#""%USERPROFILE%\.ralphy\bin\ralphy.exe.part" update --take-place"#
+    );
+    assert_eq!(
+        of(HostOs::Linux, HostOp::PlacePart),
+        r#"sh -c 'mv -f "$HOME/.ralphy/bin/ralphy.part" "$HOME/.ralphy/bin/ralphy"'"#
+    );
+    assert_eq!(
+        of(HostOs::Windows, HostOp::PlacePart),
+        concat!(
+            r#"move /y "%USERPROFILE%\.ralphy\bin\ralphy.exe.part" "#,
+            r#""%USERPROFILE%\.ralphy\bin\ralphy.exe""#,
+        )
     );
     assert_eq!(
         of(HostOs::MacOs, HostOp::DiscardPart),

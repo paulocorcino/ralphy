@@ -203,7 +203,8 @@ ralphy update --check
 - `ralphy host update`: update a host to the version of this computer. When the new version does
   not work there, the old one comes back.
   A step that restarts its daemon closes the consoles open there, so it asks first; with no
-  terminal it changes nothing unless you pass `--yes`.
+  terminal it changes nothing unless you pass `--yes`. An update also asks about work that did not
+  end, a person who uses the ADE there, and versions that cannot be compared.
 - `ralphy host aliases`, `ralphy host key`, `ralphy host trust`: SSH names, host keys.
 - `ralphy console list`, `ralphy console show`, `ralphy console processes`: consoles, memory.
 - `ralphy console deactivate`, `ralphy console continue`: end a console, or start it again.

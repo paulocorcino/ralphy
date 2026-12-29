@@ -217,8 +217,8 @@ pub(crate) enum UpdateStep {
     /// The operator agreed to these facts, in the JSON that `Prepare` printed.
     Finish(String),
     Discard,
-    /// Read how a `Finish` ended whose command is gone.
-    Outcome,
+    /// Read how a `Finish` to this version ended, whose command is gone.
+    Outcome(String),
 }
 
 /// Compose the `ralphy host update` of one step. The destination is the one that this daemon
@@ -229,7 +229,7 @@ pub(crate) fn host_update_argv(destination: &str, step: &UpdateStep) -> Vec<Stri
         UpdateStep::Prepare => argv.push("prepare"),
         UpdateStep::Finish(facts) => argv.extend(["finish", "--agreed", facts]),
         UpdateStep::Discard => argv.push("discard"),
-        UpdateStep::Outcome => argv.push("outcome"),
+        UpdateStep::Outcome(sent) => argv.extend(["outcome", "--sent", sent]),
     }
     argv.into_iter().map(str::to_owned).collect()
 }

@@ -207,7 +207,7 @@ fn did_not_end(step: &UpdateStep, phase: Phase) -> bool {
     match step {
         UpdateStep::Prepare => phase == Phase::Preparing,
         UpdateStep::Finish(_) => matches!(phase, Phase::Agreed | Phase::Changing),
-        UpdateStep::Outcome => phase == Phase::Changing,
+        UpdateStep::Outcome(_) => phase == Phase::Changing,
         UpdateStep::Discard => false,
     }
 }
@@ -224,7 +224,10 @@ fn step_for(host: &mut HostUpdate) -> Option<UpdateStep> {
             let facts = host.decision.as_ref().map(|d| d.facts.to_string());
             Some(UpdateStep::Finish(facts.unwrap_or_default()))
         }
-        Phase::Changing => Some(UpdateStep::Outcome),
+        Phase::Changing => {
+            let sent = host.decision.as_ref().map(|d| d.to.clone());
+            Some(UpdateStep::Outcome(sent.unwrap_or_default()))
+        }
         Phase::Refused => Some(UpdateStep::Discard),
         Phase::Preparing
         | Phase::Asking

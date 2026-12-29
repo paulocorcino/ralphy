@@ -92,6 +92,13 @@ function textOf(u: HostUpdate): string {
   }
 }
 
+// The job and how far it is. A refusal is about the step that the operator saw.
+function stepOf(job: UpdateJob | null): string {
+  if (!job) return "";
+  const phases = job.hosts.map((u) => u.phase);
+  return [job.id, String(job.stop), job.this?.phase ?? "", ...phases].join(" ");
+}
+
 // The place of a refusal that is about the whole list, where a host has its id.
 const ALL = "all";
 
@@ -106,6 +113,9 @@ export function hostUpdatesStore() {
     confirming: false,
     // The job that this page saw at work: only that one can say "Updated.".
     seen: "",
+    // A click waits for its reply: a second one is the same request.
+    sending: false,
+    _readSeq: 0,
 
     init() {
       window.addEventListener("workbench:updates-reread", () => {
@@ -115,18 +125,25 @@ export function hostUpdatesStore() {
     },
 
     async read() {
+      const seq = ++this._readSeq;
       try {
         const r = await apiFetch("GET /api/updates");
         if (!r.ok) return;
         const { job } = await r.json();
-        const ended = this.job?.active === true && job?.active !== true;
-        this.job = job;
-        if (job?.active === true) this.seen = job.id;
-        // The rows show the version that each host has now.
-        if (ended) void window.Alpine.store("projects").loadRepos();
+        // A later read has a newer state.
+        if (seq !== this._readSeq) return;
+        this.show(job);
       } catch (e) {
         devWarn("host updates:", e);
       }
+    },
+    show(job: UpdateJob | null) {
+      if (stepOf(job) !== stepOf(this.job)) this.refused = { host: "", text: "" };
+      const ended = this.job?.active === true && job?.active !== true;
+      this.job = job;
+      if (job?.active === true) this.seen = job.id;
+      // The rows show the version that each host has now.
+      if (ended) void window.Alpine.store("projects").loadRepos();
     },
 
     updateOf(h: FleetPeer): HostUpdate | undefined {
@@ -170,7 +187,7 @@ export function hostUpdatesStore() {
     },
     allText(hosts: FleetPeer[]): string {
       if (this.refused.host === ALL) return this.refused.text;
-      if (!this.confirming) return textOfAll(this.job);
+      if (!this.confirming) return textOfAll(this.job, hosts);
       const consoles = window.Alpine.store("projects").localSessions().length;
       return questionForAll(updatedByAll(hosts, this.ownUpdate()), this.ownUpdate(), consoles);
     },
@@ -193,8 +210,10 @@ export function hostUpdatesStore() {
       const ids = updatedByAll(hosts, own).map((h) => h.daemon_id);
       return this.send(ALL, "host.update", { hosts: ids, all: true, this: own });
     },
-    canStop() {
-      return this.job?.active === true && this.job.all && !this.job.stop;
+    // The question of one host has its own Cancel, as long as the host has a row.
+    canStop(hosts: FleetPeer[]) {
+      const active = this.job?.active === true && !this.job.stop;
+      return active && !hosts.some((h) => this.asks(h));
     },
     stopAll() {
       return this.send(ALL, "host.update.stop", { job: this.job?.id ?? "" });
@@ -210,18 +229,22 @@ export function hostUpdatesStore() {
       return this.send(h.daemon_id, "host.update.stop", { job: this.job?.id ?? "" });
     },
     async send(host: string, verb: string, payload: CommandPayload) {
+      if (this.sending) return;
+      this.sending = true;
+      const refusal = await this.refusalOf(verb, payload);
+      await this.read();
+      this.refused = { host: refusal === "" ? "" : host, text: refusal };
+      this.sending = false;
+    },
+    async refusalOf(verb: string, payload: CommandPayload): Promise<string> {
       const fallback = "Could not update the host: the daemon did not answer.";
-      this.refused = { host: "", text: "" };
       try {
         const reply = await window.WBDaemon.observe(verb, payload);
-        if (WBFail.isError(reply)) {
-          this.refused = { host, text: WBFail.failed(reply, fallback) };
-        }
+        return WBFail.isError(reply) ? WBFail.failed(reply, fallback) : "";
       } catch (e) {
         devWarn("host update:", e);
-        this.refused = { host, text: fallback };
+        return fallback;
       }
-      await this.read();
     },
   };
 }

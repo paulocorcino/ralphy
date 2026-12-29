@@ -181,6 +181,7 @@ fn an_update_that_stops_early_removes_the_part_file() {
     let full = changed(|f| f.free_bytes = Some(0));
     let busy = changed(|f| f.runs = Some(1));
     let busier = changed(|f| f.runs = Some(2));
+    let other = changed(|f| f.version = "v0.1.0-rc.31".to_owned());
     let old = "v0.1.0-rc.29";
     let mut damaged = host(old, &[good()]);
     damaged.answers.retain(|(needle, _)| needle != "cat > ");
@@ -198,6 +199,11 @@ fn an_update_that_stops_early_removes_the_part_file() {
         ),
         (damaged, Consent::Given, "nothing was replaced"),
         (too_old, Consent::Given, "only a later release"),
+        (
+            host(old, &[good(), other]),
+            Consent::Given,
+            "another computer sent",
+        ),
     ];
     for (mut fake, consent, reason) in rows {
         let (result, _) = run(consent, &mut fake, &Ok("v0.1.0-rc.30".to_owned()));
@@ -206,6 +212,16 @@ fn an_update_that_stops_early_removes_the_part_file() {
         assert_eq!(fake.index_of("--take-place"), None, "{reason}");
         assert!(fake.index_of("rm -f").is_some(), "{reason}");
     }
+}
+
+/// The command on the host gives the reason that the operator reads.
+#[test]
+fn a_change_that_fails_on_the_host_is_a_failure_here() {
+    let mut fake = host("v0.1.0-rc.29", &[good()])
+        .answer("--last", no_update())
+        .answer("--take-place", out(1, "", "Error: it went back\n"));
+    let (result, _) = run(Consent::Given, &mut fake, &Ok("v0.1.0-rc.30".to_owned()));
+    assert_eq!(result.expect_err("not updated").to_string(), "it went back");
 }
 
 #[test]
@@ -309,7 +325,8 @@ fn a_change_whose_command_is_gone_is_read_from_the_host() {
             fake = fake.answer("--last", last);
         }
         let mut printed = Report::json(Vec::new());
-        let result = run_step(&Step::Outcome, &mut fake, &Ok(String::new()), &mut printed);
+        let sent = Step::Outcome("v0.1.0-rc.30".to_owned());
+        let result = run_step(&sent, &mut fake, &Ok(String::new()), &mut printed);
         assert_eq!(fake.index_of("--take-place"), None);
         assert!(fake.index_of("rm -f").is_some());
         result.map_err(|e| format!("{e:#}"))

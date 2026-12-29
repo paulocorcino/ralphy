@@ -76,6 +76,8 @@ pub(crate) enum HostOp {
     /// A command of the binary in the `.part` file.
     Part(PartOp),
     DiscardPart,
+    /// Give the `.part` file the name of the installed binary, on a host that has none.
+    PlacePart,
     /// A command of the installed binary itself, never the one on `PATH`.
     Installed(InstalledOp),
 }
@@ -236,6 +238,7 @@ pub(crate) fn render(os: Option<HostOs>, op: &HostOp) -> Result<String> {
         | HostOp::WriteBinary
         | HostOp::Part(_)
         | HostOp::DiscardPart
+        | HostOp::PlacePart
         | HostOp::Installed(_) => {}
     }
     let Some(os) = os else {
@@ -286,6 +289,8 @@ pub(crate) fn render(os: Option<HostOs>, op: &HostOp) -> Result<String> {
             format!("if exist {WINDOWS_PART} del /f /q {WINDOWS_PART}")
         }
         HostOp::DiscardPart => format!("rm -f {UNIX_PART}"),
+        HostOp::PlacePart if windows => format!("move /y {WINDOWS_PART} {WINDOWS_INSTALLED}"),
+        HostOp::PlacePart => format!("mv -f {UNIX_PART} {UNIX_INSTALLED}"),
         HostOp::Installed(op) if windows => format!("{WINDOWS_INSTALLED} {}", op.args()),
         HostOp::Installed(op) => format!("{UNIX_INSTALLED} {}", op.args()),
     };
@@ -325,6 +330,7 @@ fn wrap(os: HostOs, op: &HostOp, script: String) -> String {
             | HostOp::AppendKey { .. }
             | HostOp::WriteBinary
             | HostOp::DiscardPart
+            | HostOp::PlacePart
     );
     match os {
         HostOs::Linux | HostOs::MacOs if keys => format!("sh -c {}", quote_posix(&script)),

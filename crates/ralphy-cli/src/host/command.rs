@@ -99,8 +99,8 @@ pub(crate) enum HostCommand {
         /// or agent.
         #[arg(long)]
         identity: Option<PathBuf>,
-        /// Do not ask before the daemon on the host restarts, which closes the
-        /// consoles open there.
+        /// Do not ask before the change. The question is about the consoles that close, work that
+        /// did not end, a person who uses the ADE there, and versions that cannot be compared.
         #[arg(long)]
         yes: bool,
         /// Do one part of the update only. The update job of the daemon runs them.
@@ -110,6 +110,9 @@ pub(crate) enum HostCommand {
         /// `--step prepare` printed them.
         #[arg(long, hide = true, value_name = "JSON", requires = "step")]
         agreed: Option<String>,
+        /// With `--step outcome`: the version that the host was given.
+        #[arg(long, hide = true, value_name = "VERSION", requires = "step")]
+        sent: Option<String>,
         /// Print progress as one JSON object per line.
         #[arg(long, hide = true)]
         json: bool,

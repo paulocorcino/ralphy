@@ -74,7 +74,7 @@
                 <button class="btn" x-show="$store.hostUpdates.allOffered(sshHosts())" @click="$store.hostUpdates.openAll()">Update all</button>
                 <button class="btn" x-show="$store.hostUpdates.confirming" @click="$store.hostUpdates.closeAll()">Cancel</button>
                 <button class="btn accent" x-show="$store.hostUpdates.confirming" @click="$store.hostUpdates.startAll(sshHosts())">Update all</button>
-                <button class="btn" x-show="$store.hostUpdates.canStop()" @click="$store.hostUpdates.stopAll()">Stop</button>
+                <button class="btn" x-show="$store.hostUpdates.canStop(sshHosts())" @click="$store.hostUpdates.stopAll()">Stop</button>
               </span>
             </li>
           </ul>
