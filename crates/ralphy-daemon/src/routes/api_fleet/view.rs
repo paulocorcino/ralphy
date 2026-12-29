@@ -30,6 +30,13 @@ pub(crate) struct PeerView {
     /// saved destination.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) address_in_use: Option<String>,
+    /// The Ralphy version that the peer last gave; absent before its first answer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) version: Option<String>,
+    /// `older`, `same`, `newer` or `unknown`, against the version this computer would
+    /// send; absent when it has nothing to send.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) update: Option<&'static str>,
 }
 
 /// The row of one peer, from its descriptor and the state just observed.
@@ -49,6 +56,8 @@ pub(super) fn peer_view(d: &peer::PeerDescriptor, status: &peer::client::PeerSta
         address_in_use: d
             .tunnel_spec()
             .and_then(|spec| peer::tunnel::tunnels().address_in_use(&d.daemon_id, &spec)),
+        version: None,
+        update: None,
     }
 }
 
@@ -97,5 +106,7 @@ fn unreadable_view(reject: &peer::PeerReject) -> PeerView {
         destination: None,
         identity_file: None,
         address_in_use: None,
+        version: None,
+        update: None,
     }
 }

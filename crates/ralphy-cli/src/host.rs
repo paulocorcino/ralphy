@@ -362,12 +362,7 @@ fn latest_release() -> Option<String> {
         force: true,
         ..RefreshOpts::new(&cache)
     });
-    fetch::load(&cache)
-        .into_iter()
-        .filter(|r| !r.draft)
-        .filter_map(|r| r.version().map(|v| (v, r.tag_name)))
-        .max_by(|a, b| a.0.cmp(&b.0))
-        .map(|(_, tag)| tag)
+    ralphy_release::newest_tag(&fetch::load(&cache)).map(str::to_owned)
 }
 
 /// The password on standard input, when the flow was asked to read one.

@@ -8,7 +8,7 @@ use std::path::Path;
 
 use anyhow::{anyhow, bail, Context, Result};
 use ralphy_daemon::peer::key::NewKey;
-use ralphy_release::Release;
+use ralphy_release::{target_for, version_to_send, Release, Sent};
 use sha2::{Digest, Sha256};
 
 use super::checks::{
@@ -19,9 +19,7 @@ use super::pair::{connect, saved_by_name, Destination, Local, Session};
 use super::report::Report;
 use super::shell::{installed_folder, HostOp, HostOs, InstalledOp};
 use super::ssh::HostShell;
-use crate::update::apply::{
-    binary_for_target, download, parse_checksum, target_for, unpack_binary, verify,
-};
+use crate::update::apply::{binary_for_target, download, parse_checksum, unpack_binary, verify};
 
 /// Where the binary comes from (D1).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -119,26 +117,24 @@ pub(crate) fn offer(
 ) -> Result<Offer, String> {
     let target = target_of(facts.os, facts.arch.as_deref())?;
     let build = &local.build;
-    let (version, source) = if local.target == Some(target) {
-        (build.raw.clone(), Source::ThisComputer)
-    } else {
-        let tag = match (&build.tag, build.ahead) {
-            (Some(tag), false) => tag,
-            _ => local.latest.as_ref().ok_or_else(|| {
-                format!(
-                    "this computer runs a development build of Ralphy and could not read the \
-                     latest release for {target}"
-                )
-            })?,
-        };
-        if on_host == Some(tag.as_str()) {
+    let own_target = local.target == Some(target);
+    let sent = version_to_send(build, own_target, local.latest.as_deref()).ok_or_else(|| {
+        format!(
+            "this computer runs a development build of Ralphy and could not read the \
+             latest release for {target}"
+        )
+    })?;
+    let version = sent.version().to_owned();
+    let source = match sent {
+        Sent::OwnBinary(_) => Source::ThisComputer,
+        Sent::Release(tag) if on_host == Some(tag.as_str()) => {
             return Err(format!(
                 "the host already has {tag}, the latest release, but this computer runs a newer \
                  development build. Wait for the next release, or build this version on the host \
                  with cargo"
             ));
         }
-        (tag.clone(), Source::Release(tag.clone()))
+        Sent::Release(tag) => Source::Release(tag),
     };
     Ok(Offer {
         version,

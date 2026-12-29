@@ -130,6 +130,44 @@ async fn keeps_the_last_good_repos_when_the_peer_serves(mode: u8) {
     );
 }
 
+/// The host that needs an update most is one that this daemon no longer connects to.
+#[tokio::test]
+async fn a_peer_on_an_older_protocol_gives_its_version_and_keeps_it_when_it_stops() {
+    let dir = tempfile::tempdir().unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let hello = || async {
+        Json(serde_json::json!({
+            "protocol_version": peer::PEER_PROTOCOL_VERSION - 1,
+            "environment": "macOS",
+        }))
+    };
+    let about = || async { Json(serde_json::json!({ "version": "v0.0.1-rc.1" })) };
+    let stub = Router::new()
+        .route("/api/peer/hello", get(hello))
+        .route("/api/about", get(about));
+    let serving = tokio::spawn(async move { axum::serve(listener, stub).await });
+    let host = peer::PeerDescriptor {
+        os: fleet::THIS_OS.to_owned(),
+        ..descriptor(port)
+    };
+    peer::write_descriptor(dir.path(), &host).unwrap();
+    let cache = PeerRepoCache::default();
+
+    let up = fleet(dir.path(), &cache).await["peers"][0].clone();
+    serving.abort();
+    assert_eq!(up["state"], "version-mismatch", "got: {up}");
+    assert_eq!(up["version"], "v0.0.1-rc.1", "got: {up}");
+    assert!(up["update"].is_string(), "got: {up}");
+
+    peer::write_descriptor(dir.path(), &descriptor(1)).unwrap();
+    let down = fleet(dir.path(), &cache).await["peers"][0].clone();
+    assert_eq!(
+        down["version"], "v0.0.1-rc.1",
+        "the last version stays: {down}"
+    );
+}
+
 #[tokio::test]
 async fn a_peer_that_refuses_its_repos_keeps_its_last_known_repos() {
     keeps_the_last_good_repos_when_the_peer_serves(REFUSED).await;

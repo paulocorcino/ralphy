@@ -217,6 +217,9 @@ pub(crate) async fn about_route() -> Response {
     struct AboutView {
         name: &'static str,
         version: &'static str,
+        /// The release target of this binary; absent when no release has one.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        target: Option<&'static str>,
         license: &'static str,
         repository: &'static str,
         creator: &'static str,
@@ -226,6 +229,7 @@ pub(crate) async fn about_route() -> Response {
         // Embedded by build.rs from `git describe --tags` (falls back to the
         // Cargo manifest version off a tarball).
         version: env!("RALPHY_VERSION"),
+        target: ralphy_release::target_for(std::env::consts::OS, std::env::consts::ARCH),
         // From the workspace manifest (`license`/`repository` are inherited).
         license: env!("CARGO_PKG_LICENSE"),
         repository: env!("CARGO_PKG_REPOSITORY"),
