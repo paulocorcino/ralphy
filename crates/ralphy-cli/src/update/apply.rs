@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use anyhow::{anyhow, bail, Context, Result};
+use ralphy_release::target_for;
 use sha2::{Digest, Sha256};
 
 use crate::install::binary_name;
@@ -29,20 +30,6 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(600);
 /// with a name rather than a wrong download.
 pub(crate) fn host_target() -> Option<&'static str> {
     target_for(std::env::consts::OS, std::env::consts::ARCH)
-}
-
-/// The published target for an OS and an architecture, spelled as
-/// `std::env::consts` spells them (`linux`, `macos`, `windows`; `x86_64`,
-/// `aarch64`). `None` when the release workflow builds nothing for them.
-pub(crate) fn target_for(os: &str, arch: &str) -> Option<&'static str> {
-    match (os, arch) {
-        ("windows", "x86_64") => Some("windows-x64"),
-        ("linux", "x86_64") => Some("linux-x64"),
-        ("linux", "aarch64") => Some("linux-arm64"),
-        ("macos", "x86_64") => Some("macos-x64"),
-        ("macos", "aarch64") => Some("macos-arm64"),
-        _ => None,
-    }
 }
 
 /// The name of the binary inside a target's archive.

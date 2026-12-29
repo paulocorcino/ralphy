@@ -1091,7 +1091,7 @@ decided here: it is one rule for every computer, in ADR-0056 §13. The verbs are
 in ADR-0036, amendment of 2026-12-29.
 
 **V1. The version comes from the host's daemon.** The daemon reads
-`GET /api/about` of the peer when the peer connects. Every host already answers
+`GET /api/about` of each peer when it reads the fleet. Every host already answers
 that route with its version, also a host with an older peer protocol, so the
 handshake and `PEER_PROTOCOL_VERSION` do not change. The daemon keeps the last
 version it read next to the other last known facts of the peer, in memory: the
@@ -1118,7 +1118,8 @@ a defect.
 | Element | Owner |
 | --- | --- |
 | The order of two builds | `ralphy-release` |
-| The version and the source for a host (V6), and the rule of V5 | `ralphy-cli`, in `host/`, next to the offer of `host install` |
+| The version for a host (V6): the row of the ADE needs it too | `ralphy-release` |
+| Where its binary comes from, and the rule of V5 | `ralphy-cli`, in `host/`, next to the offer of `host install` |
 | Download, hash, hand-over, health and return | `ralphy-cli`, in `update/` (ADR-0056 §13) |
 | What has work on the host, and who is present | The daemon of the host |
 | The result of an update | The store of the host; the job keeps a copy |

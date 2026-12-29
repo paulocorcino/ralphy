@@ -91,7 +91,15 @@ interface ApiRoutes {
     };
   };
   "GET /api/about": {
-    ok: { name: string; version: string; license: string; repository: string; creator: string };
+    ok: {
+      name: string;
+      version: string;
+      /** The release target of the binary; absent when no release has one. */
+      target?: string;
+      license: string;
+      repository: string;
+      creator: string;
+    };
   };
   /** With `repo`, a peer's roster: the daemon passes the peer's body on as it came. */
   "GET /api/agents": { ok: AgentRow[] };

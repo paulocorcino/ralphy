@@ -36,6 +36,9 @@ export type FleetPeer = {
   identity_file?: string;
   /** `<name>.local` when the tunnel reaches the host there, not at `destination`. */
   address_in_use?: string;
+  /** The Ralphy version of the peer, and how it stands against what this computer sends. */
+  version?: string;
+  update?: "older" | "same" | "newer" | "unknown";
 };
 /** This daemon as `/api/fleet` names it (`this` in `routes/api_fleet.rs`). */
 export type FleetThis = { daemon_id: string; daemon_name: string; environment: string; os: string };
