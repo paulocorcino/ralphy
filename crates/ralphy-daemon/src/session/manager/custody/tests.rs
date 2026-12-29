@@ -106,6 +106,16 @@ async fn a_shutdown_saves_the_live_consoles_and_leaves_its_mark() {
     let entry = read_record(&ids).consoles.remove(0);
     assert!(entry.screen, "its screen is saved while the console runs");
     assert!(crate::shutdown_mark::is_set_in(dir.path()));
+    let screen = custody_file(&ids).with_file_name("rec-1.screen");
+    std::fs::remove_file(&screen).expect("the shutdown saved the screen");
+    crate::serve::save_after_the_drain(&manager, Some(dir.path()));
+    assert!(
+        !screen.exists(),
+        "the clean stop that follows saves nothing"
+    );
+    crate::shutdown_mark::clear_in(dir.path());
+    crate::serve::save_after_the_drain(&manager, Some(dir.path()));
+    assert!(screen.exists(), "a stop with no shutdown saves the screen");
     sess.session.lock().expect("session").close();
     drop(sess);
     wait_for("the end", || manager.list().is_empty());

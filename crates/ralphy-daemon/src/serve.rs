@@ -30,7 +30,7 @@ pub(crate) use peers::announced_descriptor;
 use peers::{spawn_peer_tasks, spawn_reannounce};
 #[cfg(test)]
 pub(crate) use stop::announce_stop;
-pub(crate) use stop::{request_stop, save_at_stop, CONTAINERS_WAIT};
+pub(crate) use stop::{request_stop, save_after_the_drain, save_at_stop, CONTAINERS_WAIT};
 #[cfg(test)]
 pub(crate) use stop::{save_for_the_next_start, shutdown_signal};
 use stop::{sessions_of_the_stop, spawn_shutdown_fanout};
@@ -181,7 +181,7 @@ pub(crate) async fn serve(
         app,
         (stop, sockets, operations_left),
         // Held past the drain, which drops the router: the save needs the manager.
-        sessions_of_the_stop(),
+        (sessions_of_the_stop(), store.as_deref()),
     )
     .await?;
     tracing::info!("daemon stopped");
@@ -294,7 +294,10 @@ async fn serve_then_save(
     #[cfg(unix)] socket: Option<socket::BoundSocket>,
     app: axum::Router,
     (stop, sockets, operations): (tokio::sync::watch::Receiver<bool>, mux::Drain, mux::Drain),
-    sessions: Option<std::sync::Arc<session::SessionManager>>,
+    (sessions, store): (
+        Option<std::sync::Arc<session::SessionManager>>,
+        Option<&Path>,
+    ),
 ) -> Result<()> {
     let in_containers = async {
         let shells = async {
@@ -315,8 +318,7 @@ async fn serve_then_save(
     )
     .await?;
     if let Some(sessions) = sessions {
-        sessions.save_screens();
-        tracing::info!("saved the screen of every console");
+        save_after_the_drain(&sessions, store);
     }
     Ok(())
 }
