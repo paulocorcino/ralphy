@@ -61,7 +61,7 @@ impl Spawner for Cli {
 /// Jobs that ask about a host after `host.update`, and run no real command.
 pub(crate) fn that_ask(store: &Path) -> Arc<UpdateJobs> {
     let cli = Cli::printing(&[DECISION, ""]);
-    UpdateJobs::with(store, broadcast::channel(1).0, Box::new(cli))
+    UpdateJobs::with(store, broadcast::channel(1).0, Box::new(cli), || {})
 }
 
 pub(crate) fn host() -> PeerDescriptor {
@@ -73,6 +73,14 @@ pub(crate) fn host() -> PeerDescriptor {
     serde_json::from_value(descriptor).expect("a descriptor")
 }
 
+fn one() -> Asked {
+    Asked {
+        hosts: vec![host()],
+        all: false,
+        this_computer: false,
+    }
+}
+
 struct Daemon {
     jobs: Arc<UpdateJobs>,
     heard: broadcast::Receiver<Push>,
@@ -81,7 +89,7 @@ struct Daemon {
 impl Daemon {
     fn on(store: &Path, cli: &Cli) -> Daemon {
         let (pushes, heard) = broadcast::channel(64);
-        let jobs = UpdateJobs::with(store, pushes, Box::new(cli.clone()));
+        let jobs = UpdateJobs::with(store, pushes, Box::new(cli.clone()), || {});
         Daemon { jobs, heard }
     }
 
@@ -112,13 +120,13 @@ fn a_host_is_updated_after_the_operator_agrees() {
     let store = tempfile::tempdir().expect("a store");
     let cli = Cli::printing(&[DECISION, CHANGED]);
     let mut daemon = Daemon::on(store.path(), &cli);
-    let id = daemon.jobs.start(&host()).expect("started");
+    let id = daemon.jobs.start(&one()).expect("started");
     let asked = daemon.wait_for("asking");
     golden::check("api-updates", daemon.jobs.view(), &["/job/id"]);
     assert_eq!(asked["active"], true);
     assert_eq!(cli.ran(), [PREPARE], "nothing changes before the answer");
 
-    assert_eq!(daemon.jobs.start(&host()), Err(Refused::Running));
+    assert_eq!(daemon.jobs.start(&one()), Err(Refused::Running));
     assert_eq!(daemon.jobs.agree("another"), Err(Refused::NotOpen));
     daemon.jobs.agree(&id).expect("agreed");
     assert_eq!(daemon.wait_for("done")["active"], false);
@@ -131,7 +139,7 @@ fn a_no_removes_what_was_sent() {
     let store = tempfile::tempdir().expect("a store");
     let cli = Cli::printing(&[DECISION, ""]);
     let mut daemon = Daemon::on(store.path(), &cli);
-    let id = daemon.jobs.start(&host()).expect("started");
+    let id = daemon.jobs.start(&one()).expect("started");
     daemon.wait_for("asking");
     daemon.jobs.stop(&id).expect("stopped");
     daemon.wait_for("cancelled");
@@ -146,7 +154,7 @@ fn a_stop_while_the_version_is_sent_asks_nothing() {
     let sends = Arc::clone(&cli.prints);
     let mut daemon = Daemon::on(store.path(), &cli);
     let held = sends.lock().expect("not poisoned");
-    let id = daemon.jobs.start(&host()).expect("started");
+    let id = daemon.jobs.start(&one()).expect("started");
     daemon.wait_for("preparing");
     daemon.jobs.stop(&id).expect("stopped");
     drop(held);
@@ -162,7 +170,7 @@ fn a_failure_has_a_reason() {
     ] {
         let store = tempfile::tempdir().expect("a store");
         let mut daemon = Daemon::on(store.path(), &Cli::printing(&[said]));
-        daemon.jobs.start(&host()).expect("started");
+        daemon.jobs.start(&one()).expect("started");
         assert_eq!(daemon.wait_for("failed")["hosts"][0]["why"], reason);
     }
 }
@@ -209,6 +217,8 @@ fn a_job_in_an_unknown_format_ends_with_that_reason() {
     assert!(ended.contains("another one started"), "{ended}");
     assert_eq!(cli.ran(), Vec::<String>::new());
 
-    daemon.jobs.start(&host()).expect("a new job can start");
+    daemon.jobs.start(&one()).expect("a new job can start");
     daemon.wait_for("asking");
 }
+
+mod all;

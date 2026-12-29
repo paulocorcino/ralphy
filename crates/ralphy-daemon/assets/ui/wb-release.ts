@@ -94,19 +94,12 @@ async function setWatch(enable: boolean) {
  * when the new binary is in place, so this can take a minute. `{ ok: true }`
  * means the daemon is restarting. A refusal carries the status and the
  * daemon's text, which for a failed download is the update's last lines. */
-async function update(code?: string) {
-  const body = new URLSearchParams();
-  if (code !== undefined && code !== "") body.set("code", code);
-  const resp = await fetch("/api/release/update", {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body,
-  });
+async function update() {
+  const resp = await fetch("/api/release/update", { method: "POST" });
   if (resp.ok) return { ok: true };
   return {
     ok: false,
     status: resp.status,
-    retryAfter: resp.headers.get("Retry-After"),
     message: (await resp.text()).trim(),
   };
 }

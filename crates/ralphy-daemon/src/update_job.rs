@@ -11,11 +11,15 @@ use serde_json::{json, Value};
 use tokio::sync::broadcast;
 
 use crate::dispatch::{ProcessSpawner, Spawner};
+use crate::own_update;
 use crate::peer::PeerDescriptor;
 use crate::routes::{push, Push};
 use crate::update_record::read_if_there;
 
+mod own;
 mod work;
+
+use own::OwnUpdate;
 
 /// The format of the file. Another version of Ralphy can read it after this computer was
 /// updated or went back, and a job in a format that it does not know ends there.
@@ -38,12 +42,14 @@ pub(crate) enum Phase {
     Done,
     Failed,
     Cancelled,
+    /// Update all left the host as it was. The operator can still update it alone.
+    Skipped,
 }
 
 impl Phase {
     fn is_the_end(self) -> bool {
         match self {
-            Phase::Done | Phase::Failed | Phase::Cancelled => true,
+            Phase::Done | Phase::Failed | Phase::Cancelled | Phase::Skipped => true,
             Phase::Waiting
             | Phase::Preparing
             | Phase::Asking
@@ -62,7 +68,8 @@ impl Phase {
             | Phase::Refused
             | Phase::Done
             | Phase::Failed
-            | Phase::Cancelled => self,
+            | Phase::Cancelled
+            | Phase::Skipped => self,
         }
     }
 }
@@ -94,10 +101,39 @@ struct HostUpdate {
     why: Option<String>,
 }
 
+impl HostUpdate {
+    fn waiting(host: &PeerDescriptor) -> HostUpdate {
+        let tunnel = host.tunnel.as_ref();
+        HostUpdate {
+            daemon_id: host.daemon_id.clone(),
+            name: host.name.clone(),
+            destination: tunnel.map_or_default(|tunnel| tunnel.destination.clone()),
+            phase: Phase::Waiting,
+            decision: None,
+            note: None,
+            why: None,
+        }
+    }
+}
+
+/// What the operator wants to update.
+pub(crate) struct Asked {
+    pub(crate) hosts: Vec<PeerDescriptor>,
+    /// They agreed to the whole list: no host asks a question of its own.
+    pub(crate) all: bool,
+    pub(crate) this_computer: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct Job {
     format: u32,
     id: String,
+    /// Update all: the operator agreed to the list, so a host with a question is skipped.
+    #[serde(default)]
+    all: bool,
+    /// This computer, when it is on the list. It is the first one.
+    #[serde(default)]
+    this: Option<OwnUpdate>,
     hosts: Vec<HostUpdate>,
     /// The operator asked for the end while a host was in progress.
     #[serde(default)]
@@ -109,13 +145,18 @@ struct Job {
 
 impl Job {
     fn is_active(&self) -> bool {
-        self.ended.is_none() && self.hosts.iter().any(|host| !host.phase.is_the_end())
+        let mut phases = self.hosts.iter().map(|host| host.phase);
+        let own = self.this.as_ref().map(|own| own.phase);
+        self.ended.is_none()
+            && (own.is_some_and(|own| !own.is_the_end()) || phases.any(|p| !p.is_the_end()))
     }
 
     fn ended_with(reason: String) -> Job {
         Job {
             format: FORMAT,
             id: String::new(),
+            all: false,
+            this: None,
             hosts: Vec::new(),
             stop: false,
             ended: Some(reason),
@@ -142,12 +183,19 @@ pub(crate) struct UpdateJobs {
     store: PathBuf,
     pushes: broadcast::Sender<Push>,
     spawner: Box<dyn Spawner>,
+    /// What this daemon does when the new one is in place; a test replaces it.
+    end_this_daemon: fn(),
     state: Mutex<State>,
 }
 
 impl UpdateJobs {
     pub(crate) fn of(store: &Path, pushes: broadcast::Sender<Push>) -> Arc<UpdateJobs> {
-        UpdateJobs::with(store, pushes, Box::new(ProcessSpawner))
+        UpdateJobs::with(
+            store,
+            pushes,
+            Box::new(ProcessSpawner),
+            own_update::end_this_daemon,
+        )
     }
 
     /// Those of a daemon that starts: it goes on with the job that the last one left.
@@ -161,6 +209,7 @@ impl UpdateJobs {
         store: &Path,
         pushes: broadcast::Sender<Push>,
         spawner: Box<dyn Spawner>,
+        end_this_daemon: fn(),
     ) -> Arc<UpdateJobs> {
         let job = read(store).unwrap_or_else(|e| {
             let reason = format!("{e:#}");
@@ -171,6 +220,7 @@ impl UpdateJobs {
             store: store.to_owned(),
             pushes,
             spawner,
+            end_this_daemon,
             state: Mutex::new(State {
                 job,
                 working: false,
@@ -193,26 +243,19 @@ impl UpdateJobs {
         self.work(state);
     }
 
-    /// Start the update of `host`, and give the id of the job.
-    pub(crate) fn start(self: &Arc<Self>, host: &PeerDescriptor) -> Result<String, Refused> {
+    /// Start the update of what `asked` names, and give the id of the job.
+    pub(crate) fn start(self: &Arc<Self>, asked: &Asked) -> Result<String, Refused> {
         let mut state = self.lock();
         if state.job.as_ref().is_some_and(Job::is_active) {
             return Err(Refused::Running);
         }
         let id = uuid::Uuid::new_v4().to_string();
-        let tunnel = host.tunnel.as_ref();
         state.job = Some(Job {
             format: FORMAT,
             id: id.clone(),
-            hosts: vec![HostUpdate {
-                daemon_id: host.daemon_id.clone(),
-                name: host.name.clone(),
-                destination: tunnel.map_or_default(|tunnel| tunnel.destination.clone()),
-                phase: Phase::Waiting,
-                decision: None,
-                note: None,
-                why: None,
-            }],
+            all: asked.all,
+            this: asked.this_computer.then(OwnUpdate::waiting),
+            hosts: asked.hosts.iter().map(HostUpdate::waiting).collect(),
             stop: false,
             ended: None,
         });
@@ -247,7 +290,8 @@ impl UpdateJobs {
                 | Phase::Refused
                 | Phase::Done
                 | Phase::Failed
-                | Phase::Cancelled) => other,
+                | Phase::Cancelled
+                | Phase::Skipped) => other,
             };
         }
         self.changed(&state);
@@ -260,8 +304,11 @@ impl UpdateJobs {
         let state = self.lock();
         let job = state.job.as_ref().map(|job| {
             let hosts: Vec<Value> = job.hosts.iter().map(view_of).collect();
+            let this = job.this.as_ref();
             json!({
                 "id": job.id,
+                "all": job.all,
+                "this": this.map(|own| json!({ "phase": own.phase, "why": own.why })),
                 "active": job.is_active(),
                 "stop": job.stop,
                 "ended": job.ended,

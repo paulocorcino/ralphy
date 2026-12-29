@@ -8,13 +8,18 @@ const MAC = { daemon_id: "mac-id", name: "mac", update: "older" };
 
 // The component on a page whose daemon answers with the job of `current`.
 function rows(t, current) {
-  swapFetch(t, () => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(current) }));
+  swapFetch(t, () =>
+    Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(current) }),
+  );
   const { state: shell, window } = loadShell();
   globalThis.window = window;
   const scope = shell.$store.hostUpdates;
   const sent = [];
   const reply = {};
-  const replies = { "host.update": fixture("host.update"), "host.update.stop": fixture("host.update.stop") };
+  const replies = {
+    "host.update": fixture("host.update"),
+    "host.update.stop": fixture("host.update.stop"),
+  };
   window.WBDaemon = {
     observe: (verb, payload) => {
       sent.push([verb, payload]);
@@ -26,13 +31,13 @@ function rows(t, current) {
     reloads += 1;
     return Promise.resolve();
   };
-  const next = async (phase, more = {}) => {
+  const next = async (phase, more = {}, job = {}) => {
     const host = { ...fixture("api-updates").job.hosts[0], ...more, phase };
-    const active = !["done", "failed", "cancelled"].includes(phase);
-    current.job = { ...fixture("api-updates").job, active, hosts: [host] };
+    const active = !["done", "failed", "cancelled", "skipped"].includes(phase);
+    current.job = { ...fixture("api-updates").job, active, hosts: [host], ...job };
     await scope.read();
   };
-  return { scope, sent, reply, next, reloads: () => reloads };
+  return { scope, sent, reply, next, shell, reloads: () => reloads };
 }
 
 test("a host that is behind has the button while no update runs", async (t) => {
@@ -85,12 +90,73 @@ test("the push that says that the job changed has no fields", () => {
   assert.deepEqual(fixture("updates.dirty"), {});
 });
 
+const PAIR = [
+  { daemon_id: "mac-id", name: "mac", update: "same" },
+  { daemon_id: "vps-id", name: "vps", update: "older" },
+];
+
+test("Update all is offered for two computers, and this one is the first of them", async (t) => {
+  const { scope, sent, shell, next } = rows(t, { job: null });
+  const { release } = shell.$store.release;
+  release.can_update = false;
+  assert.equal(scope.allOffered(PAIR), false, "one host is behind");
+  assert.equal(
+    scope.allOffered([...PAIR, { ...MAC, update: "unknown" }]),
+    false,
+    "that one always asks",
+  );
+  assert.equal(scope.allOffered([...PAIR, MAC]), true);
+  release.can_update = true;
+  assert.equal(scope.allOffered([PAIR[0]]), true, "the host gets the new version of this computer");
+
+  shell.$store.projects.refreshLive = () => Promise.resolve();
+  shell.$store.projects.liveSessions = [{ daemon_id: "here" }];
+  await scope.openAll();
+  assert.equal(scope.allOffered(PAIR), false);
+  assert.equal(
+    scope.allText(PAIR),
+    "Update this computer first: Ralphy restarts here and 1 console closes. " +
+      "Then one host at a time: mac, vps. A host with open work is skipped.",
+  );
+  await scope.startAll(PAIR);
+  await next("waiting", {}, { all: true, this: { phase: "changing", why: null } });
+  assert.match(scope.allText(PAIR), /^Updating this computer/u);
+  assert.equal(scope.canStop(), true);
+  await scope.stopAll();
+  await next("changing", {}, { all: true, stop: true });
+  assert.deepEqual(
+    [scope.canStop(), scope.allText(PAIR)],
+    [false, "Stopping after the host in progress."],
+  );
+  assert.deepEqual(sent, [
+    ["host.update", { hosts: ["mac-id", "vps-id"], all: true, this: true }],
+    ["host.update.stop", { job: "<id>" }],
+  ]);
+});
+
+test("a skipped host and a computer that went back say why", async (t) => {
+  const { scope, next } = rows(t, { job: null });
+  await next("skipped", { asks: "2 consoles close" }, { all: true });
+  assert.equal(scope.textFor(MAC), "Skipped: it needs your answer. Use its Update button.");
+  await next("skipped", { asks: null, why: "no answer from mac" }, { all: true });
+  assert.equal(scope.textFor(MAC), "Skipped. No answer from mac.");
+  await next("cancelled", {}, { all: true, this: { phase: "failed", why: "it did not start" } });
+  assert.equal(
+    scope.allText([]),
+    "This computer was not updated, so no host was changed. It did not start.",
+  );
+  assert.match(scope.allLook(), /side-error/u);
+});
+
 test("a refused request says why in the row of its host", async (t) => {
   const { scope, reply } = rows(t, { job: null });
   Object.assign(reply, { status: "error", message: "another host is being updated" });
   await scope.start(MAC);
   assert.match(scope.textFor(MAC), /another host is being updated/u);
   assert.equal(scope.failed(MAC), true);
+  await scope.startAll([MAC]);
+  assert.match(scope.allText([MAC]), /another host is being updated/u);
+  assert.equal(scope.shown(MAC), false, "the refusal is about the list");
 });
 
 test("the markup of a host row uses the methods of the store", (t) => {

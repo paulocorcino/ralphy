@@ -111,16 +111,10 @@ test("the console warning counts only the consoles this daemon hosts", () => {
 
 test("a refused update keeps the question open and says why", async () => {
   const { state } = dialogs();
-  state.relUpdate = { phase: "confirm", code: "123456", needCode: true, consoles: [], error: "" };
-  WBRelease.update = () => Promise.resolve({ ok: false, status: 401, message: "invalid credentials" });
+  state.relUpdate = { phase: "confirm", consoles: [], error: "" };
+  WBRelease.update = () => Promise.resolve({ ok: false, status: 500, message: "Error: checksum mismatch" });
   await state.confirmUpdate();
   assert.equal(state.relUpdate.phase, "confirm");
-  assert.match(state.relUpdate.error, /Code rejected/u);
-  assert.equal(state.relUpdate.code, "", "a rejected code is not offered again");
-
-  WBRelease.update = () => Promise.resolve({ ok: false, status: 500, message: "Error: checksum mismatch" });
-  state.relUpdate.code = "654321";
-  await state.confirmUpdate();
   assert.equal(state.relUpdate.error, "Error: checksum mismatch", "the update's own words reach the page");
 });
 

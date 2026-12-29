@@ -268,6 +268,19 @@ async fn an_update_starts_and_stops_with_one_reply_each() {
     let mut ctx = ctx(dir.path());
     ctx.host_updates = crate::update_job::tests::that_ask(dir.path());
     let mut cmd = command("host.update");
+    // Two hosts are Update all. A build from source has nothing to take for this computer.
+    for payload in [
+        serde_json::json!({"hosts": [host.daemon_id, host.daemon_id]}),
+        serde_json::json!({"hosts": [host.daemon_id], "all": true, "this": true}),
+    ] {
+        cmd.payload = payload;
+        match answer_one(&ctx, &cmd, &nobody()).await {
+            Answer::Reply(reply) => {
+                assert_eq!(reply["failure"]["code"], "host-update-bad-target");
+            }
+            Answer::Stream(verb) => panic!("streamed {verb:?}"),
+        }
+    }
     cmd.payload = serde_json::json!({"hosts": [host.daemon_id]});
     let Answer::Reply(started) = answer_one(&ctx, &cmd, &nobody()).await else {
         panic!("a stream");
