@@ -70,7 +70,7 @@ async fn a_clean_stop_saves_the_screen_of_each_console() {
         None,
         axum::Router::new(),
         (stop, drain, mux::tracked().1),
-        Some(std::sync::Arc::clone(&sessions)),
+        (Some(std::sync::Arc::clone(&sessions)), Some(dir.path())),
     )
     .await;
     served.unwrap();
@@ -98,7 +98,7 @@ async fn time_of_a_stop(app: axum::Router, listener: tokio::net::TcpListener) ->
         None,
         app,
         (stopped, mux::tracked().1, left),
-        None,
+        (None, None),
     );
     let (served, began) = tokio::join!(async { (served.await, Instant::now()) }, ends);
     served.0.unwrap();

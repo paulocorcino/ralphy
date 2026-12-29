@@ -1,6 +1,5 @@
 //! The stop of the daemon: what asks for it, and who hears it.
 
-#[cfg(any(windows, test))]
 use std::path::Path;
 use std::sync::{Arc, OnceLock, Weak};
 use std::time::Duration;
@@ -61,6 +60,16 @@ pub(crate) fn save_for_the_next_start(sessions: Option<&SessionManager>, store: 
         sessions.save_screens();
         tracing::info!("saved the screen of every console");
     }
+}
+
+/// Save the screens at a clean stop of the daemon of `store`. A shutdown of
+/// Windows saved them already, and would cut a second save in the middle of a file.
+pub(crate) fn save_after_the_drain(sessions: &SessionManager, store: Option<&Path>) {
+    if store.is_some_and(crate::shutdown_mark::is_set_in) {
+        return;
+    }
+    sessions.save_screens();
+    tracing::info!("saved the screen of every console");
 }
 
 /// Resolves when the operator asks the foreground daemon to stop. Ctrl+C maps
