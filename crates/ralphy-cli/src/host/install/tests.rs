@@ -1,7 +1,9 @@
 use std::cell::Cell;
 
-use ralphy_daemon::peer::PEER_PROTOCOL_VERSION;
+use ralphy_daemon::peer::{DaemonDescription, PEER_PROTOCOL_VERSION};
 use ralphy_release::{Asset, Build, Release};
+
+use sha2::{Digest, Sha256};
 
 use super::*;
 use crate::host::checks::tests::description;
@@ -10,6 +12,7 @@ use crate::host::consent::Consent;
 use crate::host::pair;
 use crate::host::ssh::tests::{out, FakeHost};
 use crate::host::ssh::HostOutput;
+use crate::host::update::tests::{good, json, with_part};
 
 const BINARY: &[u8] = b"\x7fELF the ralphy binary \x00\xff";
 const LINUX_PROBE: &str =
@@ -44,37 +47,26 @@ fn sha(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
 
-fn json(d: &ralphy_daemon::peer::DaemonDescription) -> HostOutput {
-    out(
-        0,
-        &serde_json::to_string(d).expect("a description serializes"),
-        "",
-    )
-}
-
 fn clap_refusal() -> HostOutput {
     out(2, "", "error: unrecognized subcommand 'describe'\n")
 }
 
-/// A Linux host whose first `describe` answers `first`, and whose installed
-/// binary then describes `after`.
-fn linux_host(probe: &str, first: HostOutput, after: HostOutput, hash: &str) -> FakeHost {
-    FakeHost::default()
+/// A Linux host whose first `describe` answers `first`, whose installed binary then describes
+/// `after`, and whose part file holds `sent`.
+fn linux_host(probe: &str, first: HostOutput, after: &DaemonDescription, sent: &[u8]) -> FakeHost {
+    let fake = FakeHost::default()
         .answer("uname -s", out(0, "Linux\n", ""))
         .answer("--- uid", out(0, probe, ""))
         .answer("daemon describe", first)
-        .answer("daemon describe", after)
-        .answer(
-            "cat > ",
-            out(
-                0,
-                &format!("{hash}  /home/paulo/.ralphy/bin/ralphy.part\n"),
-                "",
-            ),
-        )
-        .answer("chmod +x", out(0, "", ""))
-        .answer("daemon install", out(0, "", ""))
-        .answer("daemon restart", out(0, "", ""))
+        .answer("daemon describe", json(after))
+        .answer("--last", out(0, "null\n", ""))
+        .answer("--take-place", out(0, "", ""))
+        .answer("daemon install", out(0, "", ""));
+    let facts = Checklist {
+        daemon_runs: after.running,
+        ..good()
+    };
+    with_part(fake, sent, &[facts])
 }
 
 fn no_keygen(_: &NewKey<'_>) -> Result<()> {
@@ -109,12 +101,7 @@ fn sent_a_binary(fake: &FakeHost) -> bool {
 #[test]
 fn an_old_ralphy_gets_the_exact_bytes_and_its_daemon_moves_to_them() {
     let store = tempfile::tempdir().unwrap();
-    let mut fake = linux_host(
-        LINUX_PROBE,
-        clap_refusal(),
-        json(&description("linux")),
-        &sha(BINARY),
-    );
+    let mut fake = linux_host(LINUX_PROBE, clap_refusal(), &description("linux"), BINARY);
     let mut fetch = Fixed::default();
     let (result, printed) = run(
         &mut fake,
@@ -129,20 +116,11 @@ fn an_old_ralphy_gets_the_exact_bytes_and_its_daemon_moves_to_them() {
     );
     let write = fake.index_of("cat > ").expect("the binary was written");
     assert_eq!(fake.calls[write].2, BINARY, "the bytes on stdin");
-    let commit = fake.index_of("chmod +x").expect("committed");
-    let installed = |args: &str| {
-        fake.commands()
-            .iter()
-            .position(|c| c.contains(&format!(r#"bin/ralphy" {args}"#)) && !c.contains("if [ -x"))
-    };
-    let describe = installed("daemon describe").expect("the installed binary described");
-    let autostart = installed("daemon install").expect("autostart re-registered");
-    let restart = installed("daemon restart --yes").expect("the daemon restarted");
-    assert!(
-        write < commit && commit < describe && describe < autostart && autostart < restart,
-        "{:?}",
-        fake.commands()
-    );
+    let change = fake.index_of("--take-place").expect("it took its place");
+    assert!(write < change, "{:?}", fake.commands());
+    // The hand-over on the host starts the daemon again and moves its autostart entry.
+    assert_eq!(fake.index_of("daemon restart"), None);
+    assert_eq!(fake.index_of("daemon install"), None);
     for sent in fake.commands() {
         assert!(
             !sent.contains("require-token") && !sent.contains("setup"),
@@ -155,8 +133,8 @@ fn an_old_ralphy_gets_the_exact_bytes_and_its_daemon_moves_to_them() {
 #[test]
 fn nothing_is_sent_while_nobody_agreed_to_close_the_consoles() {
     let store = tempfile::tempdir().unwrap();
-    let after = json(&description("linux"));
-    let mut fake = linux_host(LINUX_PROBE, clap_refusal(), after, &sha(BINARY));
+    let after = description("linux");
+    let mut fake = linux_host(LINUX_PROBE, clap_refusal(), &after, BINARY);
     let here = local(store.path(), "v0.1.0-rc.30", "linux-x64");
     let (result, _) = run_with(Consent::Nobody, &mut fake, &here, &mut Fixed::default());
     let err = format!("{:#}", result.unwrap_err());
@@ -173,8 +151,8 @@ fn a_missing_ralphy_starts_nothing() {
     let mut fake = linux_host(
         LINUX_PROBE,
         out(127, "", "sh: 1: ralphy: not found\n"),
-        json(&after),
-        &sha(BINARY),
+        &after,
+        BINARY,
     );
     let (result, printed) = run(
         &mut fake,
@@ -201,8 +179,8 @@ fn a_copy_with_another_hash_replaces_nothing() {
     let mut fake = linux_host(
         LINUX_PROBE,
         clap_refusal(),
-        json(&description("linux")),
-        &sha(b"a truncated copy"),
+        &description("linux"),
+        b"a truncated copy",
     );
     let (result, _) = run(
         &mut fake,
@@ -211,7 +189,11 @@ fn a_copy_with_another_hash_replaces_nothing() {
     );
     let err = format!("{:#}", result.unwrap_err());
     assert!(err.contains("nothing was replaced"), "{err}");
-    assert!(fake.index_of("chmod +x").is_none(), "{:?}", fake.commands());
+    assert!(
+        fake.index_of("--take-place").is_none(),
+        "{:?}",
+        fake.commands()
+    );
 }
 
 #[test]
@@ -252,7 +234,7 @@ fn nothing_is_sent_when_the_install_must_not_happen() {
     ];
     for (why, first, probe, build, target) in cases {
         let store = tempfile::tempdir().unwrap();
-        let mut fake = linux_host(probe, first, json(&description("linux")), &sha(BINARY));
+        let mut fake = linux_host(probe, first, &description("linux"), BINARY);
         let mut fetch = Fixed::default();
         let (result, printed) = run(&mut fake, &local(store.path(), build, target), &mut fetch);
         assert!(!sent_a_binary(&fake), "{why}: {:?}", fake.commands());
@@ -325,7 +307,7 @@ fn a_development_build_does_not_send_the_release_the_host_already_has() {
     let mut old = description("linux");
     old.protocol_version = PEER_PROTOCOL_VERSION - 1;
     let host = |version: &str| {
-        linux_host(LINUX_PROBE, json(&old), json(&old), &sha(BINARY))
+        linux_host(LINUX_PROBE, json(&old), &old, BINARY)
             .answer("ralphy --version", out(0, &format!("{version}\n"), ""))
             .old_ralphy()
     };

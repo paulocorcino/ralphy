@@ -77,6 +77,23 @@ pub(crate) enum HostCommand {
         #[arg(long, hide = true)]
         json: bool,
     },
+    /// Update a host to the version of this computer. The new version is sent, checked there,
+    /// and started. When it does not work, the old one comes back.
+    Update {
+        /// An alias from your SSH config, or `user@host`.
+        destination: String,
+        /// Sign in with this key file only, instead of your SSH config's key
+        /// or agent.
+        #[arg(long)]
+        identity: Option<PathBuf>,
+        /// Do not ask before the daemon on the host restarts, which closes the
+        /// consoles open there.
+        #[arg(long)]
+        yes: bool,
+        /// Print progress as one JSON object per line.
+        #[arg(long, hide = true)]
+        json: bool,
+    },
     /// Remove a host: delete this computer's key line on the host and forget it
     /// here. The host's daemon, repos and runs are not changed.
     Remove {

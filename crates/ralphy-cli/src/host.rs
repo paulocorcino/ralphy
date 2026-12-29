@@ -22,8 +22,10 @@ mod pair;
 mod password;
 mod probe;
 mod report;
+mod send;
 mod shell;
 mod ssh;
+mod update;
 mod update_rule;
 
 pub(crate) use command::HostCommand;
@@ -91,19 +93,16 @@ fn run_flow(cmd: &HostCommand) -> Result<()> {
             json,
             yes,
         } => asking(*json, *yes, |local, out| {
-            let mut shell = ssh::Ssh::new(destination)?.with_password(password(*password_stdin)?);
-            let keygen = peer_keygen(shell.program(), local);
-            install::install(
-                &mut shell,
-                local,
-                pair::Destination {
-                    dest: destination,
-                    key_file: identity.as_deref(),
-                    keygen,
-                },
-                &mut install::Releases { store: local.store },
-                out,
-            )
+            let password = password(*password_stdin)?;
+            install_on(destination, (identity.as_deref(), password), local, out)
+        }),
+        HostCommand::Update {
+            destination,
+            identity,
+            json,
+            yes,
+        } => asking(*json, *yes, |local, out| {
+            update_host(destination, identity.as_deref(), local, out)
         }),
         HostCommand::Remove {
             name,
@@ -137,6 +136,50 @@ fn run_flow(cmd: &HostCommand) -> Result<()> {
             Ok(())
         }
     }
+}
+
+fn install_on(
+    dest: &str,
+    (key_file, password): (Option<&Path>, Option<Password>),
+    local: &pair::Local<'_>,
+    out: &mut Report<impl Write>,
+) -> Result<()> {
+    let mut shell = ssh::Ssh::new(dest)?.with_password(password);
+    let keygen = peer_keygen(shell.program(), local);
+    let destination = pair::Destination {
+        dest,
+        key_file,
+        keygen,
+    };
+    let mut releases = install::Releases { store: local.store };
+    install::install(&mut shell, local, destination, &mut releases, out)
+}
+
+fn update_host(
+    dest: &str,
+    key_file: Option<&Path>,
+    local: &pair::Local<'_>,
+    out: &mut Report<impl Write>,
+) -> Result<()> {
+    let mut shell = ssh::Ssh::new(dest)?;
+    let keygen = peer_keygen(shell.program(), local);
+    let destination = pair::Destination {
+        dest,
+        key_file,
+        keygen,
+    };
+    let outside = update::Outside {
+        version_through_tunnel: &probe::version,
+        wait: &|| std::thread::sleep(send::BETWEEN_ASKS),
+    };
+    let mut releases = install::Releases { store: local.store };
+    update::update(
+        &mut shell,
+        local,
+        destination,
+        (&mut releases, &outside),
+        out,
+    )
 }
 
 fn remove(name: &str, rotate_token: bool, (json, yes): (bool, bool)) -> Result<()> {

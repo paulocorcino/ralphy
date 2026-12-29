@@ -1,0 +1,244 @@
+use ralphy_daemon::peer::PEER_PROTOCOL_VERSION;
+use sha2::{Digest, Sha256};
+
+use super::*;
+use crate::host::checks::tests::description;
+use crate::host::consent::Consent;
+use crate::host::install::Source;
+use crate::host::pair::tests::{local, paired_by_name, LINUX_PROBE};
+use crate::host::ssh::tests::{out, FakeHost};
+use crate::host::ssh::HostOutput;
+
+const BINARY: &[u8] = b"the new ralphy";
+const DEST: &str = "paulo@192.168.1.20";
+
+struct Fixed;
+
+impl Fetch for Fixed {
+    fn binary(&mut self, _: &Source, _: &str) -> Result<Vec<u8>> {
+        Ok(BINARY.to_vec())
+    }
+}
+
+/// A host that runs a daemon and gives no reason to stop or to ask.
+pub(in crate::host) fn good() -> Checklist {
+    Checklist {
+        version: "v0.1.0-rc.30".to_owned(),
+        update_in_progress: Some(false),
+        needs_bytes: Some(1),
+        free_bytes: Some(2),
+        daemon_runs: true,
+        runs_from_here: Some(true),
+        starts_again: Some(true),
+        consoles: Some(0),
+        consoles_at_work: Some(0),
+        consoles_silent: Some(0),
+        runs: Some(0),
+        person_present: Some(false),
+    }
+}
+
+pub(in crate::host) fn json(value: &impl serde::Serialize) -> HostOutput {
+    let line = serde_json::to_string(value).expect("it serializes");
+    out(0, &format!("a banner\n{line}\n"), "")
+}
+
+/// The answers of the part file with `binary` in it, which gives `facts` one after the other.
+pub(in crate::host) fn with_part(fake: FakeHost, binary: &[u8], facts: &[Checklist]) -> FakeHost {
+    let hash = format!("{:x}  ralphy.part\n", Sha256::digest(binary));
+    let mut fake = fake
+        .answer("cat > ", out(0, &hash, ""))
+        .answer(
+            r#"ralphy.part" --version"#,
+            out(0, "ralphy v0.1.0-rc.30\n", ""),
+        )
+        .answer("rm -f", out(0, "", ""));
+    for facts in facts {
+        fake = fake.answer("--checklist", json(facts));
+    }
+    fake
+}
+
+/// A host with the Ralphy `version`.
+fn host(version: &str, facts: &[Checklist]) -> FakeHost {
+    let fake = FakeHost::default()
+        .answer("uname -s", out(0, "Linux\n", ""))
+        .answer("--- uid", out(0, LINUX_PROBE, ""))
+        .answer("daemon describe", json(&description("linux")))
+        .answer(
+            r#"ralphy" --version"#,
+            out(0, &format!("ralphy {version}\n"), ""),
+        );
+    with_part(fake, BINARY, facts)
+}
+
+fn no_update() -> HostOutput {
+    out(0, "null\n", "")
+}
+
+fn update_of(pid: u32, healthy: bool) -> HostOutput {
+    let why = (!healthy).then_some("the new daemon did not answer");
+    json(&serde_json::json!({
+        "expected": "v0.1.0-rc.30",
+        "before": {"program": null, "args": [], "autostart": false},
+        "writer": {"pid": pid, "started": 1},
+        "result": {"healthy": healthy, "why": why},
+    }))
+}
+
+fn run(
+    consent: Consent,
+    fake: &mut FakeHost,
+    answer: &Result<String, String>,
+) -> (Result<()>, String) {
+    let (store, _host) = paired_by_name();
+    let mut printed = Report::text(Vec::new()).with_consent(consent);
+    let destination = Destination {
+        dest: DEST,
+        key_file: None,
+        keygen: |_: &NewKey<'_>| panic!("no key is created here"),
+    };
+    let outside = Outside {
+        version_through_tunnel: &|_| answer.clone(),
+        wait: &|| {},
+    };
+    let here = local(store.path());
+    let result = update(
+        fake,
+        &here,
+        destination,
+        (&mut Fixed, &outside),
+        &mut printed,
+    );
+    (
+        result,
+        String::from_utf8(printed.into_inner()).expect("text"),
+    )
+}
+
+#[test]
+fn an_older_host_gets_the_version_of_this_computer() {
+    let mut fake = host("v0.1.0-rc.29", &[good()])
+        .answer("--last", no_update())
+        .answer("--take-place", out(0, "", ""));
+    let (result, printed) = run(Consent::Nobody, &mut fake, &Ok("v0.1.0-rc.30".to_owned()));
+    result.expect("updated");
+    let order = ["cat > ", "--checklist", "--take-place", "rm -f"];
+    let at = order.map(|needle| fake.index_of(needle).expect(needle));
+    assert!(at.is_sorted(), "{:?}", fake.commands());
+    assert!(printed.contains("now has Ralphy v0.1.0-rc.30"), "{printed}");
+}
+
+#[test]
+fn a_host_that_is_not_older_receives_nothing() {
+    let mut newer_protocol = description("linux");
+    newer_protocol.protocol_version = PEER_PROTOCOL_VERSION + 1;
+    let mut newer = host("a-bare-hash", &[good()]);
+    newer
+        .answers
+        .retain(|(needle, _)| needle != "daemon describe");
+    let newer = newer.answer("daemon describe", json(&newer_protocol));
+    let rows = [
+        (host("v0.1.0-rc.30", &[good()]), None),
+        (
+            host("v0.1.0-rc.31", &[good()]),
+            Some("update Ralphy on this"),
+        ),
+        (newer, Some("update Ralphy on this")),
+    ];
+    for (mut fake, refusal) in rows {
+        let (result, _) = run(Consent::Given, &mut fake, &Ok("v0.1.0-rc.30".to_owned()));
+        let said = result.err().map(|e| format!("{e:#}"));
+        assert_eq!(said.is_some(), refusal.is_some(), "{said:?}");
+        assert!(said
+            .unwrap_or_default()
+            .contains(refusal.unwrap_or_default()));
+        assert_eq!(fake.index_of("ralphy.part"), None, "{:?}", fake.commands());
+    }
+}
+
+/// Each end before the hand-over: the host keeps its Ralphy, and no part file stays.
+#[test]
+fn an_update_that_stops_early_removes_the_part_file() {
+    let changed = |change: fn(&mut Checklist)| {
+        let mut facts = good();
+        change(&mut facts);
+        facts
+    };
+    let full = changed(|f| f.free_bytes = Some(0));
+    let busy = changed(|f| f.runs = Some(1));
+    let busier = changed(|f| f.runs = Some(2));
+    let old = "v0.1.0-rc.29";
+    let mut damaged = host(old, &[good()]);
+    damaged.answers.retain(|(needle, _)| needle != "cat > ");
+    let damaged = damaged.answer("cat > ", out(0, &format!("{}  x\n", "0".repeat(64)), ""));
+    let mut too_old = host(old, &[]);
+    let refused = out(2, "", "error: unexpected argument '--checklist' found");
+    too_old = too_old.answer("--checklist", refused);
+    let rows = [
+        (host(old, &[full]), Consent::Given, "no space"),
+        (host(old, &[busy]), Consent::Nobody, "1 runs"),
+        (
+            host(old, &[good(), busier]),
+            Consent::Nobody,
+            "more work started",
+        ),
+        (damaged, Consent::Given, "nothing was replaced"),
+        (too_old, Consent::Given, "only a later release"),
+    ];
+    for (mut fake, consent, reason) in rows {
+        let (result, _) = run(consent, &mut fake, &Ok("v0.1.0-rc.30".to_owned()));
+        let said = format!("{:#}", result.expect_err(reason));
+        assert!(said.contains(reason), "{said}");
+        assert_eq!(fake.index_of("--take-place"), None, "{reason}");
+        assert!(fake.index_of("rm -f").is_some(), "{reason}");
+    }
+}
+
+#[test]
+fn a_lost_connection_does_not_lose_the_result() {
+    let lost = || out(255, "", "client_loop: send disconnect: Connection reset");
+    let run_with = |healthy: bool| {
+        // The host is away at first, then it still has the record of an earlier update.
+        let mut fake = host("v0.1.0-rc.29", &[good()])
+            .answer("--last", update_of(1, true))
+            .answer("--last", lost())
+            .answer("--last", update_of(1, true))
+            .answer("--last", update_of(2, healthy))
+            .answer("--take-place", lost());
+        run(Consent::Given, &mut fake, &Ok("v0.1.0-rc.30".to_owned())).0
+    };
+    run_with(true).expect("updated");
+    let failed = format!("{:#}", run_with(false).expect_err("it went back"));
+    assert!(failed.contains("did not answer"), "{failed}");
+}
+
+#[test]
+fn the_daemon_must_answer_this_computer_as_the_new_version() {
+    let with = |answer: Result<&str, &str>| {
+        let mut fake = host("v0.1.0-rc.29", &[good()])
+            .answer("--last", no_update())
+            .answer("--take-place", out(0, "", ""));
+        let answer = answer.map(str::to_owned).map_err(str::to_owned);
+        run(Consent::Given, &mut fake, &answer)
+    };
+    assert!(with(Ok("v0.1.0-rc.29")).0.is_err());
+    // The host itself said that the new daemon is healthy.
+    let (result, printed) = with(Err("ssh said: no"));
+    result.expect("updated");
+    assert!(printed.contains("ssh said: no"), "{printed}");
+}
+
+#[test]
+fn an_autostart_entry_with_no_daemon_moves_to_the_installed_binary() {
+    let mut facts = good();
+    facts.daemon_runs = false;
+    let mut fake = host("v0.1.0-rc.29", &[facts])
+        .answer("--last", no_update())
+        .answer("--take-place", out(0, "", ""))
+        .answer("daemon install", out(0, "", ""));
+    let (result, _) = run(Consent::Given, &mut fake, &Err("no daemon".to_owned()));
+    result.expect("updated");
+    let moved = fake.index_of(r#"ralphy" daemon install"#);
+    assert!(moved.is_some(), "{:?}", fake.commands());
+}
