@@ -27,6 +27,10 @@ pub struct Build {
     pub version: Option<Version>,
     /// The tree had moved past that tag: commits ahead, or dirty, or both.
     pub ahead: bool,
+    /// How many commits it was past the tag.
+    pub commits: u64,
+    /// It had changes that no commit has.
+    pub dirty: bool,
 }
 
 impl Build {
@@ -35,23 +39,21 @@ impl Build {
     pub fn parse(raw: &str) -> Self {
         let trimmed = raw.trim();
         let mut rest = trimmed;
-        let mut ahead = false;
 
-        if let Some(stripped) = rest.strip_suffix("-dirty") {
-            ahead = true;
-            rest = stripped;
-        }
-        if let Some(stripped) = strip_describe_suffix(rest) {
-            ahead = true;
-            rest = stripped;
-        }
+        let dirty = rest.ends_with("-dirty");
+        rest = rest.strip_suffix("-dirty").unwrap_or(rest);
+        let described = split_describe_suffix(rest);
+        let commits = described.map_or(0, |(_, commits)| commits);
+        rest = described.map_or(rest, |(tag, _)| tag);
 
         let version = parse_tag(rest);
         Build {
             raw: trimmed.to_owned(),
             tag: version.is_some().then(|| rest.to_owned()),
             version,
-            ahead,
+            ahead: dirty || described.is_some(),
+            commits,
+            dirty,
         }
     }
 }
@@ -110,19 +112,19 @@ fn normalize_identifier(id: &str) -> String {
     format!("{alpha}.{digits}")
 }
 
-/// Strip a `git describe` `-<commits>-g<sha>` suffix, returning the tag it was
-/// counted from. `None` when the string does not end in one.
-fn strip_describe_suffix(s: &str) -> Option<&str> {
+/// Split a `git describe` `-<commits>-g<sha>` suffix: the tag it was counted
+/// from, and the commits. `None` when the string does not end in one.
+fn split_describe_suffix(s: &str) -> Option<(&str, u64)> {
     let (head, sha) = s.rsplit_once('-')?;
     let hex = sha.strip_prefix('g')?;
     if hex.is_empty() || !hex.chars().all(|c| c.is_ascii_hexdigit()) {
         return None;
     }
     let (tag, commits) = head.rsplit_once('-')?;
-    if commits.is_empty() || !commits.chars().all(|c| c.is_ascii_digit()) {
+    if !commits.chars().all(|c| c.is_ascii_digit()) {
         return None;
     }
-    Some(tag)
+    Some((tag, commits.parse().ok()?))
 }
 
 #[cfg(test)]

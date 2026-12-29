@@ -957,6 +957,11 @@ body.runs-open .runs {
   font-weight: 600;
   white-space: nowrap;
 }
+.host-row-version {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
 .host-row-dest {
   flex: 1;
   min-width: 0;

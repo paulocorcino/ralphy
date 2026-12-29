@@ -20,6 +20,7 @@ use crate::{fleet, identity, peer, registry};
 const PEER_REPOS: &str = "/api/repos";
 
 mod nudge;
+mod version;
 mod view;
 pub(crate) use nudge::*;
 use view::{peer_view, reject_view, PeerView};
@@ -39,6 +40,8 @@ pub(crate) type PeerRepoCache =
 pub(crate) struct PeerMemory {
     pub(crate) repos: Option<fleet::PeerRepoStore>,
     pub(crate) environment: Option<String>,
+    /// What the peer last said of its own binary.
+    pub(crate) build: Option<version::PeerBuild>,
 }
 
 /// What one probe found: the peer's state, the label its handshake gave, and
@@ -77,14 +80,16 @@ pub(crate) async fn fleet_route(
         .map_or_default(|identity| identity.id.to_string());
 
     // The local rows wait for a git read in flight while the peers answer.
-    let (probed, mut repos) = tokio::join!(
+    let (probed, mut repos, ()) = tokio::join!(
         probe_all(&descriptors, &probe_id, bound_port, &join),
         local_rows(&local, identity.as_ref(), &environment),
+        version::remember(&join, &repo_cache),
     );
     let recalled = recall_repos(&repo_cache, &mut descriptors, &probed);
 
     let fallback = probe_did_not_complete();
     let (mut peer_views, aggregate_input) = peer_rows(&descriptors, &probed, &recalled, &fallback);
+    version::Sender::here(local.registry_path.parent()).name_versions(&mut peer_views, &repo_cache);
     // A rejected record is DEGRADED, never dropped: the operator has a file on
     // disk that is not doing what they think it is, and only this list says so.
     peer_views.extend(rejects.iter().map(reject_view));

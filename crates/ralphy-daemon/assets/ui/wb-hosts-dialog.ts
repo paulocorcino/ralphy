@@ -138,6 +138,9 @@ export function hostsDialog() {
     hostRowDestination(h: FleetPeer) {
       return WBHosts.rowDestination(h);
     },
+    hostRowVersion(h: FleetPeer) {
+      return h.version ?? "";
+    },
     // The row already prints the name, so the tooltip holds only the state.
     // A fault keeps the daemon's diagnosis: it says what to do.
     hostRowTitle(h: FleetPeer) {
