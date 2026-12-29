@@ -13,8 +13,8 @@
         "name": "mac",
         "note": null,
         "phase": "asking",
-        "reason": null,
-        "to": "rc.30"
+        "to": "rc.30",
+        "why": null
       }
     ],
     "id": "<id>",

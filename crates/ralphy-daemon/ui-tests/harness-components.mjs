@@ -2,7 +2,6 @@
 import { wbPalette as palette } from "../assets/ui/wb-palette.ts";
 import { wbHelp as help } from "../assets/ui/wb-help.ts";
 import { hostsDialog } from "../assets/ui/wb-hosts-dialog.ts";
-import { hostUpdates } from "../assets/ui/wb-hosts-update.ts";
 import { settingsDialog } from "../assets/ui/wb-settings-dialog.ts";
 import { devices } from "../assets/ui/wb-devices.ts";
 import { telegramSetup } from "../assets/ui/wb-telegram-setup.ts";
@@ -64,7 +63,6 @@ export const MODULE_COMPONENTS = {
   wbPalette: palette,
   wbHelp: help,
   wbHostsDialog: hostsDialog,
-  wbHostUpdates: hostUpdates,
   wbSettingsDialog: settingsDialog,
   wbDevices: devices,
   wbTelegramSetup: telegramSetup,

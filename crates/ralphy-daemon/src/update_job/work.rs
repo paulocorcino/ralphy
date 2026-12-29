@@ -109,7 +109,7 @@ impl UpdateJobs {
             }
             Line::Changing => host.phase = Phase::Changing,
             Line::Updated => host.phase = Phase::Done,
-            Line::Failed { message } => host.reason = Some(message),
+            Line::Failed { message } => host.why = Some(message),
             Line::Other => {}
         });
     }
@@ -122,7 +122,7 @@ impl UpdateJobs {
                 return;
             }
             if let Err(e) = ran {
-                host.reason = Some(format!("{e:#}"));
+                host.why = Some(format!("{e:#}"));
             }
             if stop && host.phase == Phase::Asking {
                 host.phase = Phase::Refused;
@@ -130,7 +130,7 @@ impl UpdateJobs {
             if did_not_end(&task.step, host.phase) {
                 host.phase = Phase::Failed;
                 let no_reason = || "the update ended and did not say why".to_owned();
-                host.reason.get_or_insert_with(no_reason);
+                host.why.get_or_insert_with(no_reason);
             }
         });
     }

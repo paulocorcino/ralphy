@@ -26,20 +26,20 @@ pub(super) async fn answer(ctx: &CommandCtx, cmd: &Command, verb: Verb) -> Optio
             .map(|()| json!({ "status": "ok" }))
     } else {
         let Some(host) = target(ctx, cmd).await else {
-            return Some(refused(DaemonFailure::HostUpdateBadTarget));
+            return Some(no(DaemonFailure::HostUpdateBadTarget));
         };
         let started = Arc::clone(updates).start(&host);
         started.map(|job| json!({ "status": "spawned", "job": job }))
     };
     Some(done.unwrap_or_else(|why| {
-        refused(match why {
+        no(match why {
             Refused::Running => DaemonFailure::HostUpdateRuns,
             Refused::NotOpen => DaemonFailure::HostUpdateNotOpen,
         })
     }))
 }
 
-fn refused(why: DaemonFailure) -> Value {
+fn no(why: DaemonFailure) -> Value {
     failure_reply(&why.failure(&[]))
 }
 

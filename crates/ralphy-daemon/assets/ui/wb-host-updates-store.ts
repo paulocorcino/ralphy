@@ -1,16 +1,16 @@
 /* ---------------------------------------------------------------------------
-   The Update button of a host row, and how its update goes on. The daemon owns
-   the update job (`GET /api/updates`) and does the work: the page shows the job,
-   sends the answer to its question, and can be closed at any time.
+   The Update button of a host row, and how its update goes on: the Alpine store
+   `hostUpdates`. The daemon owns the update job (`GET /api/updates`) and does
+   the work: the page shows the job, sends the answer to its question, and can be
+   closed at any time.
 
-   `hostUpdates` is the Alpine component `wbHostUpdates` around the list of the
-   Hosts dialog. It reads the job again on `workbench:updates-reread`, which the
-   store `connection` sends on an `updates.dirty` push.
+   The store reads the job again on `workbench:updates-reread`, which the store
+   `connection` sends on an `updates.dirty` push. The rows of the Hosts dialog
+   (`wb-hosts-dialog.part.html`) read it with the `h` of their `x-for`.
 
-   `main.ts` registers it as `wbHostUpdates`.
+   `main.ts` registers it as `hostUpdates`.
    --------------------------------------------------------------------------- */
 import type { FleetPeer } from "./wb-fleet.ts";
-import { component } from "./wb-alpine.ts";
 import { apiFetch } from "./wb-api.ts";
 import { WBFail } from "./wb-fail.ts";
 import { sentence } from "./wb-hosts-progress.ts";
@@ -37,7 +37,7 @@ export type HostUpdate = {
   /** What the update ends on the host; `null` when it ends nothing. */
   asks: string | null;
   note: string | null;
-  reason: string | null;
+  why: string | null;
 };
 
 type UpdateJob = {
@@ -51,10 +51,11 @@ type UpdateJob = {
 
 export type UpdatesReply = { job: UpdateJob | null };
 
-// The question of a host that loses nothing names only the versions.
+// The question of a host that loses nothing names only the versions. It starts with the name
+// of the host, which keeps its case.
 function question(u: HostUpdate): string {
   const asks = u.asks ?? `${u.name} changes from Ralphy ${u.from ?? ""} to ${u.to ?? ""}`;
-  return `${sentence(asks)}.`;
+  return `${asks}.`;
 }
 
 function textOf(u: HostUpdate): string {
@@ -62,7 +63,7 @@ function textOf(u: HostUpdate): string {
     case "asking":
       return question(u);
     case "failed":
-      return `${sentence(u.reason)}.`;
+      return `${sentence(u.why)}.`;
     case "done":
       return "Updated.";
     case "refused":
@@ -80,8 +81,10 @@ function textOf(u: HostUpdate): string {
   }
 }
 
-export function hostUpdates() {
-  return component([], {
+export type HostUpdatesStore = ReturnType<typeof hostUpdatesStore>;
+
+export function hostUpdatesStore() {
+  return {
     job: null as UpdateJob | null,
     // The host whose request was refused, and the reason.
     refused: { host: "", text: "" },
@@ -90,12 +93,12 @@ export function hostUpdates() {
 
     init() {
       window.addEventListener("workbench:updates-reread", () => {
-        void this.readUpdates();
+        void this.read();
       });
-      void this.readUpdates();
+      void this.read();
     },
 
-    async readUpdates() {
+    async read() {
       try {
         const r = await apiFetch("GET /api/updates");
         if (!r.ok) return;
@@ -104,7 +107,7 @@ export function hostUpdates() {
         this.job = job;
         if (job?.active === true) this.seen = job.id;
         // The rows show the version that each host has now.
-        if (ended) void this.$store.projects.loadRepos();
+        if (ended) void window.Alpine.store("projects").loadRepos();
       } catch (e) {
         devWarn("host updates:", e);
       }
@@ -114,39 +117,42 @@ export function hostUpdates() {
       return this.job?.hosts.find((u) => u.daemon_id === h.daemon_id);
     },
     // Two versions that cannot be compared: the operator decides after the question.
-    canUpdateHost(h: FleetPeer) {
+    offered(h: FleetPeer) {
       return (h.update === "older" || h.update === "unknown") && this.job?.active !== true;
     },
-    hostUpdateShown(h: FleetPeer) {
-      return this.hostUpdateText(h) !== "";
+    shown(h: FleetPeer) {
+      return this.textFor(h) !== "";
     },
-    hostUpdateText(h: FleetPeer) {
+    textFor(h: FleetPeer) {
       if (this.refused.host === h.daemon_id) return this.refused.text;
       const update = this.updateOf(h);
       if (!update) return "";
       if (update.phase === "done" && this.seen !== this.job?.id) return "";
       return textOf(update);
     },
-    hostUpdateFailed(h: FleetPeer) {
+    failed(h: FleetPeer) {
       return this.refused.host === h.daemon_id || this.updateOf(h)?.phase === "failed";
     },
-    hostUpdateAsks(h: FleetPeer) {
+    look(h: FleetPeer) {
+      return this.failed(h) ? "side-error host-remove-error" : "run-help";
+    },
+    asks(h: FleetPeer) {
       return this.updateOf(h)?.phase === "asking";
     },
-    hostUpdateInforms(h: FleetPeer): string[] {
-      return this.hostUpdateAsks(h) ? (this.updateOf(h)?.informs ?? []) : [];
+    informs(h: FleetPeer): string[] {
+      return this.asks(h) ? (this.updateOf(h)?.informs ?? []) : [];
     },
 
-    startHostUpdate(h: FleetPeer) {
-      return this.sendUpdate(h, "host.update", { hosts: [h.daemon_id] });
+    start(h: FleetPeer) {
+      return this.send(h, "host.update", { hosts: [h.daemon_id] });
     },
-    agreeToHostUpdate(h: FleetPeer) {
-      return this.sendUpdate(h, "host.update", { agree: this.job?.id ?? "" });
+    agree(h: FleetPeer) {
+      return this.send(h, "host.update", { agree: this.job?.id ?? "" });
     },
-    refuseHostUpdate(h: FleetPeer) {
-      return this.sendUpdate(h, "host.update.stop", { job: this.job?.id ?? "" });
+    cancel(h: FleetPeer) {
+      return this.send(h, "host.update.stop", { job: this.job?.id ?? "" });
     },
-    async sendUpdate(h: FleetPeer, verb: string, payload: CommandPayload) {
+    async send(h: FleetPeer, verb: string, payload: CommandPayload) {
       const fallback = "Could not update the host: the daemon did not answer.";
       this.refused = { host: "", text: "" };
       try {
@@ -158,7 +164,7 @@ export function hostUpdates() {
         devWarn("host update:", e);
         this.refused = { host: h.daemon_id, text: fallback };
       }
-      await this.readUpdates();
+      await this.read();
     },
-  });
+  };
 }

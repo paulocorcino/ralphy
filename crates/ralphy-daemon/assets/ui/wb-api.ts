@@ -19,7 +19,7 @@
    data from outside (another window's message, stored data, an uploaded
    file) is `unknown`, and is narrowed where it is read.
    --------------------------------------------------------------------------- */
-import type { UpdatesReply } from "./wb-hosts-update.ts";
+import type { UpdatesReply } from "./wb-host-updates-store.ts";
 import type { FleetReply, RepoRow } from "./wb-api-repos.d.ts";
 import type { Desk, DeskReply } from "./wb-types.d.ts";
 import type { MissingUsage, SpendDoc, SpendRecord } from "./wb-spend-types.d.ts";

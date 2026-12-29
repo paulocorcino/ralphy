@@ -81,13 +81,10 @@ pub(crate) async fn answer_one(ctx: &CommandCtx, cmd: &Command, who: &SocketAudi
     // Recorded before any routing: a verb relayed to a peer or refused here
     // was still asked for by this device.
     who.record(verb, cmd);
-    // A bearer is a machine, and a host verb changes another machine (ADR-0036).
-    if verb.is_host() && who.actor == crate::audit::Actor::Bearer {
-        let why = crate::DaemonFailure::HostsOperatorOnly.failure(&[]);
-        return Answer::Reply(crate::wording::failure_reply(&why));
-    }
-    if let Some(reply) = update_verbs::answer(ctx, cmd, verb).await {
-        return Answer::Reply(reply);
+    // A host verb names no repo and acts on THIS computer: served here, before
+    // any repo routing, and never relayed to a peer.
+    if verb.is_host() {
+        return host::answer(ctx, cmd, verb, who).await;
     }
     if verb.effect_class() == dispatch::EffectClass::Spawn {
         return Answer::Stream(verb);
@@ -107,13 +104,6 @@ pub(crate) async fn answer_one(ctx: &CommandCtx, cmd: &Command, who: &SocketAudi
         return Answer::Reply(reply);
     }
     let daemon_id = ctx.daemon_id.as_deref();
-    // A host verb names no repo and acts on THIS computer: served here, before
-    // any repo routing, and never relayed to a peer.
-    if verb.is_host() {
-        let store_dir = store_dir(&ctx.peers_dir);
-        let reply = host::host_reply(cmd, verb, &store_dir, daemon_id, ctx.secret_ok).await;
-        return Answer::Reply(reply);
-    }
     if verb.is_registry() {
         let caller = crate::vault::VaultCaller::of(who.actor);
         let reply = serve_registry_verb(ctx, cmd, verb, caller).await;

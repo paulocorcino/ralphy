@@ -215,8 +215,6 @@ fn build_router(
     let containers = containers_with(&store_peers, &store_dir(&peers_dir), engines, ending);
     let sessions = sessions_with(sessions, &audit, &containers);
     let push_bus = pushes.clone();
-    let host_updates = UpdateJobs::of(&store_dir(&peers_dir), pushes.clone());
-    host_updates.resume();
     let shared = RouterShared {
         machine: crate::machine::Machine::start_native(store_peers, Arc::downgrade(&sessions)),
         daemon_id: identity.current().map(|i| i.id.to_string()),
@@ -224,6 +222,7 @@ fn build_router(
         environment: peer::detect_environment(),
         bound_port: auth.bound_port(),
         registry_path,
+        host_updates: UpdateJobs::resumed(&store_dir(&peers_dir), &push_bus),
         peer_join: Arc::new(peer::join::PeerJoin::new(peers_dir.clone())),
         peers_dir,
         desk_path,
@@ -261,7 +260,6 @@ fn build_router(
         repo_facts,
         cloud_storage,
         cloud_now: peer::cloud_sender::SendNow::default(),
-        host_updates,
         containers,
     };
     survey::resume(&shared.sessions, &store_dir(&shared.peers_dir));

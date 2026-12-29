@@ -13,6 +13,7 @@ use tokio::sync::broadcast;
 use crate::dispatch::{ProcessSpawner, Spawner};
 use crate::peer::PeerDescriptor;
 use crate::routes::{push, Push};
+use crate::update_record::read_if_there;
 
 mod work;
 
@@ -90,7 +91,7 @@ struct HostUpdate {
     note: Option<String>,
     /// Why the host was not updated.
     #[serde(default)]
-    reason: Option<String>,
+    why: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -149,6 +150,13 @@ impl UpdateJobs {
         UpdateJobs::with(store, pushes, Box::new(ProcessSpawner))
     }
 
+    /// Those of a daemon that starts: it goes on with the job that the last one left.
+    pub(crate) fn resumed(store: &Path, pushes: &broadcast::Sender<Push>) -> Arc<UpdateJobs> {
+        let jobs = UpdateJobs::of(store, pushes.clone());
+        jobs.resume();
+        jobs
+    }
+
     fn with(
         store: &Path,
         pushes: broadcast::Sender<Push>,
@@ -170,17 +178,16 @@ impl UpdateJobs {
         })
     }
 
-    /// Go on with the job that the last daemon left.
-    pub(crate) fn resume(self: &Arc<Self>) {
+    fn resume(self: &Arc<Self>) {
         let mut state = self.lock();
         let Some(job) = state.job.as_mut().filter(|job| job.is_active()) else {
             return;
         };
         for host in &mut job.hosts {
-            host.phase = match host.phase.after_a_restart() {
-                Phase::Waiting if job.stop => Phase::Refused,
-                phase => phase,
-            };
+            host.phase = host.phase.after_a_restart();
+            if job.stop && host.phase == Phase::Waiting {
+                host.phase = Phase::Refused;
+            }
         }
         self.changed(&state);
         self.work(state);
@@ -204,7 +211,7 @@ impl UpdateJobs {
                 phase: Phase::Waiting,
                 decision: None,
                 note: None,
-                reason: None,
+                why: None,
             }],
             stop: false,
             ended: None,
@@ -290,7 +297,7 @@ fn view_of(host: &HostUpdate) -> Value {
         "informs": decision.map_or_default(|d| d.informs.clone()),
         "asks": decision.and_then(|d| d.asks.as_ref()),
         "note": host.note,
-        "reason": host.reason,
+        "why": host.why,
     })
 }
 
@@ -309,11 +316,8 @@ fn read(store: &Path) -> Result<Option<Job>> {
     struct Format {
         format: u32,
     }
-    let path = path_in(store);
-    let text = match std::fs::read(&path) {
-        Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(e).with_context(|| format!("reading {}", path.display())),
+    let Some(text) = read_if_there(&path_in(store))? else {
+        return Ok(None);
     };
     let cannot = || "this version of Ralphy cannot read the update that another one started";
     let Format { format } = serde_json::from_slice(&text).with_context(cannot)?;
@@ -331,4 +335,4 @@ fn write(store: &Path, job: &Job) -> Result<()> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

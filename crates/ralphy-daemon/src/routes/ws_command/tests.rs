@@ -259,3 +259,24 @@ async fn an_update_names_one_host_with_a_tunnel() {
         }
     }
 }
+
+#[tokio::test]
+async fn an_update_starts_and_stops_with_one_reply_each() {
+    let dir = tempfile::tempdir().expect("a temp dir is writable");
+    let host = crate::update_job::tests::host();
+    peer::write_descriptor(dir.path(), &host).expect("the descriptor");
+    let mut ctx = ctx(dir.path());
+    ctx.host_updates = crate::update_job::tests::that_ask(dir.path());
+    let mut cmd = command("host.update");
+    cmd.payload = serde_json::json!({"hosts": [host.daemon_id]});
+    let Answer::Reply(started) = answer_one(&ctx, &cmd, &nobody()).await else {
+        panic!("a stream");
+    };
+    let mut cmd = command("host.update.stop");
+    cmd.payload = serde_json::json!({ "job": started["job"] });
+    let Answer::Reply(stopped) = answer_one(&ctx, &cmd, &nobody()).await else {
+        panic!("a stream");
+    };
+    crate::tests::golden::check("host.update", started, &["/job"]);
+    crate::tests::golden::check("host.update.stop", stopped, &[]);
+}

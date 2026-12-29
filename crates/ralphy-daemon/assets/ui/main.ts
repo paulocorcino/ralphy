@@ -33,7 +33,7 @@ import "./wb-kanban.ts";
 import "./wb-spend.ts";
 import { releaseDialogs } from "./wb-release-dialogs.ts";
 import { hostsDialog } from "./wb-hosts-dialog.ts";
-import { hostUpdates } from "./wb-hosts-update.ts";
+import { hostUpdatesStore } from "./wb-host-updates-store.ts";
 import { addProjectDialog } from "./wb-add-project-dialog.ts";
 import { securityDialog } from "./wb-security-dialog.ts";
 import { wbColumns } from "./wb-consoles-tab.ts";
@@ -176,6 +176,8 @@ Alpine.store("uploads", uploadsStore({ messages }));
 Alpine.store("vault", vaultStore({ messages }));
 // The load of each machine; the first header meter opens its one channel.
 Alpine.store("machine", machineStore({ messages }));
+// The updates of hosts, which the daemon does.
+Alpine.store("hostUpdates", hostUpdatesStore());
 // Each name is the `x-data` of one element in `index.html`.
 Alpine.data("shell", shell);
 Alpine.data("wbSettingsDialog", settingsDialog);
@@ -206,7 +208,6 @@ Alpine.data("wbSecurityDialog", securityDialog);
 Alpine.data("wbReleaseDialogs", releaseDialogs);
 Alpine.data("wbAddProjectDialog", addProjectDialog);
 Alpine.data("wbHostsDialog", hostsDialog);
-Alpine.data("wbHostUpdates", hostUpdates);
 Alpine.data("wbConsoleMenus", wbConsoleMenus);
 Alpine.data("wbConsoleMenu", wbConsoleMenu);
 Alpine.data("wbColumns", wbColumns);

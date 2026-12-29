@@ -7,7 +7,10 @@ use super::*;
 use crate::dispatch::Child;
 use crate::tests::golden;
 
-const DECISION: &str = r#"{"event":"decision","from":"rc.29","to":"rc.30","informs":["It moves."],"asks":"1 runs","facts":{"runs":1}}"#;
+const DECISION: &str = concat!(
+    r#"{"event":"decision","from":"rc.29","to":"rc.30","#,
+    r#""informs":["It moves."],"asks":"1 runs","facts":{"runs":1}}"#
+);
 const CHANGED: &str = "{\"event\":\"changing\"}\n{\"event\":\"updated\",\"version\":\"rc.30\"}";
 
 struct Said(Option<Vec<u8>>);
@@ -55,11 +58,17 @@ impl Spawner for Cli {
     }
 }
 
-fn host() -> PeerDescriptor {
+/// Jobs that ask about a host after `host.update`, and run no real command.
+pub(crate) fn that_ask(store: &Path) -> Arc<UpdateJobs> {
+    let cli = Cli::printing(&[DECISION, ""]);
+    UpdateJobs::with(store, broadcast::channel(1).0, Box::new(cli))
+}
+
+pub(crate) fn host() -> PeerDescriptor {
     let descriptor = json!({
         "daemon_id": "mac-id", "name": "mac", "avatar": "", "address": "127.0.0.1", "port": 1,
-        "environment": "macos", "protocol_version": 1,
-        "tunnel": {"destination": "user@mac", "local_port": 1},
+        "environment": "macos", "protocol_version": crate::peer::PEER_PROTOCOL_VERSION,
+        "token": "a-token", "tunnel": {"destination": "user@mac", "peer_port": 1, "local_port": 1},
     });
     serde_json::from_value(descriptor).expect("a descriptor")
 }
@@ -82,7 +91,9 @@ impl Daemon {
         loop {
             let view = self.jobs.view();
             if view["job"]["hosts"][0]["phase"] == phase {
-                assert_eq!(self.heard.try_recv(), Ok(Push::Updates));
+                let push = self.heard.try_recv().expect("a push for each change");
+                assert_eq!(push.verb(), "updates.dirty");
+                golden::check("updates.dirty", push.payload(), &[]);
                 return view["job"].clone();
             }
             assert!(Instant::now() < limit, "not {phase}: {view}");
@@ -152,7 +163,7 @@ fn a_failure_has_a_reason() {
         let store = tempfile::tempdir().expect("a store");
         let mut daemon = Daemon::on(store.path(), &Cli::printing(&[said]));
         daemon.jobs.start(&host()).expect("started");
-        assert_eq!(daemon.wait_for("failed")["hosts"][0]["reason"], reason);
+        assert_eq!(daemon.wait_for("failed")["hosts"][0]["why"], reason);
     }
 }
 
@@ -196,7 +207,7 @@ fn a_job_in_an_unknown_format_ends_with_that_reason() {
     assert_eq!(job["active"], false);
     let ended = job["ended"].as_str().expect("a reason");
     assert!(ended.contains("another one started"), "{ended}");
-    assert!(cli.ran().is_empty());
+    assert_eq!(cli.ran(), Vec::<String>::new());
 
     daemon.jobs.start(&host()).expect("a new job can start");
     daemon.wait_for("asking");

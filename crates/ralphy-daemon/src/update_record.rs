@@ -92,13 +92,20 @@ fn path_in(store: &Path) -> PathBuf {
     store.join("update-record.json")
 }
 
+/// The bytes of a file of the store; `None` when nothing wrote it yet.
+pub(crate) fn read_if_there(path: &Path) -> Result<Option<Vec<u8>>> {
+    match std::fs::read(path) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e).with_context(|| format!("reading {}", path.display())),
+    }
+}
+
 /// The record in `store`; `None` when no update wrote one.
 pub fn read_in(store: &Path) -> Result<Option<UpdateRecord>> {
     let path = path_in(store);
-    let text = match std::fs::read(&path) {
-        Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(e).with_context(|| format!("reading {}", path.display())),
+    let Some(text) = read_if_there(&path)? else {
+        return Ok(None);
     };
     serde_json::from_slice(&text)
         .map(Some)
