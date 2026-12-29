@@ -1,7 +1,7 @@
 /* ---------------------------------------------------------------------------
-   The remote acts of the Changes view (`syncFetch`, `syncPull` and `syncPush`
-   of wb-changes-panel.ts): the operator's act against the upstream, never a
-   timer's.
+   The toolbar acts of the Changes view: the Refresh button (`refreshNow`), and
+   the remote acts (`syncFetch`, `syncPull` and `syncPush`), which are the
+   operator's act against the upstream, never a timer's.
 
    Each act takes the changes component as `changes`.
    --------------------------------------------------------------------------- */
@@ -17,6 +17,29 @@ type SyncActs = {
   loadSync(slug: string | null | undefined): Promise<void>;
   loadChanges(slug: string | null | undefined): Promise<void>;
 };
+
+/** One full turn of `side-refresh-spin`: a local read can end before it is seen. */
+const REFRESH_TURN_MS = 800;
+
+/** The Refresh button: both reads, shown as in flight for one full turn at least. */
+export async function refreshNow(
+  changes: Pick<SyncActs, "loadSync" | "loadChanges"> & { refreshing: boolean },
+  slug: string | null | undefined,
+) {
+  if (changes.refreshing) return;
+  changes.refreshing = true;
+  try {
+    await Promise.all([
+      changes.loadChanges(slug),
+      changes.loadSync(slug),
+      new Promise((done) => {
+        setTimeout(done, REFRESH_TURN_MS);
+      }),
+    ]);
+  } finally {
+    changes.refreshing = false;
+  }
+}
 
 // Fetch from the upstream — the operator's act, never a timer's. A refusal
 // is `{status:"error"}` whose message IS the core's prose.

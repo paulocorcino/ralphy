@@ -345,6 +345,16 @@
   background: transparent;
   color: var(--text-muted);
 }
+.chg-toolbar .head-act.spinning svg {
+  animation: side-refresh-spin 0.8s linear infinite;
+}
+/* With reduced motion the icon dims instead, so the read still shows. */
+@media (prefers-reduced-motion: reduce) {
+  .chg-toolbar .head-act.spinning svg {
+    animation: none;
+    opacity: 0.4;
+  }
+}
 .side-empty {
   padding: var(--space-7) var(--side-gutter);
 }

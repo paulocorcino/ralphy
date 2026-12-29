@@ -22,7 +22,7 @@
    --------------------------------------------------------------------------- */
 import { component, emptyRecord } from "./wb-alpine.ts";
 import { WBChanges } from "./wb-changes.ts";
-import { syncFetch, syncPull, syncPush } from "./wb-changes-sync.ts";
+import { refreshNow, syncFetch, syncPull, syncPush } from "./wb-changes-sync.ts";
 import {
   busyTitle,
   canCommit,
@@ -68,8 +68,8 @@ export function wbChanges() {
     // slot for the whole bar: the three acts share the upstream, so a second
     // click while one is out would race it against the first — and a push's
     // round trip is long enough that a silent button reads as a dead one.
-    // While one remote act is out the whole bar locks, because the three acts share one upstream.
     syncBusy: null as "fetch" | "pull" | "push" | null,
+    refreshing: false,
     // Same token for the Changes count (#310's nudge overlaps the open's read)
     // and for the sync row.
     _changesSeq: 0,
@@ -79,9 +79,6 @@ export function wbChanges() {
     // by default. One string, not per-project: switching projects is itself
     // the next act.
     changesError: "",
-    // The change count per slug is the store `checkouts`'s (`changesCount`);
-    // `changesReadError` carries the reason of a failed read into the Changes
-    // view's title.
     // The commit message being composed (#318). One box, but it belongs to
     // `commitMsgSlug` ONLY: a message typed for repo A must never land as repo
     // B's commit. Cleared on success only.
@@ -92,6 +89,9 @@ export function wbChanges() {
     readChanges(slug: string | null | undefined) {
       void this.loadChanges(slug);
       void this.loadSync(slug);
+    },
+    refreshNow(slug: string | null | undefined) {
+      return refreshNow(this, slug);
     },
     // Re-read the working tree, only while the Changes panel is on screen: both
     // reads are local but each is a subprocess.
