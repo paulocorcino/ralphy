@@ -25,7 +25,7 @@ mod sign_in;
 mod telegram;
 #[cfg(test)]
 mod tests_cursor;
-pub(crate) use probe::{agent_program, probe};
+pub(crate) use probe::{agent_program, linger, probe};
 use probe::{daemon_fleet, daemon_repo_costs, probe_output};
 #[cfg(test)]
 use probe::{hook_command, parse_linger};

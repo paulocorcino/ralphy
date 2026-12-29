@@ -11,6 +11,7 @@ use super::super::password::add_peer_key;
 use super::super::report::Report;
 use super::super::shell::{keys_path, render, HostOp, HostOs};
 use super::super::ssh::{classify, ssh_error, HostOutput, HostShell, SshError, SshFailure};
+use super::reach::reach;
 use super::Destination;
 
 pub(super) fn unknown_host(dest: &str) -> String {
@@ -90,11 +91,15 @@ fn key_file_refused(dest: &str, key: &Path) -> String {
 /// the peer key, then with the operator's password when the shell has one,
 /// which adds the peer key on the host. With `key_file`, only that key is
 /// tried. The host key must already be known; an unknown or changed one stops
-/// everything before a single command is sent.
+/// everything before a single command is sent. `by_name` is the second address of a host that is
+/// already paired; the later commands use the address that answered.
 pub(crate) fn connect(
     shell: &mut impl HostShell,
     store: &Path,
-    destination: Destination<'_, impl FnOnce(&NewKey<'_>) -> Result<()>>,
+    (destination, by_name): (
+        Destination<'_, impl FnOnce(&NewKey<'_>) -> Result<()>>,
+        Option<Vec<String>>,
+    ),
     out: &mut Report<impl Write>,
 ) -> Result<(Option<PathBuf>, HostOs)> {
     let Destination {
@@ -103,7 +108,7 @@ pub(crate) fn connect(
         keygen,
     } = destination;
     let uname_cmd = render(None, &HostOp::Uname)?;
-    let first = shell.run(key_file, &uname_cmd, b"")?;
+    let first = reach(shell, key_file, by_name)?;
     // A key file the operator chose is never swapped for Ralphy's own key.
     if let (Some(k @ SshFailure::AuthRefused), Some(key)) = (classify(&first), key_file) {
         return Err(ssh_error(k, key_file_refused(dest, key)));

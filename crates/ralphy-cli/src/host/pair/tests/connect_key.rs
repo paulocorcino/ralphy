@@ -4,14 +4,15 @@ use super::*;
 fn connect_with_a_key_file_never_falls_back() {
     let store = tempfile::tempdir().unwrap();
     let mut fake = FakeHost::before_doctor().answer("uname -s", denied());
+    let destination = Destination {
+        dest: "svrapp",
+        key_file: Some(Path::new("my_key")),
+        keygen: no_keygen,
+    };
     let err = connect(
         &mut fake,
         store.path(),
-        Destination {
-            dest: "svrapp",
-            key_file: Some(Path::new("my_key")),
-            keygen: no_keygen,
-        },
+        (destination, None),
         &mut Report::text(Vec::new()),
     )
     .unwrap_err();

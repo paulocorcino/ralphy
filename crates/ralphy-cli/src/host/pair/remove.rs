@@ -11,10 +11,11 @@ use ralphy_daemon::peer::{remove_descriptor, PeerDescriptor};
 use super::super::checks::classify_describe;
 use super::super::consent::Consoles;
 use super::super::report::Report;
-use super::super::shell::{render, HostOp};
-use super::super::ssh::{classify, ssh_error, HostOutput, HostShell, SshFailure};
+use super::super::shell::HostOp;
+use super::super::ssh::{classify, ssh_error, HostShell, SshFailure};
 use super::connect::{changed_host, detect_os, unknown_host};
 use super::keys_file::{remove_key, KeyLine};
+use super::reach::reach;
 use super::replace_key::identity_of;
 use super::Session;
 
@@ -132,51 +133,6 @@ pub(crate) fn remove(
     out.note(&format!("Forgot {name} on this computer."))?;
     out.note("The open tunnel closes when the daemon restarts.")?;
     Ok(())
-}
-
-/// `uname -s` as `identity`, at the address that [`reach_with`] finds.
-pub(super) fn reach(
-    shell: &mut impl HostShell,
-    identity: Option<&Path>,
-    by_name: Option<Vec<String>>,
-) -> Result<HostOutput> {
-    let uname = render(None, &HostOp::Uname)?;
-    reach_with(shell, by_name, |shell| shell.run(identity, &uname, b""))
-}
-
-/// `attempt` at the saved destination, then by name when the saved address
-/// does not reach the paired host. The shell keeps the options of the attempt
-/// that answered, also with a refusal; when neither did, the answer of the saved
-/// one is kept.
-pub(super) fn reach_with<S: HostShell>(
-    shell: &mut S,
-    by_name: Option<Vec<String>>,
-    mut attempt: impl FnMut(&mut S) -> Result<HostOutput>,
-) -> Result<HostOutput> {
-    let saved = attempt(shell)?;
-    let Some(options) = by_name.filter(|_| is_lost(&saved)) else {
-        return Ok(saved);
-    };
-    shell.set_options(options);
-    let named = attempt(shell)?;
-    if !is_lost(&named) {
-        return Ok(named);
-    }
-    shell.set_options(Vec::new());
-    Ok(saved)
-}
-
-/// Whether the attempt did not reach the paired host.
-fn is_lost(said: &HostOutput) -> bool {
-    matches!(
-        classify(said),
-        Some(
-            SshFailure::Unreachable
-                | SshFailure::HostKeyUnknown
-                | SshFailure::HostKeyChanged
-                | SshFailure::Other
-        )
-    )
 }
 
 /// A host that `ralphy host remove` could not reach: the SSH failure, the

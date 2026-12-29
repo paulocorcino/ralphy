@@ -11,6 +11,7 @@ mod add_fix;
 mod add_socket;
 mod add_windows;
 mod connect_key;
+mod reach;
 mod remove;
 
 const KEYS: &str = "ssh-ed25519 OTHER me@laptop\n\
