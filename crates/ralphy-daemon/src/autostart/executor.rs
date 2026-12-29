@@ -298,6 +298,14 @@ pub fn launchd_reload_needed(on_disk: Option<&str>, wanted: &str, loaded: bool) 
     !(loaded && on_disk == Some(wanted))
 }
 
+/// Unload the agent; one that is not loaded is the idempotent no-op.
+#[cfg(target_os = "macos")]
+fn unload(spec: &AutostartSpec) -> Result<()> {
+    run_argv(&render_uninstall(Platform::Launchd, spec), true)?;
+    let query = render_query(Platform::Launchd, spec);
+    super::unload::wait_until_gone(super::unload::LIMIT, || argv_succeeds(&query))
+}
+
 #[cfg(target_os = "macos")]
 pub fn install() -> Result<()> {
     let spec = build_spec()?;
@@ -317,9 +325,9 @@ pub fn install() -> Result<()> {
     }
     // `bootstrap` refuses a label that is already loaded, so a re-install
     // would fail where the Windows shortcut and `systemctl enable` are
-    // idempotent. Unload first, tolerating "not loaded": the plist on disk is
-    // fresh, and what comes back up is what it describes.
-    run_argv(&render_uninstall(Platform::Launchd, &spec), true)?;
+    // idempotent. Unload first: the plist on disk is fresh, and what comes
+    // back up is what it describes.
+    unload(&spec)?;
     run_argv(&render_install(Platform::Launchd, &spec), false).with_context(|| {
         format!(
             "could not register daemon autostart (bootstrapping {} into gui/{})",
@@ -332,8 +340,7 @@ pub fn install() -> Result<()> {
 #[cfg(target_os = "macos")]
 pub fn uninstall() -> Result<()> {
     let spec = build_spec()?;
-    // Tolerate "not loaded" so a second uninstall is a clean no-op.
-    run_argv(&render_uninstall(Platform::Launchd, &spec), true)?;
+    unload(&spec)?;
     remove_registration(&spec.plist_path)?;
     // The tray starts the daemon, so its agent goes too (ADR-0097 D14).
     macos_entries()?.uninstall_login()
