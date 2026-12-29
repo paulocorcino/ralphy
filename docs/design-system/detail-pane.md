@@ -133,6 +133,9 @@ From `wb-containers-detail.part.html`:
   (`3 of 17`, `No match`), and two `.head-act` arrows. It looks in the lines that
   show, in any case. The words are on `--console-text`, and the current line is on
   `--console-bg` with a gold line at its left. A search turns `Follow` off.
+- **New lines:** `.containers-logs-news`, a `.btn` over the end of the log, with
+  the number of lines that came since the reader scrolled up (`12 new lines ↓`). It
+  goes to the end and turns `Follow` on.
 - **Load earlier lines:** the `history` icon button after the number of lines, when the log has 500
   or more. It reads the log again from up to 5,000 lines back, is disabled
   until they are there, keeps the reader at the same line, and then goes.
@@ -166,6 +169,7 @@ to the next match, Shift+Enter to the one before, and Escape clears the field.
 ## Files
 
 - `styles/16-containers-detail.css`
+- `styles/17-containers-logs.css`
 - `wb-containers-detail.part.html`, `wb-containers-detail.ts`, `wb-containers-facts.ts`, `wb-containers-actions.ts`,
   `wb-containers-logs.ts`, `wb-containers-log-lines.ts`,
   `wb-containers-log-search.ts`, `wb-containers-log-earlier.ts`, `wb-containers-origin.ts`,

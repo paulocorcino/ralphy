@@ -375,10 +375,7 @@ button.container-row {
   text-align: right;
 }
 .containers-measure {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-4) var(--space-6);
+  margin: 0;
   padding: var(--space-6);
   font-size: var(--fs-sm);
   color: var(--text-muted);

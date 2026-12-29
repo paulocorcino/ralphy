@@ -183,7 +183,7 @@ def check_log_search(page, check, shots):
     page.screenshot(path=str(shots / "containers-logs-search.png"))
     page.locator(".containers-logs-earlier").click()
     log = page.locator(".containers-log")
-    earlier = until(page, lambda: "GET /start/1 200" in log.inner_text())
+    earlier = until(page, lambda: "GET /start/1 200" in log.text_content())
     check("h the earlier lines come", earlier, count.inner_text())
     check("h and the button goes", not page.locator(".containers-logs-earlier").is_visible())
     page.wait_for_timeout(300)
@@ -251,8 +251,8 @@ def scenario_detail(page, check, shots):
     page.screenshot(path=str(shots / "containers-detail.png"))
     page.locator(".containers-tab-logs").click()
     log = page.locator(".containers-log")
-    grown = until(page, lambda: "ERROR duplicate" in log.inner_text() and "GET /health" in log.inner_text())
-    check("h the log has both streams", grown, log.inner_text()[-200:])
+    grown = until(page, lambda: "ERROR duplicate" in log.text_content() and "GET /health" in log.text_content())
+    check("h the log has both streams", grown, log.text_content()[-200:])
     check_log_box(page, check, shots)
     check_log_search(page, check, shots)
     page.locator(".containers-logs-times").check()
@@ -261,7 +261,7 @@ def scenario_detail(page, check, shots):
     page.screenshot(path=str(shots / "containers-logs.png"))
     check_wrap(page, check, shots)
     page.locator(".containers-logs-errors").click()
-    text = until(page, lambda: log.inner_text() if "GET /health" not in log.inner_text() else "")
+    text = until(page, lambda: log.text_content() if "GET /health" not in log.text_content() else "")
     check("h Errors keeps the errors only", "ERROR duplicate" in text, text[-200:])
     page.locator(".containers-logs-all").click()
 
@@ -428,8 +428,8 @@ def scenario_errors(page, check, port, shot_of):
     shot_of("view-logs")
     page.locator(".containers-view-logs").click()
     log = page.locator(".containers-log")
-    lines = until(page, lambda: "cannot read /etc/app.conf" in log.inner_text())
-    check("l View logs opens the log at its end", lines, log.inner_text()[-200:])
+    lines = until(page, lambda: "cannot read /etc/app.conf" in log.text_content())
+    check("l View logs opens the log at its end", lines, log.text_content()[-200:])
 
 
 def scenario_no_shell(page, check, shots):
@@ -463,7 +463,7 @@ def scenario_phone(browser, base, check, shots, wait_ready, port):
     page.wait_for_timeout(500)
     page.screenshot(path=str(shots / "phone-detail.png"))
     page.locator(".containers-tab-logs").click()
-    until(page, lambda: "GET /health" in page.locator(".containers-log").inner_text())
+    until(page, lambda: "GET /health" in page.locator(".containers-log").text_content())
     page.screenshot(path=str(shots / "phone-logs.png"))
     wide = page.evaluate("() => document.documentElement.scrollWidth")
     check("k nothing is wider than the phone", wide <= 390, str(wide))

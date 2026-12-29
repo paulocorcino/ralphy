@@ -4,7 +4,7 @@ Scenario u  the header counts the four lists, and each list has that many rows, 
             Docker ones as many as Docker says
 Scenario v  "Unused" keeps the image and the volume that no container uses
 Scenario w  an image shows its layers and what uses it
-Scenario x  "Measure sizes" fills the sizes; a volume shows what mounts it
+Scenario x  the sizes come by themselves; a volume shows what mounts it
 Scenario y  a network shows each container's address and aliases
 Scenario z  the three lists on a phone: the name and one number, and the pane covers it
 
@@ -110,19 +110,9 @@ def scenario_image(page, check, shots, prefix):
 
 def scenario_sizes(page, check, shots, prefix):
     show(page, "volumes")
-    before = row_of(page, DATA)
-    note = page.locator(".containers-measure-note")
-    note.scroll_into_view_if_needed()
-    said = page.evaluate(
-        """() => new Promise((done) => {
-          document.querySelector('.containers-measure-sizes').click();
-          setTimeout(() => done(document.querySelector('.containers-measure-note').textContent), 0);
-        })"""
-    )
-    check("x the line names the engine it waits for", said.startswith("Reading the sizes of "), said)
     page.wait_for_function(f"() => !{LISTS}.isMeasuring()", timeout=180000)
-    after = row_of(page, DATA)
-    check("x Measure sizes fills the size", DASH in before and DASH not in after, f"{before} -> {after}")
+    sized = row_of(page, DATA)
+    check("x the size of a volume comes by itself", DASH not in sized, sized)
     shot(page, shots, f"{prefix}volumes-measured")
     choose(page, DATA)
     text = pane_text(page)

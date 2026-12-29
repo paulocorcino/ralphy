@@ -36,7 +36,8 @@ D4 (the end of `wslc start`), D17 (a later commit) and D19 (a port that Windows
 chose). Revised 2026-12-28 with the measurements of a removal (part G of the
 spike): D4, D10, D15, D16 and D21; and after a review of the removal (G8 to G11
 of the spike): D10, D16 and D21; and, as a decision of the operator, D16 (a volume on
-Podman whose name is the start of another one is offered).
+Podman whose name is the start of another one is offered). Revised 2026-12-29:
+D21 (the sizes of the volumes come by themselves, and how a log is drawn).
 
 ## Context
 
@@ -798,7 +799,13 @@ nor "Copy address".
 - an engine tunnel must be healthy within 5 s (D2); an endpoint answers within 2 s
   and the search ends within 3 s (D5);
 - the volume size is read only by `engine.volume.size`, because
-  `/system/df` takes seconds.
+  `/system/df` can take seconds;
+- *amendment of 2026-12-29, a decision of the operator:* the page asks for the
+  sizes by itself when it first shows the volumes, and again after a Refresh, one
+  engine at a time. A change of the list alone asks nothing. The list does not wait
+  for them;
+- *amendment of 2026-12-29:* the page draws a log at most once a frame, and lays
+  out only the lines in view while the lines do not wrap.
 
 **D22. The view is on when an engine is found,** and a switch in Settings
 turns it off for that daemon. With it off, the routes of D9 answer "off"

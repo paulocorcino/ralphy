@@ -67,86 +67,108 @@ test("Unused keeps what no container uses", async (t) => {
   assert.deepEqual(page.rows().map((row) => row[0]), names);
 });
 
-test("Measure sizes fills the sizes of each engine", async (t) => {
-  const page = await objectsPage(t, "volumes");
-  const sizes = () => page.sections().map((s) => s.rows.map((r) => r.cells.at(-1).text));
-  const none = ["—", "—", "—"];
-  const sent = [];
-  let answer;
+// `page.asks` holds the engine of each question about sizes, and `page.answer` answers the last one.
+async function sizesPage(t) {
+  const page = await objectsPage(t);
+  page.asks = [];
   page.command = ({ verb, payload }) => {
-    sent.push([verb, payload.daemon, payload.engine]);
+    assert.equal(verb, "engine.volume.size");
+    page.asks.push([payload.daemon, payload.engine]);
     return new Promise((done) => {
-      answer = () => done(fixture("engine.volume.size"));
+      page.answer = async (reply = fixture("engine.volume.size")) => {
+        done(reply);
+        await flush();
+      };
     });
   };
-  await page.tab.load();
-  await flush();
+  return page;
+}
+
+const measuring = (page) => valueIn(page.lists, binding(OBJECTS, "containers-measure", "x-show"));
+
+test("the volumes show at once, and their sizes come by themselves, engine by engine", async (t) => {
+  const page = await sizesPage(t);
+  const sizes = () => page.sections().map((s) => s.rows.map((r) => r.cells.at(-1).text));
+  await page.show("images");
+  assert.deepEqual(page.asks, [], "only the volumes are measured");
+  await page.show("volumes");
+  const none = ["—", "—", "—"];
   assert.deepEqual(sizes(), [none, none]);
-  assert.deepEqual(sent, [], "a list measures nothing");
-
-  runIn(page.lists, binding(OBJECTS, "containers-measure-sizes", "@click"));
-  await flush();
-  const note = () => valueIn(page.lists, binding(OBJECTS, "containers-measure-note", "x-text"));
-  assert.match(note(), /^Reading the sizes of WSL containers Linux/u);
-  answer();
-  await flush();
-  answer();
-  await flush();
-
+  assert.equal(measuring(page), true);
+  assert.match(
+    valueIn(page.lists, binding(OBJECTS, "containers-measure", "x-text")),
+    /^Reading the sizes of WSL containers Linux/u,
+  );
+  await page.answer();
+  await page.answer();
   const engine = "11111111-2222-4333-8444-555555555555";
-  assert.deepEqual(sent, [
-    ["engine.volume.size", "01ARZ3NDEKTSV4RRFFQ69G5FAV", engine],
-    ["engine.volume.size", "01ARZ3NDEKTSV4RRFFQ69G5FB1", engine],
+  assert.deepEqual(page.asks, [
+    ["01ARZ3NDEKTSV4RRFFQ69G5FAV", engine],
+    ["01ARZ3NDEKTSV4RRFFQ69G5FB1", engine],
   ]);
   const measured = ["—", "296 MB", "1.3 GB"];
   assert.deepEqual(sizes(), [measured, measured]);
-  assert.equal(note(), "Sizes take a few seconds to read.");
+  assert.equal(measuring(page), false);
 });
 
-test("Measure sizes ends when the operator goes to another list or tab", async (t) => {
-  const { sizes: read } = fixture("engine.volume.size");
+test("the sizes are read again after a Refresh, and not after a change", async (t) => {
+  const page = await sizesPage(t);
+  await page.show("volumes");
+  await page.answer();
+  await page.answer();
+  await page.tab.load();
+  await flush();
+  await page.show("images");
+  await page.show("volumes");
+  assert.equal(page.asks.length, 2, "a change of the list, or its return, asks nothing");
+
+  await page.tab.refresh();
+  await flush();
+  assert.equal(page.asks.length, 3);
+  // A Refresh while the sizes are read: once more, when these are done.
+  await page.tab.refresh();
+  await flush();
+  assert.equal(page.asks.length, 3);
+  await page.answer();
+  await page.answer();
+  assert.equal(page.asks.length, 5);
+  await page.answer();
+  await page.answer();
+  assert.deepEqual([page.asks.length, measuring(page)], [6, false], "and no more after that");
+});
+
+test("a measurement ends when the operator goes to another list or tab", async (t) => {
   for (const leave of [
     (page) => page.show("images"),
     (page) => {
       page.shell.state.$store.tabs.active = "consoles";
     },
   ]) {
-    const page = await objectsPage(t, "volumes");
-    let asked = 0;
-    let answer;
-    page.command = () => {
-      asked += 1;
-      return new Promise((done) => {
-        answer = done;
-      });
-    };
-    runIn(page.lists, binding(OBJECTS, "containers-measure-sizes", "@click"));
-    await flush();
+    const page = await sizesPage(t);
+    await page.show("volumes");
     await leave(page);
-    answer({ status: "error", reason: "no" });
-    await flush();
-    assert.equal(asked, 1, "the second engine is not asked");
-    assert.deepEqual([valueIn(page.lists, "failures"), valueIn(page.lists, "isMeasuring()")], [[], false]);
+    await page.answer({ status: "error", reason: "no" });
+    assert.equal(page.asks.length, 1, "the second engine is not asked");
+    assert.deepEqual([valueIn(page.lists, "failures"), measuring(page)], [[], false]);
 
-    // The control: an error shows under the volumes, and the loop goes on.
+    // Back on the list it starts again: an error shows under the volumes, and the loop goes on.
     page.shell.state.$store.tabs.active = "containers";
     await page.show("volumes");
-    runIn(page.lists, binding(OBJECTS, "containers-measure-sizes", "@click"));
+    await page.tab.load();
     await flush();
-    answer({ status: "error", reason: "no" });
-    await flush();
-    answer({ status: "ok", sizes: read });
-    await flush();
-    assert.deepEqual([asked, valueIn(page.lists, "failures").length], [3, 1]);
+    await page.answer({ status: "error", reason: "no" });
+    await page.answer();
+    assert.deepEqual([page.asks.length, valueIn(page.lists, "failures").length], [3, 1]);
   }
 });
 
 test("a small volume has its bytes", async (t) => {
-  const page = await objectsPage(t, "volumes");
+  const page = await objectsPage(t);
   const [, name] = listed(page.objects.volumes, "volumes").map((volume) => volume.name);
   for (const [size, text] of [[0, "0 B"], [1023, "1,023 B"], [1024, "1 KB"]]) {
     page.command = () => ({ status: "ok", sizes: [{ name, size }] });
-    runIn(page.lists, binding(OBJECTS, "containers-measure-sizes", "@click"));
+    await page.show("volumes");
+    await page.tab.refresh();
     await flush();
     const cells = page.sections()[0].rows.flatMap((r) => (r.id === name ? [r.cells.at(-1).text] : []));
     assert.deepEqual(cells, [text]);

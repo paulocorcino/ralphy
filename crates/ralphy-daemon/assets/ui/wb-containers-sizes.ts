@@ -1,5 +1,5 @@
 /* The verb that reads the sizes of the volumes of one engine (ADR-0105 D10, D21).
-   `wbContainersObjects` calls it for "Measure sizes". */
+   `wbContainersObjects` calls it for the volumes that show. */
 import type { VolumeSize } from "./wb-containers-wire.d.ts";
 import { WBFail } from "./wb-fail.ts";
 
