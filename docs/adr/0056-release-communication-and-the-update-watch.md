@@ -5,7 +5,7 @@ release page are two renderings. Amended 2026-09-28: §11, the ADE can ask
 for the update. Amended 2026-10-14: §12, one command installs, removes and checks.
 Amended 2026-12-17: §12, `uninstall` asks about the store in a terminal.
 Amended 2026-12-29: §11, the update asks for no TOTP code, and it can be the
-first step of an update of all hosts.
+first step of an update of all hosts; §13, one hand-over for every computer.
 
 Ralphy has users. They run the `v0.1.0-rcNN` pre-releases, which are cut every
 few days while feedback is collected, and the project has no way to tell them a
@@ -329,7 +329,8 @@ steps:
 recorded within 30 seconds, the child puts the parked `.old` binary back and
 starts it. The operator then sees the old version again, and `update.log` says
 why. Without this step a failed start leaves a page that cannot connect and
-cannot show the error.
+cannot show the error. *Amended 2026-12-29:* §13 says when the new daemon is
+healthy, and what going back restores.
 
 **A clean exit is required, not only preferred.** The systemd unit has
 `Restart=on-failure` and the Windows logon task starts the daemon at logon. A
@@ -364,10 +365,9 @@ own binary and its own button.
 
 *Amended 2026-12-29:* **Update all** in the Hosts dialog updates this computer
 first, through this same hand-over, and then the hosts reached over SSH. The new
-daemon continues the job (ADR-0067, amendment of 2026-12-29, V10 and V11). When
+daemon continues the job (ADR-0067, amendment of 2026-12-29, V8 and V9). When
 this daemon cannot update from the ADE, for example under systemd, Update all
-covers the hosts only. The rollback above gets one limit: the old binary does
-not come back over a store that it cannot read (V9 of the same amendment).
+covers the hosts only.
 
 **Under systemd the button is not offered.** When a service's main process
 exits, systemd ends every process left in the unit's cgroup (the default
@@ -398,7 +398,7 @@ second daemon, and the two would compete for the port. `ralphy daemon restart`
 uses the same rule.
 
 §8's rule is unchanged: nothing replaces a binary unless the operator asks. The
-button is the operator asking, with a fresh factor. §9 still holds: there is no
+button is the operator asking. §9 still holds: there is no
 unattended or background update.
 
 **The update does not change what an antivirus sees.** `ralphy update` in a
@@ -573,6 +573,78 @@ says what is missing.
 **Not decided here: Homebrew.** A tap needs a second repository and a token
 that can write to it. It is a later phase.
 
+### 13. One hand-over changes the binary of every computer (amended 2026-12-29)
+
+A Ralphy is updated in four ways: `ralphy update` in a terminal, the button of
+§11, the WSL peer after it, and a host over SSH (ADR-0067, amendment of
+2026-12-29). They differ in who may start them, which version they take and how
+the bytes travel. After that they do one thing, and today the code does it in
+more than one way. This section is that one rule. It lives in
+`crates/ralphy-cli/src/update/`, and each way is an entry point to it.
+
+**The steps.** The binary is already verified, and the consent is already given.
+
+1. Write the **update record** in the store: the version to expect, the path of
+   the program that runs now, its arguments, its autostart entry, and the pid of
+   this process.
+2. Put the new binary in place and keep the old one.
+3. Stop the daemon by its own rule: the clean stop of §11, or systemd or launchd
+   when they own it. Then start the new one.
+4. Wait until the new daemon is healthy, or go back.
+5. Write the result in the update record.
+
+**Healthy has one meaning.** The daemon answers `GET /api/about` with the
+expected version within 60 seconds. A recorded pid is not enough, which corrects
+step 5 of §11: `serve` writes its pid before it prepares the login, so a daemon
+that failed after that counted as a success, and its old binary was deleted.
+
+**Going back restores what ran before.** The old binary starts again from the
+path in the record, and the autostart entry goes back to its value. This matters
+on a host whose daemon ran from a development checkout: there, the folder of the
+new binary holds no old one.
+
+**Nothing that an older build cannot read is written before the update is
+confirmed.** Going back is safe only while the old binary can read the store. An
+older Ralphy cannot read a sealed secret (ADR-0109), and that is the first case.
+So a daemon that starts and finds an update record with no result delays every
+such write until the result says that it is healthy. When the process of the
+record ended with no result, nobody will go back any more, and the daemon
+continues too. A later change to the store that an older build cannot read
+follows this rule.
+
+**The new binary does the hand-over**, not the old one, so the rule of the
+version that is installed applies. On a host over SSH this holds from the first
+update, because the prepared binary does it. A build that is already published
+does its own hand-over: an update of this computer or of a WSL peer *from*
+rc.51 or older has no update record, so its new daemon seals at its first start,
+and going back from there means signing in and pairing again.
+
+**It does not depend on who started it.** The hand-over continues when the page,
+the SSH session or the daemon that started it ends. Under systemd it runs outside
+the unit of the daemon.
+
+**The consent is asked once, by the entry point.** Each entry point asks before
+the hand-over, or was already asked, and the restart then gets `--yes`.
+`daemon restart` and `ralphy update` refuse to end open consoles when there is
+no terminal and no `--yes`. These callers have no terminal and do not pass it, so
+an open console stops them half-way: the WSL peer update, `host install`, `host
+add` and `host remove --rotate-token`. Found by reading the code on 2026-12-29,
+not reproduced.
+
+**Rejected: a number for the format of the store.** Each build would carry a
+level, and the old binary would come back only when it can read the level of the
+store. Every host on rc.51 or older would then have no safe way back at its next
+update. The delay above keeps the way back for all of them, with no number to
+maintain.
+
+**Rejected: a copy of the store before the update.** A copy made before the
+first sealing keeps the secrets in clear, which ADR-0109 rejects.
+
+**Not measured yet:** a process that outlives its SSH session, on Windows under
+OpenSSH, on Linux when logind ends the processes of a session, and on macOS; a
+process outside the unit of the daemon under systemd; going back on the three
+systems; and whether 60 seconds is enough for a slow computer.
+
 ## Consequences
 
 - **Every pull request that touches the shipped surface gains one file.** That is
@@ -665,3 +737,6 @@ terminal the operator sees a failed start and can act on it.
   with `a_host_older_than_doctor_shows_the_probe_result` in
   `crates/ralphy-cli`). That `ralphy host add` keeps working with no
   terminal and as root is a live check, reviewed in the PR.
+- §13 (one hand-over, one meaning of healthy, and no write that an older build
+  cannot read before the confirmation): not checked by code until the
+  implementation adds its tests. Reviewed in the PR.
