@@ -299,6 +299,7 @@ fn description(token: &str) -> peer::DaemonDescription {
         require_token: true,
         autostart: true,
         running: true,
+        open_consoles: Some(0),
         socket: None,
         token: Some(token.to_owned()),
     }

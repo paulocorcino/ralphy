@@ -5,7 +5,7 @@
 // runs the `host.*` verbs and feeds what they answer to `next`; the progress of
 // `host check|add|remove` arrives as raw output chunks of JSON lines (the CLI's
 // `--json` mode), which `feed` splits into events.
-import { progress, sentence } from "./wb-hosts-progress.ts";
+import { feed, progress, sentence } from "./wb-hosts-progress.ts";
 
 export { feed } from "./wb-hosts-progress.ts";
 export { helpTabs, WRONG_ADDRESS } from "./wb-hosts-help.ts";
@@ -118,6 +118,7 @@ export type Action =
   | { type: "trusted" }
   | { type: "back" }
   | { type: "auto-tried" }
+  | { type: "agreed" }
   | { type: "check-again" }
   | { type: "event"; event?: Progress }
   | { type: "exit"; verb: string; code: number | null | undefined }
@@ -306,6 +307,9 @@ export function next(s: State, ev: Action): State {
         buf: "",
         autoTried: false,
       });
+    // The operator goes on after the question about the open consoles.
+    case "agreed":
+      return Object.assign({}, s, { failure: null });
     case "auto-tried":
       return Object.assign({}, s, { autoTried: true });
     case "check-again":
@@ -328,6 +332,13 @@ export function next(s: State, ev: Action): State {
   }
 }
 
+// `s` after one chunk of raw output of a `host.*` verb.
+export function fedState(s: State, chunk: string | null | undefined): State {
+  const { rest, events } = feed(s.buf, chunk);
+  const fed: State = Object.assign({}, s, { buf: rest });
+  return events.reduce((state, event) => next(state, { type: "event", event }), fed);
+}
+
 // `ralphy host add` cannot go on while this check stands. The same rule as
 // the CLI's `HostCheck::is_blocking`.
 function blocks(c: Check): boolean {
@@ -336,10 +347,17 @@ function blocks(c: Check): boolean {
   return false;
 }
 
+// The command stopped before any change, because the restart of the host closes
+// the consoles open there. The next click is the agreement.
+export function asksToClose(failure: Failure | null): boolean {
+  return failure?.kind === "closes_consoles";
+}
+
 // Add host is possible once the checks ran, Ralphy is ready on the host, and
 // the daemon has a name or gets one.
 export function ready(s: State): boolean {
-  if (s.checks.length === 0 || s.failure) return false;
+  if (s.checks.length === 0) return false;
+  if (s.failure && !asksToClose(s.failure)) return false;
   return !s.checks.some(blocks);
 }
 

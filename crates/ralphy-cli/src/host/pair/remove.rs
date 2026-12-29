@@ -8,6 +8,8 @@ use ralphy_daemon::peer::key::{current_public_line, key_body, replacement};
 use ralphy_daemon::peer::tunnel::by_name_options;
 use ralphy_daemon::peer::{remove_descriptor, PeerDescriptor};
 
+use super::super::checks::classify_describe;
+use super::super::consent::Consoles;
 use super::super::report::Report;
 use super::super::shell::{render, HostOp};
 use super::super::ssh::{classify, ssh_error, HostOutput, HostShell, SshFailure};
@@ -103,6 +105,8 @@ pub(crate) fn remove(
 
     // Rotate before the key line goes: the peer key may be what signs in.
     if rotate_token {
+        let ralphy = classify_describe(&s.run(&HostOp::Describe { with_token: false }, b"")?)?;
+        out.agree_to_restart(name, Consoles::of(&ralphy))?;
         s.run_ok(&HostOp::RotateToken, b"")?;
         s.run_ok(&HostOp::Restart, b"")?;
         out.note(&format!(

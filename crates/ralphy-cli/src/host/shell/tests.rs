@@ -187,7 +187,7 @@ fn render_the_installed_binary_never_falls_back_to_path() {
             &HostOp::Installed(InstalledOp::Restart)
         )
         .unwrap(),
-        r#"sh -lc '"$HOME/.ralphy/bin/ralphy" daemon restart'"#
+        r#"sh -lc '"$HOME/.ralphy/bin/ralphy" daemon restart --yes'"#
     );
     assert_eq!(
         render(

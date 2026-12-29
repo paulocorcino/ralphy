@@ -184,6 +184,7 @@ fn host() -> PeerDescriptor {
         require_token: true,
         autostart: true,
         running: true,
+        open_consoles: Some(0),
         socket: None,
         token: Some("host-tok".to_owned()),
     };

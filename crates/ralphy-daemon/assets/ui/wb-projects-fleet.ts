@@ -18,25 +18,34 @@ import type { ApiResponse, FleetReply, FleetRepoRow } from "./wb-api.ts";
 import type { FleetThis } from "./wb-fleet.ts";
 import type { FleetPeer, ReadState } from "./wb-shell-types.d.ts";
 
+/** What `host.install` and `host.add` get from the sidebar. */
+type UpdatePayload = {
+  destination: string;
+  name: string;
+  identity?: string;
+  close_consoles?: true;
+};
+
+function otherFailure(message: string): WBHosts.Failure {
+  return { kind: "other", message };
+}
+
 // Run one `host` verb to its end. Resolves to null when it succeeded, else to
-// the sentence that says why it failed: the CLI's own failure line when it
-// printed one.
-export function runHostVerb(verb: string, payload: Record<string, string>): Promise<string | null> {
+// why it failed: the CLI's own failure line when it printed one.
+export function runHostVerb(verb: string, payload: UpdatePayload): Promise<WBHosts.Failure | null> {
   return new Promise((resolve) => {
     let s = WBHosts.initial();
     window.WBDaemon.spawn(verb, payload, (st) => {
       if (st.status === "output") {
-        const fed = WBHosts.feed(s.buf, st.chunk);
-        s = Object.assign({}, s, { buf: fed.rest });
-        for (const event of fed.events) s = WBHosts.next(s, { type: "event", event });
+        s = WBHosts.fedState(s, st.chunk);
       } else if (st.status === "exited") {
         resolve(
           st.code === 0
             ? null
-            : (s.failure?.message ?? "") || `The command ended with code ${st.code}.`,
+            : (s.failure ?? otherFailure(`The command ended with code ${st.code}.`)),
         );
       } else if (st.status !== "spawned") {
-        resolve(WBFail.failed(st, "The daemon did not start the command."));
+        resolve(otherFailure(WBFail.failed(st, "The daemon did not start the command.")));
       }
     });
   });
@@ -141,6 +150,30 @@ type UpdateStore = {
   loadRepos(): Promise<void>;
 };
 
+// Run `verb`, and ask when the host has consoles that its restart closes. The
+// agreement stays in `payload` for the next verb.
+async function runAfterAsking(verb: string, payload: UpdatePayload, messages: Messages) {
+  const failure = await runHostVerb(verb, payload);
+  if (failure === null || !WBHosts.asksToClose(failure)) return failure;
+  const agreed = await messages.askConfirm({
+    title: "Close the consoles",
+    message: failure.message + ".",
+    confirmLabel: "Continue",
+    danger: true,
+  });
+  if (!agreed) return failure;
+  payload.close_consoles = true;
+  return runHostVerb(verb, payload);
+}
+
+// Say why the update of `name` failed. After a "no" the question itself said it.
+function sayFailure(messages: Messages, name: string, failure: WBHosts.Failure): false {
+  if (!WBHosts.asksToClose(failure)) {
+    messages.flash(`Could not update Ralphy on ${name}. ${failure.message}`);
+  }
+  return false;
+}
+
 // Install this computer's Ralphy on an SSH host that speaks another
 // protocol, then add it again. The click is the operator's permission to
 // install on the host (ADR-0067).
@@ -151,16 +184,13 @@ export async function updatePeer(store: UpdateStore, messages: Messages, daemonI
   store.updating[daemonId] = true;
   try {
     const identity = peer.identity_file ?? "";
-    const payload: Record<string, string> =
+    const payload: UpdatePayload =
       identity === ""
         ? { destination, name: peer.name }
         : { destination, name: peer.name, identity };
     for (const verb of ["host.install", "host.add"]) {
-      const failure = await runHostVerb(verb, payload);
-      if (failure !== null) {
-        messages.flash(`Could not update Ralphy on ${peer.name}. ${failure}`);
-        return false;
-      }
+      const failure = await runAfterAsking(verb, payload, messages);
+      if (failure !== null) return sayFailure(messages, peer.name, failure);
     }
     // `loadRepos`, not `loadFleet`: the latter CONCATENATES peer rows.
     await store.loadRepos();

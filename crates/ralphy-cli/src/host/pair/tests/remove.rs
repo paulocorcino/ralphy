@@ -23,6 +23,7 @@ fn linux_keys_host() -> FakeHost {
         .answer("uname -s", out(0, "Linux\n", ""))
         .answer("cat >", out(0, "", ""))
         .answer("cat .ssh/authorized_keys", out(0, KEYS, ""))
+        .answer("describe", out(0, &json(&description("linux")), ""))
         .answer("rotate-token", out(0, "access token: changed\n", ""))
         .answer("daemon restart", out(0, "", ""))
 }
@@ -80,6 +81,26 @@ fn remove_rotate_token_rotates_then_restarts() {
     let printed = String::from_utf8(printed.into_inner()).unwrap();
     assert!(printed.contains("now disconnected"), "{printed}");
     assert!(!descriptor_file(store.path()).exists());
+}
+
+#[test]
+fn the_token_stays_while_nobody_agreed_to_close_the_consoles() {
+    let (store, host) = paired_store();
+    let mut busy = description("linux");
+    busy.open_consoles = Some(1);
+    let mut fake = FakeHost::before_doctor().answer("describe", out(0, &json(&busy), ""));
+    fake.answers.append(&mut linux_keys_host().answers);
+    let mut report = Report::json(Vec::new());
+    let err = remove(&mut fake, store.path(), &host, true, &mut report).unwrap_err();
+    report.failed(&err).unwrap();
+    let printed = String::from_utf8(report.into_inner()).unwrap();
+    assert!(printed.contains(r#""kind":"closes_consoles""#), "{printed}");
+    assert!(
+        !printed.contains("--yes"),
+        "the ADE has a button: {printed}"
+    );
+    assert!(fake.index_of("rotate-token").is_none());
+    assert!(descriptor_file(store.path()).exists());
 }
 
 #[test]

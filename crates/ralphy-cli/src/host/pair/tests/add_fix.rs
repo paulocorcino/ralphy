@@ -41,6 +41,19 @@ fn a_fix_that_needs_a_restart_restarts_a_daemon_that_has_a_socket() {
 }
 
 #[test]
+fn no_fix_runs_while_nobody_agreed_to_close_the_consoles() {
+    let store = tempfile::tempdir().unwrap();
+    let mut fake = host_with_socket_and(|d| {
+        d.require_token = false;
+        d.open_consoles = Some(2);
+    });
+    let err = run_add(&mut fake, store.path()).unwrap_err().to_string();
+    assert!(err.contains("2 consoles are open on svrapp"), "{err}");
+    assert!(fake.index_of("require-token on").is_none());
+    assert!(fake.index_of("daemon restart").is_none());
+}
+
+#[test]
 fn a_failing_fix_names_the_host_and_writes_no_descriptor() {
     let store = tempfile::tempdir().unwrap();
     let mut fake = FakeHost::before_doctor().answer(

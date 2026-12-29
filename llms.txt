@@ -200,6 +200,8 @@ ralphy update --check
 - `ralphy tray install`, `ralphy tray uninstall`: its menu entry and its start at login, or not.
 - `ralphy host check`, `ralphy host add`: add another computer that the ADE reaches over SSH.
 - `ralphy host install`, `ralphy host remove`: install Ralphy on that computer, or forget it.
+  A step that restarts its daemon closes the consoles open there, so it asks first; with no
+  terminal it changes nothing unless you pass `--yes`.
 - `ralphy host aliases`, `ralphy host key`, `ralphy host trust`: SSH names, host keys.
 - `ralphy console list`, `ralphy console show`, `ralphy console processes`: consoles, memory.
 - `ralphy console deactivate`, `ralphy console continue`: end a console, or start it again.

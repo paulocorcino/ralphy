@@ -15,6 +15,7 @@ use ralphy_daemon::{auth, identity};
 
 mod aliases;
 mod checks;
+mod consent;
 mod install;
 mod known;
 mod pair;
@@ -24,6 +25,7 @@ mod report;
 mod shell;
 mod ssh;
 
+use consent::Consent;
 use password::Password;
 use report::Report;
 
@@ -47,6 +49,10 @@ pub(crate) enum HostCommand {
         /// the host, and is never stored.
         #[arg(long)]
         password_stdin: bool,
+        /// Do not ask before the daemon on the host restarts, which closes the
+        /// consoles open there.
+        #[arg(long)]
+        yes: bool,
         /// Print progress as one JSON object per line.
         #[arg(long, hide = true)]
         json: bool,
@@ -88,6 +94,10 @@ pub(crate) enum HostCommand {
         /// the host, and is never stored.
         #[arg(long)]
         password_stdin: bool,
+        /// Do not ask before the daemon on the host restarts, which closes the
+        /// consoles open there.
+        #[arg(long)]
+        yes: bool,
         /// Print progress as one JSON object per line.
         #[arg(long, hide = true)]
         json: bool,
@@ -101,6 +111,10 @@ pub(crate) enum HostCommand {
         /// to the host is disconnected.
         #[arg(long)]
         rotate_token: bool,
+        /// Do not ask before the daemon on the host restarts, which closes the
+        /// consoles open there.
+        #[arg(long)]
+        yes: bool,
         /// Print progress as one JSON object per line.
         #[arg(long, hide = true)]
         json: bool,
@@ -160,7 +174,8 @@ fn run_flow(cmd: &HostCommand) -> Result<()> {
             identity,
             password_stdin,
             json,
-        } => paired(*json, |local, out| {
+            yes,
+        } => asking(*json, *yes, |local, out| {
             let mut shell = ssh::Ssh::new(destination)?.with_password(password(*password_stdin)?);
             let keygen = peer_keygen(shell.program(), local);
             let descriptor = pair::add(
@@ -203,7 +218,8 @@ fn run_flow(cmd: &HostCommand) -> Result<()> {
             identity,
             password_stdin,
             json,
-        } => paired(*json, |local, out| {
+            yes,
+        } => asking(*json, *yes, |local, out| {
             let mut shell = ssh::Ssh::new(destination)?.with_password(password(*password_stdin)?);
             let keygen = peer_keygen(shell.program(), local);
             install::install(
@@ -222,7 +238,8 @@ fn run_flow(cmd: &HostCommand) -> Result<()> {
             name,
             rotate_token,
             json,
-        } => remove(name, *rotate_token, *json),
+            yes,
+        } => remove(name, *rotate_token, (*json, *yes)),
         HostCommand::ReplaceKey {
             only_continue,
             json,
@@ -251,8 +268,8 @@ fn run_flow(cmd: &HostCommand) -> Result<()> {
     }
 }
 
-fn remove(name: &str, rotate_token: bool, json: bool) -> Result<()> {
-    paired(json, |local, out| {
+fn remove(name: &str, rotate_token: bool, (json, yes): (bool, bool)) -> Result<()> {
+    asking(json, yes, |local, out| {
         let host = pair::find_host(local.store, name)?;
         let destination = host
             .tunnel
@@ -280,11 +297,29 @@ fn refresh_token(id: &str, json: bool) -> Result<()> {
     })
 }
 
+/// [`run_paired`] for a flow that restarts no daemon.
+fn paired(
+    json: bool,
+    flow: impl FnOnce(&pair::Local<'_>, &mut Report<std::io::Stdout>) -> Result<()>,
+) -> Result<()> {
+    run_paired(json, Consent::Nobody, flow)
+}
+
+/// [`run_paired`] for a flow that can restart the daemon of the host, with its `--yes`.
+fn asking(
+    json: bool,
+    yes: bool,
+    flow: impl FnOnce(&pair::Local<'_>, &mut Report<std::io::Stdout>) -> Result<()>,
+) -> Result<()> {
+    run_paired(json, Consent::of(yes, json), flow)
+}
+
 /// Run a flow that signs in to a host, with this computer's identity and a
 /// report in the mode asked for. In JSON mode a failure is also the last
 /// line on stdout; the exit code stays non-zero.
-fn paired(
+fn run_paired(
     json: bool,
+    consent: Consent,
     flow: impl FnOnce(&pair::Local<'_>, &mut Report<std::io::Stdout>) -> Result<()>,
 ) -> Result<()> {
     let store = auth::store_dir()?;
@@ -305,7 +340,8 @@ fn paired(
         Report::json(stdout)
     } else {
         Report::text(stdout)
-    };
+    }
+    .with_consent(consent);
     let result = flow(&local, &mut out);
     if let Err(e) = &result {
         if let Err(w) = out.failed(e) {

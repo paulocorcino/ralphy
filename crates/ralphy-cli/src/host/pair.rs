@@ -17,6 +17,7 @@ use super::checks::{
     classify_describe, evaluate, local_name_check, local_name_configured, local_name_untested,
     parse_doctor, parse_facts, with_doctor, CheckStatus, HostCheck, HostFacts, RalphyOnHost,
 };
+use super::consent::Consoles;
 use super::install::{offer_for, old_version, Offer};
 use super::report::Report;
 use super::shell::{render, HostOp, HostOs};
@@ -244,8 +245,12 @@ pub(crate) fn add(
     let (checks, ralphy, facts, local_name, offer) = survey(&mut s, local, wanted_name)?;
     out.checks(dest, os, &checks, offer.as_ref())?;
     refuse_unpairable(local, dest, &ralphy, &checks)?;
-    let fix_needs_restart = apply_fixes(&mut s, &checks, facts.user.as_deref(), out)?;
-    if needs_restart(&ralphy, os) || fix_needs_restart {
+    let restarts = needs_restart(&ralphy, os) || checks.iter().any(is_fixed_by_a_restart);
+    if restarts {
+        out.agree_to_restart(dest, Consoles::of(&ralphy))?;
+    }
+    apply_fixes(&mut s, &checks, facts.user.as_deref(), out)?;
+    if restarts {
         s.run_ok(&HostOp::Restart, b"")?;
         out.note(&format!("Restarted the daemon on {dest}."))?;
     }
@@ -307,16 +312,22 @@ fn needs_restart(ralphy: &RalphyOnHost, os: HostOs) -> bool {
     !matches!(ralphy, RalphyOnHost::Described(d) if !restart_needed(d))
 }
 
-/// Run every fix of `checks`, in order. Returns whether a fix needs the
-/// daemon to restart. A linger fix that fails is not fatal: the report names
+/// Whether the fix of `check` takes effect only when the daemon starts again.
+fn is_fixed_by_a_restart(check: &HostCheck) -> bool {
+    matches!(
+        check.status,
+        CheckStatus::Fix(HostOp::RequireTokenOn | HostOp::SetName { .. })
+    )
+}
+
+/// Run every fix of `checks`, in order. A linger fix that fails is not fatal: the report names
 /// the command to run with `sudo`.
 fn apply_fixes<S: HostShell>(
     s: &mut Session<'_, S>,
     checks: &[HostCheck],
     user: Option<&str>,
     out: &mut Report<impl Write>,
-) -> Result<bool> {
-    let mut restart = false;
+) -> Result<()> {
     for check in checks {
         let CheckStatus::Fix(op) = &check.status else {
             continue;
@@ -335,11 +346,8 @@ fn apply_fixes<S: HostShell>(
             );
         }
         out.fixed(check, &render(Some(s.os), op)?)?;
-        if matches!(op, HostOp::RequireTokenOn | HostOp::SetName { .. }) {
-            restart = true;
-        }
     }
-    Ok(restart)
+    Ok(())
 }
 
 /// `ralphy host check`: the same checks as `add`, printed. Changes nothing on

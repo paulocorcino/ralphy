@@ -43,6 +43,7 @@ fn the_debug_text_of_a_peer_has_no_token() {
         require_token: true,
         autostart: false,
         running: true,
+        open_consoles: Some(0),
         socket: None,
         token: Some(host.token.clone()),
     };

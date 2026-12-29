@@ -226,3 +226,12 @@ fn a_bad_identity_is_reported_before_a_bad_name() {
         Err(ArgvError::BadParam("identity"))
     );
 }
+
+#[test]
+fn only_a_verb_that_can_restart_the_host_gets_the_agreement() {
+    let agreed = json!({"destination": "svrapp", "host": "vps", "close_consoles": true});
+    for verb in [Verb::HostAdd, Verb::HostInstall, Verb::HostRemove] {
+        assert_eq!(argv(verb, &agreed).last().unwrap(), "--yes", "{verb:?}");
+    }
+    assert!(!argv(Verb::HostCheck, &agreed).contains(&"--yes".to_owned()));
+}

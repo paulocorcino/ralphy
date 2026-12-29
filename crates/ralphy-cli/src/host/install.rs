@@ -14,6 +14,7 @@ use sha2::{Digest, Sha256};
 use super::checks::{
     classify_describe, parse_facts, CheckId, CheckStatus, HostCheck, HostFacts, RalphyOnHost,
 };
+use super::consent::Consoles;
 use super::pair::{connect, Destination, Local, Session};
 use super::report::Report;
 use super::shell::{installed_folder, HostOp, HostOs, InstalledOp};
@@ -317,6 +318,7 @@ pub(crate) fn install(
     let on_host = old_version(&mut s, &ralphy, local)?;
     let offer = offer(&facts, on_host.as_deref(), local).map_err(|why| anyhow!(why))?;
 
+    out.agree_to_restart(dest, Consoles::of(&ralphy))?;
     send_binary(&mut s, fetch, &offer, out)?;
     move_daemon(&mut s, local, out)?;
     if matches!(ralphy, RalphyOnHost::Old { .. }) {
