@@ -438,6 +438,39 @@ test("the checkout chip and the change count follow the open project", () => {
   assert.equal(changes.changesCountText(), 4);
 });
 
+// Lets the promises that are ready run; `setImmediate` is not mocked below.
+function settle() {
+  return new Promise((done) => {
+    setImmediate(done);
+  });
+}
+
+test("the Refresh button turns until both reads end, for one full turn at least", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { changes } = page();
+  const reads = [];
+  const { promise: syncRead, resolve: endSync } = Promise.withResolvers();
+  changes.loadChanges = (ref) => (reads.push(`changes:${ref}`), Promise.resolve());
+  changes.loadSync = (ref) => (reads.push(`sync:${ref}`), syncRead);
+  const first = changes.refreshNow("o/r");
+  assert.equal(changes.refreshing, true);
+  await changes.refreshNow("o/r");
+  assert.deepEqual(reads, ["changes:o/r", "sync:o/r"], "a second click starts no second read");
+  t.mock.timers.tick(800);
+  await settle();
+  assert.equal(changes.refreshing, true, "the branch read is still out");
+  endSync();
+  await first;
+  assert.equal(changes.refreshing, false);
+  changes.loadSync = () => Promise.resolve();
+  const quick = changes.refreshNow("o/r");
+  await settle();
+  assert.equal(changes.refreshing, true, "a quick read still shows a full turn");
+  t.mock.timers.tick(800);
+  await quick;
+  assert.equal(changes.refreshing, false);
+});
+
 // A touch screen shows no `title`: why the acts wait is a line on screen.
 test("holdText says why the acts wait, and is empty when nothing waits", async () => {
   const { shell, changes } = observedPage([CHANGES_OK]);

@@ -23,7 +23,9 @@
           <button
             class="head-act"
             :disabled="!$store.projects.openSlug"
-            @click="readChanges($store.projects.openSlug)"
+            :class="{ spinning: refreshing }"
+            :aria-busy="refreshing"
+            @click="refreshNow($store.projects.openSlug)"
             title="Refresh changes"
             aria-label="Refresh changes"
           >
