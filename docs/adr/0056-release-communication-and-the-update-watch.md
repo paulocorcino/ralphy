@@ -364,9 +364,10 @@ own binary and its own button.
 
 *Amended 2026-12-29:* **Update all** in the Hosts dialog updates this computer
 first, through this same hand-over, and then the hosts reached over SSH. The new
-daemon continues the job (ADR-0067, amendment of 2026-12-29, V8 and V9). When
+daemon continues the job (ADR-0067, amendment of 2026-12-29, V10 and V11). When
 this daemon cannot update from the ADE, for example under systemd, Update all
-covers the hosts only.
+covers the hosts only. The rollback above gets one limit: the old binary does
+not come back over a store that it cannot read (V9 of the same amendment).
 
 **Under systemd the button is not offered.** When a service's main process
 exits, systemd ends every process left in the unit's cgroup (the default

@@ -1083,7 +1083,8 @@ The Hosts dialog does not show which Ralphy a host runs, and nothing in it
 updates a paired host. `ralphy host install` stops with "Nothing was installed"
 when the host speaks the same peer protocol, so a host can stay many releases
 behind: on 2026-12-29 a macOS host ran a build of 2026-12-20 with protocol 7,
-the same as this computer. This amendment changes H3, D3 and D5.
+the same as this computer. This amendment changes H3, D1, D3 and D5. "This
+computer" is the one whose daemon serves the ADE.
 
 **V1. The version comes from the host's daemon.** The daemon reads
 `GET /api/about` of the peer when the peer connects. Every host already answers
@@ -1095,7 +1096,7 @@ version it read, so the row of a host that is not connected still shows it.
 that can be updated has an **Update** button in its row. The button is the only
 sign: there is no badge, no "update available" text and no notification.
 
-| The host's version, against the version this computer would send (D1) | The row |
+| The host's version, against the version of V5 | The row |
 | --- | --- |
 | Older | The version and **Update** |
 | The same, or newer | The version |
@@ -1103,84 +1104,179 @@ sign: there is no badge, no "update available" text and no notification.
 
 A target with no release archive (D6) has no button.
 
-**V3. The bytes always come from this computer.** D1, D4 and D7 stand, for a
-host with internet access and for one without it. The host never downloads
-Ralphy, so the daemon does not need to know whether a host has internet access.
-When this computer cannot read the release and has no copy of the archive, the
-update fails with that reason and nothing on the host changes. A WSL peer is not
-in this dialog (H1): it keeps its own update (ADR-0056 §11).
+**V3. The host answers facts, and this computer decides.** Two computers that
+both decide can disagree. The host never starts an update by itself. An update
+has six phases, and a phase starts only when the one before it ended well:
 
-**V4. An update is an explicit act.** `ralphy host install <destination>
---update` replaces a Ralphy of the same peer protocol. Without the option,
-`host install` keeps its rule, because the add flow uses it to make a host
-ready to connect. An older version is never installed: D3 compared the peer
-protocol only, and `--update` compares the version too. The confirmation of the
-ADE is the permission of D5.
+1. **Check.** The host answers the checklist of V4. Nothing on the host changes.
+2. **Decide.** This computer picks the version (V5) and the source (V6), and the
+   operator confirms (V7).
+3. **Prepare.** The new binary is written next to the old one as `ralphy.part`.
+   Its hash must match, and it must run on the host: it prints its version. Then
+   it answers the checklist itself, so a host with an old Ralphy gives the
+   complete answers too.
+4. **Switch.** The host answers the checklist again, because work can start
+   while the binary travels. When there is more work than the operator
+   confirmed, the update stops and says so. Else the binary is replaced and the
+   daemon restarts.
+5. **Confirm.** The new daemon answers on the host, and this computer reads the
+   expected version through the peer tunnel.
+6. **Return.** When the new daemon does not answer, the host goes back to the
+   old binary (V8).
 
-**V5. The restart does not stop at a question.** `daemon restart` refuses to
-end open consoles when it has no terminal and no `--yes`, and `host install`
-gives it neither. A host with an open console then has the new binary and still
-runs the old daemon. So the ADE asks first, and the `--update` flow restarts
-with `--yes`. The confirmation names the host and how many consoles and runs it
-has now. The restart ends the consoles; an agent console continues by the rules
-of ADR-0083 when the versions on the host support it. Under systemd it also ends
-a run, because systemd ends every process of the unit. The confirmation asks
-for no TOTP code (ADR-0056 §11, amended 2026-12-29).
+**V4. The checklist.** Each check blocks the update, asks the operator, informs,
+or only picks the source.
 
-**V6. Done means that the new daemon answers.** After the restart, the host
-must answer with the version that was sent. When it does not answer in 60
-seconds, the flow puts `ralphy.old` back, restarts the daemon and reports the
-failure. A host whose SSH connection is lost in that time is reported as "not
-confirmed", and the daemon reads its version when it connects again.
+| The question to the host | When the answer is bad |
+| --- | --- |
+| Which version, system and processor? | Blocks when there is no build for it |
+| Is the host newer than this computer? | Blocks, and says to update this computer |
+| Can the user write to `~/.ralphy/bin`, and is there space for the new binary, the old one and the archive? | Blocks |
+| Is another update in progress on the host? | Blocks |
+| Do the consoles or the runs of the host have work now? | Asks |
+| Is a person using the ADE of the host, or did an input reach it in the last 5 minutes? | Asks, with the time of the last input |
+| Can the old version read the store after the new one wrote to it? | Asks (V9) |
+| Does the daemon run from another binary than the one to replace? | Informs: D3 sets the old one aside |
+| Does the daemon start again after a reboot? | Informs |
+| Does the host reach the release on GitHub? | Picks the source (V6) |
 
-**V7. The daemon owns the work, not the page.** An update is a job of the
-daemon that serves the ADE. The job keeps its list, the state of each host and
+A check that got no answer is "not known", never "good". A "not known" on a line
+that blocks also blocks; on any other line the operator reads it in the
+confirmation. The host learns that it is newer from the version that this
+computer sends with the question.
+
+**V5. The version is the one of this computer.** Only the same version is sure
+to connect (D1). A development build has no release archive: a host with the same
+target receives this binary, and another host the latest release, as D1 says.
+When a newer release exists, this computer is updated first. An older version is
+never installed: D3 compared the peer protocol only, and an update compares the
+version too.
+
+**V6. The source is picked, not asked.** The first one that applies is used, and
+the job shows which one:
+
+1. **This computer sends its own binary**, when the host has the same target.
+2. **The host downloads the release**, when it reaches GitHub. This computer
+   names the exact tag and gives the SHA-256 that the file must have, so the
+   host decides nothing. This saves the upload of about 20 MB for each host.
+3. **This computer downloads the archive, checks it and sends the binary** (D4,
+   D7), when the host has no internet access or source 2 failed.
+
+Sources 1 and 3 are built first, because they reach every host that has a
+published build. Source 2 comes after them. When no source works, the update
+ends with the reason and nothing on the host changes. A WSL peer is not in this
+dialog (H1): it keeps its own update (ADR-0056 §11).
+
+**V7. An update is an explicit act.** `ralphy host update <destination>` runs
+the six phases. `ralphy host install` keeps its rule, because the add flow uses
+it to make a host ready to connect. The confirmation of the ADE is the
+permission of D5. It names the host, the two versions, what V4 asks and informs,
+and how many consoles and runs the restart ends. An agent console continues by
+the rules of ADR-0083 when the versions on the host support it. Under systemd
+the restart also ends a run, because systemd ends every process of the unit. The
+confirmation asks for no TOTP code (ADR-0056 §11, amended 2026-12-29).
+
+After the confirmation, the restart does not stop at a question. Today
+`daemon restart` refuses to end open consoles when it has no terminal and no
+`--yes`, and `host install` gives it neither: a host with an open console then
+has the new binary and still runs the old daemon. Phase 4 has already asked, so
+it passes `--yes`.
+
+**V8. The host switches and returns by itself.** From the start of phase 4, the
+work is done by a process on the host that does not depend on the SSH session,
+as the hand-over of ADR-0056 §11 does on this computer. When the new daemon does
+not answer in 60 seconds, that process puts `ralphy.old` back and starts it. So
+a network that fails in the middle never leaves the host without a daemon. The
+process writes its result in the store of the host. This computer reads it when
+it connects again, and until then the row says "not confirmed".
+
+**V9. A return is safe only when the old version can read the store.** A new
+version can write data that an older one cannot read. This is a real case: an
+older Ralphy cannot read a sealed secret (ADR-0109), and going back means
+signing in and pairing again. So:
+
+- Each build has a **store level**, a number that is raised when a change makes
+  the store unreadable for older builds. The daemon records the level in the
+  store before its first write of that kind. A build or a store with no level
+  counts as 0, and the first level is for the sealed secrets.
+- When the new build has a higher level than the old one, the confirmation says
+  that there is no safe way back, and the operator confirms that line apart. The
+  host is not in Update all.
+- The return of V8 reads the level that the store has at that moment. When the
+  new daemon failed before it raised the level, the return is still safe and is
+  done. After it, the old binary is not put back: the host keeps the new one,
+  and the failure says what to do.
+
+The hand-over of ADR-0056 §11 follows the same rule for this computer.
+
+**V10. The daemon owns the work, not the page.** An update is a job of the
+daemon that serves the ADE. The job keeps its list, the phase of each host and
 the reason of each failure in the store. The page only shows it: the operator
-can close the page and open it on another device, and sees the same job. One
-job runs at a time.
+can close the page and open it on another device, and sees the same job. One job
+runs at a time. The child that updates a host is not killed with the daemon.
+After a start, the daemon waits until the recorded child has ended and reads the
+result of that host (V8). It starts an update again only when phase 4 had not
+started. This is not an unattended update: the operator asked for each computer
+on the list.
 
-**V8. Update all has one order.** The dialog offers **Update all** when more
+**V11. Update all has one order.** The dialog offers **Update all** when more
 than one computer can be updated, and this computer counts as one. The
-confirmation lists them with their consoles and runs. Then:
+confirmation lists them. Then:
 
 1. **This computer first**, when it is behind and can update from the ADE
    (ADR-0056 §11). A host receives the version of this computer, so the other
    order would give every host the old version. The new daemon reads the job
    from the store and continues it. When the update rolled back, the job stops
    there and no host changes.
-2. **Then one host at a time.** The next host starts only after V6 ended for the
-   one before it. A failure is recorded and the job goes on with the next host.
-3. **A host that is not reachable is skipped**, with the reason. The job does
-   not wait for it and does not update it later: the operator selects Update
-   again. A host whose version cannot be compared (V2) is not in Update all.
+2. **Then one host at a time.** The next host starts only after phase 5 or 6
+   ended for the one before it. A failure is recorded, and the job goes on.
+3. **A host is skipped, with the reason**, when it is not reachable, when V4
+   blocks it, when its consoles or runs have work or a person is using it, when
+   it has no safe way back, or when its version cannot be compared. The job does
+   not update it later: the operator selects Update on its row.
 
-The operator can stop the job. It then ends after the host in progress, because
-an update stopped half-way could leave the host without a daemon.
+The operator can stop the job. It then ends after the host in progress.
 
-**V9. A job survives a restart of the daemon.** The child that updates a host
-is not killed with the daemon. After a start, the daemon waits until the
-recorded child has ended, reads the version of that host, and starts its update
-once more only when the version is still the old one. Then the job goes on. This
-is not an unattended update: the operator asked for each computer on the list.
-
-**V10. The update finds a host by its name too.** A7 says that every `ssh` to a
+**V12. The update finds a host by its name too.** A7 says that every `ssh` to a
 host uses the two addresses. `host check` and `host install` try the saved
 address only: on 2026-12-29 `host check` failed with a timeout for a host whose
-tunnel was up by its local name. Both use the rule of A7.
+tunnel was up by its local name. They and `host update` use the rule of A7.
 
 **Rejected.**
 
-- *The host runs `ralphy update` itself.* It needs internet access on the host,
-  and it can install a version other than the one this computer runs.
-- *All hosts at the same time.* One bad release would stop every host
-  together.
-- *An update with no request from the operator.* ADR-0056 §9 stands.
+- *The host decides when and to what it updates.* It can take a version that
+  this computer cannot connect to.
+- *Update a host later, when nobody uses it.* The restart would come at a time
+  the operator did not choose. It can be added later as its own decision.
+- *All hosts at the same time.* One bad release would stop every host together.
+- *This computer undoes a failed update over SSH.* It needs the network at the
+  moment the network can be the problem.
+- *A copy of the store before the update, for a safe return.* A copy made before
+  the first sealing keeps the secrets in clear, which ADR-0109 rejects.
+- *A list where the operator picks the source.* The operator cannot know which
+  one works, and the checklist can.
+
+**Prior art**, read on 2026-12-29. Teleport's managed updates: the cluster
+decides, and the updater on each machine goes back to the last working version
+when the agent is not healthy
+(`https://goteleport.com/docs/reference/architecture/agent-update-management/`).
+VS Code Remote-SSH: the host downloads its server, or the local computer
+downloads it and copies it
+(`https://code.visualstudio.com/docs/remote/faq`).
 
 **Not measured yet.** The implementation must check these before it relies on
-them: that `/api/about` answers through the tunnel for a host with an older peer
-protocol; the return to `ralphy.old` on Windows, Linux and macOS; and whether 60
-seconds is enough for a slow host.
+them:
 
-**Compliance.** Not checked by code until the implementation adds its tests:
-an older version is never sent, Update all starts with this computer, and a job
-continues after a restart of the daemon. Reviewed in the PR.
+- `/api/about` through the tunnel, for a host with an older peer protocol.
+- A process on the host that outlives its SSH session: on Windows under
+  OpenSSH, on Linux when logind ends the processes of a session, and on macOS.
+- The return to `ralphy.old` on Windows, Linux and macOS.
+- Whether 60 seconds is enough for a slow host.
+- What an older Ralphy does with a store that has sealed secrets, beyond what
+  ADR-0109 says.
+
+**Compliance.** Not checked by code until the implementation adds its tests: an
+older version is never installed, a "not known" on a line that blocks also
+blocks, the old binary does not come back over a store of a higher level, Update
+all starts with this computer, and a job continues after a restart of the
+daemon. Reviewed in the PR.
