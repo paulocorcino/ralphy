@@ -1288,7 +1288,7 @@ computer.
 | The key line and the descriptor of this computer | Deleted | Deleted |
 | Ralphy and its autostart on the host | Stay | Removed |
 | Consoles and runs on the host | Go on | End |
-| Always on and the automatic start (ADR-0083) on the host | Go on | Nothing starts them |
+| Always on and the automatic start (ADR-0083) on the host | Go on | Off, also after a new install (U8) |
 | `~/.ralphy` on the host | Stays | Stays |
 | Projects, and the conversations that the agents keep | Stay | Stay |
 
@@ -1309,7 +1309,8 @@ end. The remove question says that the agents continue.
 
 When step 2 or 3 fails, the host stays in the list, with the reason, and the
 operator can try again. A host that has no Ralphy any more passes step 2: a
-second try after a failure of step 4 must work.
+second try after a failure of step 4 must work. Step 1 looks for the binary,
+because the exit code of a missing program is not the same on each system.
 
 **U4. The operator reads what ends.** The first **Remove** with the checkbox
 selected reads the facts. When one of these is true, the question shows it, and
@@ -1351,6 +1352,20 @@ The buttons are **Cancel** and **Remove**. With the checkbox selected, the
 second is **Remove and uninstall**. The checkbox that changes the token is
 hidden then: a daemon that is gone has no token to change.
 
+**U8. A new install starts no agent by itself.** `~/.ralphy` stays and keeps the
+list of the consoles, so without this rule the agents of the old install start
+again when Ralphy is installed on the host again (measured, see below). The
+operator read that the uninstall closes all consoles. So this uninstall also
+turns off Always on and the automatic start for the consoles of the host, on its
+own desk and on the desks of other daemons. The conversations stay, and a
+console continues when a person opens it.
+
+The Ralphy of the host does this, because it owns those files: `host remove`
+asks for it with an option of `ralphy uninstall`. An older Ralphy does not know
+the option. Then the host uninstalls without it, and the result says that the
+agents can start again after a new install. A `ralphy uninstall` that a person
+types on the host does not change.
+
 **Rejected.**
 
 - *Remove always uninstalls.* One wrong press would end the work of another
@@ -1359,18 +1374,30 @@ hidden then: a daemon that is gone has no token to change.
 - *The host stops them after some days without that computer.* A holiday would
   stop the agents, and nobody would know why.
 
-**Not measured yet.** The implementation must check these before it relies on
-them, on Linux, macOS and Windows, with a scratch install:
+**Measured on 2026-12-30.** `ralphy uninstall` through SSH with no terminal, run
+by the binary in `~/.ralphy/bin`, with three stand-in agents running. Linux was
+a container; macOS and Windows were machines of GitHub Actions.
 
-- `ralphy uninstall` through SSH with no terminal, run by the binary that it
-  deletes.
-- On Windows, that the cleanup which deletes the binary after the program ends
-  still runs when the SSH session closes.
-- On Linux, that `systemctl --user` answers in that session.
-- What starts by itself when Ralphy is installed on that host again, because the
-  folder that stays also keeps the list of its consoles.
+| | Ubuntu 22.04 | macOS 26.7 | Windows Server 2025 |
+| --- | --- | --- | --- |
+| Time | 0.5 s | 0.3 s | 1.3 s |
+| Daemon, agents and binary after it | Gone | Gone | Gone |
+| Autostart after it | Gone | Gone | Not measured: none was registered |
+| `~/.ralphy` and the project | Stay | Stay | Stay |
+| A second uninstall | Exit code 127 | Exit code 127 | Exit code 1 |
+| After a new install | 3 of 3 agents started again, in the same conversation | The same | The same |
+
+- On Windows the running binary moves to the temp folder and is deleted when the
+  program ends. The end of the SSH session did not stop that.
+- On Linux `systemctl --user` answered in the SSH session of a user with linger.
+- The names of the autostart are fixed, so a scratch install is not safe for this
+  test: it removes the autostart of the real Ralphy of that account. Use a
+  container or a machine that nobody uses.
+
+**Not measured yet.** On Windows, that the uninstall through SSH removes the
+Startup shortcut.
 
 **Compliance.** Not checked by code until the implementation adds its tests: the
 checkbox is off when the question opens, a failed uninstall keeps the key line
-and the descriptor, a second try works on a host with no Ralphy, and `--purge`
-is never sent. Reviewed in the PR.
+and the descriptor, a second try works on a host with no Ralphy, no agent starts
+by itself after a new install, and `--purge` is never sent. Reviewed in the PR.
