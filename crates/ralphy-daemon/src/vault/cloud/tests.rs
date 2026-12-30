@@ -449,7 +449,7 @@ async fn a_failed_send_raises_a_request_until_a_good_send() {
     until("a request", || request_of(&id).is_some()).await;
     let request = request_of(&id).expect("a request");
     assert_eq!(request.kind, Kind::CloudSendFailed);
-    assert!(!request.dismissable);
+    assert!(request.dismissable);
     let detail = request.detail.unwrap_or_default();
     let folder = checkout
         .path()

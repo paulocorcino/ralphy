@@ -448,12 +448,12 @@ the other two levels, "Protected by the system" and "Tied to this computer",
 the section shows no line. Doctor shows the level at every level.
 
 A secret that does not open is a request of the attention list, kind
-`secret-closed` (kind text "A secret does not open"). Its row has no dot, no action and no
-Dismiss: it stays while the failure lasts. Its detail is the secret, the reason and the one
+`secret-closed` (kind text "A secret does not open"). Its row has no dot and no action. Its detail is the secret, the reason and the one
 action that replaces it.
 
-The second line of an attention row (`.attention-sub`) is cut at two lines, because a click opens
-the place that has the rest. A row with no action opens nothing, so it shows its whole text.
+The text below the name of an attention row (`.attention-sub`) is cut at two lines. A click opens
+the place that has the rest; on a row with no action, it shows the whole text (`.whole`). Each row
+has a "Clear" cross that is always visible, and "Clear all" (`.attention-head`) is above the rows.
 
 ### Sparkline
 

@@ -18,7 +18,7 @@ pub(crate) fn request(closed: &Closed) -> AttentionRequest {
         issue: None,
         since: closed.since().to_owned(),
         detail: Some(closed.text()),
-        dismissable: kind.dismissable(),
+        dismissable: true,
     }
 }
 

@@ -626,3 +626,30 @@ by `hook/failure/tests.rs` and `opencode-state-plugin.test.mjs`; F3 and F5 by th
 `agent_state/stopped.rs`; F4 by `wb-consoles-view-state.test.mjs`; F6 by
 `ralphy-proc-util/src/kimi/tests.rs`, `agent_state/kimi.rs` and
 `session/spec/kimi.rs`.
+
+## Amendment (2026-12-29): every request can be cleared
+
+D12 said that a live source cannot be dismissed. Since then the list got
+requests about vaults, the cloud, the machine and the secrets, and 11 of the
+17 kinds could not leave it. The operator (Paulo, 2026-12-29) read them as
+messages that do not go away, and asked for a list that can be cleared, as in
+any other product.
+
+- **Every request can be dismissed**, a `waiting` too. The button of a row is
+  "Clear", and "Clear all" dismisses each request of the list.
+- **A dismissal holds for one occurrence.** The line in the store also has the
+  `since` of the request. When the source ends and starts again, its request
+  has a new `since` and is listed again. A daemon that restarts finds a
+  problem of the machine, of a secret or of a send again, so its request is
+  listed again too. The kinds that could be dismissed before are not changed:
+  their dismissal is by id.
+- **Only the request ends.** The dot of a console that waits stays, a
+  `waiting` agent still blocks hibernation (D17), and a dismissed request is
+  not sent to Telegram (D14).
+- **A row has two lines of text at most**, and names the computer. A click on
+  a row with no other action shows the whole text.
+- **The list does not say that a peer did not answer.** The Projects panel
+  shows it. The last requests of that peer stay, and "Clear" on one of them
+  hides it on this page until the peer answers.
+- An older peer still refuses to dismiss a live request (409). Its row has no
+  button, because the peer sends `dismissable: false`.

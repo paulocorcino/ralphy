@@ -33,7 +33,7 @@ fn request(kind: Kind, id: &str, since: SystemTime) -> AttentionRequest {
         issue: None,
         since: rfc3339(since),
         detail: Some("permission: Bash".to_owned()),
-        dismissable: kind.dismissable(),
+        dismissable: true,
     }
 }
 

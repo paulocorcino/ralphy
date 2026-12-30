@@ -247,7 +247,7 @@ async fn a_full_vault_is_an_attention_item() {
     let canonical = std::fs::canonicalize(scene.path()).expect("the checkout resolves");
     assert_eq!(item.id, format!("vault:{}", keystore::vault_id(&canonical)));
     assert_eq!(item.detail.as_deref(), Some("grow.txt"));
-    assert!(!item.dismissable);
+    assert!(item.dismissable);
     assert_eq!(scene.versions("grow.txt"), [Vec::<u8>::new()]);
 }
 

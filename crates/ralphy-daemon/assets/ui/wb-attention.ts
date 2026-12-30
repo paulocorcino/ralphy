@@ -15,11 +15,11 @@
    `showConsoleWindow` (wb-console-place.ts); a run's row shows the run
    in the Runs panel (`workbench:run-select`, heard by wb-runs-panel.ts).
 
-   A request the daemon marks `dismissable` (an issue a finished run left for
-   the operator, a console that finished a turn it was marked for, a silent
-   console) has a
-   "Dismiss" button: `POST /api/attention/dismiss` hides it on every device,
-   and the daemon of a peer's request stores it. A console's `console-done`
+   Each request has a "Clear" button, and "Clear all" clears the list (D12,
+   amendment of 2026-12-29): `POST /api/attention/dismiss` hides it on every
+   device, and the daemon of a peer's request stores it. A request of a peer
+   that does not answer is cleared on this page until the peer answers. A
+   request of an older peer that is not `dismissable` has no button. A console's `console-done`
    request also ends when the operator opens that console: the focus moving
    into its window, or a click on its row, dismisses it. A click on the row
    of a `console-silent` request dismisses it too.
@@ -38,17 +38,9 @@
 import { component } from "./wb-alpine.ts";
 import { apiFetch } from "./wb-api.ts";
 import { sendWindow } from "./wb-events.ts";
-import { WBFleet } from "./wb-fleet.ts";
+import { WBFleet, textOr } from "./wb-fleet.ts";
 import { readAttention } from "./wb-read-share.ts";
-import { WBFail } from "./wb-fail.ts";
-import {
-  daemonOfRef,
-  foldPeerReads,
-  keepUnheard,
-  noPeerReads,
-  silentPeerLines,
-  unheardPeers,
-} from "./wb-peer-unanswered.ts";
+import { daemonOfRef, keepUnheard, unheardPeers } from "./wb-peer-unanswered.ts";
 import { WBNotify, canNotify } from "./wb-notify.ts";
 import { WBProject } from "./wb-project.ts";
 import { showConsoleWindow } from "./wb-console-place.ts";
@@ -113,7 +105,7 @@ export function actionTitle(kind: AttentionKind) {
     case "machine":
       return "Show the load of this machine";
     case "none":
-      return "";
+      return "Show the whole text";
     default: {
       const unknown: never = action;
       return unknown;
@@ -121,11 +113,18 @@ export function actionTitle(kind: AttentionKind) {
   }
 }
 
-function postDismiss(id: string) {
-  return apiFetch("POST /api/attention/dismiss", {
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ id }),
-  });
+/** Whether the daemon hid the request `id`, or no longer has it. */
+async function postDismiss(id: string) {
+  try {
+    const r = await apiFetch("POST /api/attention/dismiss", {
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id }),
+    });
+    return r.ok || r.status === 404;
+  } catch {
+    // The daemon did not answer: the caller says so, or keeps the row.
+    return false;
+  }
 }
 
 /** How long ago `since` (RFC 3339) was, at `now` (ms); "" when it is not a time. */
@@ -159,10 +158,11 @@ export function wbAttention() {
   return component([], {
     open: false,
     requests: [] as AttentionRequest[],
-    // The peers the last list did not hear from, and when each last answered:
-    // their requests are unknown, so the last ones stay.
+    // The peers the last list did not hear from: their requests are unknown,
+    // so the last ones stay.
     silent: [] as string[],
-    _reads: noPeerReads(),
+    // The request with no action whose whole text is shown.
+    whole: "",
     // The clock the ages are read at: set at each read, and each minute.
     now: Date.now(),
     _seq: 0,
@@ -200,14 +200,8 @@ export function wbAttention() {
     count() {
       return this.requests.length;
     },
-    // One line per peer that did not answer the last read.
-    silentLines() {
-      const { fleetPeers } = this.$store.projects;
-      const heard = { silent: this.silent, peers: fleetPeers, reads: this._reads };
-      return silentPeerLines(heard, "requests", WBFail.clock);
-    },
     nothingWaits() {
-      return this.requests.length === 0 && this.silent.length === 0;
+      return this.requests.length === 0;
     },
 
     // Reads close together can answer out of order: the newest owns the list.
@@ -220,9 +214,6 @@ export function wbAttention() {
         const reply = await r.json();
         if (seq !== this._seq) return;
         const unheard = unheardPeers(r);
-        const peers = this.$store.projects.fleetPeers.map((p) => p.daemon_id);
-        for (const q of reply.requests) peers.push(daemonOfRef(q.id));
-        this._reads = foldPeerReads(this._reads, peers, unheard, Date.now());
         this.silent = [...unheard];
         this.show(keepUnheard(reply.requests, this.requests, unheard, (q) => daemonOfRef(q.id)));
       } catch {
@@ -305,21 +296,38 @@ export function wbAttention() {
     },
 
     // The console's name when the daemon has one, else its project's name
-    // (a remoteless repo's slug is a hash key, not a name).
+    // (a remoteless repo's slug is a hash key, not a name), else the name of
+    // the computer.
     nameOf(request: AttentionRequest) {
       const projects = this.$store.projects;
       const session = sessionOf(request, projects.liveSessions);
       const name = session?.name ?? "";
       if (name !== "") return name;
       const project = projects.projects.find((p) => projects.repoRef(p) === request.repo);
-      return project ? WBProject.projectName(project) : WBFleet.refSlug(request.repo);
+      if (project) return WBProject.projectName(project);
+      return textOr(WBFleet.refSlug(request.repo), this.computerOf(request));
+    },
+    // The computer of `request`, in the words of the Projects panel.
+    computerOf(request: AttentionRequest) {
+      const { fleetPeers, fleetThis } = this.$store.projects;
+      const daemon = daemonOfRef(request.id);
+      if (daemon === "") return textOr(fleetThis?.environment, "This computer");
+      const peer = fleetPeers.find((p) => p.daemon_id === daemon);
+      return textOr(peer?.environment, textOr(peer?.name, "Another computer"));
+    },
+    // The computer, when there are two or more and the first line has another name.
+    placeOf(request: AttentionRequest) {
+      const computer = this.computerOf(request);
+      const shown = this.$store.projects.fleetPeers.length > 0 && this.nameOf(request) !== computer;
+      return shown ? computer : "";
     },
     kindOf(request: AttentionRequest) {
       return kindText(request.kind);
     },
-    /** The second line of a row: the vendor, the kind and the detail it has. */
+    /** The text below the name: the vendor, the kind, the computer and the detail. */
     subOf(request: AttentionRequest) {
-      const parts = [request.vendor, this.kindOf(request), request.detail ?? ""];
+      const place = this.placeOf(request);
+      const parts = [request.vendor, this.kindOf(request), place, request.detail ?? ""];
       return parts.filter((part) => part !== "").join(" · ");
     },
     ageOf(request: AttentionRequest) {
@@ -341,22 +349,34 @@ export function wbAttention() {
       if (action === "run") this.openRun(request);
       if (action === "vault") this.openVaultCheck(request);
       if (action === "machine") this.openMachine(request);
+      if (action === "none") this.whole = this.isWhole(request) ? "" : request.id;
     },
-    // Whether the row has "Dismiss": the daemon says which requests may be
-    // hidden, and a live one may not.
+    // Whether the row shows its whole text, not two lines of it.
+    isWhole(request: AttentionRequest) {
+      return this.whole === request.id;
+    },
     canDismiss(request: AttentionRequest) {
       return request.dismissable;
     },
+    canDismissAny() {
+      return this.requests.some((request) => request.dismissable);
+    },
 
-    // Hide `request` on every device, then read the list again. A refusal
-    // keeps the row and says so.
     async dismiss(request: AttentionRequest) {
-      try {
-        const r = await postDismiss(request.id);
-        if (!r.ok) this.$store.modals.flash("Could not dismiss the request.");
-      } catch {
-        this.$store.modals.flash("Could not dismiss the request: the daemon did not answer.");
-      }
+      await this.clear([request.id]);
+    },
+    async dismissAll() {
+      const rows = this.requests.filter((request) => request.dismissable);
+      await this.clear(rows.map((request) => request.id));
+    },
+    // Hide the requests `ids` on every device, then read the list again. A
+    // refusal keeps the row and says so.
+    async clear(ids: string[]) {
+      const silent = new Set(ids.filter((id) => this.silent.includes(daemonOfRef(id))));
+      if (silent.size > 0) this.show(this.requests.filter((r) => !silent.has(r.id)));
+      const asked = ids.filter((id) => !silent.has(id));
+      const sent = await Promise.all(asked.map((id) => postDismiss(id)));
+      if (sent.includes(false)) this.$store.modals.flash("Could not clear. Try again.");
       await this.read();
     },
 
@@ -378,13 +398,8 @@ export function wbAttention() {
     async finish(request: AttentionRequest) {
       if (this._dismissing.has(request.id)) return;
       this._dismissing.add(request.id);
-      try {
-        await postDismiss(request.id);
-      } catch {
-        // The daemon did not answer; the next read shows the row again.
-      } finally {
-        this._dismissing.delete(request.id);
-      }
+      await postDismiss(request.id);
+      this._dismissing.delete(request.id);
       await this.read();
     },
 

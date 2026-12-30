@@ -371,7 +371,7 @@ test("consoles.survey and its status: the reply says if the survey is on and whe
   }
 });
 
-test("api-attention machine requests: each kind keeps its id and cannot be dismissed", () => {
+test("api-attention machine requests: each kind keeps its id and can be dismissed", () => {
   const cases = [
     [fixture("api-attention--memory-short"), "memory-short", /^machine-memory$/u],
     [fixture("api-attention--disk-nearly-full"), "disk-nearly-full", /^machine-disk:.+$/u],
@@ -380,6 +380,6 @@ test("api-attention machine requests: each kind keeps its id and cannot be dismi
     const [request] = reply.requests;
     assert.equal(request.kind, kind);
     assert.match(request.id, id);
-    assert.equal(request.dismissable, false, kind);
+    assert.equal(request.dismissable, true, kind);
   }
 });

@@ -2,7 +2,7 @@
   "requests": [
     {
       "detail": "a change of the vault waits to be sent, and no daemon sends it",
-      "dismissable": false,
+      "dismissable": true,
       "id": "<id>",
       "kind": "cloud-no-sender",
       "repo": "owner/project",

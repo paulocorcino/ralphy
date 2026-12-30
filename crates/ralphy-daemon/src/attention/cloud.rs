@@ -74,7 +74,7 @@ pub(crate) fn request(send: &CloudSend) -> AttentionRequest {
         issue: None,
         since: send.problem.since.clone(),
         detail: Some(detail),
-        dismissable: kind.dismissable(),
+        dismissable: true,
     }
 }
 
@@ -93,6 +93,6 @@ fn only_here_request(send: &CloudSend) -> AttentionRequest {
         issue: None,
         since: send.problem.since.clone(),
         detail: send.checkout.clone(),
-        dismissable: kind.dismissable(),
+        dismissable: true,
     }
 }

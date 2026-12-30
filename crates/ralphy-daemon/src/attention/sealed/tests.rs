@@ -36,7 +36,7 @@ fn a_secret_that_does_not_open_asks_once() {
     };
     assert_eq!(request.kind, Kind::SecretClosed);
     assert_eq!(request.id, "secret:daemon-token");
-    assert!(!request.dismissable, "it lasts while the failure lasts");
+    assert!(request.dismissable);
     let detail = request.detail.as_deref().expect("a detail");
     assert!(detail.contains("daemon token"), "the secret: {detail}");
     assert!(

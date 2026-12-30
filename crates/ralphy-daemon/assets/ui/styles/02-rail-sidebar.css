@@ -100,8 +100,12 @@
   padding: 0.75rem var(--space-5);
   text-align: center;
 }
-/* One request: a button that does its one action, and a Dismiss cross that
-   shows on hover and focus (always on a touch screen). */
+/* One request: a button that does its one action, and a Clear cross. */
+.attention-head {
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--space-4) var(--space-5);
+}
 .attention-row {
   display: flex;
   align-items: center;
@@ -120,16 +124,13 @@
   border-radius: var(--radius);
   cursor: pointer;
 }
-.attention-main:not(:disabled):hover {
+.attention-main:hover {
   background: var(--surface-hi);
 }
 .attention-main:focus-visible,
 .attention-dismiss:focus-visible {
   outline: 1px solid var(--focus-ring);
   outline-offset: -1px;
-}
-.attention-main:disabled {
-  cursor: default;
 }
 .attention-row .dot.done {
   background: var(--live);
@@ -160,7 +161,7 @@
   font-size: var(--fs-xs);
   font-variant-numeric: tabular-nums;
 }
-/* Two lines at most; the whole text is in the title. */
+/* Two lines at most, until a click on a row with no action (`.whole`). */
 .attention-sub {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -172,8 +173,7 @@
   font-size: var(--fs-xs);
   line-height: 1.45;
 }
-/* A row with no action opens nothing that has the rest of the text. */
-.attention-main:disabled .attention-sub {
+.attention-main.whole .attention-sub {
   display: block;
   -webkit-line-clamp: none;
   line-clamp: none;
@@ -189,20 +189,10 @@
   color: var(--text-muted);
   font-size: var(--fs-2xs);
   cursor: pointer;
-  opacity: 0;
-}
-.attention-row:hover .attention-dismiss,
-.attention-dismiss:focus-visible {
-  opacity: 1;
 }
 .attention-dismiss:hover {
   background: var(--surface-hi);
   color: var(--text);
-}
-@media (hover: none) {
-  .attention-dismiss {
-    opacity: 1;
-  }
 }
 
 /* --- sidebar (project accordion) ------------------------------------------ */

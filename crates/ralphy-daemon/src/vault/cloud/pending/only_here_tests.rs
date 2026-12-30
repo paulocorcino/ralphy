@@ -101,7 +101,7 @@ fn listed(store: &Path, dismissed: &Dismissals) -> Vec<AttentionRequest> {
         cloud: cloud::located(&vec![(REPO.to_owned(), root)], found),
         ..RunsRead::default()
     };
-    crate::attention::list(&[], &runs, &|id| dismissed.contains(id))
+    crate::attention::list(&[], &runs, &|request| dismissed.hides(request))
 }
 
 fn none() -> Vec<AttentionRequest> {
@@ -118,7 +118,7 @@ fn a_dismissed_only_here_request_stays_dismissed_after_a_restart() {
     assert_eq!(open.len(), 1, "{open:?}");
     assert_eq!(open[0].kind, Kind::VaultOnlyHere);
     assert!(open[0].id.starts_with("vault-only-here:"), "{open:?}");
-    dismissed.dismiss(&open[0].id).expect("a dismissal");
+    dismissed.dismiss(&open[0]).expect("a dismissal");
     assert_eq!(listed(store.path(), &dismissed), none());
 
     let restarted = Dismissals::in_store_of(&registry);

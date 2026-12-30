@@ -181,7 +181,7 @@ impl Notices {
                 issue: None,
                 since: n.since.clone(),
                 detail: Some(n.detail.clone()),
-                dismissable: n.kind.dismissable(),
+                dismissable: true,
             })
             .collect()
     }
