@@ -3,7 +3,7 @@
 import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 import { createFeeds } from "../assets/ui/wb-console-feeds.ts";
-import { swapFetch } from "./harness.mjs";
+import { fakeClassList, swapFetch } from "./harness.mjs";
 
 function feeds() {
   return createFeeds({
@@ -82,6 +82,24 @@ test("a placeholder whose console now runs attaches to it", () => {
   const f = createFeeds({ OPTS: {}, wins, pageWindows: () => [], renderTitle() {} });
   f.ingestSessions([{ id: 9, record: "rec-1" }]);
   assert.deepEqual(revived, ["rec-1"]);
+});
+
+test("an ended window becomes a placeholder when its console runs again", () => {
+  const rested = [];
+  const win = (id, ended) => {
+    const classList = fakeClassList();
+    if (ended) classList.add("ended");
+    const _rest = () => rested.push(id);
+    return { _deskId: id, _deskRepo: "~", _wantsSession: 7, classList, _rest };
+  };
+  const wins = new Set([win("again", true), win("same", true), win("runs", false)]);
+  const f = createFeeds({ OPTS: {}, wins, pageWindows: () => [], renderTitle() {} });
+  f.ingestSessions([
+    { id: 9, record: "again" },
+    { id: 7, record: "same" },
+    { id: 9, record: "runs" },
+  ]);
+  assert.deepEqual(rested, ["again"]);
 });
 
 test("ingestFleet keeps only peer groups", () => {

@@ -137,7 +137,7 @@ export function createPlaceholders(deps: PlaceholderDeps) {
     const { win, body, closeBtn } = buildChrome(record.agent, record.repo, record, record.kind);
     win.classList.add("placeholder");
     // No session: nothing here can sleep, and the menu offers Start instead.
-    wireSleep(win, { setWin, currentDesk, askConfirm, liveSessions: () => [] });
+    wireSleep(win, { setWin, currentDesk, askConfirm, liveSessions: () => [], peerGroups });
 
     const note = document.createElement("div");
     note.className = "session-offline";

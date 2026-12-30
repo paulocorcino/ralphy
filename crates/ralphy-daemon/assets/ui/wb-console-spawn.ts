@@ -294,7 +294,7 @@ export function createSpawn(deps: SpawnDeps) {
     win._restart = () => {
       void restartWin(win);
     };
-    wireSleep(win, { setWin, currentDesk, askConfirm, liveSessions });
+    wireSleep(win, { setWin, currentDesk, askConfirm, liveSessions, peerGroups });
     // The switcher needs the repo's listing; the store reads it once per ref.
     if (kind === "agent") ensureListing(repo);
     // The id this window is attaching to, known before the terminal reports one.
