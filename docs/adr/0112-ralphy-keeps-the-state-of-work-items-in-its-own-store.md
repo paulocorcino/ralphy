@@ -139,6 +139,19 @@ maps any number of its labels, or statuses, to a state. An unknown label never
 queues anything. After an item enters, a change on the service is shown as a
 difference and asks the operator; it does not move the item by itself.
 
+An agent skill, a colleague or a web page may create issues and set labels as
+they like. Ralphy blocks none of them, and the guard gets no rule for it: the
+guard sees only the sessions it runs in. What decides is the **entry check**,
+the same for every source, each time an item would enter the queue by a label:
+
+- With acceptance criteria, it enters `queued` (D8).
+- With no acceptance criteria that Ralphy can read, it goes to `triage`, with
+  the reason.
+- With the shape of a PRD (a user stories section) and no children, it goes to
+  `triage`, with the question if it is to be split. The shape is a guess, so it
+  only asks.
+- With durable children, it is a feature (D1), and `next` never hands it out.
+
 **D6. A project says what Ralphy may write to its service.** The setting is
 `write_back`: `none`, `comments` or `state`. The default is `none`. `state`
 closes the issue of a done item and comments the proof. Labels are not part of
@@ -170,10 +183,10 @@ criterion ticked by Ralphy is not a change.
   of it as one piece of work.
 - A feature in `queued` is never handed out by `next`. Its issues are, each with
   its own approval.
-- The queue label is an approval to `execute`. An approval to `split` is given
-  in Ralphy. An item with the queue label and durable children is a feature all
-  the same (D1). One with the label and no children is an issue: Ralphy cannot
-  know that it was meant to be split.
+- The queue label is an approval to `execute`, if the item passes the entry
+  check (D5). An approval to `split`, and the approval of a native item, are
+  given in Ralphy: `ralphy workitem approve`. An item that an agent adds is
+  `draft` until then.
 - A project may ask for a click in Ralphy instead of the label.
 
 **D9. Ready is computed and a claim is an open execution.** No field stores
@@ -316,6 +329,10 @@ would stop it at night. Tasks do not count. This is in the second slice.
 
 - An agent that is alive but stopped working, or a child that works on after
   its root process ended. The list shows the age of each execution.
+- How a console tells its agent where to publish: in a managed project with
+  `write_back: none`, by `ralphy workitem add`. No file is written in the
+  repository. It is not measured for each agent, and it is only a request: the
+  entry check does not depend on it.
 - The first value of the limit of D13.
 - Triage of a feature, which changes ADR-0018.
 - Shared resources with slots and a time window, waiting for a published
@@ -334,7 +351,8 @@ would stop it at night. Tasks do not count. This is in the second slice.
   manual, reviewed in the PR.
 - D4a: to be checked by the schema: a project has at most one product, and a
   product one home. The relay is not checked by code: not built yet.
-- D5: not checked by code: manual, reviewed in the PR.
+- D5: to be checked by a type: only the entry check makes the value that sets
+  an item of a service to `queued`.
 - D6: to be checked by one function that every write to a service passes, with
   the forge ratchet on the calls that go around it.
 - D7: not checked by code: a boundary between projects has no static form.
@@ -352,8 +370,8 @@ would stop it at night. Tasks do not count. This is in the second slice.
 ## First slice
 
 One project with a native issue, a second project with a GitHub issue that
-waits for it, and one task of that native issue. The slice proves D3, D4, D7,
-D9, D10 and D12 on the three systems:
+waits for it, and one task of that native issue. The slice proves D3, D4, D5,
+D7, D8, D9, D10 and D12 on the three systems:
 
 1. The issue is never handed out before the native item is done.
 2. Two `next` commands at the same time never return the same item.
@@ -367,3 +385,4 @@ D9, D10 and D12 on the three systems:
 8. `next`, stopped before it prints and called again, returns the same item.
 9. A damaged store stops `next` and `ralphy run`, and no label is read.
 10. `ralphy run` and `next` in one managed project never take the same item.
+11. A PRD with the queue label and no children is never handed out.
