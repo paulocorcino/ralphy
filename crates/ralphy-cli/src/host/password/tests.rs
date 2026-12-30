@@ -69,7 +69,7 @@ fn add_peer_key_on_a_windows_administrator_writes_the_shared_file() {
         .with_password()
         .answer("uname -s", out(1, "", "'uname' is not recognized"))
         .answer(
-            "cmd /c ver",
+            "cmd.exe /c ver",
             out(0, "Microsoft Windows [Version 10.0.26200]", ""),
         )
         .answer(

@@ -94,7 +94,7 @@ fn render_set_name_quotes_inside_the_login_shell() {
 #[test]
 fn render_os_detection_needs_no_os() {
     assert_eq!(render(None, &HostOp::Uname).unwrap(), "uname -s");
-    assert_eq!(render(None, &HostOp::WindowsVer).unwrap(), "cmd /c ver");
+    assert_eq!(render(None, &HostOp::WindowsVer).unwrap(), "cmd.exe /c ver");
     assert!(render(None, &HostOp::Probe).is_err());
 }
 

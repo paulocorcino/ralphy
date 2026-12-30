@@ -148,7 +148,7 @@ fn a_windows_administrator_gets_the_line_in_the_shared_file() {
         .answer("OpenOrCreate", out(0, "", ""))
         .answer("uname -s", out(1, "", "'uname' is not recognized"))
         .answer(
-            "cmd /c ver",
+            "cmd.exe /c ver",
             out(0, "Microsoft Windows [Version 10.0.26200]", ""),
         );
     let mut session = Session {
