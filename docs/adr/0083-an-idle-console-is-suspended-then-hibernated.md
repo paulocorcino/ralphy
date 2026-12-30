@@ -1597,6 +1597,8 @@ desk of another daemon. It asks nobody: the other daemon can be off.
   peer does this only for a console that it started by itself and that no list
   named since. A list can be older than a launch, so it never ends a console that
   the operator opened.
+- *A desk whose daemon removed this host* sends no list any more. Its consoles
+  go on and start again, until a person closes them here (ADR-0067, U2).
 
 **D10, changed. The peer keeps which consoles are Always on.** The daemon that
 has the desk sends it with the records of the amendment 2026-12-28 (2): every
