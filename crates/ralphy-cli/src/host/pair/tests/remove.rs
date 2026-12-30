@@ -226,12 +226,18 @@ fn remove_rotate_token_on_a_silent_host_keeps_the_descriptor() {
     assert!(descriptor_file(store.path()).exists());
 }
 
-#[test]
-fn remove_reaches_a_host_whose_address_changed_by_its_name() {
+/// A paired host saved by its address, which has a name on the local network.
+pub(in crate::host) fn paired_by_name() -> (tempfile::TempDir, PeerDescriptor) {
     let store = tempfile::tempdir().unwrap();
     let mut host = paired_with_the_peer_key(store.path(), "paulo@192.168.1.20");
     host.tunnel.as_mut().unwrap().local_name = Some("svr".to_owned());
     peer::write_descriptor(store.path(), &host).unwrap();
+    (store, host)
+}
+
+#[test]
+fn remove_reaches_a_host_whose_address_changed_by_its_name() {
+    let (store, host) = paired_by_name();
     let timed_out = "ssh: connect to host 192.168.1.20 port 22: Connection timed out\r\n";
     let mut fake = linux_keys_host();
     fake.answers
@@ -271,7 +277,7 @@ fn a_refusal_by_name_is_the_answer_of_the_host() {
         .answer("uname -s", out(255, "", "Connection timed out"))
         .answer("uname -s", refused.clone());
     let by_name = vec!["-o".to_owned(), "HostName=svr.local".to_owned()];
-    let answer = super::super::remove::reach(&mut fake, None, Some(by_name.clone())).unwrap();
+    let answer = super::super::reach::reach(&mut fake, None, Some(by_name.clone())).unwrap();
     assert_eq!(answer, refused);
     assert_eq!(fake.current, by_name);
 }

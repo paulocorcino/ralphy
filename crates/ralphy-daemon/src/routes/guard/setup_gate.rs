@@ -11,13 +11,16 @@ use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 
-use crate::auth::AuthState;
+use crate::auth::{AuthPolicy, AuthState};
 use crate::routes::{now_unix, SetupKey};
 use crate::setup;
 use crate::wording::{failure_reply, DaemonFailure};
 
 /// Requests the gate serves with no setup cookie, beside the page shell.
 const OPEN: &[(&str, &str)] = &[("GET", "/api/session"), ("POST", "/api/setup/code")];
+
+/// The request that an update sends, with the access token, to see that the new daemon works.
+const VERSION: (&str, &str) = ("GET", "/api/about");
 
 /// Requests the gate serves with a setup cookie. The dismiss is not here: on
 /// the gate the setup cannot be ended before the login is armed.
@@ -88,6 +91,7 @@ impl SetupGate {
         let asked = (req.method().as_str(), req.uri().path());
         let admitted = is_page_shell(asked)
             || OPEN.contains(&asked)
+            || (asked == VERSION && carries_the_token(auth, req))
             || (WITH_SETUP_COOKIE.contains(&asked) && self.cookie_valid(auth, req));
         Some(if admitted {
             Verdict::Admit
@@ -108,6 +112,15 @@ impl SetupGate {
             now_unix(),
         )
     }
+}
+
+/// Whether `req` has the access token. The policy of a loopback bind asks for none here, so the
+/// token of the store decides.
+fn carries_the_token(auth: &AuthState, req: &axum::extract::Request) -> bool {
+    let header = req.headers().get(header::AUTHORIZATION);
+    let given = header.and_then(|v| v.to_str().ok());
+    auth.token_now()
+        .is_some_and(|token| AuthPolicy::Bearer(token).authorizes(given))
 }
 
 /// A GET outside `/api` and `/ws`: the static page.

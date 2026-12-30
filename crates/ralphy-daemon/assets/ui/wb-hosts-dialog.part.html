@@ -34,8 +34,21 @@
                     <span class="glyph" x-show="$store.projects.peerIcon(hostRowGroup(h)) === 'plugged'"><svg aria-hidden="true"><use href="#plugged"></use></svg></span>
                     <span class="glyph" x-show="$store.projects.peerIcon(hostRowGroup(h)) === 'unplug'"><svg x-icon="'unplug'"></svg></span>
                   </span>
-                  <button class="btn" @click="addHostEdit(h)" :disabled="removeHost.busy">Edit</button>
-                  <button class="btn" @click="openRemoveHost(h)" :disabled="removeHost.busy">Remove</button>
+                  <span class="host-foot">
+                    <button class="btn" x-show="$store.hostUpdates.offered(h)" @click="$store.hostUpdates.start(h)">Update</button>
+                    <button class="btn" @click="addHostEdit(h)" :disabled="removeHost.busy">Edit</button>
+                    <button class="btn" @click="openRemoveHost(h)" :disabled="removeHost.busy">Remove</button>
+                  </span>
+                </div>
+                <div class="host-update" x-show="$store.hostUpdates.shown(h)">
+                  <p role="status" :class="$store.hostUpdates.look(h)" x-text="$store.hostUpdates.textFor(h)"></p>
+                  <template x-for="line in $store.hostUpdates.informs(h)" :key="line">
+                    <p class="run-help" x-text="line"></p>
+                  </template>
+                  <span class="host-foot" x-show="$store.hostUpdates.asks(h)">
+                    <button class="btn" @click="$store.hostUpdates.cancel(h)">Cancel</button>
+                    <button class="btn accent" @click="$store.hostUpdates.agree(h)">Update</button>
+                  </span>
                 </div>
                 <div class="host-remove" x-show="removeHost.open && removeHost.daemon === h.daemon_id">
                   <p class="run-help">This removes the host from this computer only. Its daemon, repos and runs stay as they are.</p>
@@ -54,6 +67,16 @@
                 </div>
               </li>
             </template>
+            <li class="host-all">
+              <p role="status" :class="$store.hostUpdates.allLook()" x-show="$store.hostUpdates.allText(sshHosts())"
+                 x-text="$store.hostUpdates.allText(sshHosts())"></p>
+              <span class="host-foot">
+                <button class="btn" x-show="$store.hostUpdates.allOffered(sshHosts())" @click="$store.hostUpdates.openAll()">Update all</button>
+                <button class="btn" x-show="$store.hostUpdates.confirming" @click="$store.hostUpdates.closeAll()">Cancel</button>
+                <button class="btn accent" x-show="$store.hostUpdates.confirming" @click="$store.hostUpdates.startAll(sshHosts())">Update all</button>
+                <button class="btn" x-show="$store.hostUpdates.canStop(sshHosts())" @click="$store.hostUpdates.stopAll()">Stop</button>
+              </span>
+            </li>
           </ul>
 
           <div class="host-form" x-show="hostTab() === 'add'">

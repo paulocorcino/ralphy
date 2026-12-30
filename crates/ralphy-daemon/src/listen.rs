@@ -50,7 +50,7 @@ pub fn stored_bind(path: &Path) -> Result<Option<IpAddr>> {
 
 /// The address that the daemon of `store` listens on: the `--bind` it was started with, else the
 /// stored one, else 127.0.0.1.
-pub(crate) fn recorded_bind(store: &Path) -> Result<IpAddr> {
+pub fn recorded_bind(store: &Path) -> Result<IpAddr> {
     let args = pidfile::read_args_in(store);
     if let Some(bind) = pidfile::flag_value(&args, "--bind").and_then(|b| b.parse().ok()) {
         return Ok(bind);

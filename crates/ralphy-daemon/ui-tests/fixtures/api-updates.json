@@ -1,0 +1,25 @@
+{
+  "job": {
+    "active": true,
+    "all": false,
+    "ended": null,
+    "hosts": [
+      {
+        "asks": "1 runs",
+        "daemon_id": "mac-id",
+        "from": "rc.29",
+        "informs": [
+          "It moves."
+        ],
+        "name": "mac",
+        "note": null,
+        "phase": "asking",
+        "to": "rc.30",
+        "why": null
+      }
+    ],
+    "id": "<id>",
+    "stop": false,
+    "this": null
+  }
+}

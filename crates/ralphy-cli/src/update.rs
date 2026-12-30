@@ -7,10 +7,12 @@
 //! rather than offering itself an update.
 
 pub(crate) mod apply;
+pub(crate) mod checklist;
 mod hand_over;
 mod handoff;
 mod log;
 mod staged;
+mod take_place;
 // The peers only a Windows host reaches through `wsl.exe`; the pure parts are
 // tested everywhere.
 #[cfg(any(windows, test))]
@@ -29,6 +31,10 @@ use ralphy_release::{standing, Build, Channel, Release, Standing};
 use staged::Staged;
 
 #[derive(Args, Debug)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each bool is one independent flag of `ralphy update`, not a state"
+)]
 pub(crate) struct UpdateArgs {
     /// Only show what is published; change nothing.
     #[arg(long)]
@@ -53,6 +59,18 @@ pub(crate) struct UpdateArgs {
     #[arg(long, value_name = "PATH", hide = true)]
     pub(crate) apply: Option<PathBuf>,
 
+    /// Print, as one line of JSON, what another computer must know before it updates this one.
+    #[arg(long, hide = true)]
+    pub(crate) checklist: bool,
+
+    /// Put this binary, the part file beside the installed one, in its place.
+    #[arg(long, hide = true)]
+    pub(crate) take_place: bool,
+
+    /// Print the record of the last update of this computer as one line of JSON.
+    #[arg(long, hide = true)]
+    pub(crate) last: bool,
+
     /// With `--apply`: wait for the daemon with this pid to stop by itself.
     #[arg(long, value_name = "PID", hide = true, requires = "apply")]
     pub(crate) after: Option<u32>,
@@ -69,6 +87,15 @@ fn channel_parser() -> impl TypedValueParser<Value = Channel> {
 
 pub(crate) fn run(args: &UpdateArgs) -> Result<ExitCode> {
     let channel = args.channel;
+    if args.checklist {
+        return checklist::print().map(|()| ExitCode::SUCCESS);
+    }
+    if args.last {
+        return take_place::print_last().map(|()| ExitCode::SUCCESS);
+    }
+    if args.take_place {
+        return take_place::run(channel).map(|()| ExitCode::SUCCESS);
+    }
     if let Some(dest) = &args.apply {
         return hand_over::run(dest, args.after, channel);
     }

@@ -36,6 +36,8 @@ mod login_plan;
 #[cfg(windows)]
 mod startup;
 mod tray_entries;
+#[cfg(any(target_os = "macos", test))]
+mod unload;
 
 pub use executor::{
     apply_login_plan, existing_login_entries, install, install_tray_menu, launchd_reload_needed,
@@ -43,6 +45,8 @@ pub use executor::{
 };
 pub use login_plan::{login_plan, LoginEntry, LoginFacts, LoginPlan, LoginSystem};
 pub use tray_entries::{tray_shortcut, TRAY_LOG_NAME, TRAY_SHORTCUT_NAME};
+#[cfg(target_os = "macos")]
+pub use unload::wait_for_unload;
 
 /// Which autostart backend to render for. Explicit (not `#[cfg]`) so every
 /// output is testable from any host; only the executor binds this to the

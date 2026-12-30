@@ -44,6 +44,11 @@ async fn seal_after_the_update(
     while update_record::in_progress_in(&store) {
         tokio::time::sleep(LOOK_EVERY).await;
     }
+    // This daemon is the one that the old binary replaces, and that binary reads no seal.
+    if update_record::went_back_in(&store) {
+        tracing::info!("no sealing: the update went back");
+        return;
+    }
     let sealing =
         tokio::task::spawn_blocking(move || prepare_store(&store, &in_settings, &peer_stores));
     if let Err(e) = sealing.await {
@@ -94,5 +99,35 @@ fn seal_store(store: &Path, in_settings: &[sealed::TokenInSettings]) {
             error,
             "a step of the first sealing failed; the next start tries again"
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::update_record::{Before, UpdateRecord, UpdateResult, Writer};
+
+    #[tokio::test]
+    async fn a_daemon_whose_update_went_back_seals_nothing() {
+        for (healthy, sealed) in [(false, false), (true, true)] {
+            let store = tempfile::tempdir().expect("a store");
+            let token = auth::token_path_in(store.path());
+            auth::save_token_to("plain", &token).expect("the token");
+            let record = UpdateRecord {
+                expected: "rc.30".to_owned(),
+                before: Before {
+                    program: None,
+                    args: Vec::new(),
+                    autostart: false,
+                },
+                writer: Writer::this_process(),
+                in_place: true,
+                result: Some(UpdateResult { healthy, why: None }),
+            };
+            record.write_in(store.path()).expect("the record");
+            seal_after_the_update(store.path().to_owned(), Vec::new(), Vec::new()).await;
+            let text = std::fs::read(&token).expect("the token");
+            assert_eq!(text.starts_with(b"RALPHY-SEALED"), sealed, "{healthy}");
+        }
     }
 }

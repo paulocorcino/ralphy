@@ -98,6 +98,19 @@ pub(crate) async fn next(channel: &mut Channel, verb: &str, within: Duration) ->
     tokio::time::timeout(within, read).await.ok().flatten()
 }
 
+/// The next load of `daemon`: the loads of the others come at any time.
+pub(crate) async fn next_load_of(channel: &mut Channel, daemon: &str) -> Option<Value> {
+    let read = async {
+        loop {
+            let load = next(channel, "containers.load", PATIENCE).await?;
+            if load.get("daemon").and_then(Value::as_str) == Some(daemon) {
+                return Some(load);
+            }
+        }
+    };
+    tokio::time::timeout(PATIENCE, read).await.ok().flatten()
+}
+
 pub(crate) async fn wait_until(what: &str, mut done: impl FnMut() -> bool) {
     let until = Instant::now() + PATIENCE;
     while !done() {

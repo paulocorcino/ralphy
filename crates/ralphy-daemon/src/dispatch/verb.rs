@@ -190,6 +190,11 @@ pub enum Verb {
     HostInstall,
     /// Remove a host (Spawn: `host remove --json`).
     HostRemove,
+    /// Start the update of a host, or agree to its question (Spawn: the update job of the
+    /// daemon runs `host update`).
+    HostUpdate,
+    /// End the update job (Mutate).
+    HostUpdateStop,
     /// List one level of folder names on the daemon's disk (Observe, no repo).
     DirList,
     /// Register a folder (Mutate: `daemon add [--init] -- <path>`, no repo).
@@ -336,6 +341,8 @@ impl Verb {
             "host.add" => Some(Verb::HostAdd),
             "host.install" => Some(Verb::HostInstall),
             "host.remove" => Some(Verb::HostRemove),
+            "host.update" => Some(Verb::HostUpdate),
+            "host.update.stop" => Some(Verb::HostUpdateStop),
             "dir.list" => Some(Verb::DirList),
             "project.add" => Some(Verb::ProjectAdd),
             "vault.state" => Some(Verb::VaultState),

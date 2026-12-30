@@ -5,9 +5,14 @@
 
 use std::path::Path;
 
-use super::{collect_config, failed_reply, not_answered, store_dir, stream, CommandCtx, Wire};
+use super::{
+    collect_config, failed_reply, not_answered, store_dir, stream, update_verbs, Answer,
+    CommandCtx, SocketAudit, Wire,
+};
+use crate::audit::Actor;
 use crate::dispatch::{self, Verb};
 use crate::protocol::Command;
+use crate::wording::{failure_reply, DaemonFailure};
 
 /// A host command that passed its checks: the password, if any, and the argv.
 type Checked = (Option<zeroize::Zeroizing<String>>, Vec<String>);
@@ -51,8 +56,30 @@ pub(crate) fn host_refusal(
     check(cmd, verb, secret_ok).err()
 }
 
+/// Answer a host verb. A bearer is a machine, and a host verb can change another computer
+/// (ADR-0036, amendment of 2026-12-29).
+pub(super) async fn answer(
+    ctx: &CommandCtx,
+    cmd: &Command,
+    verb: Verb,
+    who: &SocketAudit,
+) -> Answer {
+    if who.actor == Actor::Bearer {
+        let why = DaemonFailure::HostsOperatorOnly.failure(&[]);
+        return Answer::Reply(failure_reply(&why));
+    }
+    if let Some(reply) = update_verbs::answer(ctx, cmd, verb).await {
+        return Answer::Reply(reply);
+    }
+    if verb.effect_class() == dispatch::EffectClass::Spawn {
+        return Answer::Stream(verb);
+    }
+    let (store, daemon_id) = (store_dir(&ctx.peers_dir), ctx.daemon_id.as_deref());
+    Answer::Reply(host_reply(cmd, verb, &store, daemon_id, ctx.secret_ok).await)
+}
+
 /// The one reply to a Query or Mutate host verb.
-pub(super) async fn host_reply(
+async fn host_reply(
     cmd: &Command,
     verb: Verb,
     store_dir: &Path,

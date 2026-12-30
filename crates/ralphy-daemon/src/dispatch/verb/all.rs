@@ -64,6 +64,8 @@ impl Verb {
         Verb::HostAdd,
         Verb::HostInstall,
         Verb::HostRemove,
+        Verb::HostUpdate,
+        Verb::HostUpdateStop,
         Verb::DirList,
         Verb::ProjectAdd,
         Verb::VaultState,

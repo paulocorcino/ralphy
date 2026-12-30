@@ -46,6 +46,12 @@ pub fn local() -> Known<Volumes> {
     native::local()
 }
 
+/// The bytes a normal user may still write in `folder`, on a volume of any kind; `None` when
+/// the system does not say.
+pub fn free_at(folder: &std::path::Path) -> Option<u64> {
+    native::free_at(folder)
+}
+
 /// `/proc/self/mountinfo` (proc(5)).
 pub mod linux {
     /// File systems that live on a local disk; every other type (`tmpfs`,
@@ -205,6 +211,12 @@ mod native {
         Ok(volumes)
     }
 
+    pub(super) fn free_at(folder: &std::path::Path) -> Option<u64> {
+        use std::os::windows::ffi::OsStrExt;
+        let wide: Vec<u16> = folder.as_os_str().encode_wide().chain([0]).collect();
+        free_space(&wide).map(|(_, free)| free)
+    }
+
     /// The roots `C:\`, `D:\`, ... of the drives with a letter.
     #[expect(unsafe_code, reason = "FFI: GetLogicalDriveStringsW")]
     fn drive_roots() -> Known<Vec<String>> {
@@ -287,6 +299,10 @@ mod native {
         Ok(volumes)
     }
 
+    pub(super) fn free_at(folder: &std::path::Path) -> Option<u64> {
+        space(folder.to_str()?).map(|(_, free)| free)
+    }
+
     /// The total and the free bytes a normal user may write (`f_bavail`).
     #[expect(unsafe_code, reason = "FFI: statvfs")]
     fn space(mount: &str) -> Option<(u64, u64)> {
@@ -309,6 +325,19 @@ mod native {
 mod native {
     use super::{macos, Volumes};
     use crate::{Known, Unknown};
+
+    #[expect(unsafe_code, reason = "FFI: statfs")]
+    pub(super) fn free_at(folder: &std::path::Path) -> Option<u64> {
+        let path = std::ffi::CString::new(folder.to_str()?).ok()?;
+        let mut stats = std::mem::MaybeUninit::<libc::statfs>::zeroed();
+        // SAFETY: `path` is NUL-terminated and `stats` is a valid, writable statfs.
+        if unsafe { libc::statfs(path.as_ptr(), stats.as_mut_ptr()) } != 0 {
+            return None;
+        }
+        // SAFETY: the call succeeded, so it wrote the struct, which is only integers.
+        let stats = unsafe { stats.assume_init() };
+        stats.f_bavail.checked_mul(u64::from(stats.f_bsize))
+    }
 
     /// Room for mounts added between the count and the list.
     const SPARE: usize = 8;

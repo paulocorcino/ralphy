@@ -9,11 +9,13 @@ use ralphy_daemon::peer::{PeerDescriptor, HOST_KEEPS_TOKEN, TOKEN_UNCHANGED};
 use serde_json::{json, Value};
 
 use super::checks::{print_checks, CheckId, CheckStatus, HostCheck};
-use super::consent::{agree_to_restart, ClosesConsoles, Consent, Consoles};
+use super::consent::{agree, ClosesConsoles, Consent, Consoles};
 use super::install::Offer;
 use super::pair::{HostKeepsToken, TokenUnchanged};
 use super::shell::{render, HostOs};
 use super::ssh::SshError;
+use super::update::Decision;
+use crate::update::checklist::Checklist;
 
 pub(crate) struct Report<W: Write> {
     out: W,
@@ -44,10 +46,16 @@ impl<W: Write> Report<W> {
 
     /// Go on only when the operator agrees to what the restart of the daemon on `host` closes.
     pub(crate) fn agree_to_restart(&mut self, host: &str, consoles: Consoles) -> Result<()> {
-        agree_to_restart(
+        self.agree(host, consoles.ended_on(host)).map(|_| ())
+    }
+
+    /// Go on only when the operator agrees to `ends`. `false`: they agreed before the command
+    /// started, to whatever it finds.
+    pub(crate) fn agree(&mut self, host: &str, ends: Option<String>) -> Result<bool> {
+        agree(
             (self.consent, self.json),
             host,
-            consoles,
+            ends,
             |q| crate::init::ask_yes_no(q, false),
             &mut self.out,
         )
@@ -174,6 +182,34 @@ impl<W: Write> Report<W> {
             "Added {} ({dest}). This computer reaches it through 127.0.0.1:{port}.",
             d.name
         )?;
+        Ok(())
+    }
+
+    /// The question of an update, for the ADE, with the facts that the answer is about.
+    pub(crate) fn decision(&mut self, decision: &Decision, facts: &Checklist) -> Result<()> {
+        self.event(&json!({
+            "event": "decision",
+            "from": decision.from,
+            "to": decision.to,
+            "informs": decision.informs,
+            "asks": decision.asks,
+            "facts": facts,
+        }))
+    }
+
+    /// From here on the host can have the new version, even when this command ends.
+    pub(crate) fn changing(&mut self, host: &str) -> Result<()> {
+        if self.json {
+            self.event(&json!({"event": "changing"}))?;
+        }
+        self.note(&format!("Changing Ralphy on {host}."))
+    }
+
+    /// The host has `version`, and its update ended well. Text mode said it in a note.
+    pub(crate) fn updated(&mut self, version: &str) -> Result<()> {
+        if self.json {
+            self.event(&json!({"event": "updated", "version": version}))?;
+        }
         Ok(())
     }
 

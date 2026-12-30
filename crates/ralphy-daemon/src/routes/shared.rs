@@ -73,6 +73,8 @@ pub(crate) struct RouterShared {
     pub(crate) cloud_storage: Option<Arc<dyn ralphy_cloud_storage::CloudStorage>>,
     /// Where a vault modal asks the sender for peers for a send now.
     pub(crate) cloud_now: peer::cloud_sender::SendNow,
+    /// The updates of hosts that this daemon does.
+    pub(crate) host_updates: Arc<crate::update_job::UpdateJobs>,
     /// The CPU and memory of this machine, read every 5 s for the daemon's life.
     pub(crate) machine: Arc<crate::machine::Machine>,
     /// The container engines of this machine, read only when asked.

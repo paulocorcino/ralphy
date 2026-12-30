@@ -7,14 +7,9 @@
 
 use std::io::{IsTerminal, Write};
 use std::path::Path;
-use std::time::Duration;
 
-use anyhow::{bail, Context, Result};
+use anyhow::{bail, Result};
 use serde::Deserialize;
-
-/// How long the daemon has to list its sessions. It is on this machine, so a
-/// slow answer is a stuck daemon.
-const FETCH_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// One open console, as much as the question needs to name it.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -114,7 +109,7 @@ pub(crate) fn fetch_sessions(store: &Path, port: u16) -> Sessions {
     if !super::describe::answers(store, port) {
         return Sessions::NoDaemon;
     }
-    match read_sessions(port) {
+    match super::about::get::<Vec<OpenSession>>(store, port, "/api/sessions?local=1") {
         Ok(open) if open.is_empty() => Sessions::None,
         Ok(open) => Sessions::Open(open),
         Err(e) => {
@@ -122,27 +117,6 @@ pub(crate) fn fetch_sessions(store: &Path, port: u16) -> Sessions {
             Sessions::Unknown
         }
     }
-}
-
-fn read_sessions(port: u16) -> Result<Vec<OpenSession>> {
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_global(Some(FETCH_TIMEOUT))
-        .proxy(None)
-        .http_status_as_error(false)
-        .build()
-        .into();
-    let url = format!("http://127.0.0.1:{port}/api/sessions?local=1");
-    let (mut resp, bearer) = super::bearer::ask(|bearer| {
-        let sent = bearer.on(agent.get(&url)).call();
-        sent.context("asking the daemon for its sessions")
-    })?;
-    let status = resp.status().as_u16();
-    if status != 200 {
-        return Err(bearer.refused(status));
-    }
-    resp.body_mut()
-        .read_json()
-        .context("reading the session list")
 }
 
 /// The real inputs: this machine's daemon, this terminal, a prompt on stdout.

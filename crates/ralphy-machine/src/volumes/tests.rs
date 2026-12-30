@@ -78,3 +78,10 @@ fn the_macos_volume_filter_keeps_local_fixed_volumes() {
         .collect();
     assert_eq!(kept, ["/System/Volumes/Data"]);
 }
+
+#[test]
+fn a_folder_has_free_space_and_a_missing_one_is_not_known() {
+    let folder = tempfile::tempdir().expect("a folder");
+    assert!(free_at(folder.path()).is_some_and(|free| free > 0));
+    assert_eq!(free_at(&folder.path().join("absent")), None);
+}

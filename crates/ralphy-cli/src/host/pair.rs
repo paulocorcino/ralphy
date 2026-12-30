@@ -28,14 +28,18 @@ mod descriptor;
 mod keys_file;
 mod new_line;
 mod port;
+mod reach;
 mod refresh;
 mod remove;
 mod replace_key;
-pub(crate) use connect::{connect, os_of};
+use connect::connect;
+pub(crate) use connect::os_of;
 pub(crate) use descriptor::Probe;
 use descriptor::{paired, tunnel_descriptor, with_local_name};
 use port::LAST_TUNNEL_PORT;
 pub(crate) use port::{choose_local_port, FIRST_TUNNEL_PORT};
+use reach::saved_by_name;
+pub(super) use reach::saved_host;
 pub(crate) use refresh::{refresh_token, HostKeepsToken, TokenUnchanged};
 pub(crate) use remove::remove;
 pub(crate) use replace_key::{replace_key, Run};
@@ -110,6 +114,25 @@ impl<S: HostShell> Session<'_, S> {
         }
         Ok(out)
     }
+}
+
+/// Sign in to `destination` at the address that answers, when it is a paired host.
+pub(super) fn sign_in<'s, S: HostShell>(
+    shell: &'s mut S,
+    local: &Local<'_>,
+    destination: Destination<'s, impl FnOnce(&NewKey<'_>) -> Result<()>>,
+    out: &mut Report<impl Write>,
+) -> Result<Session<'s, S>> {
+    let dest = destination.dest;
+    let by_name = saved_by_name(local.store, dest);
+    let (identity, os) = connect(shell, local.store, (destination, by_name), out)?;
+    out.connected(os)?;
+    Ok(Session {
+        shell,
+        dest,
+        identity,
+        os,
+    })
 }
 
 /// Probe the host and read its Ralphy, then evaluate the checks and what
@@ -234,7 +257,8 @@ pub(crate) fn add(
     };
     // The last step needs the record, and `connect` can already add a key on the host.
     replacement::ensure_it_reads(local.store)?;
-    let (identity, os) = connect(shell, local.store, destination, out)?;
+    // Its address is saved when the host is added.
+    let (identity, os) = connect(shell, local.store, (destination, None), out)?;
     out.connected(os)?;
     let mut s = Session {
         shell,
@@ -361,15 +385,8 @@ pub(crate) fn check(
     wanted_name: Option<&str>,
     out: &mut Report<impl Write>,
 ) -> Result<Vec<HostCheck>> {
-    let dest = destination.dest;
-    let (identity, os) = connect(shell, local.store, destination, out)?;
-    out.connected(os)?;
-    let mut s = Session {
-        shell,
-        dest,
-        identity,
-        os,
-    };
+    let mut s = sign_in(shell, local, destination, out)?;
+    let (dest, os) = (s.dest, s.os);
     let (checks, _, _, _, offer) = survey(&mut s, local, wanted_name)?;
     out.checks(dest, os, &checks, offer.as_ref())?;
     Ok(checks)
@@ -406,7 +423,7 @@ pub(crate) fn find_host_by_id(store: &Path, id: &str) -> Result<PeerDescriptor> 
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
 
 #[cfg(test)]
 mod doctor_tests;

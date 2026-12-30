@@ -20,6 +20,8 @@ impl Verb {
                 | Verb::HostAdd
                 | Verb::HostInstall
                 | Verb::HostRemove
+                | Verb::HostUpdate
+                | Verb::HostUpdateStop
         )
     }
 }
@@ -206,6 +208,30 @@ fn remove_argv(payload: &serde_json::Value) -> Result<Vec<&str>, ArgvError> {
         parts.push("--yes");
     }
     Ok(parts)
+}
+
+/// The parts of `ralphy host update` that the update job runs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum UpdateStep {
+    Prepare,
+    /// The operator agreed to these facts, in the JSON that `Prepare` printed.
+    Finish(String),
+    Discard,
+    /// Read how a `Finish` to this version ended, whose command is gone.
+    Outcome(String),
+}
+
+/// Compose the `ralphy host update` of one step. The destination is the one that this daemon
+/// saved when it paired with the host.
+pub(crate) fn host_update_argv(destination: &str, step: &UpdateStep) -> Vec<String> {
+    let mut argv = vec!["host", "update", destination, "--json", "--step"];
+    match step {
+        UpdateStep::Prepare => argv.push("prepare"),
+        UpdateStep::Finish(facts) => argv.extend(["finish", "--agreed", facts]),
+        UpdateStep::Discard => argv.push("discard"),
+        UpdateStep::Outcome(sent) => argv.extend(["outcome", "--sent", sent]),
+    }
+    argv.into_iter().map(str::to_owned).collect()
 }
 
 #[cfg(test)]

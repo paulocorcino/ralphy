@@ -100,6 +100,10 @@ left the operator with only the bar. On the setup gate the bind policy is
 skipped, so `POST /api/setup/open` is refused there and only the code
 opens the setup. The bar stays for that case.
 
+*Amended 2026-12-29:* the setup gate also answers `GET /api/about` to a request
+with the access token. An update knows by that answer that the new daemon works
+(ADR-0056 §13), also on a host whose setup did not end.
+
 **D7. The setup has four steps.** A step indicator, Back, Skip and Continue
 are on every step.
 

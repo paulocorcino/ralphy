@@ -11,7 +11,9 @@ mod add_fix;
 mod add_socket;
 mod add_windows;
 mod connect_key;
+mod reach;
 mod remove;
+pub(in crate::host) use remove::paired_by_name;
 
 const KEYS: &str = "ssh-ed25519 OTHER me@laptop\n\
 restrict,port-forwarding ssh-ed25519 BODY ralphy-peer@anvil\n\
@@ -51,12 +53,13 @@ pub(super) const HOST_ID: &str = "01ARZ3NDEKTSV4RRFFQ69G5FC0";
 const PUBLIC: &str = "ssh-ed25519 BODY ralphy-peer@anvil";
 
 // format of `id -u`, `id -un` and `loginctl show-user`
-pub(super) const LINUX_PROBE: &str = "--- host\nsvr.example.com\n--- uid\n1000\n--- user\npaulo\n\
+pub(in crate::host) const LINUX_PROBE: &str =
+    "--- host\nsvr.example.com\n--- uid\n1000\n--- user\npaulo\n\
 --- arch\nx86_64\n--- linger\nLinger=yes\n";
 const LINUX_NO_LINGER: &str = "--- host\nsvr.example.com\n--- uid\n1000\n--- user\npaulo\n\
 --- arch\nx86_64\n--- linger\nLinger=no\n";
 
-pub(super) fn local(store: &Path) -> Local<'_> {
+pub(in crate::host) fn local(store: &Path) -> Local<'_> {
     Local {
         store,
         daemon_id: Some(LOCAL_ID.to_owned()),

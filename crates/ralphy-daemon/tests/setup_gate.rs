@@ -229,6 +229,23 @@ async fn the_setup_gate_serves_only_the_code_page_and_the_setup_code_route() {
     }
 }
 
+/// An update on a host whose setup did not end asks for the version (ADR-0056 §13).
+#[tokio::test]
+async fn the_setup_gate_gives_the_version_for_the_token_only() {
+    let daemon = Daemon::new(true);
+    let token = auth::load_token_from(&auth::token_path_in(daemon.store.path()));
+    let token = token.expect("read the token").expect("a token");
+    let get = async |path: &str, token: &str| {
+        let req = Request::get(path).header(header::AUTHORIZATION, format!("Bearer {token}"));
+        let req = req.body(Body::empty()).expect("a request");
+        let sent = daemon.app.clone().oneshot(req).await;
+        sent.expect("the router answers").status()
+    };
+    assert_eq!(get("/api/about", &token).await, StatusCode::OK);
+    assert_eq!(get("/api/about", "x").await, StatusCode::UNAUTHORIZED);
+    assert_eq!(get("/api/repos", &token).await, StatusCode::UNAUTHORIZED);
+}
+
 #[tokio::test]
 async fn the_setup_gate_lets_the_security_step_through_with_the_setup_cookie() {
     let daemon = Daemon::new(true);
@@ -274,17 +291,9 @@ async fn arm_seed(daemon: &Daemon) -> String {
         .await;
     assert_eq!(resp.status(), StatusCode::OK, "enroll");
     let code = pending_code(daemon.store.path());
-    let (status, body) = answer(
-        daemon
-            .send(
-                "POST",
-                "/api/security/totp/confirm",
-                &format!("code={code}"),
-                &cookie,
-            )
-            .await,
-    )
-    .await;
+    let form = format!("code={code}");
+    let confirm = daemon.send("POST", "/api/security/totp/confirm", &form, &cookie);
+    let (status, body) = answer(confirm.await).await;
     assert_eq!(status, StatusCode::OK, "confirm");
     assert!(
         body.contains("\"confirmed\":true"),
