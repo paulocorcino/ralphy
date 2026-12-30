@@ -281,28 +281,52 @@ no daily limit and no second question for it.
   so that "you may do it" is never read as "it is done".
 
 **D15. In a managed project, Ralphy teaches the agent its commands.** Agents
-and their skills know `gh`, and `gh` does not know the order or the claims.
-Ralphy uses two ways together, and neither denies or changes a command:
+and their skills know `gh`, and `gh` does not know the order or the claims. In a
+project with no service, an agent writes its tasks in a file. Ralphy uses a text
+in every managed project, and a note where there is a service. Neither denies or
+changes a command:
 
-- **A text at the start of the session** says when to use each `ralphy workitem`
-  command. No file is written in the repository. The text must say *when*: one
-  that only named the commands made an agent run `next`, which reserves an item,
-  at the start of any task.
-- **A hook after the command** adds a note to the answer of `gh issue list`,
-  `create` and `close`. It says what `gh` cannot show, such as "#41 is claimed
-  by another agent", or what already happened, such as "#101 is recorded, do not
-  create it again". It names `list`, not `next`.
-- The text teaches the main agent. The hook reaches a subagent, which does not
-  get the text.
-- The note is never the record of an item: Ralphy reads the item from the
-  service. When the hook fails or is slow, the answer of `gh` stays whole and
-  only the note is lost. An agent with no hook still meets the entry check (D5).
+- **A text at the start** says when to use each `ralphy workitem` command. A
+  hook gives it when a session starts, continues or is cleared, after a
+  compaction, and to each subagent. No file is written in the repository, so
+  the choice of one person does not reach the team.
+- The text is short, about 700 characters, and leaves the rest to `--help`: a
+  long text is cut by some agents. It says *when*: one that only named the
+  commands made an agent run `next`, which reserves an item, at the start of any
+  task. It also says that a change made and finished now needs no item.
+- It has two forms, because "there is no other tracker" is true only in a
+  project with no service.
+- **A note after the command**, only in a project with a service, is added by a
+  hook to the answer of `gh issue list`, `create` and `close`. It says what `gh`
+  cannot show, such as "#41 is claimed by another agent", or what already
+  happened, such as "#101 is recorded, do not create it again". It names `list`,
+  not `next`. It is never the record of an item: Ralphy reads the item from the
+  service.
+- **The start hook belongs to Ralphy, not to the work items.** It asks Ralphy
+  for the text of this session, and the work items are one block of the answer.
+  Another decision can add a block with no new hook in each agent.
+- **An older rule of the repository wins over the text.** When a `CLAUDE.md` said
+  that the tasks live in `TODO.md`, the agent obeyed it. So
+  `ralphy workitem manage` looks for such a rule in `AGENTS.md` and `CLAUDE.md`,
+  shows it, and changes nothing.
+- When a hook fails or is slow, the session and the answer of `gh` go on as they
+  are, and only the text or the note is lost. An agent with no hook still meets
+  the entry check (D5).
 
-Measured on 2026-12-29 and 30 on Windows, with a false `gh` and few repeats, the
-agent had to choose an issue and the most urgent one was claimed. With nothing,
-no agent chose well: 0 of 11. With the text alone, Claude Code, OpenCode,
-Antigravity and Copilot chose well 10 of 10. With the text only in the main
-session, a Claude Code subagent chose well 0 of 3, and with the hook 3 of 3.
+Measured on 2026-12-29 and 30 on Windows, with a false `gh`, a false `ralphy`
+and few repeats:
+
+- *With a service*, the agent had to choose an issue, and the most urgent one
+  was claimed. With nothing, no agent chose well: 0 of 11. With the text, Claude
+  Code, OpenCode, Antigravity and Copilot chose well 10 of 10. A Claude Code
+  subagent chose well 0 of 3 with the text only in the main session, and 3 of 3
+  with the note.
+- *With no service*, the agent had to create tasks. With nothing, Claude Code,
+  Codex, Antigravity, Copilot and OpenCode never used Ralphy: 0 of 13. With the
+  text from the start hook, the first four did 15 of 15. OpenCode created the
+  items too, but its free limit ended the run.
+- *Subagents with no service*: in Claude Code and Copilot, 0 of 5 with the text
+  only in the main session, and 10 of 10 with the text given to the subagent.
 
 ## Consequences
 
@@ -344,11 +368,15 @@ session, a Claude Code subagent chose well 0 of 3, and with the hook 3 of 3.
   must carry the approved text, and `ralphy workitem view` the marked comments.
 - **An agent can enlarge the plan without the operator.** D14 accepts that: the
   operator sees who approved each item, and can drop it.
-- **The hook has one form for each agent,** by ADR-0040. In OpenCode, an error
-  in the plugin breaks the answer of every tool, so the plugin catches all of
-  its errors. In Antigravity, the hook replaces the output, so it repeats the
-  original. Antigravity and Copilot also run it after a command that failed, so
-  it reads the exit code first.
+- **The hooks have one form for each agent,** by ADR-0040. Claude Code, Codex and
+  Copilot have an event for a subagent; in Antigravity the event of the session
+  runs there too, and in OpenCode the plugin adds the text to every request.
+  Copilot has no event after a compaction, and none is documented for
+  Antigravity. Codex runs a hook only after the user trusts it.
+- **The note needs care.** In OpenCode, an error in the plugin breaks the answer
+  of every tool, so the plugin catches all of its errors. In Antigravity, the
+  hook replaces the output, so it repeats the original. Antigravity and Copilot
+  also run it after a command that failed, so it reads the exit code first.
 - **Losing the store now loses work.** The relations between projects exist
   nowhere else. The export (D4) is the first protection. A copy in the
   operator's cloud (ADR-0103) comes later, and the export must be encrypted
@@ -382,6 +410,12 @@ session, a Claude Code subagent chose well 0 of 3, and with the hook 3 of 3.
 - **A hook before the command.** Rejected: the agent reads its note at the same
   moment as a note after it, and the hook knows neither the number that was
   created nor if the command worked.
+- **Write the text of D15 in `AGENTS.md`.** It works, also in subagents.
+  Rejected: the file belongs to the team, and reaches people who do not use
+  Ralphy.
+- **Give the whole `ralphy guide` at the start.** Rejected: it is longer than
+  the limit of a hook in Claude Code, and each request cost about 45% more with
+  the same result.
 - **Two objects, one temporary and one durable.** Rejected: two queues and two
   claims for the same agents.
 
@@ -389,9 +423,10 @@ session, a Claude Code subagent chose well 0 of 3, and with the hook 3 of 3.
 
 - An agent that is alive but stopped working, or a child that works on after
   its root process ended. The list shows the age of each execution.
-- If the text of D15 survives when an agent shortens a long conversation, and
-  how a subagent of each other agent behaves. Kimi, Cursor, Linux and macOS are
-  not measured either.
+- If an agent other than Claude Code keeps the text of D15 after a compaction.
+  In Claude Code, the text given only at the start was still followed after one
+  or two, 4 of 4, in short conversations. Kimi, Cursor, Linux, macOS and
+  interactive sessions with no service are not measured.
 - The first value of the limit of D13.
 - Triage of a feature, which changes ADR-0018.
 - Shared resources with slots and a time window, waiting for a published
@@ -426,7 +461,7 @@ session, a Claude Code subagent chose well 0 of 3, and with the hook 3 of 3.
 - D14: to be checked by the schema: an approval, a confirmation, a drop and a
   put back have a required column for who did it.
 - D15: to be checked by a test for each agent with a hook: a hook that fails
-  leaves the answer of the command as it was.
+  leaves the session and the answer of the command as they were.
 
 ## First slice
 
