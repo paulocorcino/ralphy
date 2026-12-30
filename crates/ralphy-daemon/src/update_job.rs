@@ -99,6 +99,9 @@ struct HostUpdate {
     /// Why the host was not updated.
     #[serde(default)]
     why: Option<String>,
+    /// The technical cause of `why`.
+    #[serde(default)]
+    detail: Option<String>,
 }
 
 impl HostUpdate {
@@ -112,6 +115,7 @@ impl HostUpdate {
             decision: None,
             note: None,
             why: None,
+            detail: None,
         }
     }
 }
@@ -344,6 +348,7 @@ fn view_of(host: &HostUpdate) -> Value {
         "informs": decision.map_or_default(|d| d.informs.clone()),
         "asks": decision.and_then(|d| d.asks.as_ref()),
         "note": host.note,
+        "detail": host.detail,
         "why": host.why,
     })
 }
@@ -366,7 +371,7 @@ fn read(store: &Path) -> Result<Option<Job>> {
     let Some(text) = read_if_there(&path_in(store))? else {
         return Ok(None);
     };
-    let cannot = || "this version of Ralphy cannot read the update that another one started";
+    let cannot = || "this version cannot continue the last update. Start it again";
     let Format { format } = serde_json::from_slice(&text).with_context(cannot)?;
     anyhow::ensure!(format == FORMAT, cannot());
     serde_json::from_slice(&text).map(Some).with_context(cannot)

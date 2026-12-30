@@ -42,6 +42,7 @@
                 </div>
                 <div class="host-update" x-show="$store.hostUpdates.shown(h)">
                   <p role="status" :class="$store.hostUpdates.look(h)" x-text="$store.hostUpdates.textFor(h)"></p>
+                  <p class="run-help host-update-detail" x-show="$store.hostUpdates.detailFor(h)" x-text="$store.hostUpdates.detailFor(h)"></p>
                   <template x-for="line in $store.hostUpdates.informs(h)" :key="line">
                     <p class="run-help" x-text="line"></p>
                   </template>

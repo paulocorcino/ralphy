@@ -162,42 +162,50 @@ struct Steps<'a> {
 
 /// Change the daemon. An error means that the new one does not run, and says what does.
 fn hand_over(steps: &Steps<'_>, say: &mut dyn FnMut(&str)) -> Result<()> {
-    let failed = if let Err(e) = (steps.stop_old)() {
-        format!("{e:#}")
+    let (failed, reason) = if let Err(e) = (steps.stop_old)() {
+        ("the old version did not stop", format!("{e:#}"))
     } else {
         say("the daemon has stopped; starting the new version");
         let Err(e) = (steps.start_new)() else {
             return Ok(());
         };
-        let failed = format!("the new version does not run: {e:#}");
-        say(&format!("{failed}; going back"));
+        let reason = format!("{e:#}");
+        say(&format!(
+            "the new version did not start: {reason}; going back"
+        ));
         if let Err(e) = (steps.stop_new)() {
             say(&format!("the new version did not stop: {e:#}"));
         }
-        failed
+        ("the new version did not start", reason)
     };
-    bail!("{failed}; {}", go_back(steps))
+    let (back, mut reasons) = go_back(steps);
+    reasons.insert(0, reason);
+    bail!("{failed}. {back}. Reason: {}", reasons.join("; "))
 }
 
-/// Give the computer its old version again, and say what came back. No step stops the next one:
-/// a computer with no daemon is the worst end.
-fn go_back(steps: &Steps<'_>) -> String {
+/// Give the computer its old version again. Says what came back, and why the rest did not. No
+/// step stops the next one: a computer with no daemon is the worst end.
+fn go_back(steps: &Steps<'_>) -> (String, Vec<String>) {
     let binary = (steps.restore)();
     let daemon = (steps.run_old)();
     let entry = (steps.restore_entry)();
-    let mut said = match daemon {
-        Ok(()) => "the previous version runs".to_owned(),
-        Err(e) => format!("the previous version does not run: {e:#}"),
+    let (mut said, mut reasons) = match daemon {
+        Ok(()) => ("The old version is running again".to_owned(), Vec::new()),
+        Err(e) => (
+            "The old version did not start again".to_owned(),
+            vec![format!("{e:#}")],
+        ),
     };
     for (what, end) in [
-        ("the previous binary is not back", binary),
-        ("the previous version does not start at sign-in", entry),
+        ("The old program file is not back", binary),
+        ("It does not start by itself after a restart", entry),
     ] {
         if let Err(e) = end {
-            said = format!("{said}; {what}: {e:#}");
+            said = format!("{said}. {what}");
+            reasons.push(format!("{e:#}"));
         }
     }
-    said
+    (said, reasons)
 }
 
 /// The daemon answers with the version `wanted`, or with any version when none is known
@@ -224,7 +232,7 @@ fn healthy_within(
         POLL,
     );
     if ended {
-        bail!("it stopped at its start: see daemon.log");
+        bail!("it stopped when it started, see daemon.log");
     }
     if !settled {
         bail!("it did not answer within {} seconds", limit.as_secs());

@@ -4,22 +4,44 @@
 use std::io::Write;
 use std::time::Duration;
 
-use anyhow::{bail, Context, Result};
+use anyhow::{anyhow, bail, Context, Result};
 use ralphy_daemon::update_record::{UpdateRecord, UpdateResult};
+use ralphy_release::{order, Build, Order};
 use serde::de::DeserializeOwned;
 use sha2::{Digest, Sha256};
 
-use super::install::{Fetch, Offer};
+use super::install::{Fetch, Offer, Source};
 use super::pair::Session;
 use super::report::Report;
 use super::shell::{HostOp, PartOp};
 use super::ssh::{HostOutput, HostShell};
+use super::update::words::Plain;
 use crate::update::checklist::Checklist;
 
 /// How often a host that was lost during its update is asked for the result. The hand-over
 /// waits less than four minutes for the stop and the start of the two daemons.
 const ASKS: u32 = 40;
 pub(super) const BETWEEN_ASKS: Duration = Duration::from_secs(6);
+
+/// The last release that cannot take the place of another version (ADR-0056 §13).
+const LAST_WITHOUT_HAND_OVER: &str = "v0.1.0-rc.51";
+
+fn needs_a_newer_release() -> Plain {
+    Plain("the update needs a newer Ralphy release. Try again after the next release".to_owned())
+}
+
+/// Refuse, before the upload, a release that cannot take the place of another version.
+pub(super) fn refuse_too_old(offer: &Offer) -> Result<()> {
+    let Source::Release(tag) = &offer.source else {
+        return Ok(());
+    };
+    match order(&Build::parse(tag), &Build::parse(LAST_WITHOUT_HAND_OVER)) {
+        Order::Older | Order::Same => {
+            Err(anyhow!("the latest release is {tag}").context(needs_a_newer_release()))
+        }
+        Order::Newer | Order::Unknown => Ok(()),
+    }
+}
 
 /// Write the offered binary beside the installed one, and see that it runs there. The Ralphy
 /// that runs on the host does not change.
@@ -38,33 +60,38 @@ pub(super) fn prepare<S: HostShell>(
         reason = "a size shown in MB with one decimal; a loss above 2^53 bytes is far below it"
     )]
     out.note(&format!(
-        "Sending Ralphy {} for {} from {} to {dest} ({:.1} MB).",
-        offer.version,
-        offer.target,
-        offer.source.describe(),
+        "Sending the new version ({:.1} MB).",
         bytes.len() as f64 / 1_048_576.0
     ))?;
     let written = s.run_ok(&HostOp::WriteBinary, &bytes)?;
     match printed_hash(&written.stdout) {
         Some(hash) if hash == expected => {}
-        Some(hash) => bail!(
-            "the copy on {dest} is not the binary that was sent (expected {expected}, \
-             the host computed {hash}), so nothing was replaced"
-        ),
-        None => bail!(
-            "{dest} did not print the hash of the copy, so nothing was replaced: {}",
-            written.stdout.trim()
-        ),
+        Some(hash) => {
+            return Err(
+                anyhow!("expected the hash {expected}, the host computed {hash}")
+                    .context(damaged_copy()),
+            )
+        }
+        None => {
+            return Err(
+                anyhow!("no hash in the answer: {}", written.stdout.trim()).context(damaged_copy())
+            )
+        }
     }
     let printed = s.run_ok(&HostOp::Part(PartOp::Version), b"")?;
     match version_in(&printed) {
         Some(version) if version == offer.version => Ok(()),
-        _ => bail!(
-            "the copy on {dest} does not run as Ralphy {}, so nothing was replaced: {}",
+        _ => Err(anyhow!(
+            "expected {}, the host printed: {}",
             offer.version,
             printed.stdout.trim()
-        ),
+        )
+        .context(Plain(format!("the new version cannot run on {dest}")))),
     }
+}
+
+fn damaged_copy() -> Plain {
+    Plain("the new version did not arrive correctly. Try again".to_owned())
 }
 
 /// The hash the host printed: the first word of the last line, from
@@ -86,12 +113,8 @@ pub(super) fn version_in(said: &HostOutput) -> Option<String> {
 
 /// The facts of the host, from the binary that was prepared there.
 pub(super) fn checklist<S: HostShell>(s: &mut Session<'_, S>, offer: &Offer) -> Result<Checklist> {
-    checklist_if_any(s)?.with_context(|| {
-        format!(
-            "nothing was replaced on {}: Ralphy {} cannot take the place of another version, \
-             only a later release can",
-            s.dest, offer.version
-        )
+    checklist_if_any(s)?.ok_or_else(|| {
+        anyhow!("{} cannot replace another version", offer.version).context(needs_a_newer_release())
     })
 }
 
@@ -117,11 +140,15 @@ fn json_of<T: DeserializeOwned>(said: &HostOutput) -> Result<T> {
 
 /// Let the prepared binary take its place and start the daemon again. The update on the host
 /// does not need this connection: when it is lost, the host is asked for the result.
-pub(super) fn put_in_place<S: HostShell>(s: &mut Session<'_, S>, wait: &dyn Fn()) -> Result<()> {
+pub(super) fn put_in_place<S: HostShell>(
+    s: &mut Session<'_, S>,
+    name: &str,
+    wait: &dyn Fn(),
+) -> Result<()> {
     let earlier = last_update(s)?;
     let lost = match s.run(&HostOp::Part(PartOp::TakePlace), b"") {
         Ok(said) if said.ok() => return Ok(()),
-        Ok(said) => bail!("{}", failure_of(&said)),
+        Ok(said) => return Err(Plain(failure_of(&said)).into()),
         Err(lost) => lost,
     };
     for _ in 0..ASKS {
@@ -134,14 +161,13 @@ pub(super) fn put_in_place<S: HostShell>(s: &mut Session<'_, S>, wait: &dyn Fn()
         }
         match update.result {
             Some(result) if result.healthy => return Ok(()),
-            Some(result) => bail!("{}", why_of(result)),
+            Some(result) => return Err(why_of(result).into()),
             None => {}
         }
     }
-    Err(lost.context(format!(
-        "the connection to {} was lost during the update, and its result is not known",
-        s.dest
-    )))
+    Err(lost.context(Plain(format!(
+        "the connection was lost. Check the version of {name}"
+    ))))
 }
 
 /// Wait while the last update of the host runs. An error says why it went back. With no record
@@ -160,16 +186,16 @@ pub(super) fn wait_for_the_end<S: HostShell>(
         };
         match last.map(|update| update.result) {
             Some(None) => wait(),
-            Some(Some(result)) if !result.healthy => bail!("{}", why_of(result)),
+            Some(Some(result)) if !result.healthy => return Err(why_of(result).into()),
             Some(Some(_)) | None => return Ok(()),
         }
     }
-    bail!("the update of {} did not end", s.dest)
+    Err(Plain("the update did not finish. Try again later".to_owned()).into())
 }
 
-fn why_of(result: UpdateResult) -> String {
-    let no_reason = || "the new version does not run, and the host did not say why".to_owned();
-    result.why.unwrap_or_else(no_reason)
+fn why_of(result: UpdateResult) -> Plain {
+    let no_reason = || "the new version did not start. The host did not say why".to_owned();
+    Plain(result.why.unwrap_or_else(no_reason))
 }
 
 fn last_update<S: HostShell>(s: &mut Session<'_, S>) -> Result<Option<UpdateRecord>> {

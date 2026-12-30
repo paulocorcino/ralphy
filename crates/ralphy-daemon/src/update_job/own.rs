@@ -66,7 +66,7 @@ impl UpdateJobs {
                     (self.end_this_daemon)();
                     return false;
                 }
-                Err(NotStarted::Running) => Err("it is being updated already".to_owned()),
+                Err(NotStarted::Running) => Err("another update is running".to_owned()),
                 Err(NotStarted::Failed(why)) => Err(why),
             },
             OwnStep::Outcome => self.how_it_went(),
@@ -99,10 +99,12 @@ fn why_it_went_back(store: &Path, earlier: Option<&Writer>) -> String {
         Err(e) => return format!("{e:#}"),
     };
     let Some(record) = record else {
-        return "the new version did not start its update".to_owned();
+        return "the update did not start".to_owned();
     };
     let why = record.result.and_then(|end| end.why);
-    why.unwrap_or_else(|| "the old version runs again".to_owned())
+    why.unwrap_or_else(|| {
+        "the new version did not start. The old version is running again".to_owned()
+    })
 }
 
 impl Job {

@@ -40,6 +40,8 @@ export type HostUpdate = {
   asks: string | null;
   note: string | null;
   why: string | null;
+  /** The technical cause of `why`. */
+  detail: string | null;
 };
 
 export type UpdateJob = {
@@ -57,11 +59,9 @@ export type UpdateJob = {
 
 export type UpdatesReply = { job: UpdateJob | null };
 
-// The question of a host that loses nothing names only the versions. It starts with the name
-// of the host, which keeps its case.
 function question(u: HostUpdate): string {
-  const asks = u.asks ?? `${u.name} changes from Ralphy ${u.from ?? ""} to ${u.to ?? ""}`;
-  return `${asks}.`;
+  const versions = `Update ${u.name} from ${u.from ?? ""} to ${u.to ?? ""}?`;
+  return u.asks === null ? versions : `${versions} ${u.asks}.`;
 }
 
 function textOf(u: HostUpdate): string {
@@ -78,13 +78,13 @@ function textOf(u: HostUpdate): string {
     case "skipped":
       return u.asks === null
         ? `Skipped. ${sentence(u.why)}.`
-        : "Skipped: it needs your answer. Use its Update button.";
+        : "Skipped. Click Update on this host to answer.";
     case "waiting":
       return "Waiting.";
     case "preparing":
     case "agreed":
     case "changing":
-      return u.note ?? "Connecting to the host.";
+      return u.note ?? `Connecting to ${u.name}.`;
     default: {
       const other: never = u.phase;
       return other;
@@ -162,6 +162,11 @@ export function hostUpdatesStore() {
       if (!update) return "";
       if (update.phase === "done" && this.seen !== this.job?.id) return "";
       return textOf(update);
+    },
+    detailFor(h: FleetPeer): string {
+      const update = this.updateOf(h);
+      const ended = update?.phase === "failed" || update?.phase === "skipped";
+      return ended && this.refused.host !== h.daemon_id ? (update.detail ?? "") : "";
     },
     failed(h: FleetPeer) {
       return this.refused.host === h.daemon_id || this.updateOf(h)?.phase === "failed";

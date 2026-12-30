@@ -138,7 +138,7 @@ fn nothing_is_sent_while_nobody_agreed_to_close_the_consoles() {
     let here = local(store.path(), "v0.1.0-rc.30", "linux-x64");
     let (result, _) = run_with(Consent::Nobody, &mut fake, &here, &mut Fixed::default());
     let err = format!("{:#}", result.unwrap_err());
-    assert!(err.contains("could not count them"), "{err}");
+    assert!(err.contains("This closes all consoles"), "{err}");
     assert!(!sent_a_binary(&fake), "{:?}", fake.commands());
 }
 
@@ -188,7 +188,7 @@ fn a_copy_with_another_hash_replaces_nothing() {
         &mut Fixed::default(),
     );
     let err = format!("{:#}", result.unwrap_err());
-    assert!(err.contains("nothing was replaced"), "{err}");
+    assert!(err.contains("did not arrive correctly"), "{err}");
     assert!(
         fake.index_of("--take-place").is_none(),
         "{:?}",

@@ -22,4 +22,11 @@ fn a_paired_host_is_reached_by_its_local_name() {
     assert_eq!(os, HostOs::Linux);
     assert!(fake.current.contains(&"HostName=svr.local".to_owned()));
     assert_eq!(saved_by_name(store.path(), "me@another"), None);
+
+    // A host that was added before its local name was saved has the name of the host.
+    let mut older = host.clone();
+    older.tunnel.as_mut().expect("a tunnel").local_name = None;
+    peer::write_descriptor(store.path(), &older).expect("saved");
+    let options = saved_by_name(store.path(), dest).expect("a name");
+    assert!(options.contains(&format!("HostName={}.local", older.name)));
 }

@@ -38,16 +38,16 @@ if "--stand-in" in sys.argv:
         print(json.dumps({"event": event, **more}), flush=True)
 
     if step == "prepare":
-        say("note", text="Sending Ralphy v0.2.0 for linux-x64 to svrapp (20.0 MB).")
+        say("note", text="Sending the new version (20.0 MB).")
         say(
             "decision",
             **{"from": "v0.0.1", "to": "v0.2.0", "facts": {"runs": 0}},
-            informs=["The daemon on svrapp does not start again after a reboot."],
-            asks="svrapp changes from Ralphy v0.0.1 to v0.2.0. 2 open consoles close on svrapp",
+            informs=["Ralphy does not start by itself when svrapp restarts."],
+            asks="This closes 2 consoles on svrapp and stops their agents",
         )
     if step == "finish":
         say("changing")
-        say("note", text="Changing Ralphy on svrapp.")
+        say("note", text="Installing the new version. This can take a few minutes.")
         while not (here / "go").exists():
             time.sleep(0.05)
         say("updated", version="v0.2.0")
@@ -123,11 +123,11 @@ def scenarios(page):
 
     open_hosts(page)
     agree.wait_for(state="visible", timeout=10000)
-    hosts.check("another page has the same question", "2 open consoles" in page.inner_text(f"{FIRST} {PANEL}"))
+    hosts.check("another page has the same question", "2 consoles" in page.inner_text(f"{FIRST} {PANEL}"))
 
     agree.click()
     page.wait_for_function(
-        f"() => document.querySelector('{FIRST} {PANEL}').innerText.includes('Changing Ralphy')", timeout=15000
+        f"() => document.querySelector('{FIRST} {PANEL}').innerText.includes('Installing the new')", timeout=15000
     )
     hosts.check("the row says what happens", not update.is_visible() and not agree.is_visible())
     shot(page, "changing")
@@ -153,7 +153,7 @@ def scenarios(page):
     page.click(".host-all .btn.accent")
     page.wait_for_function(
         f"() => [...document.querySelectorAll('{PANEL}')]"
-        ".filter(p => p.innerText.startsWith('Skipped: it needs your answer.')).length === 2",
+        ".filter(p => p.innerText.startsWith('Skipped. Click Update')).length === 2",
         timeout=15000,
     )
     steps = (WORK / "steps").read_text().split()[4:]

@@ -161,7 +161,7 @@ fn the_reason_of_an_earlier_update_is_not_the_reason_of_this_one() {
     let daemon = Daemon::on(store.path(), &Cli::default());
     daemon.jobs.resume();
     let why = daemon.end()["this"]["why"].clone();
-    assert_eq!(why, "the new version did not start its update");
+    assert_eq!(why, "the update did not start");
 }
 
 /// The new daemon can start before the update knows if it stays, so it waits for that.

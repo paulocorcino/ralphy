@@ -23,6 +23,8 @@ enum Line {
     Updated,
     Failed {
         message: String,
+        #[serde(default)]
+        detail: Option<String>,
     },
     #[serde(other)]
     Other,
@@ -123,7 +125,10 @@ impl UpdateJobs {
             }
             Line::Changing => host.phase = Phase::Changing,
             Line::Updated => host.phase = Phase::Done,
-            Line::Failed { message } => host.why = Some(message),
+            Line::Failed { message, detail } => {
+                host.why = Some(message);
+                host.detail = detail;
+            }
             Line::Other => {}
         });
     }
@@ -136,14 +141,15 @@ impl UpdateJobs {
                 return;
             }
             if let Err(e) = ran {
-                host.why = Some(format!("{e:#}"));
+                host.why = Some("the update could not start. Try again".to_owned());
+                host.detail = Some(format!("{e:#}"));
             }
             if rules.stop && host.phase == Phase::Asking {
                 host.phase = Phase::Refused;
             }
             if did_not_end(&task.step, host.phase) {
                 host.phase = without_an_end(host.phase, &rules);
-                let no_reason = || "the update ended and did not say why".to_owned();
+                let no_reason = || "the update stopped. Try again".to_owned();
                 host.why.get_or_insert_with(no_reason);
             }
         });

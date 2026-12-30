@@ -31,7 +31,7 @@ fn an_install_that_cannot_replace_the_old_version_fails() {
         ..good()
     };
     let went_back = || out(1, "", "Error: it went back\n");
-    for (facts, reason, tried) in [(full, "no space", false), (good(), "it went back", true)] {
+    for (facts, reason, tried) in [(full, "disk space", false), (good(), "it went back", true)] {
         let store = tempfile::tempdir().unwrap();
         let after = description("linux");
         let mut fake = linux_host(LINUX_PROBE, clap_refusal(), &after, BINARY);

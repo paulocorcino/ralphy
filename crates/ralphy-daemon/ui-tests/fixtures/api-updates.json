@@ -7,6 +7,7 @@
       {
         "asks": "1 runs",
         "daemon_id": "mac-id",
+        "detail": null,
         "from": "rc.29",
         "informs": [
           "It moves."
