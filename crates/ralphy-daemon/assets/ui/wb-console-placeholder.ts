@@ -9,7 +9,7 @@
    in `wb-console-session.ts`; a live window is `wb-console-spawn.ts` (#621).
 --------------------------------------------------------------------------- */
 import * as WBConsoleSession from "./wb-console-session.ts";
-import { checkoutStillThere, liveSessionFor } from "./wb-console-placeholder-reads.ts";
+import { checkoutStillThere, liveSessionFor, restEnded } from "./wb-console-placeholder-reads.ts";
 import { wireSleep } from "./wb-console-sleep.ts";
 import { takeOffStage } from "./wb-console-take-down.ts";
 import {
@@ -109,6 +109,7 @@ export function createPlaceholders(deps: PlaceholderDeps) {
   function revivePlaceholders() {
     if (reviving) return reviving;
     reviving = (async () => {
+      await restEnded(deps);
       for (const w of [...wins]) {
         if (typeof w._revive === "function" && w.isConnected) await w._revive();
       }

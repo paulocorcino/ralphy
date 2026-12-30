@@ -133,6 +133,13 @@ async fn keeps_the_last_good_repos_when_the_peer_serves(mode: u8) {
 /// The host that needs an update most is one that this daemon no longer connects to.
 #[tokio::test]
 async fn a_peer_on_an_older_protocol_gives_its_version_and_keeps_it_when_it_stops() {
+    let older = serde_json::json!({ "version": "v0.0.1-rc.1" });
+    gives_its_version(older, false).await;
+    let newer = serde_json::json!({ "version": "v0.0.1-rc.1", "keeps_always_on": true });
+    gives_its_version(newer, true).await;
+}
+
+async fn gives_its_version(about: serde_json::Value, keeps_always_on: bool) {
     let dir = tempfile::tempdir().unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
@@ -142,8 +149,7 @@ async fn a_peer_on_an_older_protocol_gives_its_version_and_keeps_it_when_it_stop
             "environment": "macOS",
         }))
     };
-    let about =
-        || async { Json(serde_json::json!({ "version": "v0.0.1-rc.1", "keeps_always_on": true })) };
+    let about = move || std::future::ready(Json(about.clone()));
     let stub = Router::new()
         .route("/api/peer/hello", get(hello))
         .route("/api/about", get(about));
@@ -159,7 +165,7 @@ async fn a_peer_on_an_older_protocol_gives_its_version_and_keeps_it_when_it_stop
     serving.abort();
     assert_eq!(up["state"], "version-mismatch", "got: {up}");
     assert_eq!(up["version"], "v0.0.1-rc.1", "got: {up}");
-    assert_eq!(up["keeps_always_on"], true, "got: {up}");
+    assert_eq!(up["keeps_always_on"], keeps_always_on, "got: {up}");
     assert!(up["update"].is_string(), "got: {up}");
 
     peer::write_descriptor(dir.path(), &descriptor(1)).unwrap();

@@ -1,7 +1,7 @@
 //! The shells in containers of the custody record (ADR-0105 D15): each one stays
 //! in it until its processes in the container are gone.
 
-use super::desks::OtherDesk;
+use super::desks::OtherDesks;
 use super::orphans::live_root;
 use super::{ContainerShell, Custody, Entry};
 use crate::session::SessionId;
@@ -34,7 +34,7 @@ impl Custody {
             screen: false,
             ended: false,
             to_start: false,
-            other_desk: OtherDesk::default(),
+            other_desks: OtherDesks::default(),
             name: None,
             conversation: None,
             idle_minutes: None,

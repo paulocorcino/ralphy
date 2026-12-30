@@ -86,20 +86,29 @@ fn the_records_of_a_desk_remove_only_its_own_closed_consoles() {
 
 /// A start of the console on this computer names no desk.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_new_launch_keeps_the_desk_of_its_record() {
+async fn a_new_launch_keeps_what_the_other_desk_said() {
     let (_dir, ids) = store();
     let manager = std::sync::Arc::new(SessionManager::continuing(ids));
     let first = spawn(&manager);
-    manager.record_desk(first, MAIN);
+    manager.record_desk(first, MAIN, Some("Reviewer"));
+    manager.keep_of_desk(MAIN, &set(&["rec-1"]), Some(&set(&["rec-1"])));
     spawn(&manager);
+    assert_eq!(always_on(&manager), ["rec-1"]);
     let entries = manager.custody.entries();
-    let desks: Vec<_> = entries.iter().map(|e| e.desk.as_deref()).collect();
-    assert_eq!(desks, [Some(MAIN)]);
+    let kept: Vec<_> = entries
+        .iter()
+        .map(|e| (e.desk.as_deref(), e.name.as_deref()))
+        .collect();
+    assert_eq!(
+        kept,
+        [(Some(MAIN), Some("Reviewer"))],
+        "the name as it was given"
+    );
 }
 
 fn always_on(manager: &SessionManager) -> Vec<String> {
     let entries = manager.custody.entries();
-    let on = entries.iter().filter(|e| e.other_desk.always_on);
+    let on = entries.iter().filter(|e| e.other_desks.always_on());
     on.filter_map(|e| e.record.clone()).collect()
 }
 
@@ -115,14 +124,34 @@ fn a_desk_says_which_of_its_consoles_are_always_on() {
     ];
     let all = set(&["a", "b", "third", "own"]);
     manager.keep_of_desk(MAIN, &all, Some(&all));
-    assert_eq!(always_on(&manager), ["a", "b"], "only of its own desk");
-    // An older daemon does not say.
+    assert_eq!(always_on(&manager), ["a", "b", "third", "own"]);
+    // An older daemon does not say, and another desk speaks for itself only.
     manager.keep_of_desk(MAIN, &all, None);
-    assert_eq!(always_on(&manager), ["a", "b"]);
+    manager.keep_of_desk("another", &all, Some(&set(&[])));
+    assert_eq!(always_on(&manager), ["a", "b", "third", "own"]);
     manager.keep_of_desk(MAIN, &all, Some(&set(&["b"])));
     assert_eq!(always_on(&manager), ["b"]);
     let next = SessionManager::continuing(ids);
     assert_eq!(always_on(&next), ["b"], "it stays after a restart");
+}
+
+/// No launch said which desk has it: an older daemon opened it, or its page did.
+#[test]
+fn a_console_of_no_desk_stays_and_starts_for_the_desk_that_says_always_on() {
+    let (_dir, ids) = store();
+    let manager = SessionManager::continuing(ids.clone());
+    let mut shell = ended(2, "shell", None);
+    shell.kind = "console".to_owned();
+    *manager.custody.entries() = vec![ended(1, "found", None), shell];
+    let both = set(&["found", "shell"]);
+    manager.keep_of_desk(MAIN, &both, Some(&both));
+    manager.keep_consoles_of(&desk_with(&ids, &[]));
+    let waiting = manager.to_start_for_other_desks();
+    let waiting: Vec<_> = waiting
+        .iter()
+        .map(|w| (w.record.id.as_str(), w.desk.as_str()))
+        .collect();
+    assert_eq!(waiting, [("found", MAIN)], "an agent only");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -130,7 +159,7 @@ async fn a_desk_that_closed_a_console_ends_only_the_one_that_started_by_itself()
     let (_dir, ids) = store();
     let manager = std::sync::Arc::new(SessionManager::continuing(ids));
     let id = spawn(&manager);
-    manager.record_desk(id, MAIN);
+    manager.record_desk(id, MAIN, None);
     let live = || manager.list().iter().any(|s| s.id == id);
     // A list from before the launch.
     manager.keep_of_desk(MAIN, &set(&[]), None);
@@ -142,4 +171,11 @@ async fn a_desk_that_closed_a_console_ends_only_the_one_that_started_by_itself()
     manager.wait_for_its_desk("rec-1");
     manager.keep_of_desk(MAIN, &set(&[]), None);
     assert!(!live(), "the desk closed it while this daemon was off");
+    let id = spawn(&manager);
+    manager.record_desk(id, MAIN, None);
+    manager.wait_for_its_desk("rec-1");
+    let opened = spawn(&manager);
+    manager.keep_of_desk(MAIN, &set(&[]), None);
+    let live = manager.list().iter().any(|s| s.id == opened);
+    assert!(live, "the operator opened it again");
 }

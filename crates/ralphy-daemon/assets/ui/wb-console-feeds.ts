@@ -13,14 +13,13 @@ import * as WBConsoleSession from "./wb-console-session.ts";
 import { WBFleet } from "./wb-fleet.ts";
 import { WBProject } from "./wb-project.ts";
 import { WBSessionRoute } from "./wb-session-route.ts";
-import { WBWindowState } from "./wb-window-state.ts";
+import { restRunningAgain } from "./wb-console-placeholder-reads.ts";
 import { apiFetch } from "./wb-api.ts";
 import type { Group } from "./wb-fleet.ts";
 import type { ConsoleWin, Presentation } from "./wb-types.d.ts";
 
 const { sessionRowFor, agentStateTitle } = WBConsoleSession;
 const { agentDotOf } = WBProject;
-const { sessionIdOf } = WBWindowState;
 
 // What the feeds read from the console, and nothing else.
 export type FeedsDeps = {
@@ -36,13 +35,6 @@ function newId(prefix: string) {
   // `crypto.randomUUID` is undefined in a non-secure context and the daemon can
   // bind a plain-http LAN address (ADR-0032), so build the id by hand.
   return prefix + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
-}
-
-// Whether the console of a window that ended runs in a new session.
-function runsAgain(win: ConsoleWin, sessions: readonly HostedSession[]) {
-  if (!win._rest || !win.classList.contains("ended")) return false;
-  const id = sessionIdOf(win);
-  return id !== null && sessions.some((s) => s.record === win._deskId && s.id !== id);
 }
 
 export function createFeeds(deps: FeedsDeps) {
@@ -176,7 +168,7 @@ export function createFeeds(deps: FeedsDeps) {
   // page, attaches to it. So does a window whose console ended with its
   // daemon, and runs again: it first becomes a placeholder.
   function reviveStarted(sessions: readonly HostedSession[]) {
-    for (const win of [...wins]) if (runsAgain(win, sessions)) win._rest?.();
+    restRunningAgain(wins, sessions);
     for (const win of wins) {
       if (win._revive && sessions.some((s) => s.record === win._deskId)) void win._revive();
     }

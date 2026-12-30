@@ -3,6 +3,7 @@
 import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 import { createFeeds } from "../assets/ui/wb-console-feeds.ts";
+import { restEnded } from "../assets/ui/wb-console-placeholder-reads.ts";
 import { fakeClassList, swapFetch } from "./harness.mjs";
 
 function feeds() {
@@ -84,22 +85,48 @@ test("a placeholder whose console now runs attaches to it", () => {
   assert.deepEqual(revived, ["rec-1"]);
 });
 
-test("an ended window becomes a placeholder when its console runs again", () => {
-  const rested = [];
-  const win = (id, ended) => {
-    const classList = fakeClassList();
-    if (ended) classList.add("ended");
-    const _rest = () => rested.push(id);
-    return { _deskId: id, _deskRepo: "~", _wantsSession: 7, classList, _rest };
+// A window of record `id` with session 7; `_rest` puts a placeholder in its place.
+function endedWindow(id, wins, revived, ended = true) {
+  const classList = fakeClassList();
+  if (ended) classList.add("ended");
+  const win = { _deskId: id, _deskRepo: "~", _wantsSession: 7, classList };
+  win._rest = () => {
+    wins.delete(win);
+    const _revive = () => Promise.resolve(revived.push(id));
+    wins.add({ _deskId: id, classList: fakeClassList(), _revive });
   };
-  const wins = new Set([win("again", true), win("same", true), win("runs", false)]);
-  const f = createFeeds({ OPTS: {}, wins, pageWindows: () => [], renderTitle() {} });
-  f.ingestSessions([
-    { id: 9, record: "again" },
-    { id: 7, record: "same" },
-    { id: 9, record: "runs" },
-  ]);
-  assert.deepEqual(rested, ["again"]);
+  wins.add(win);
+}
+
+const AGAIN = [
+  { id: 9, record: "again" },
+  { id: 7, record: "same" },
+  { id: 9, record: "runs" },
+];
+
+test("an ended window attaches to its console when it runs again", () => {
+  const revived = [];
+  const wins = new Set();
+  endedWindow("again", wins, revived);
+  endedWindow("same", wins, revived);
+  endedWindow("runs", wins, revived, false);
+  createFeeds({ OPTS: {}, wins, pageWindows: () => [], renderTitle() {} }).ingestSessions(AGAIN);
+  assert.deepEqual(revived, ["again"]);
+});
+
+test("a page with no list of its own reads one only for an ended window", async () => {
+  const wins = new Set();
+  let reads = 0;
+  const readSessions = () => {
+    reads += 1;
+    return Promise.resolve({ sessions: AGAIN, unheard: new Set() });
+  };
+  endedWindow("runs", wins, [], false);
+  await restEnded({ wins, readSessions });
+  assert.equal(reads, 0);
+  endedWindow("again", wins, []);
+  await restEnded({ wins, readSessions });
+  assert.deepEqual([reads, [...wins].map((w) => Boolean(w._revive))], [1, [false, true]]);
 });
 
 test("ingestFleet keeps only peer groups", () => {

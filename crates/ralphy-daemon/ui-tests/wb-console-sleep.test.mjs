@@ -51,7 +51,8 @@ test("a console on another machine can be always on when its Ralphy keeps it", (
   assert.equal(item.toggle.title, ALWAYS_ON_HINT);
   const cases = [
     [{ state: "reachable", keepsAlwaysOn: false }, OLD_PEER_HINT],
-    [{ state: "asleep" }, AWAY_HINT],
+    [{ state: "asleep", keepsAlwaysOn: false }, AWAY_HINT],
+    [{ state: "reachable" }, AWAY_HINT],
     [undefined, AWAY_HINT],
   ];
   for (const [group, title] of cases) {

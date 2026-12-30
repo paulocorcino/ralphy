@@ -51,7 +51,7 @@ async fn deactivate_ends_the_console_and_keeps_its_conversation_and_screen() {
     // The console is on the desk of another daemon, which says the same.
     let other = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
     let records = std::collections::BTreeSet::from(["rec-1".to_owned()]);
-    manager.record_desk(id, other);
+    manager.record_desk(id, other, None);
     manager.keep_of_desk(other, &records, Some(&records));
     let elsewhere = manager.deactivate(id, |_| false).await;
     assert_eq!(elsewhere, Err(DeactivateError::AlwaysOn));

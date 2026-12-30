@@ -203,7 +203,7 @@ pub(super) fn orphan(pid: u32, created: u64) -> Entry {
         screen: false,
         ended: false,
         to_start: false,
-        other_desk: desks::OtherDesk::default(),
+        other_desks: desks::OtherDesks::default(),
         name: None,
         conversation: None,
         idle_minutes: None,

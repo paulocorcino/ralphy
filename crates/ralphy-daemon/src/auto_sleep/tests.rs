@@ -154,7 +154,7 @@ async fn a_held_console_stays_and_starts_again_after_the_operator_acts() {
     // The desk of another daemon has the console, and says the same.
     let (other, record) = ("01ARZ3NDEKTSV4RRFFQ69G5FAV", "rec-1".to_owned());
     let records = BTreeSet::from([record]);
-    console.manager.record_desk(console.id, other);
+    console.manager.record_desk(console.id, other, None);
     let say = |on: &BTreeSet<String>| console.manager.keep_of_desk(other, &records, Some(on));
     say(&records);
     free_passes(&console, 12).await;

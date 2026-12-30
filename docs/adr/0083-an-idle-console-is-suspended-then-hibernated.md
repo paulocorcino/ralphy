@@ -1605,6 +1605,12 @@ is off. The peer does not put such a console to sleep, and refuses to deactivate
 it. A console that is Always on before its first launch is known to the peer
 after a minute at the latest.
 
+More than one daemon can have a record of the same console: a page takes a
+console that it finds running onto its own desk. So the peer keeps the id of each
+daemon that says Always on, and the console is Always on while one of them, or its
+own desk, says so. A daemon speaks only for itself. When no desk is known for a
+console, the peer keeps it for the daemon that says Always on.
+
 The peer protocol version does not rise. An older sender does not name the Always
 on consoles, and the peer then changes nothing. A peer says in `/api/about` that
 it keeps them. The switch in the page is off for an older one and says to update

@@ -55,8 +55,8 @@ type GroupSeed = {
   nudgeable: boolean;
   tunnel: boolean;
   local: boolean;
-  /** The peer keeps which of its consoles are Always on. */
-  keepsAlwaysOn?: boolean;
+  /** The peer keeps which of its consoles are Always on; undefined when not known. */
+  keepsAlwaysOn?: boolean | undefined;
 };
 /** A sidebar group: the local rows or one peer environment. */
 export type Group = GroupSeed & {
@@ -197,7 +197,8 @@ function applyPeer(g: Group, p: PeerIn) {
   g.diagnosis = p.diagnosis || "";
   g.nudgeable = p.nudgeable === true;
   g.tunnel = p.tunnel === true;
-  g.keepsAlwaysOn = p.keeps_always_on === true;
+  // Not known before the peer gave its version.
+  g.keepsAlwaysOn = p.version === undefined ? undefined : p.keeps_always_on === true;
 }
 
 // Every group shows its header, a fleet of one too; mark which headers name their daemon.

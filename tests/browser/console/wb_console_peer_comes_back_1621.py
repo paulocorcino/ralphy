@@ -125,7 +125,7 @@ def run(page, procs, peer_store, peer_port):
     toggle = page.evaluate(f"() => {{ const t = {WIN}._sleepItem().toggle; return [t.disabled, t.title]; }}")
     h.check("Always on can be turned on", toggle[0] is False, str(toggle))
     page.evaluate(f"() => {WIN}._sleepItem().toggle.set(true)")
-    kept = until(lambda: any(c.get("always_on") for c in consoles(peer_store)), 15)
+    kept = until(lambda: any(c.get("always_on_by") for c in consoles(peer_store)), 15)
     h.check("the peer keeps it", bool(kept))
 
     # The main daemon is off: the peer starts it alone.
@@ -133,7 +133,8 @@ def run(page, procs, peer_store, peer_port):
     restart(procs, peer, peer_store, peer_port)
     third = until(lambda: live(peer_store, second["session"] if second else 0))
     h.check("the peer starts it with the main daemon off", third is not None)
-    h.check("the peer still keeps it", bool(third) and third.get("always_on") is True)
+    same = bool(third) and third["conversation"]["id"] == conversation
+    h.check("it keeps Always on and the conversation", same and bool(third.get("always_on_by")))
     h.check("0 pageerror", not thrown, f"got={thrown}")
 
 

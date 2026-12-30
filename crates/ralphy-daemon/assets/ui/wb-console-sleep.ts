@@ -43,7 +43,8 @@ function noAlwaysOn(win: ConsoleWin, host: SleepHost) {
   if (!WBFleet.isPeerRef(win._deskRepo)) return "";
   const group = host.peerGroups.get(WBFleet.refDaemon(win._deskRepo));
   if (group?.keepsAlwaysOn === true) return "";
-  return group?.state === "reachable" ? OLD_PEER_HINT : AWAY_HINT;
+  const old = group?.state === "reachable" && group.keepsAlwaysOn === false;
+  return old ? OLD_PEER_HINT : AWAY_HINT;
 }
 
 function alwaysOnSwitch(win: ConsoleWin, host: SleepHost): MenuSwitch {

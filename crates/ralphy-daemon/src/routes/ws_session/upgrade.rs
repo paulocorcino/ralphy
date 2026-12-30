@@ -357,7 +357,7 @@ impl Open {
             Ok((id, att)) => {
                 hold(&att, self.tab.holder.as_deref(), self.query.attempt);
                 if let Some(desk) = self.query.desk() {
-                    self.sessions.record_desk(id, desk);
+                    self.sessions.record_desk(id, desk, self.query.name());
                 }
                 self.sessions.hand_start_permit(id, permit);
                 let record = launch_record(id, agent, repo, None, &self.tab);
