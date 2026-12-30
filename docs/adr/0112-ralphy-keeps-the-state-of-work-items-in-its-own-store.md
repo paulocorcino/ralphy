@@ -140,8 +140,8 @@ queues anything. After an item enters, a change on the service is shown as a
 difference and asks the operator; it does not move the item by itself.
 
 An agent skill, a colleague or a web page may create issues and set labels as
-they like. Ralphy blocks none of them, and the guard gets no rule for it: the
-guard sees only the sessions it runs in. What decides is the **entry check**,
+they like. Ralphy blocks none of them, and the guard gets no rule for it: D15
+teaches an agent, and stops nothing. What decides is the **entry check**,
 the same for every source, each time an item would enter the queue by a label:
 
 - With acceptance criteria, it enters `queued` (D8).
@@ -175,8 +175,9 @@ operator's own account.
 **D8. A durable item enters the queue only with an approval.** A task uses the
 approval of its parent issue (D10). An approval is the operator's yes to one
 exact text: the title, the body and the acceptance criteria, stored with the
-item. If that text changes, the approval ends and the item goes to `triage`. A
-criterion ticked by Ralphy is not a change.
+item. An agent may give it for the operator (D14). If that text changes, the
+approval ends and the item goes to `triage`. A criterion ticked by Ralphy is
+not a change.
 
 - An approval says what it is for: `execute` or `split`. An item approved to
   `split` is a feature, also before it has children, so no agent gets the whole
@@ -237,7 +238,7 @@ parent is one approved issue, and it needs no approval of its own.
 `done` when the pull request of that execution is merged or, with no pull
 request, when its commit is on the main branch. Human work is `done` with
 evidence that the operator confirms. Agent work without code ends with a report
-that the operator confirms, or the coordinator, when the project allows it. A
+that is confirmed too: `ralphy workitem confirm`. A
 pull request closed without a merge, and a commit that a rebase or a squash
 removed, send the item to `needs_info`. An issue closed by hand without any of
 these is shown as closed without proof, and satisfies no dependent item. A
@@ -258,7 +259,50 @@ the mark and still reads labels.
 hold work that started and is not `done`. At the limit `next` starts no new
 branch and says why; work on an open branch goes on. The unit is the branch,
 not the issue: a run puts many issues on one branch, and a limit on issues
-would stop it at night. Tasks do not count. This is in the second slice.
+would stop would stop it at night. Tasks do not count. This is in the second slice.
+
+**D14. Ralphy records who decides; it does not limit an agent.** How much an
+agent decides alone is agreed between the operator and the agent, in their
+conversation. Where this ADR says that the operator approves, confirms, puts
+back, drops or orders, an agent may run the same command. Ralphy has no setting,
+no daily limit and no second question for it.
+
+- Each of these actions keeps who did it, the operator or which agent, with the
+  time and the reason. The list and the view show the difference.
+- Nothing disappears: a dropped item stays visible and can come back.
+- What Ralphy refuses is a fact, never a permission: another agent has the
+  claim, a blocker is not satisfied, the gate did not pass, the store cannot be
+  read.
+- Three commands complete the first slice. `ralphy workitem manage` makes a
+  project managed (D12): it shows what would enter the queue, then asks.
+  `ralphy workitem confirm` accepts work without code, or a feature (D11).
+  `ralphy workitem import` reads an export into an empty store (D4).
+- `approve` comes before the work and `confirm` after it. They are two commands,
+  so that "you may do it" is never read as "it is done".
+
+**D15. In a managed project, Ralphy teaches the agent its commands.** Agents
+and their skills know `gh`, and `gh` does not know the order or the claims.
+Ralphy uses two ways together, and neither denies or changes a command:
+
+- **A text at the start of the session** says when to use each `ralphy workitem`
+  command. No file is written in the repository. The text must say *when*: one
+  that only named the commands made an agent run `next`, which reserves an item,
+  at the start of any task.
+- **A hook after the command** adds a note to the answer of `gh issue list`,
+  `create` and `close`. It says what `gh` cannot show, such as "#41 is claimed
+  by another agent", or what already happened, such as "#101 is recorded, do not
+  create it again". It names `list`, not `next`.
+- The text teaches the main agent. The hook reaches a subagent, which does not
+  get the text.
+- The note is never the record of an item: Ralphy reads the item from the
+  service. When the hook fails or is slow, the answer of `gh` stays whole and
+  only the note is lost. An agent with no hook still meets the entry check (D5).
+
+Measured on 2026-12-29 and 30 on Windows, with a false `gh` and few repeats, the
+agent had to choose an issue and the most urgent one was claimed. With nothing,
+no agent chose well: 0 of 11. With the text alone, Claude Code, OpenCode,
+Antigravity and Copilot chose well 10 of 10. With the text only in the main
+session, a Claude Code subagent chose well 0 of 3, and with the hook 3 of 3.
 
 ## Consequences
 
@@ -267,9 +311,9 @@ would stop it at night. Tasks do not count. This is in the second slice.
   chain: that holds inside one project only. D17 stays for a chain. The
   rejected option "an engine that keeps tasks, attempts and messages in its
   own store" is reversed in part: the store keeps tasks and attempts, but no
-  messages, and the gate still checks the result. D14 puts every issue the
-  coordinator creates in the queue: it may create tasks freely, and an issue
-  or a feature is a proposal.
+  messages, and the gate still checks the result. D14 of that ADR puts every
+  issue the coordinator creates in the queue: here an issue or a feature needs
+  an approval, which the coordinator may give (D14).
 - **ADR-0045 changes for a managed project.** There, a blocker closed by hand
   is satisfied; here it is not, without a proof (D11).
 - **Close-on-green changes for a managed project.** A run no longer closes the
@@ -298,6 +342,13 @@ would stop it at night. Tasks do not count. This is in the second slice.
   its URL.** Today a run gives the agent only the comments of trusted authors.
   An agent that reads the page itself sees every comment. The reply of `next`
   must carry the approved text, and `ralphy workitem view` the marked comments.
+- **An agent can enlarge the plan without the operator.** D14 accepts that: the
+  operator sees who approved each item, and can drop it.
+- **The hook has one form for each agent,** by ADR-0040. In OpenCode, an error
+  in the plugin breaks the answer of every tool, so the plugin catches all of
+  its errors. In Antigravity, the hook replaces the output, so it repeats the
+  original. Antigravity and Copilot also run it after a command that failed, so
+  it reads the exit code first.
 - **Losing the store now loses work.** The relations between projects exist
   nowhere else. The export (D4) is the first protection. A copy in the
   operator's cloud (ADR-0103) comes later, and the export must be encrypted
@@ -305,8 +356,8 @@ would stop it at night. Tasks do not count. This is in the second slice.
 - **The store holds text of private repositories,** readable by the
   operator's account like the rest of `~/.ralphy`. Between projects, Ralphy
   writes only a key or a link, never the text.
-- An agent that runs as the operator can still add the queue label, or call
-  the CLI. D8 asks agents to follow the rule; it does not stop them.
+- An agent that runs as the operator can add the queue label too, outside the
+  CLI. Ralphy then knows only that the label was there, not who set it.
 
 ## Considered options
 
@@ -322,6 +373,15 @@ would stop it at night. Tasks do not count. This is in the second slice.
   not use it.
 - **Two-way copy of all text.** Rejected: each side would need a rule for a
   conflict in every field. D1 gives each field one owner.
+- **Deny the `gh` command, with a message.** Rejected: it limits the agent (D14)
+  and costs a try.
+- **Replace the `gh` command with a `ralphy` one that runs it.** Rejected: an
+  agent may check the user's permission rules against the new command, so a rule
+  for `gh issue create` could stop matching. A command with variables cannot be
+  read safely, and it is the common way to create linked issues.
+- **A hook before the command.** Rejected: the agent reads its note at the same
+  moment as a note after it, and the hook knows neither the number that was
+  created nor if the command worked.
 - **Two objects, one temporary and one durable.** Rejected: two queues and two
   claims for the same agents.
 
@@ -329,10 +389,9 @@ would stop it at night. Tasks do not count. This is in the second slice.
 
 - An agent that is alive but stopped working, or a child that works on after
   its root process ended. The list shows the age of each execution.
-- How a console tells its agent where to publish: in a managed project with
-  `write_back: none`, by `ralphy workitem add`. No file is written in the
-  repository. It is not measured for each agent, and it is only a request: the
-  entry check does not depend on it.
+- If the text of D15 survives when an agent shortens a long conversation, and
+  how a subagent of each other agent behaves. Kimi, Cursor, Linux and macOS are
+  not measured either.
 - The first value of the limit of D13.
 - Triage of a feature, which changes ADR-0018.
 - Shared resources with slots and a time window, waiting for a published
@@ -356,9 +415,7 @@ would stop it at night. Tasks do not count. This is in the second slice.
 - D6: to be checked by one function that every write to a service passes, with
   the forge ratchet on the calls that go around it.
 - D7: not checked by code: a boundary between projects has no static form.
-- D8: the purpose is to be checked by a type, an `enum` with two values. That
-  the yes comes from the operator is not checked by code: an agent has the same
-  rights.
+- D8: the purpose is to be checked by a type, an `enum` with two values.
 - D9: to be checked by the schema: no column for ready, blocked or running,
   and one open execution per item as a unique index.
 - D10: to be checked by the schema: a task has a parent and no
@@ -366,6 +423,10 @@ would stop it at night. Tasks do not count. This is in the second slice.
 - D11: not checked by code: manual, reviewed in the PR.
 - D12: not checked by code: manual, reviewed in the PR.
 - D13: not checked by code: not built yet.
+- D14: to be checked by the schema: an approval, a confirmation, a drop and a
+  put back have a required column for who did it.
+- D15: to be checked by a test for each agent with a hook: a hook that fails
+  leaves the answer of the command as it was.
 
 ## First slice
 
@@ -386,3 +447,5 @@ D7, D8, D9, D10 and D12 on the three systems:
 9. A damaged store stops `next` and `ralphy run`, and no label is read.
 10. `ralphy run` and `next` in one managed project never take the same item.
 11. A PRD with the queue label and no children is never handed out.
+12. A list, and a view of an item, show who approved it: the operator or which
+    agent.
