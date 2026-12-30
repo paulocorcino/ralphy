@@ -11,6 +11,7 @@ pub mod detach;
 pub mod elevated;
 pub mod exe;
 pub mod hook_form;
+mod inherit;
 pub mod kimi;
 pub mod opencode;
 mod output;
@@ -23,6 +24,7 @@ pub mod shutdown_level;
 mod stop;
 pub mod stop_signal;
 
+pub use inherit::keep_handles_from_children;
 pub use output::{output_until, output_within, OutputError};
 pub use pid::pid_is_alive;
 pub use shell::{default_shell, run_in_this_terminal};
@@ -106,43 +108,6 @@ pub fn no_window(cmd: &mut Command) {
     }
     #[cfg(not(windows))]
     let _: &mut Command = cmd;
-}
-
-/// Keep this process's standard handles out of the children it starts from now
-/// on; a no-op off Windows. A detached daemon held the stdout pipe of its caller
-/// (measured 2026-10-02: `ralphy daemon restart | tail` waited for the daemon).
-/// A handle a `Command` passes is a duplicate, so it still works.
-#[cfg_attr(
-    windows,
-    expect(unsafe_code, reason = "FFI: GetStdHandle and SetHandleInformation")
-)]
-pub fn keep_std_handles_from_children() {
-    #[cfg(windows)]
-    {
-        use windows_sys::Win32::Foundation::{
-            SetHandleInformation, HANDLE_FLAG_INHERIT, INVALID_HANDLE_VALUE,
-        };
-        use windows_sys::Win32::System::Console::{
-            GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE,
-        };
-        for which in [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
-            // SAFETY: GetStdHandle takes a constant and returns a handle this
-            // process owns, or null or INVALID_HANDLE_VALUE, which are skipped.
-            // SetHandleInformation changes only the flag of that handle.
-            unsafe {
-                let handle = GetStdHandle(which);
-                if handle.is_null() || handle == INVALID_HANDLE_VALUE {
-                    continue;
-                }
-                if SetHandleInformation(handle, HANDLE_FLAG_INHERIT, 0) == 0 {
-                    tracing::debug!(
-                        error = %std::io::Error::last_os_error(),
-                        "could not keep a standard handle from child processes"
-                    );
-                }
-            }
-        }
-    }
 }
 
 /// Lets `child` end by itself until `until`, then kills its tree. For a child

@@ -34,6 +34,11 @@ process outside it. Measured 2026-12-29 with systemd 249.
 cut**, but not when the session closes normally. A test that only closes the
 session passes without `setsid`. Measured 2026-12-29 on macOS 12.7.6.
 
+**On Windows, a child inherits every handle its parent can pass on, not only
+the three standard ones.** One more copy of an output pipe keeps the pipe open
+while the child runs, and a reader waits for it. A test of a detached process
+gives its parent such a copy. Measured 2026-12-30 on Windows 11.
+
 ## In-process Axum server with WebSockets
 
 **Aborting an in-process Axum `serve` task leaves running the WebSocket upgrade
