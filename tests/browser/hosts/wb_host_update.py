@@ -117,7 +117,7 @@ def scenarios(page):
     agree = page.locator(f"{FIRST} {PANEL} .btn.accent")
     agree.wait_for(state="visible", timeout=15000)
     text = page.inner_text(f"{FIRST} {PANEL}")
-    asks = "2 open consoles close" in text and "after a reboot" in text and "Cancel" in text
+    asks = "2 consoles" in text and "by itself" in text and "Cancel" in text
     hosts.check("the question is in the row", asks and not update.is_visible(), repr(text))
     shot(page, "question")
 
