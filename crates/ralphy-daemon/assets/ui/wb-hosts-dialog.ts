@@ -90,6 +90,7 @@ export function hostsDialog() {
       this.addHost = Object.assign(WBHosts.initial(), { open: true, tab });
       this.hostSecretShown = false;
       this.removeHost.open = false;
+      this.$store.hostUpdates.opened();
       window.WBDaemon.observe("host.aliases", {})
         .then((reply) => {
           if (reply.status === "ok") this.addHostStep({ type: "aliases", aliases: reply.aliases });
@@ -103,6 +104,7 @@ export function hostsDialog() {
     closeAddHost() {
       this.addHostStep({ type: "close" });
       this.removeHost.open = false;
+      this.$store.hostUpdates.closed();
     },
     // The hosts paired over SSH. A WSL daemon is paired by its setup instead.
     // With no host there are no tabs: the form is then the whole dialog.

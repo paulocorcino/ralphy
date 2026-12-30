@@ -218,8 +218,9 @@ def register_local_repo(daemon_dir):
     )
 
 
-def seed_descriptor(daemon_dir, stub_port, ssh_port):
-    """A tunnel peer whose `ssh` destination is a closed loopback port."""
+def seed_descriptor(daemon_dir, stub_port, ssh_port, token=()):
+    """A tunnel peer whose `ssh` destination is a closed loopback port. A line with the token is
+    accepted only before the first start of the daemon, which moves it to a file of its own."""
     peers = Path(daemon_dir) / "peers"
     peers.mkdir(parents=True, exist_ok=True)
     text = "\n".join(
@@ -232,6 +233,7 @@ def seed_descriptor(daemon_dir, stub_port, ssh_port):
             f'environment = "{PEER_ENV}"',
             'os = "linux"',
             f"protocol_version = {PROTOCOL}",
+            *token,
             "",
             "[tunnel]",
             f'destination = "ssh://127.0.0.1:{ssh_port}"',

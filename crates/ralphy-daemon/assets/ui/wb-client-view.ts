@@ -148,6 +148,8 @@ export const WBView = (function () {
         columnDir: columnDirOf(parsed["columnDir"]),
         // The line wrap of every code editor in this browser.
         wrap: wrapOf(parsed["wrap"]),
+        // The ended update job whose result this browser showed long enough.
+        updateRead: typeof parsed["updateRead"] === "string" ? parsed["updateRead"] : null,
       };
     } catch {
       return null;

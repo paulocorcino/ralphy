@@ -15,7 +15,8 @@ Scenario 6  Cancel removes what was sent, and the button is back
 Scenario 7  Update all with a second host: one question, and a host that needs an answer of
             its own is skipped with the reason. This computer is not on the list: a build from
             source has nothing to take
-Scenario 8  at phone width no part of the row is outside the dialog
+Scenario 8  the end of an update goes away after 15 s, and a reload does not bring it back
+Scenario 9  at phone width no part of the row is outside the dialog
 
 Needs `cargo build -p ralphy-cli --bin ralphy` first (the UI is embedded).
 Run: python tests/browser/hosts/wb_host_update.py   (exit 0 = all pass)
@@ -160,6 +161,15 @@ def scenarios(page):
     hosts.check("each host with a question is skipped", steps == ["prepare", "discard"] * 2, str(steps))
     shot(page, "all-skipped")
 
+    left = f"() => [...document.querySelectorAll('{PANEL}')].every(p => p.getClientRects().length === 0)"
+    page.wait_for_timeout(10000)
+    hosts.check("the end stays long enough to read", not page.evaluate(left))
+    page.wait_for_function(left, timeout=8000)
+    open_hosts(page)
+    page.wait_for_timeout(1000)
+    hosts.check("the end goes away, also after a reload", page.evaluate(left))
+    shot(page, "end-gone")
+
     page.set_viewport_size({"width": 390, "height": 844})
     outside = page.evaluate(
         "() => { const d = document.querySelector('.host-item').getBoundingClientRect();"
@@ -175,7 +185,7 @@ def main():
     hosts.setup(daemon_dir)
     port = hosts.free_port()
     stub = hosts.start_peer_stub(port)
-    first = hosts.seed_descriptor(daemon_dir, port, hosts.free_port())
+    first = hosts.seed_descriptor(daemon_dir, port, hosts.free_port(), [f'token = "{hosts.PEER_TOKEN}"'])
     second_port = hosts.free_port()
     second_stub = hosts.start_peer_stub(second_port)
     text = first.read_text(encoding="utf-8").replace(str(port), str(second_port))
