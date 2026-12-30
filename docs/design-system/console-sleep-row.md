@@ -41,19 +41,22 @@ Built by `renderMenu` in `wb-tabs-store-menu.ts`, for an item with a `toggle`:
   does, and asks nothing. Its hint says what comes back: "Continues the
   conversation." or "Starts a new conversation."
 - Always on: follows the desk record of the console and writes it at once.
-  The menu stays open and is painted again.
+  The menu stays open and is painted again. A switch that is on can always be
+  turned off.
 
 ## States
 
-| State                         | What the code does                                         |
-| ----------------------------- | ---------------------------------------------------------- |
-| Runs                          | Sleep, and the switch                                      |
-| Always on                     | Sleep disabled: "Turn Always on off first."                |
-| Starting                      | Sleep disabled: "The console is still starting."           |
-| Watched from this window      | Sleep disabled: "Another window uses this console."        |
-| Does not run                  | Start, and the switch of an agent                          |
-| A click would not start it    | Start disabled: "Open the console to see why."             |
-| Console of another machine    | Sleep asks that machine; the switch is disabled, with why  |
+| State                            | What the code does                                       |
+| -------------------------------- | -------------------------------------------------------- |
+| Runs                             | Sleep, and the switch                                    |
+| Always on                        | Sleep disabled: "Turn Always on off first."              |
+| Starting                         | Sleep disabled: "The console is still starting."         |
+| Watched from this window         | Sleep disabled: "Another window uses this console."      |
+| Does not run                     | Start, and the switch of an agent                        |
+| A click would not start it       | Start disabled: "Open the console to see why."           |
+| Console of another machine       | Sleep and the switch, as here                            |
+| That machine has an older Ralphy | Switch disabled: "Update Ralphy on that computer first." |
+| That machine does not answer     | Switch disabled: "That computer does not answer."        |
 
 ## Files
 

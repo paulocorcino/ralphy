@@ -2,6 +2,7 @@ use std::sync::Mutex;
 
 use tokio::sync::watch;
 
+use super::super::agent_launch::is_closed;
 use super::*;
 
 fn agent(id: &str, always_on: bool, daemon_id: Option<&str>) -> DeskRecord {
@@ -13,6 +14,13 @@ fn agent(id: &str, always_on: bool, daemon_id: Option<&str>) -> DeskRecord {
         always_on,
         daemon_id: daemon_id.map(str::to_owned),
         ..DeskRecord::default()
+    }
+}
+
+fn here(record: DeskRecord) -> Waiting {
+    Waiting {
+        record,
+        elsewhere: None,
     }
 }
 
@@ -230,12 +238,102 @@ async fn a_console_that_cannot_continue_or_was_closed_starts_no_agent() {
     let ran = agent("ran", false, None);
     save_desk(dir.path(), vec![ran.clone()]);
     let (pass, _stop) = pass_in(dir.path());
-    let refused = pass.start(pass.query(&ran)).await;
+    let refused = pass.start(pass.query(&here(ran))).await;
     let nothing = "this console has no conversation that can continue";
     assert_eq!(refused, Err(nothing.to_owned()));
 
     // Closed while its start waited: the pass read the desk before.
-    let closed = pass.start(pass.query(&agent("gone", true, None))).await;
+    let closed = pass
+        .start(pass.query(&here(agent("gone", true, None))))
+        .await;
     assert_eq!(closed, Err("the console was closed".to_owned()));
     assert_eq!(pass.host.sessions.list().len(), 0);
+}
+
+const MAIN: &str = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
+
+/// Say in the record that the consoles of `theirs` are on the desk of another
+/// daemon, and that the ones of `on` are Always on there.
+fn give_to_another_desk(dir: &Path, theirs: &[&str], on: &[&str]) {
+    let text = std::fs::read_to_string(custody_file(dir)).expect("the record");
+    let mut file: serde_json::Value = serde_json::from_str(&text).expect("it parses");
+    let is_in = |set: &[&str], c: &serde_json::Value| set.iter().any(|r| c["record"] == *r);
+    for console in file["consoles"].as_array_mut().expect("the consoles") {
+        if is_in(theirs, console) {
+            console["desk"] = MAIN.into();
+        }
+        if is_in(on, console) {
+            console["always_on_by"] = serde_json::json!([MAIN]);
+        }
+    }
+    std::fs::write(custody_file(dir), file.to_string()).expect("the record is written");
+}
+
+#[tokio::test]
+async fn the_consoles_of_another_desk_start_after_the_own_ones() {
+    let dir = tempfile::tempdir().expect("a temp dir");
+    save_custody(dir.path(), &["theirs", "their-on", "own"], 0);
+    give_to_another_desk(dir.path(), &["theirs", "their-on"], &["their-on"]);
+    save_desk(dir.path(), vec![agent("own", false, None)]);
+    let (pass, _stop) = pass_in(dir.path());
+    let started = starts_of(&pass).await;
+    let wanted = [("own", true), ("their-on", false), ("theirs", true)];
+    assert_eq!(started, starts(&wanted));
+}
+
+#[tokio::test]
+async fn with_the_switch_off_only_always_on_of_another_desk_starts() {
+    let dir = tempfile::tempdir().expect("a temp dir");
+    save_custody(dir.path(), &["theirs", "their-on"], 0);
+    give_to_another_desk(dir.path(), &["theirs", "their-on"], &["their-on"]);
+    automatic_start::turn(dir.path(), false).expect("the setting is stored");
+    let (pass, _stop) = pass_in(dir.path());
+    assert_eq!(starts_of(&pass).await, starts(&[("their-on", false)]));
+}
+
+/// A start by itself gives what the operator chose, and names the desk that has
+/// the record.
+#[tokio::test]
+async fn a_start_for_another_desk_asks_for_the_same_console() {
+    let dir = tempfile::tempdir().expect("a temp dir");
+    save_custody(dir.path(), &["theirs"], 0);
+    give_to_another_desk(dir.path(), &["theirs"], &[]);
+    let text = std::fs::read_to_string(custody_file(dir.path())).expect("the record");
+    let mut file: serde_json::Value = serde_json::from_str(&text).expect("it parses");
+    file["consoles"][0]["checkout"] = "fix-it".into();
+    file["consoles"][0]["name"] = "Reviewer".into();
+    std::fs::write(custody_file(dir.path()), file.to_string()).expect("it is written");
+    // The own desk cannot be read: this console does not need it.
+    std::fs::write(dir.path().join("desk.toml"), "not a desk [").expect("a broken desk");
+    let (pass, _stop) = pass_in(dir.path());
+    let waiting = pass.waiting().await;
+    let query = pass.query(waiting.first().expect("one console waits"));
+    let asked = [&query.checkout, &query.name, &query.desk].map(Option::as_deref);
+    assert_eq!(asked, [Some("fix-it"), Some("Reviewer"), Some(MAIN)]);
+}
+
+#[tokio::test]
+async fn a_console_on_both_desks_is_always_on_when_one_of_them_says_so() {
+    let dir = tempfile::tempdir().expect("a temp dir");
+    save_custody(dir.path(), &["both"], 0);
+    give_to_another_desk(dir.path(), &["both"], &["both"]);
+    save_desk(dir.path(), vec![agent("both", false, None)]);
+    let (pass, _stop) = pass_in(dir.path());
+    assert_eq!(starts_of(&pass).await, starts(&[("both", false)]));
+}
+
+/// The record is not on this daemon's own desk, so the check after the wait
+/// must not look for it there.
+#[tokio::test]
+async fn a_console_of_another_desk_is_closed_only_when_no_record_keeps_it() {
+    let dir = tempfile::tempdir().expect("a temp dir");
+    save_custody(dir.path(), &["theirs"], 0);
+    give_to_another_desk(dir.path(), &["theirs"], &[]);
+    save_desk(dir.path(), vec![agent("gone", true, None)]);
+    let (pass, _stop) = pass_in(dir.path());
+    let closed = |id: &str| is_closed(&pass.host.sessions, RecordAt::OtherDesk, id.to_owned());
+    assert_eq!(
+        (closed("theirs").await, closed("gone").await),
+        (false, true)
+    );
 }

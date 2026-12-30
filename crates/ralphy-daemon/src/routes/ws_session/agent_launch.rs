@@ -8,7 +8,7 @@ use axum::http::StatusCode;
 use super::antigravity_root;
 use super::refuse::Refusal;
 use super::upgrade::{Launched, Open, Opened};
-use super::SessionLabels;
+use super::{RecordAt, SessionLabels};
 use crate::routes::blocking_read;
 use crate::{agent_state, auth, checkout, registry, session, DaemonFailure};
 
@@ -168,13 +168,8 @@ impl Open {
         if self.query.continue_only && !continues {
             return Some(not_started(DaemonFailure::ConsoleCannotContinue));
         }
-        let (desk, record) = (self.query.automatic.clone()?, self.record.clone()?);
-        let closed = blocking_read(move || {
-            // An unreadable desk closes no console.
-            crate::desk::load_from(&desk)
-                .is_ok_and(|desk| desk.windows.iter().all(|w| w.id != record))
-        });
-        let closed = closed.await.unwrap_or(false);
+        let (at, record) = (self.query.automatic.clone()?, self.record.clone()?);
+        let closed = is_closed(&self.sessions, at, record).await;
         closed.then(|| not_started(DaemonFailure::ConsoleClosed))
     }
 
@@ -288,4 +283,21 @@ async fn prepare_kimi_home() -> Result<(), String> {
         Ok(Err(e)) => Err(format!("kimi: {e:#}")),
         Err(e) => Err(format!("kimi: preparing its folder failed: {e}")),
     }
+}
+
+/// Whether the console of `record` was closed on the desk that had it.
+pub(super) async fn is_closed(
+    sessions: &session::SessionManager,
+    at: RecordAt,
+    record: String,
+) -> bool {
+    let desk = match at {
+        RecordAt::OwnDesk(desk) => desk,
+        RecordAt::OtherDesk => return !sessions.keeps_for_another_desk(&record),
+    };
+    let closed = blocking_read(move || {
+        // An unreadable desk closes no console.
+        crate::desk::load_from(&desk).is_ok_and(|desk| desk.windows.iter().all(|w| w.id != record))
+    });
+    closed.await.unwrap_or(false)
 }

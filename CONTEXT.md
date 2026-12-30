@@ -408,7 +408,8 @@ _Avoid_: pinned (the stage's origin is what is pinned), keep alive, locked
 
 **Automatic start**:
 What a daemon does when it starts: it starts each **Always on** console, and
-**Continues** each agent console that was active when the daemon stopped.
+**Continues** each agent console that was active when the daemon stopped, also
+those that a page of another daemon opened on it.
 (ADR-0083)
 _Avoid_: restore (the desk history), resume (see **Resume**), relaunch,
 autostart (of the daemon at login).

@@ -13,6 +13,7 @@ import * as WBConsoleSession from "./wb-console-session.ts";
 import { WBFleet } from "./wb-fleet.ts";
 import { WBProject } from "./wb-project.ts";
 import { WBSessionRoute } from "./wb-session-route.ts";
+import { restRunningAgain } from "./wb-console-placeholder-reads.ts";
 import { apiFetch } from "./wb-api.ts";
 import type { Group } from "./wb-fleet.ts";
 import type { ConsoleWin, Presentation } from "./wb-types.d.ts";
@@ -164,8 +165,10 @@ export function createFeeds(deps: FeedsDeps) {
   // (ADR-0059 §5): the state word as a class, hidden when the row says
   // nothing. A placeholder has no session and keeps no dot.
   // A placeholder whose console now runs, started by the CLI or by another
-  // page, attaches to it.
+  // page, attaches to it. So does a window whose console ended with its
+  // daemon, and runs again: it first becomes a placeholder.
   function reviveStarted(sessions: readonly HostedSession[]) {
+    restRunningAgain(wins, sessions);
     for (const win of wins) {
       if (win._revive && sessions.some((s) => s.record === win._deskId)) void win._revive();
     }

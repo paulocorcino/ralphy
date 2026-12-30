@@ -39,6 +39,8 @@ export type FleetPeer = {
   /** The Ralphy version of the peer, and how it stands against what this computer sends. */
   version?: string;
   update?: "older" | "same" | "newer" | "unknown";
+  /** Its consoles can be Always on; an older daemon does not say. */
+  keeps_always_on?: boolean;
 };
 /** This daemon as `/api/fleet` names it (`this` in `routes/api_fleet.rs`). */
 export type FleetThis = { daemon_id: string; daemon_name: string; environment: string; os: string };
@@ -53,6 +55,8 @@ type GroupSeed = {
   nudgeable: boolean;
   tunnel: boolean;
   local: boolean;
+  /** The peer keeps which of its consoles are Always on; undefined when not known. */
+  keepsAlwaysOn?: boolean | undefined;
 };
 /** A sidebar group: the local rows or one peer environment. */
 export type Group = GroupSeed & {
@@ -193,6 +197,8 @@ function applyPeer(g: Group, p: PeerIn) {
   g.diagnosis = p.diagnosis || "";
   g.nudgeable = p.nudgeable === true;
   g.tunnel = p.tunnel === true;
+  // Not known before the peer gave its version.
+  g.keepsAlwaysOn = p.version === undefined ? undefined : p.keeps_always_on === true;
 }
 
 // Every group shows its header, a fleet of one too; mark which headers name their daemon.

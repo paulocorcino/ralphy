@@ -102,15 +102,24 @@ pub(crate) struct SessionQuery {
     pub(crate) net: Option<String>,
     pub(crate) net_rtt: Option<String>,
     pub(crate) net_down: Option<String>,
-    /// On the daemon's own start of a console, the desk file that has it: the
-    /// start waits behind clicks, and ends when the desk has the console no more.
+    /// On the daemon's own start of a console, where its record is: the start
+    /// waits behind clicks, and ends when the console was closed meanwhile.
     /// Never read from a page.
     #[serde(skip)]
-    pub(crate) automatic: Option<PathBuf>,
+    pub(crate) automatic: Option<RecordAt>,
     /// The launch continues the conversation of its record, or is refused.
     /// Never read from a page.
     #[serde(skip)]
     pub(crate) continue_only: bool,
+}
+
+/// Where the record of a console that the daemon starts by itself is.
+#[derive(Clone)]
+pub(crate) enum RecordAt {
+    /// In this desk file, the daemon's own.
+    OwnDesk(PathBuf),
+    /// On the desk of another daemon: the custody record says if it stays.
+    OtherDesk,
 }
 
 /// The container to open a shell in. The daemon makes the command line.

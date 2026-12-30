@@ -176,7 +176,7 @@ impl SessionManager {
             Some(Deactivation::Blocked { why }) => return Err(DeactivateError::Blocked(why)),
             None => return Err(DeactivateError::NotOffered),
         }
-        if always_on(&record) {
+        if always_on(&record) || self.is_always_on_elsewhere(&record) {
             return Err(DeactivateError::AlwaysOn);
         }
         let claim = self.claim_record(&record).await;
