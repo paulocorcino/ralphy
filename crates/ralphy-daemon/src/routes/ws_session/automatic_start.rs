@@ -1,6 +1,8 @@
 //! The automatic start (ADR-0083 amendment 2026-12-28, D13): after a daemon
 //! start, the daemon starts by itself each Always on console and each console
-//! that was active when it stopped, through the start queue, with no page open.
+//! that was active when it stopped, through the start queue, with no page open. The
+//! consoles that a page of another daemon opened here come after its own
+//! (amendment 2026-12-30).
 
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -9,7 +11,7 @@ use std::time::Duration;
 
 use super::refuse::Refusal;
 use super::upgrade::{Open, Opened};
-use super::{SessionHost, SessionQuery};
+use super::{RecordAt, SessionHost, SessionQuery};
 use crate::audit::Audit;
 use crate::desk::{self, DeskRecord, DeskStore};
 use crate::routes::audit_layer::SocketAudit;
@@ -43,8 +45,20 @@ fn is_served(record: &DeskRecord, live: &[session::SessionInfo]) -> bool {
     live.iter().any(|s| s.record.as_deref() == Some(&record.id))
 }
 
+/// This daemon's own desk has `record`, so it decides on its start.
+fn has(desk: &DeskStore, record: &str) -> bool {
+    desk.windows.iter().any(|w| w.id == record)
+}
+
 pub(super) fn is_local(record: &DeskRecord, me: Option<&str>) -> bool {
     record.daemon_id.as_deref().is_none_or(|id| Some(id) == me)
+}
+
+/// A console that waits for its start.
+struct Waiting {
+    record: DeskRecord,
+    /// The daemon whose desk has the record, when it is not this one.
+    elsewhere: Option<String>,
 }
 
 /// The launch a desk record asks for: the same request the page relaunches it
@@ -125,12 +139,17 @@ impl StartPass {
         for picked in self.waiting().await {
             // The consoles before this one took time to start: look again.
             let now = self.waiting().await;
-            let Some(record) = now.iter().find(|r| r.id == picked.id) else {
+            let Some(next) = now.iter().find(|w| w.record.id == picked.record.id) else {
                 continue;
             };
-            if let Err(reason) = start(self.query(record)).await {
-                sessions.drop_start_mark(&record.id);
-                tracing::warn!(record = %record.id, %reason, "a console did not start by itself");
+            let record = &next.record.id;
+            match start(self.query(next)).await {
+                Ok(()) if next.elsewhere.is_some() => sessions.wait_for_its_desk(record),
+                Ok(()) => {}
+                Err(reason) => {
+                    sessions.drop_start_mark(record);
+                    tracing::warn!(%record, %reason, "a console did not start by itself");
+                }
             }
         }
     }
@@ -142,28 +161,52 @@ impl StartPass {
     }
 
     /// The consoles that wait for their start now.
-    async fn waiting(&self) -> Vec<DeskRecord> {
+    async fn waiting(&self) -> Vec<Waiting> {
         let path = self.desk_path.clone();
-        let desk = match blocking_read(move || desk::load_from(&path)).await {
+        let mut desk = match blocking_read(move || desk::load_from(&path)).await {
             Some(Ok(desk)) => desk,
             Some(Err(error)) => {
                 tracing::warn!(error = %format!("{error:#}"), "automatic start: desk unreadable");
-                return Vec::new();
+                // The consoles of other desks are not in that file.
+                DeskStore::default()
             }
-            None => return Vec::new(),
+            None => DeskStore::default(),
         };
         let sessions = &self.host.sessions;
+        for own in &mut desk.windows {
+            own.always_on |= sessions.is_always_on_elsewhere(&own.id);
+        }
         let me = self.host.identity.current().map(|i| i.id.to_string());
         let marked = sessions.records_to_start();
         let active = |id: &str| marked.contains(id);
-        let waiting = waiting_records(&desk, me.as_deref(), &sessions.list(), active);
-        waiting.into_iter().cloned().collect()
+        let live = sessions.list();
+        let own = waiting_records(&desk, me.as_deref(), &live, active);
+        let mut waiting: Vec<_> = own
+            .into_iter()
+            .map(|record| Waiting {
+                record: record.clone(),
+                elsewhere: None,
+            })
+            .collect();
+        let others = sessions.to_start_for_other_desks().into_iter();
+        let others = others.filter(|r| !is_served(&r.record, &live) && !has(&desk, &r.record.id));
+        waiting.extend(others.map(|other| Waiting {
+            record: other.record,
+            elsewhere: Some(other.desk),
+        }));
+        waiting
     }
 
     /// Only an Always on console starts a new conversation by itself.
-    fn query(&self, record: &DeskRecord) -> SessionQuery {
+    fn query(&self, Waiting { record, elsewhere }: &Waiting) -> SessionQuery {
+        let at = match elsewhere {
+            Some(_) => RecordAt::OtherDesk,
+            None => RecordAt::OwnDesk(self.desk_path.clone()),
+        };
         SessionQuery {
-            automatic: Some(self.desk_path.clone()),
+            automatic: Some(at),
+            // The entry can go while the launch is built: the new one names it.
+            desk: elsewhere.clone(),
             continue_only: !record.always_on,
             ..query_for(record)
         }

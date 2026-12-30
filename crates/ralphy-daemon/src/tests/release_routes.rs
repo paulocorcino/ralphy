@@ -21,6 +21,7 @@ async fn api_about_route_reports_version_and_facts() {
         body.contains("Paulo Corcino"),
         "about must carry the creator; got: {body}"
     );
+    assert!(body.contains("\"keeps_always_on\":true"), "got: {body}");
 }
 
 /// The workbench half of ADR-0056 is JS/HTML/CSS that no Rust gate compiles.

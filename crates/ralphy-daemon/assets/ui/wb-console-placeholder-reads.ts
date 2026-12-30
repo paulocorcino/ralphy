@@ -75,3 +75,26 @@ export async function liveSessionFor(reads: LiveReads, win: ConsoleWin, record: 
   // oxlint-disable-next-line typescript/consistent-return -- see the line above
   return placeholderSession({ layout, sessions, recordId: win._deskId, held });
 }
+
+// Whether the console of a window that ended runs in a new session.
+function runsAgain(win: ConsoleWin, sessions: readonly HostedSession[]) {
+  if (!win._rest || !win.classList.contains("ended")) return false;
+  const id = sessionIdOf(win);
+  return id !== null && sessions.some((s) => s.record === win._deskId && s.id !== id);
+}
+
+// Each window whose console ended with its daemon and runs again becomes a
+// placeholder, which can attach to the new session.
+export function restRunningAgain(wins: Set<ConsoleWin>, sessions: readonly HostedSession[]) {
+  for (const win of [...wins]) if (runsAgain(win, sessions)) win._rest?.();
+}
+
+// The same with a list read now, for a page with no list of its own (a popup).
+export async function restEnded(reads: Pick<LiveReads, "wins" | "readSessions">) {
+  if (![...reads.wins].some((win) => win.classList.contains("ended"))) return;
+  try {
+    restRunningAgain(reads.wins, (await reads.readSessions()).sessions);
+  } catch {
+    // No list: the windows stay as they are until the next return.
+  }
+}

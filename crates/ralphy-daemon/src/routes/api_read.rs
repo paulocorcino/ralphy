@@ -220,6 +220,9 @@ pub(crate) async fn about_route() -> Response {
         /// The release target of this binary; absent when no release has one.
         #[serde(skip_serializing_if = "Option::is_none")]
         target: Option<&'static str>,
+        /// It keeps which consoles of another desk are Always on, and starts
+        /// them by itself (ADR-0083 D10).
+        keeps_always_on: bool,
         license: &'static str,
         repository: &'static str,
         creator: &'static str,
@@ -230,6 +233,7 @@ pub(crate) async fn about_route() -> Response {
         // Cargo manifest version off a tarball).
         version: env!("RALPHY_VERSION"),
         target: ralphy_release::target_for(std::env::consts::OS, std::env::consts::ARCH),
+        keeps_always_on: true,
         // From the workspace manifest (`license`/`repository` are inherited).
         license: env!("CARGO_PKG_LICENSE"),
         repository: env!("CARGO_PKG_REPOSITORY"),

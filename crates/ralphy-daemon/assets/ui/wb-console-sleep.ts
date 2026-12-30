@@ -4,14 +4,15 @@
    agent the Always on switch beside them. `wireSleep` hangs it on the window
    (`_sleepItem`), for the menu of the Consoles view.
    --------------------------------------------------------------------------- */
-import { WBFleet } from "./wb-fleet.ts";
+import { type Group, WBFleet } from "./wb-fleet.ts";
 import { WBWindowState } from "./wb-window-state.ts";
 import { deactivateItem, deactivateWin, offerOf } from "./wb-console-deactivate.ts";
 import type { ConfirmOptions } from "./wb-console-title.ts";
 import type { MenuItem, MenuSwitch } from "./wb-shell-types.d.ts";
 import type { ConsoleWin, DeskRecord, DeskWindowFields } from "./wb-types.d.ts";
 
-export const PEER_HINT = "This console runs on another machine; it starts when you open it.";
+export const OLD_PEER_HINT = "Update Ralphy on that computer first.";
+export const AWAY_HINT = "That computer does not answer.";
 export const ALWAYS_ON_HINT = "Keeps this console running. Ralphy starts it again after a restart.";
 export const NO_START_HINT = "Open the console to see why.";
 
@@ -22,6 +23,8 @@ export type SleepHost = {
   askConfirm: (opts: ConfirmOptions) => Promise<unknown>;
   // The last `/api/sessions` read.
   liveSessions: () => readonly HostedSession[];
+  // The other computers of the fleet, by daemon id.
+  peerGroups: ReadonlyMap<string, Group>;
 };
 
 // Whether the window's record is Always on, read from the desk at each open.
@@ -35,15 +38,26 @@ function held(win: ConsoleWin, host: SleepHost) {
   return WBWindowState.watchingOf(win) ? "Another window uses this console." : "";
 }
 
+// Why Always on cannot be turned on for this console, or "".
+function noAlwaysOn(win: ConsoleWin, host: SleepHost) {
+  if (!WBFleet.isPeerRef(win._deskRepo)) return "";
+  const group = host.peerGroups.get(WBFleet.refDaemon(win._deskRepo));
+  if (group?.keepsAlwaysOn === true) return "";
+  const old = group?.state === "reachable" && group.keepsAlwaysOn === false;
+  return old ? OLD_PEER_HINT : AWAY_HINT;
+}
+
 function alwaysOnSwitch(win: ConsoleWin, host: SleepHost): MenuSwitch {
-  const elsewhere = WBFleet.isPeerRef(win._deskRepo);
+  const on = isAlwaysOn(win, host);
+  const why = noAlwaysOn(win, host);
   return {
     label: "Always on",
-    on: isAlwaysOn(win, host),
-    disabled: elsewhere,
-    title: elsewhere ? PEER_HINT : ALWAYS_ON_HINT,
-    set: (on) => {
-      host.setWin(win, { alwaysOn: on });
+    on,
+    // A switch that is on can always be turned off.
+    disabled: why !== "" && !on,
+    title: why || ALWAYS_ON_HINT,
+    set: (alwaysOn) => {
+      host.setWin(win, { alwaysOn });
     },
   };
 }

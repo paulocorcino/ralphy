@@ -55,6 +55,14 @@ test("an unreachable peer's group still carries its rows", () => {
   assert.match(peerGroup.diagnosis, /WSL: Ubuntu-22\.04/u);
 });
 
+const says = (extra) => WBFleet.fleetGroups([], [{ ...PEER, ...extra }])[0].keepsAlwaysOn;
+
+test("a group knows if its peer keeps Always on, once the peer gave its version", () => {
+  assert.equal(says({ version: "v2", keeps_always_on: true }), true);
+  assert.equal(says({ version: "v1" }), false);
+  assert.equal(says({ keeps_always_on: false }), undefined);
+});
+
 test("a peer that contributed no rows is still a group", () => {
   const groups = WBFleet.fleetGroups([LOCAL_ROW], [Object.assign({}, PEER, { state: "unauthorized" })]);
   assert.equal(groups.length, 2);

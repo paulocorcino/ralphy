@@ -1,5 +1,6 @@
 //! `POST /api/peer/desk-records`: another daemon says which window records its desk
-//! has, and this one removes the inactive consoles of the others.
+//! has and which are Always on, and this one removes the inactive consoles of the
+//! others.
 
 use std::sync::Arc;
 
@@ -13,7 +14,8 @@ use crate::peer::desk_records::{DeskRecords, Teller};
 use crate::routes::api_telegram::is_machine_bearer;
 use crate::routes::RouterShared;
 
-/// The largest body (ADR-0072 D11): a desk has some tens of records of 64 bytes.
+/// The largest body (ADR-0072 D11): a desk has some tens of records of 64 bytes, named twice
+/// when each is Always on.
 const MAX_BYTES: usize = 64 * 1024;
 
 pub(super) fn desk_records_routes(s: &RouterShared) -> Router {
@@ -23,7 +25,8 @@ pub(super) fn desk_records_routes(s: &RouterShared) -> Router {
         let bearer = headers.get(header::AUTHORIZATION);
         let bearer = bearer.and_then(|v| v.to_str().ok());
         let reply = if is_machine_bearer(&auth.policy(), bearer) {
-            sessions.keep_of_desk(&body.daemon_id, &body.records);
+            let told = &body.told;
+            sessions.keep_of_desk(&body.daemon_id, &told.records, told.always_on.as_ref());
             Json(serde_json::json!({ "taken": true })).into_response()
         } else {
             // Only a daemon sends its desk records, and it reads the status alone.

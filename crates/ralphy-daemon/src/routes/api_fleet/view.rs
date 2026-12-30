@@ -37,6 +37,8 @@ pub(crate) struct PeerView {
     /// send; absent when it has nothing to send.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) update: Option<&'static str>,
+    /// A console of this peer can be Always on. False before its first answer.
+    pub(crate) keeps_always_on: bool,
 }
 
 /// The row of one peer, from its descriptor and the state just observed.
@@ -58,6 +60,7 @@ pub(super) fn peer_view(d: &peer::PeerDescriptor, status: &peer::client::PeerSta
             .and_then(|spec| peer::tunnel::tunnels().address_in_use(&d.daemon_id, &spec)),
         version: None,
         update: None,
+        keeps_always_on: false,
     }
 }
 
@@ -108,5 +111,6 @@ fn unreadable_view(reject: &peer::PeerReject) -> PeerView {
         address_in_use: None,
         version: None,
         update: None,
+        keeps_always_on: false,
     }
 }

@@ -21,6 +21,7 @@ Amendment of 2026-12-23 (3) below: the operator deactivates every idle console t
 Amendment of 2026-12-24 below: the page says less about the automatic sleep.
 Amendment of 2026-12-28 below: the daemon also starts the consoles that were active when it stopped.
 Amendment of 2026-12-28 (2) below: a peer keeps the consoles of the desk of another daemon.
+Amendment of 2026-12-30 below: a peer starts the consoles of the desk of another daemon.
 
 Amends ADR-0051 (an **ADE session** has a state besides live and gone),
 ADR-0050 (the page no longer relaunches a free console when it loads; the
@@ -1572,3 +1573,83 @@ rare and loses no conversation, so it is not worth one more process.
 
 - D6, 2026-12-28 (3): not checked by code: the measurements need a person who
   restarts the computer.
+
+## Amendment 2026-12-30 — a peer starts the consoles of another desk
+
+Changes D6, D10 and D13, and the two limits of the amendments of 2026-12-28: "this
+daemon's desk only" and "only the daemon that has the desk starts its
+consoles". The rules not named here stay. Issue #1621.
+
+**Context.** A console that a page opens on a peer has its record on the desk of
+the page's daemon. So the operator could not turn on Always on for it, and after a
+restart of the peer it waited for a click. The peer already keeps all that a
+start needs: the repo, the agent, the worktree and the conversation.
+
+**D13, changed. A daemon starts the consoles that it hosts**, also those on the
+desk of another daemon. It asks nobody: the other daemon can be off.
+
+- *Order.* The consoles of its own desk, then those of other desks. In each
+  group the Always on ones go first. The start queue, the guard against a crash
+  loop and the switch of the automatic start are those of the daemon that hosts
+  the console.
+- *A console that was closed while the peer was off* starts, because the peer did
+  not hear of the close. It ends when the peer gets the first list without it. The
+  peer does this only for a console that it started by itself and that no list
+  named since. A list can be older than a launch, so it never ends a console that
+  the operator opened.
+
+**D10, changed. The peer keeps which consoles are Always on.** The daemon that
+has the desk sends it with the records of the amendment 2026-12-28 (2): every
+minute, and at once when it changes. The last answer holds while that daemon
+is off. The peer does not put such a console to sleep, and refuses to deactivate
+it. A console that is Always on before its first launch is known to the peer
+after a minute at the latest.
+
+More than one daemon can have a record of the same console: a page takes a
+console that it finds running onto its own desk. So the peer keeps the id of each
+daemon that says Always on, and the console is Always on while one of them, or its
+own desk, says so. A daemon speaks only for itself. When no desk is known for a
+console, the peer keeps it for the daemon that says Always on.
+
+The peer protocol version does not rise. An older sender does not name the Always
+on consoles, and the peer then changes nothing. A peer says in `/api/about` that
+it keeps them. The switch in the page is off for an older one and says to update
+Ralphy there.
+
+**D6, added. Whose restart concerns whom.**
+
+| What restarts | Consoles in WSL on this computer | Consoles on another computer |
+| --- | --- | --- |
+| The daemon of Windows | go on | go on |
+| Windows | end with it, and come back | go on |
+| The computer or the daemon that hosts them | come back | come back |
+
+The daemon of Windows wakes the WSL distro when it starts, as before (ADR-0052),
+and the daemon there starts its consoles.
+
+**What was measured on 2026-12-30** (a scratch service, 3 stand-ins for Claude
+Code on the desk of another daemon, no other daemon running):
+
+| Restart of the service | All consoles back | Same conversation |
+| --- | --- | --- |
+| Ubuntu 22.04 in WSL, `systemctl --user restart` | 0.4 s | 3 of 3 |
+| macOS 12.7, `launchctl kickstart -k` | 8.3 s | 3 of 3 |
+
+*Not measured.* What a shutdown of Windows does to the daemon in WSL: if it gets a
+signal, and if it has the time to save the screens. When it does not, the daemon
+of Windows asks the WSL peer to save them first. A host on another computer
+never gets that request.
+
+**Considered options, added.**
+
+- **The daemon with the desk asks the peer to start each console.** Nothing would
+  start on a Mac while the Windows computer is off.
+- **Keep a copy of the desk on the peer.** Two copies of one desk need a rule for
+  each conflict. The peer needs one fact more than it has.
+- **Put the consoles of a peer to sleep when the main computer stops.** An agent on
+  another computer can go on working, which is why it runs there.
+
+**Compliance, added.**
+
+- D6, D10, D13, 2026-12-30: not checked by code: behavior, pinned by the tests of
+  the start, of the list, of the automatic sleep and of two daemons.
