@@ -23,7 +23,7 @@ fn add_to_a_windows_host_writes_the_port_describe_reports() {
             ),
         )
         .answer(
-            "cmd /c ver",
+            "cmd.exe /c ver",
             out(0, "\r\nMicrosoft Windows [Version 10.0.26200.1]\r\n", ""),
         )
         .answer("--- groups", out(0, PROBE, ""))

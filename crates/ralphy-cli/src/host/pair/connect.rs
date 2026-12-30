@@ -41,7 +41,7 @@ fn both_refused(dest: &str, public_line: &str) -> String {
     )
 }
 
-/// Which OS answers `uname -s`, else `cmd /c ver`.
+/// Which OS answers `uname -s`, else `cmd.exe /c ver`.
 pub(super) fn detect_os(
     shell: &mut impl HostShell,
     dest: &str,
@@ -59,7 +59,7 @@ pub(super) fn detect_os(
 }
 
 /// The OS from `uname`, the answer to `uname -s`, else from `ver`, the answer
-/// to `cmd /c ver`, which is asked only when needed.
+/// to `cmd.exe /c ver`, which is asked only when needed.
 pub(crate) fn os_of(
     dest: &str,
     uname: &HostOutput,

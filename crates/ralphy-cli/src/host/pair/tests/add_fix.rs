@@ -90,7 +90,7 @@ fn a_windows_host_with_nothing_to_fix_is_not_restarted() {
             ),
         )
         .answer(
-            "cmd /c ver",
+            "cmd.exe /c ver",
             out(0, "\r\nMicrosoft Windows [Version 10.0.26200.1]\r\n", ""),
         )
         .answer("--- groups", out(0, WINDOWS_PROBE, ""))

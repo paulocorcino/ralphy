@@ -234,7 +234,9 @@ pub(crate) fn quote_cmd(word: &str) -> Result<String> {
 pub(crate) fn render(os: Option<HostOs>, op: &HostOp) -> Result<String> {
     match op {
         HostOp::Uname => return Ok("uname -s".to_owned()),
-        HostOp::WindowsVer => return Ok("cmd /c ver".to_owned()),
+        // With `cmd` and no `.exe`, sshd 9.5.6.5 of Windows Server 2025 answers
+        // "'ver"' is not recognized" (measured 2026-12-30).
+        HostOp::WindowsVer => return Ok("cmd.exe /c ver".to_owned()),
         HostOp::Probe
         | HostOp::Describe { .. }
         | HostOp::Version

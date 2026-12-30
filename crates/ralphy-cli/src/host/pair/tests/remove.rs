@@ -163,7 +163,7 @@ fn remove_on_a_windows_admin_changes_the_shared_keys_file() {
             ),
         )
         .answer(
-            "cmd /c ver",
+            "cmd.exe /c ver",
             out(0, "\r\nMicrosoft Windows [Version 10.0.26200.1]\r\n", ""),
         )
         .answer(

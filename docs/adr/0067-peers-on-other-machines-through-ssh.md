@@ -626,7 +626,7 @@ environment carries only the port and the nonce. The password is never in an
 argv, an environment variable, a file or a log.
 
 **P2. What the password does.** It signs in only to add this computer's peer
-key: `uname -s` (else `cmd /c ver`), on Windows the probe for the
+key: `uname -s` (else `cmd.exe /c ver`), on Windows the probe for the
 Administrators group, then one command that appends the key line unless the
 key is already there. Every later command, and the tunnel, uses the peer key.
 On a Windows administrator the shared keys file gets an ACL for Administrators
