@@ -3,10 +3,11 @@
 //! did not settle.
 
 use std::collections::BTreeSet;
+use std::path::Path;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use super::orphans::live_root;
-use super::{Custody, Entry};
+use super::{read_file, write_file, Custody, Entry};
 use crate::session::manager::SessionManager;
 
 /// After this many starts in a row that did not settle, the daemon starts no
@@ -109,6 +110,21 @@ impl SessionManager {
     pub(crate) fn settle_start(&self) {
         self.custody.settle();
     }
+}
+
+/// Mark every console that the store `store` keeps as inactive, with no start by
+/// itself on any desk.
+pub(crate) fn end_every_kept_console(store: &Path) -> anyhow::Result<()> {
+    let path = store.join("consoles").join("custody.json");
+    let Some(mut file) = read_file(&path) else {
+        return Ok(());
+    };
+    for entry in &mut file.consoles {
+        entry.ended = true;
+        entry.to_start = false;
+        entry.other_desks = super::desks::OtherDesks::default();
+    }
+    write_file(&path, &file)
 }
 
 #[cfg(test)]

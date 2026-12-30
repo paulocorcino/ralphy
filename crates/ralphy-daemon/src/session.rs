@@ -29,6 +29,7 @@ mod spec;
 pub use crate::auto_sleep::{AutomaticSleep, IdleBlocker};
 pub use containers::Containers;
 pub use evict::EvictToken;
+pub(crate) use manager::end_every_kept_console;
 pub(crate) use manager::ShellLeft;
 pub(crate) use manager::{Answers, ConsoleUse, ContainerShell, EndShell, IdleEnd, ShellCleanup};
 pub use manager::{

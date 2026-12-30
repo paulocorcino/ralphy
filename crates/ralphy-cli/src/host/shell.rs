@@ -51,6 +51,10 @@ pub(crate) enum HostOp {
     RequireTokenOn,
     Restart,
     RotateToken,
+    /// `ralphy update --checklist` of the Ralphy that is there: what works on the host now.
+    Checklist,
+    /// `ralphy uninstall`, which keeps Ralphy's folder.
+    Uninstall(UninstallOp),
     ReadKeys {
         admin: bool,
     },
@@ -102,6 +106,15 @@ impl PartOp {
             PartOp::LastUpdate => "update --last",
         }
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum UninstallOp {
+    /// No console starts by itself after a new install, and an autostart that stays is an
+    /// error.
+    ForRemove,
+    /// For a Ralphy that does not know the first form.
+    Plain,
 }
 
 /// What the installed binary is asked.
@@ -232,6 +245,8 @@ pub(crate) fn render(os: Option<HostOs>, op: &HostOp) -> Result<String> {
         | HostOp::RequireTokenOn
         | HostOp::Restart
         | HostOp::RotateToken
+        | HostOp::Checklist
+        | HostOp::Uninstall(_)
         | HostOp::ReadKeys { .. }
         | HostOp::WriteKeys { .. }
         | HostOp::AppendKey { .. }
@@ -269,6 +284,9 @@ pub(crate) fn render(os: Option<HostOs>, op: &HostOp) -> Result<String> {
         HostOp::RequireTokenOn => ralphy(os, "daemon require-token on"),
         HostOp::Restart => ralphy(os, RESTART),
         HostOp::RotateToken => ralphy(os, "daemon rotate-token"),
+        HostOp::Checklist => ralphy(os, PartOp::Checklist.args()),
+        HostOp::Uninstall(UninstallOp::ForRemove) => ralphy(os, "uninstall --for-host-remove"),
+        HostOp::Uninstall(UninstallOp::Plain) => ralphy(os, "uninstall"),
         HostOp::ReadKeys { admin } => keys_file_script(
             os,
             *admin,

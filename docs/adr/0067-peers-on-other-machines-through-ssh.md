@@ -1301,10 +1301,11 @@ end. The remove question says that the agents continue.
 **U3. The host uninstalls first, and access goes last.** The order is:
 
 1. Read the facts of U4. Nothing on the host changes.
-2. Run `ralphy uninstall` on the host, without `--purge`.
-3. Check that no Ralphy daemon runs there and that the binary is gone.
-   `ralphy uninstall` only warns when it cannot remove the autostart, so its exit
-   code is not enough.
+2. Run `ralphy uninstall` on the host, without `--purge` and with the option of
+   U8. With that option it fails, before it removes the binary, when the autostart
+   stays or the daemon does not stop; without it, an autostart that stays is only a
+   warning.
+3. Check that no `ralphy` answers there any more.
 4. Delete the key line, then forget the descriptor, as §9 says.
 
 When step 2 or 3 fails, the host stays in the list, with the reason, and the

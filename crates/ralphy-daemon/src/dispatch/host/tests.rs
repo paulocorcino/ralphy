@@ -108,17 +108,24 @@ fn a_password_is_refused_where_it_does_not_belong() {
 }
 
 #[test]
-fn host_argv_remove_rotates_only_when_asked() {
+fn host_argv_remove_rotates_or_uninstalls_only_when_asked() {
     let id = "01ARZ3NDEKTSV4RRFFQ69G5FC0";
     assert_eq!(
         argv(Verb::HostRemove, &json!({"host": id, "rotate_token": true})),
         ["host", "remove", id, "--json", "--rotate-token"]
     );
+    assert_eq!(
+        argv(Verb::HostRemove, &json!({"host": id, "uninstall": true})),
+        ["host", "remove", id, "--json", "--uninstall"]
+    );
     for payload in [
-        json!({"host": id, "rotate_token": false}),
+        json!({"host": id, "rotate_token": false, "uninstall": false}),
         json!({"host": id}),
     ] {
-        assert!(!argv(Verb::HostRemove, &payload).contains(&"--rotate-token".to_owned()));
+        assert_eq!(
+            argv(Verb::HostRemove, &payload),
+            ["host", "remove", id, "--json"]
+        );
     }
     assert_eq!(
         host_argv(

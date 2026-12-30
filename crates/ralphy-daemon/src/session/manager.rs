@@ -39,6 +39,7 @@ use agent_status::AgentStatus;
 pub use agent_status::TurnEnd;
 pub use attachment::{AttachError, Attachment, WriterClaim};
 pub(crate) use console_use::ConsoleUse;
+pub(crate) use custody::end_every_kept_console;
 use custody::Custody;
 pub(crate) use deactivate::IdleEnd;
 pub use deactivate::{AskFirst, Blocked, DeactivateError, Deactivation};

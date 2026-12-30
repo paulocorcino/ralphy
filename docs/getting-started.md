@@ -145,7 +145,8 @@ There is no single command that removes everything, because some of what Ralphy 
 
 1. In each repo where you added a timer: `ralphy schedule remove --all`.
 2. For each other computer you added: `ralphy host remove <name>`. This deletes this
-   computer's key line on that host. Ralphy stays installed there.
+   computer's key line on that host. Ralphy stays installed there, unless you add
+   `--uninstall`. **Remove** in the Hosts dialog has the same choice.
 3. `ralphy daemon uninstall` removes the autostart, then stop the daemon.
 4. `ralphy telegram disable`, if you set up Telegram.
 5. In each repo, remove its worktrees with `ralphy worktree remove <name>`. It refuses a

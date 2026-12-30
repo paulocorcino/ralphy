@@ -73,7 +73,7 @@ fn closing_a_console_that_is_still_to_start_takes_its_mark() {
 }
 
 /// Whether each of `starts` daemons in a row, none of which settles, is blocked.
-fn crashes(ids: &std::path::Path, starts: usize) -> Vec<bool> {
+fn crashes(ids: &Path, starts: usize) -> Vec<bool> {
     (0..starts)
         .map(|_| SessionManager::continuing(ids.to_path_buf()).starts_are_blocked())
         .collect()

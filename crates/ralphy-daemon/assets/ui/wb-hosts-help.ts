@@ -84,3 +84,12 @@ export const WRONG_ADDRESS = {
     { name: "Windows", command: "ipconfig" },
   ],
 };
+
+// What Remove does to the host of the question (ADR-0067 U7).
+export function removeText(host: { name: string; uninstall: boolean }, away: boolean) {
+  const { name, uninstall } = host;
+  if (away) return name + " does not answer. You can only remove it from this list.";
+  if (!uninstall) return "Ralphy stays on " + name + ". Its agents continue to work.";
+  const closes = "This closes all consoles on " + name + ".";
+  return closes + " Your projects and conversations are not deleted.";
+}

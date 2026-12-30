@@ -191,6 +191,10 @@ pub(super) const EXAMPLES: &[CommandExamples] = &[
                 "Do the same, and close the consoles open on lab without a question",
                 "ralphy host remove lab --rotate-token --yes",
             ),
+            (
+                "Remove the host lab and uninstall Ralphy from it",
+                "ralphy host remove lab --uninstall",
+            ),
         ],
     ),
     (

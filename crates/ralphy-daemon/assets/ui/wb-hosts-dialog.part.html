@@ -52,9 +52,16 @@
                   </span>
                 </div>
                 <div class="host-remove" x-show="removeHost.open && removeHost.daemon === h.daemon_id">
-                  <p class="run-help">This removes the host from this computer only. Its daemon, repos and runs stay as they are.</p>
+                  <p x-text="removeHostQuestion()"></p>
+                  <p class="run-help" x-text="removeHostText(h)"></p>
                   <label class="run-check">
-                    <input type="checkbox" :checked="removeHost.rotate" @change="removeHost.rotate = $event.target.checked" />
+                    <input type="checkbox" :checked="removeHost.uninstall" :disabled="removeHostKeepsRalphy(h)"
+                           @change="chooseRemoveHost({ uninstall: $event.target.checked })" />
+                    <span x-text="removeHostUninstallLabel()"></span>
+                  </label>
+                  <label class="run-check" x-show="!removeHost.uninstall">
+                    <input type="checkbox" :checked="removeHost.rotate" :disabled="removeHost.busy"
+                           @change="chooseRemoveHost({ rotate: $event.target.checked })" />
                     <span>Also change this host's token. Every other computer connected to it is disconnected.</span>
                   </label>
                   <template x-for="(line, i) in removeHost.lines" :key="i">

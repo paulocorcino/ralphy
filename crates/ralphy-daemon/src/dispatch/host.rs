@@ -204,6 +204,9 @@ fn remove_argv(payload: &serde_json::Value) -> Result<Vec<&str>, ArgvError> {
     if flag(payload, "rotate_token")? {
         parts.push("--rotate-token");
     }
+    if flag(payload, "uninstall")? {
+        parts.push("--uninstall");
+    }
     if flag(payload, CLOSE_CONSOLES)? {
         parts.push("--yes");
     }
