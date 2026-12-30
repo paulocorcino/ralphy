@@ -14,7 +14,9 @@ Layer: element (atom). Made of: text, sometimes an inline `code`.
   missing, and the act that fills it when there is one: "No consoles yet".
 - **Error line**: an act or a read failed. Name the act and the cause, and
   the remedy when there is one (ADR-0065 §6). Show it in the place it
-  concerns, not only in a toast.
+  concerns, not only in a toast. The end of a long act that the daemon keeps,
+  such as the update of a host, goes away 15 s after its place is on the
+  screen; when the operator closes that place sooner, it is there again.
 - **Help line**: a short explanation under a field or a section.
 - Use a [Toast](./toast.md) for a short message about an act that is done.
 - Use a [Modal](./modal.md) confirm when the operator must answer.

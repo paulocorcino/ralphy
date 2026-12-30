@@ -102,6 +102,9 @@ function stepOf(job: UpdateJob | null): string {
 // The place of a refusal that is about the whole list, where a host has its id.
 const ALL = "all";
 
+// How long the end of an update stays in the open dialog: time to read a failure and its cause.
+export const END_MS = 15_000;
+
 export type HostUpdatesStore = ReturnType<typeof hostUpdatesStore>;
 
 export function hostUpdatesStore() {
@@ -115,6 +118,10 @@ export function hostUpdatesStore() {
     seen: "",
     // A click waits for its reply: a second one is the same request.
     sending: false,
+    // The ended job that the operator had the time to read, also before a reload.
+    readEnd: window.WBView.read()?.updateRead ?? "",
+    _dialogOpen: false,
+    _endTimer: null as number | null,
     _readSeq: 0,
 
     init() {
@@ -138,16 +145,52 @@ export function hostUpdatesStore() {
       }
     },
     show(job: UpdateJob | null) {
-      if (stepOf(job) !== stepOf(this.job)) this.refused = { host: "", text: "" };
+      const moved = stepOf(job) !== stepOf(this.job);
+      if (moved) this.refused = { host: "", text: "" };
       const ended = this.job?.active === true && job?.active !== true;
       this.job = job;
       if (job?.active === true) this.seen = job.id;
       // The rows show the version that each host has now.
       if (ended) void window.Alpine.store("projects").loadRepos();
+      if (moved) this.countEnd();
+    },
+
+    opened() {
+      this._dialogOpen = true;
+      this.countEnd();
+    },
+    // An end that was not shown for its whole time is there again at the next open.
+    closed() {
+      this._dialogOpen = false;
+      this.countEnd();
+    },
+    countEnd() {
+      if (this._endTimer !== null) window.clearTimeout(this._endTimer);
+      this._endTimer = this._dialogOpen
+        ? window.setTimeout(() => {
+            this.leaveEnd();
+          }, END_MS)
+        : null;
+    },
+    leaveEnd() {
+      // Nobody reads a page in the background, such as a locked phone.
+      if (document.hidden) {
+        this.countEnd();
+        return;
+      }
+      this._endTimer = null;
+      this.refused = { host: "", text: "" };
+      if (this.job === null || this.job.active) return;
+      this.readEnd = this.job.id;
+      window.WBView.patch({ updateRead: this.job.id });
+    },
+    // The job, without an end that the operator read.
+    shownJob(): UpdateJob | null {
+      return this.job?.active !== true && this.job?.id === this.readEnd ? null : this.job;
     },
 
     updateOf(h: FleetPeer): HostUpdate | undefined {
-      return this.job?.hosts.find((u) => u.daemon_id === h.daemon_id);
+      return this.shownJob()?.hosts.find((u) => u.daemon_id === h.daemon_id);
     },
     // Two versions that cannot be compared: the operator decides after the question.
     offered(h: FleetPeer) {
@@ -192,12 +235,12 @@ export function hostUpdatesStore() {
     },
     allText(hosts: FleetPeer[]): string {
       if (this.refused.host === ALL) return this.refused.text;
-      if (!this.confirming) return textOfAll(this.job, hosts);
+      if (!this.confirming) return textOfAll(this.shownJob(), hosts);
       const consoles = window.Alpine.store("projects").localSessions().length;
       return questionForAll(updatedByAll(hosts, this.ownUpdate()), this.ownUpdate(), consoles);
     },
     allLook() {
-      const failed = this.refused.host === ALL || this.job?.this?.phase === "failed";
+      const failed = this.refused.host === ALL || this.shownJob()?.this?.phase === "failed";
       return failed ? "side-error host-remove-error" : "run-help";
     },
     async openAll() {
@@ -239,6 +282,7 @@ export function hostUpdatesStore() {
       const refusal = await this.refusalOf(verb, payload);
       await this.read();
       this.refused = { host: refusal === "" ? "" : host, text: refusal };
+      this.countEnd();
       this.sending = false;
     },
     async refusalOf(verb: string, payload: CommandPayload): Promise<string> {

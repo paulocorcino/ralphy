@@ -37,7 +37,7 @@ function rows(t, current) {
     current.job = { ...fixture("api-updates").job, active, hosts: [host], ...job };
     await scope.read();
   };
-  return { scope, sent, reply, next, shell, reloads: () => reloads };
+  return { scope, sent, reply, next, shell, window, reloads: () => reloads };
 }
 
 test("a host that is behind has the button while no update runs", async (t) => {
@@ -85,6 +85,62 @@ test("the end of the update reads the versions again and says how it ended", asy
   assert.equal(scope.textFor(MAC), "Cannot connect to mac.");
   assert.equal(scope.detailFor(MAC), "ssh: timed out");
   assert.equal(scope.failed(MAC), true);
+});
+
+// The timers of the page that did not fire, by id.
+function timers(window) {
+  const waiting = new Map();
+  let id = 0;
+  window.setTimeout = (run, ms) => {
+    id += 1;
+    waiting.set(id, { run, ms });
+    return id;
+  };
+  window.clearTimeout = (which) => waiting.delete(which);
+  const fire = () => {
+    const all = [...waiting.values()];
+    waiting.clear();
+    for (const { run } of all) run();
+    return all.map(({ ms }) => ms);
+  };
+  return fire;
+}
+
+test("the end of an update goes away after the operator had the time to read it", async (t) => {
+  const { scope, next, window } = rows(t, { job: null });
+  const fire = timers(window);
+  const kept = new Map();
+  globalThis.localStorage = {
+    getItem: (key) => kept.get(key) ?? null,
+    setItem: (key, value) => kept.set(key, value),
+  };
+  t.after(() => delete globalThis.localStorage);
+  const failure = { why: "cannot connect to mac", detail: "ssh: timed out" };
+  await next("changing");
+  await next("failed", failure);
+  assert.deepEqual(fire(), [], "the dialog is closed: nobody read it");
+  scope.opened();
+  scope.closed();
+  assert.deepEqual(fire(), [], "closed too soon");
+  scope.opened();
+  assert.equal(scope.textFor(MAC), "Cannot connect to mac.");
+  document.hidden = true;
+  assert.deepEqual(fire(), [15_000]);
+  document.hidden = false;
+  assert.equal(scope.failed(MAC), true, "the page was in the background");
+  fire();
+  assert.deepEqual([scope.textFor(MAC), scope.detailFor(MAC), scope.failed(MAC)], ["", "", false]);
+  const reloaded = rows(t, { job: scope.job });
+  await reloaded.scope.read();
+  assert.equal(reloaded.scope.job.id, "<id>");
+  assert.equal(reloaded.scope.textFor(MAC), "", "a reload does not show it again");
+  // The shell of the reload is the page now.
+  await reloaded.next("changing", { note: "Changing Ralphy on mac." }, { id: "second" });
+  reloaded.scope.opened();
+  reloaded.scope.leaveEnd();
+  assert.equal(reloaded.scope.textFor(MAC), "Changing Ralphy on mac.", "an update at work stays");
+  await reloaded.next("failed", failure, { id: "second" });
+  assert.equal(reloaded.scope.textFor(MAC), "Cannot connect to mac.", "its end is new");
 });
 
 test("the push that says that the job changed has no fields", () => {
@@ -149,14 +205,18 @@ test("a skipped host and a computer that went back say why", async (t) => {
 });
 
 test("a refused request says why in the row of its host", async (t) => {
-  const { scope, reply } = rows(t, { job: null });
+  const { scope, reply, window } = rows(t, { job: null });
   Object.assign(reply, { status: "error", message: "another host is being updated" });
   await scope.start(MAC);
   assert.match(scope.textFor(MAC), /another host is being updated/u);
   assert.equal(scope.failed(MAC), true);
+  const fire = timers(window);
+  scope.opened();
   await scope.startAll([MAC]);
   assert.match(scope.allText([MAC]), /another host is being updated/u);
   assert.equal(scope.shown(MAC), false, "the refusal is about the list");
+  fire();
+  assert.equal(scope.allText([MAC]), "");
 });
 
 test("a second click and an older reply change nothing", async (t) => {
