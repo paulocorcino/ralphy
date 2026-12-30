@@ -1621,6 +1621,14 @@ Ralphy there.
 The daemon of Windows wakes the WSL distro when it starts, as before (ADR-0052),
 and the daemon there starts its consoles.
 
+**What was measured on 2026-12-30** (a scratch service, 3 stand-ins for Claude
+Code on the desk of another daemon, no other daemon running):
+
+| Restart of the service | All consoles back | Same conversation |
+| --- | --- | --- |
+| Ubuntu 22.04 in WSL, `systemctl --user restart` | 0.4 s | 3 of 3 |
+| macOS 12.7, `launchctl kickstart -k` | 8.3 s | 3 of 3 |
+
 *Not measured.* What a shutdown of Windows does to the daemon in WSL: if it gets a
 signal, and if it has the time to save the screens. When it does not, the daemon
 of Windows asks the WSL peer to save them first. A host on another computer
