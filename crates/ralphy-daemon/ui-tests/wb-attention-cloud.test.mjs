@@ -11,11 +11,13 @@ const row = (kind, detail) => ({
   kind,
   console: undefined,
   detail,
-  dismissable: false,
+  dismissable: true,
 });
 
 test("the attention list shows a failed send and a full drive", () => {
   const data = wbAttention();
+  const projects = { liveSessions: [], projects: [], fleetPeers: [], fleetThis: null };
+  data.$store = { projects };
   const failed = row("cloud-send-failed", "agents/a1: the network is down");
   const full = row("cloud-quota-full", "the Google Drive is full");
   assert.equal(data.kindOf(failed), "A vault was not sent");

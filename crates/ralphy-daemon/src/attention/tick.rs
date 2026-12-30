@@ -151,7 +151,7 @@ fn list_of(
     dismissed: &Dismissed,
 ) -> Vec<AttentionRequest> {
     match dismissed.lock() {
-        Ok(dismissed) => list(consoles, runs, &|id| dismissed.contains(id)),
+        Ok(dismissed) => list(consoles, runs, &|request| dismissed.hides(request)),
         Err(e) => {
             tracing::warn!(error = %e, "the attention dismissals are poisoned");
             list(consoles, runs, &|_| false)

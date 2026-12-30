@@ -111,7 +111,7 @@ fn the_reminder_shows_after_14_days_and_not_before() {
     assert_eq!(due.len(), 1, "{due:?}");
     assert_eq!(due[0].kind, Kind::VaultPasswordCheck);
     assert_eq!(due[0].repo.as_deref(), Some("owner/vault"));
-    assert!(!due[0].dismissable, "the check stays until it is answered");
+    assert!(due[0].dismissable);
     let wire = serde_json::to_value(&due[0]).expect("a request serializes");
     assert_eq!(wire["kind"], "vault-password-check");
 }

@@ -192,7 +192,7 @@ fn request(kind: Kind, id: String, open: &Open) -> AttentionRequest {
         issue: None,
         since: open.since.clone(),
         detail: Some(open.detail.clone()),
-        dismissable: kind.dismissable(),
+        dismissable: true,
     }
 }
 

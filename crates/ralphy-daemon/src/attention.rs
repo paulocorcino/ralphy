@@ -78,10 +78,10 @@ pub(crate) enum Kind {
 }
 
 impl Kind {
-    /// Whether the operator may dismiss a request of this kind. An agent
-    /// that still waits stays listed; a silent console is a warning the
-    /// operator has seen, and its dot stays (docs/adr/0085 D12).
-    pub(crate) fn dismissable(self) -> bool {
+    /// Whether a dismissed request of this kind is listed again when its
+    /// source ends and starts once more, with a new `since` under the same
+    /// id (docs/adr/0085 D12, amendment of 2026-12-29).
+    pub(crate) fn comes_back(self) -> bool {
         match self {
             Kind::ConsoleWaiting
             | Kind::RunWaiting
@@ -93,13 +93,13 @@ impl Kind {
             | Kind::CloudNoSender
             | Kind::MemoryShort
             | Kind::DiskNearlyFull
-            | Kind::SecretClosed => false,
+            | Kind::SecretClosed => true,
             Kind::ConsoleSilent
             | Kind::ConsoleDone
             | Kind::RunFinished
             | Kind::WorktreeOutside
             | Kind::WorktreeKept
-            | Kind::VaultOnlyHere => true,
+            | Kind::VaultOnlyHere => false,
         }
     }
 }
@@ -136,6 +136,8 @@ pub(crate) struct AttentionRequest {
     pub since: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
+    /// Always true: every request can be dismissed. An older page and an
+    /// older peer have requests that cannot, so the field stays on the wire.
     pub dismissable: bool,
 }
 
@@ -245,11 +247,11 @@ pub(crate) const IDLE_REAPED_DETAIL: &str = "the idle watchdog stopped the agent
 /// (`crate::worktree_notices`), then the machine warnings (`crate::machine::WARNINGS`).
 /// `sessions` is the
 /// list as `/api/sessions` shows it, already rendered at the time of the
-/// read. A request whose id `is_dismissed` is not listed.
+/// read. A request that `is_dismissed` is not listed.
 pub(crate) fn list(
     sessions: &[SessionInfo],
     runs: &RunsRead,
-    is_dismissed: &dyn Fn(&str) -> bool,
+    is_dismissed: &dyn Fn(&AttentionRequest) -> bool,
 ) -> Vec<AttentionRequest> {
     sessions
         .iter()
@@ -263,7 +265,7 @@ pub(crate) fn list(
         .chain(runs.sealed.iter().map(sealed::request))
         .chain(crate::worktree_notices::NOTICES.requests())
         .chain(crate::machine::WARNINGS.requests())
-        .filter(|request| !is_dismissed(&request.id))
+        .filter(|request| !is_dismissed(request))
         .collect()
 }
 
@@ -292,7 +294,7 @@ fn console_request(info: &SessionInfo) -> Option<AttentionRequest> {
         issue: None,
         since: state.since.clone(),
         detail,
-        dismissable: kind.dismissable(),
+        dismissable: true,
     })
 }
 
@@ -321,7 +323,7 @@ fn run_request(source: &RunSource) -> Option<AttentionRequest> {
         issue: snap.phase.active.map(|n| n.to_string()),
         since: agent.since.clone(),
         detail: agent.detail.clone(),
-        dismissable: kind.dismissable(),
+        dismissable: true,
     })
 }
 
@@ -362,7 +364,7 @@ fn finished_request(run: &FinishedRun, issue: &IssueBlock) -> Option<AttentionRe
         issue: Some(issue.number.to_string()),
         since: run.ended.clone(),
         detail: Some(detail),
-        dismissable: kind.dismissable(),
+        dismissable: true,
     })
 }
 
@@ -381,7 +383,7 @@ fn vault_check_request(check: &VaultCheck) -> AttentionRequest {
         issue: None,
         since: check.since.clone(),
         detail: check.checkout.clone(),
-        dismissable: kind.dismissable(),
+        dismissable: true,
     }
 }
 
@@ -400,7 +402,7 @@ fn vault_full_request(full: &crate::vault::FullVault) -> AttentionRequest {
         issue: None,
         since: full.since.clone(),
         detail: Some(full.path.clone()),
-        dismissable: kind.dismissable(),
+        dismissable: true,
     }
 }
 

@@ -135,7 +135,6 @@ test("a run's row opens the run, and a console's row goes to the console", (t) =
   }
   // The row is one button: its click does the action, its tooltip names it.
   const markup = partMarkup(PART);
-  assert.match(markup, /class="attention-main"[^>]*:disabled="actionOf\(r\) === 'none'"/u);
   assert.match(markup, /class="attention-main"[^>]*:title="actionTitle\(r\)" @click="act\(r\)"/u);
   assert.equal(data.actionTitle(run), "Open the run");
   assert.equal(data.actionTitle({ ...run, kind: "console-waiting" }), "Go to the console");
@@ -181,40 +180,55 @@ test("the age of a request is short", () => {
   assert.equal(ageText("not a time", at), "");
 });
 
-// pin: the Dismiss button shows only when canDismiss(r) —
-// the x-show binding is only in the markup, and node runs no Alpine over it.
-test("only a finished run can be dismissed", async (t) => {
-  // The rows as the daemon sends them: a waiting console, a waiting run,
-  // and the issues a finished run left.
+// pin: the Clear buttons are bound to dismiss(r) and dismissAll() —
+// the bindings are only in the markup, and node runs no Alpine over it.
+test("each request can be cleared, one by one or all together", async (t) => {
   const waiting = fixture("api-attention").requests[0];
-  const finished = fixture("api-attention--finished").requests;
-  const run = { ...waiting, id: "run:01R", kind: "run-waiting", console: undefined, run: "01R" };
-  // "Dismiss" posts the id, then reads the list again.
+  const [one, two] = fixture("api-attention--finished").requests;
   const sent = [];
-  const replies = { POST: fixture("api-attention-dismiss"), GET: { requests: [finished[1]] } };
+  let list = [waiting, one, two];
   const answer = (url, init) => {
-    sent.push([init.method, url, init.body]);
-    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(replies[init.method]) });
+    if (init.method === "POST") {
+      const { id } = JSON.parse(init.body);
+      sent.push(id);
+      list = list.filter((r) => r.id !== id);
+    }
+    const body = init.method === "POST" ? fixture("api-attention-dismiss") : { requests: list };
+    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
   };
   const { data } = page(t, { answer });
-  for (const row of [waiting, run]) {
-    assert.equal(data.canDismiss(row), false, row.kind);
-  }
-  assert.equal(finished[0].kind, "run-finished");
-  assert.equal(data.canDismiss(finished[0]), true);
-  assert.equal(data.actionOf(finished[0]), "none", "a finished run is no longer in the Runs panel");
-  assert.equal(data.kindOf(finished[0]), "Run stopped on this issue");
-  const markup = partMarkup(PART);
-  assert.match(markup, /x-show="canDismiss\(r\)" @click="dismiss\(r\)"\s+title="Dismiss"/u);
-
   data.$store.modals = { flash: (m) => assert.fail(`flashed ${m}`) };
-  await data.dismiss(finished[0]);
-  assert.deepEqual(sent[0], ["POST", "/api/attention/dismiss", JSON.stringify({ id: finished[0].id })]);
-  assert.equal(sent[1][0], "GET");
-  assert.deepEqual(data.requests.map((r) => r.id), [finished[1].id]);
+  await data.read();
+  assert.equal(data.canDismissAny(), true);
+  for (const row of data.requests) assert.equal(data.canDismiss(row), true, row.kind);
+  await data.dismiss(one);
+  assert.deepEqual(sent, [one.id]);
+  assert.deepEqual(data.requests.map((r) => r.id), [waiting.id, two.id]);
+  await data.dismissAll();
+  assert.deepEqual(sent, [one.id, waiting.id, two.id]);
+  assert.equal(data.nothingWaits(), true);
+  assert.equal(data.canDismissAny(), false);
+  const markup = partMarkup(PART);
+  assert.match(markup, /x-show="canDismiss\(r\)" @click="dismiss\(r\)"\s+title="Clear"/u);
+  assert.match(markup, /x-show="canDismissAny\(\)">\s*<button class="btn" type="button" @click="dismissAll\(\)"/u);
 });
 
-// pin: the row shows `r.detail` and is turned off when its action is "none" —
+test("a request that the daemon does not clear stays, and the page says so", async (t) => {
+  const waiting = fixture("api-attention").requests[0];
+  const answer = (url, init) =>
+    init.method === "POST"
+      ? Promise.reject(new Error("no answer"))
+      : Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ requests: [waiting] }) });
+  const { data } = page(t, { answer });
+  const said = [];
+  data.$store.modals = { flash: (m) => said.push(m) };
+  await data.read();
+  await data.dismissAll();
+  assert.deepEqual(said, ["Could not clear. Try again."]);
+  assert.equal(data.count(), 1);
+});
+
+// pin: the row shows `r.detail` —
 // the bindings are only in the markup, and node runs no Alpine over it.
 test("a worktree notice names its path and opens nothing", (t) => {
   const { data } = page(t);
@@ -230,7 +244,7 @@ test("a worktree notice names its path and opens nothing", (t) => {
   assert.equal(data.kindOf(kept), "Agent worktree kept");
   for (const row of [outside, kept]) {
     assert.equal(data.actionOf(row), "none", row.kind);
-    assert.equal(data.actionTitle(row), "", row.kind);
+    assert.equal(data.actionTitle(row), "Show the whole text", row.kind);
     assert.equal(data.dotOf(row), "", row.kind);
     assert.equal(data.canDismiss(row), true, row.kind);
     data.act(row);

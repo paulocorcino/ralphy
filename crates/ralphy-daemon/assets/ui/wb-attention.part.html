@@ -6,12 +6,12 @@
         <div class="dropdown attention-panel" x-show="open" @click.outside="close()" x-cloak
              role="region" aria-label="Requests that wait for you">
           <p class="attention-empty" x-show="nothingWaits()">Nothing waits for you.</p>
-          <template x-for="line in silentLines()" :key="line.id">
-            <p class="attention-empty" x-text="line.text"></p>
-          </template>
+          <div class="attention-head" x-show="canDismissAny()">
+            <button class="btn" type="button" @click="dismissAll()">Clear all</button>
+          </div>
           <template x-for="r in requests" :key="r.id">
             <div class="attention-row">
-              <button class="attention-main" type="button" :disabled="actionOf(r) === 'none'"
+              <button class="attention-main" type="button" :class="{ whole: isWhole(r) }"
                       :title="actionTitle(r)" @click="act(r)">
                 <span class="dot" :class="dotOf(r)"></span>
                 <span class="attention-text">
@@ -23,7 +23,7 @@
                 </span>
               </button>
               <button class="attention-dismiss" type="button" x-show="canDismiss(r)" @click="dismiss(r)"
-                      title="Dismiss" aria-label="Dismiss"><i class="bi bi-x-lg"></i></button>
+                      title="Clear" aria-label="Clear"><i class="bi bi-x-lg"></i></button>
             </div>
           </template>
         </div>

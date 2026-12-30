@@ -130,7 +130,7 @@ async fn a_change_pending_for_a_day_raises_a_request() {
     let id = vault_id(store.path(), &project);
     let (request, checkout) = no_sender(store.path(), &id).expect("a cloud-no-sender request");
     assert_eq!(checkout, project);
-    assert!(!request.dismissable);
+    assert!(request.dismissable);
     assert_eq!(request.id, format!("cloud-no-sender:{id}"));
     let reply = json!({ "requests": [request] });
     let volatile = ["/requests/0/id", "/requests/0/since"];

@@ -73,7 +73,7 @@ fn memory_short_for_thirty_seconds_opens_a_request() {
     assert_eq!(request.kind, Kind::MemoryShort);
     assert_eq!(request.detail.as_deref(), Some("reserved memory"));
     assert_eq!(request.name.as_deref(), Some("box"));
-    assert!(!request.dismissable);
+    assert!(request.dismissable);
 
     let broken = Warnings::new(|| "box".to_owned());
     for n in 0..=3 {
@@ -125,7 +125,7 @@ fn a_disk_opens_a_request_under_five_percent_and_five_gb() {
     assert_eq!(request.kind, Kind::DiskNearlyFull);
     assert_eq!(request.detail.as_deref(), Some("C: has 4.0 GB free (4 %)"));
     assert_eq!(request.name.as_deref(), Some("box"));
-    assert!(!request.dismissable);
+    assert!(request.dismissable);
 }
 
 #[test]

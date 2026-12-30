@@ -276,7 +276,7 @@ fn picking_a_version_deletes_only_the_losing_head() {
     let (a, _b, first, from_a, from_b) = forked(&storage);
     let request = conflict_request(&a.id()).expect("a conflict request");
     assert_eq!(request.kind, Kind::CloudConflict);
-    assert!(!request.dismissable);
+    assert!(request.dismissable);
     let detail = request.detail.unwrap_or_default();
     assert!(
         detail.contains("host-a") && detail.contains("host-b"),

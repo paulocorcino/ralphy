@@ -2,7 +2,7 @@
   "requests": [
     {
       "detail": "reserved memory",
-      "dismissable": false,
+      "dismissable": true,
       "id": "machine-memory",
       "kind": "memory-short",
       "name": "box",

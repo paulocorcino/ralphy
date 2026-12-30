@@ -54,7 +54,7 @@ async fn a_dismiss_body_over_the_cap_is_refused() {
 }
 
 #[tokio::test]
-async fn dismissing_a_machine_request_is_refused() {
+async fn a_machine_request_can_be_dismissed() {
     let nearly_full = ralphy_machine::Volumes {
         volumes: vec![ralphy_machine::Volume {
             mount: "/no-such-disk".to_owned(),
@@ -66,7 +66,7 @@ async fn dismissing_a_machine_request_is_refused() {
     };
     crate::machine::WARNINGS.disks(0, &nearly_full);
     let body = r#"{"id":"machine-disk:%2Fno-such-disk"}"#.to_owned();
-    assert_eq!(dismiss_status(body).await, 409);
+    assert_eq!(dismiss_status(body).await, 200);
 }
 
 /// What the idle-time trigger reads: the Always on records of the desk and

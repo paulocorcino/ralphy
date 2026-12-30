@@ -52,7 +52,7 @@ async fn a_second_dismissal_is_a_no_op() {
 }
 
 #[tokio::test]
-async fn a_live_request_cannot_be_dismissed() {
+async fn a_live_request_can_be_dismissed() {
     let dir = tempfile::tempdir().expect("a temp dir");
     let store = prepare_environment(dir.path());
     let home = dir.path().join("home");
@@ -84,15 +84,16 @@ async fn a_live_request_cannot_be_dismissed() {
 
     for id in &both {
         let (status, body) = dismiss(port, id).await;
-        assert_eq!(status, 409, "{id}: {body}");
-        assert_eq!(
-            body, "the request is still open and cannot be hidden",
-            "{id}"
-        );
+        assert_eq!(status, 200, "{id}: {body}");
     }
     let (status, body) = dismiss(port, &issue(99)).await;
     assert_eq!(status, 404, "an unknown id: {body}");
-    let (_, reply) = wait_for(port, "/api/attention", serde_json::Value::is_array).await;
-    assert_eq!(ids(&reply["requests"]), both, "{reply}");
-    assert!(!home.join("attention-dismissed.jsonl").exists());
+    wait_for(port, "/api/attention", |r| ids(r).is_empty()).await;
+
+    // The run waits a second time: a new request, under the same id.
+    if let Some(agent) = snapshot.phase.agent.as_mut() {
+        agent.since = "2026-10-28T12:00:00-03:00".to_owned();
+    }
+    ralphy_run_snapshot::write_atomic(&home, &snapshot).expect("write the run snapshot");
+    wait_for(port, "/api/attention", |r| ids(r) == ["run:01RUNWAITS"]).await;
 }

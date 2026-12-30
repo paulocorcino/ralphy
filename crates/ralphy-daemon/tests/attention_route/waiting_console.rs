@@ -28,7 +28,7 @@ async fn a_waiting_console_enters_and_leaves_the_route() {
     assert_eq!(request["repo"], SLUG, "{reply}");
     assert_eq!(request["detail"], "permission: Bash", "{reply}");
     assert_eq!(request["since"], "2026-10-28T10:00:00-03:00", "{reply}");
-    assert_eq!(request["dismissable"], false, "{reply}");
+    assert_eq!(request["dismissable"], true, "{reply}");
     golden::check("api-attention", reply.clone(), &[]);
 
     append(&status, ANSWERED);

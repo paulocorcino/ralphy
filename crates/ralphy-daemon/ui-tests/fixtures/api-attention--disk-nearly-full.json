@@ -2,7 +2,7 @@
   "requests": [
     {
       "detail": "C: has 4.0 GB free (4 %)",
-      "dismissable": false,
+      "dismissable": true,
       "id": "machine-disk:C:",
       "kind": "disk-nearly-full",
       "name": "box",

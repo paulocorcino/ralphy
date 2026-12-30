@@ -3,7 +3,7 @@
     {
       "console": "1",
       "detail": "permission: Bash",
-      "dismissable": false,
+      "dismissable": true,
       "id": "console:1",
       "kind": "console-waiting",
       "repo": "owner/attention",

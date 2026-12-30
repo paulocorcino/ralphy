@@ -2,10 +2,9 @@
    A peer that did not answer a joined read (`/api/sessions`,
    `/api/attention`): the daemon names it in `x-ralphy-unanswered`. Its part of
    the list is unknown, not empty (ADR-0070 D3), so the page keeps the last
-   rows it had of that peer, and says when it last heard from it.
+   rows it had of that peer.
    --------------------------------------------------------------------------- */
-import { textOr, WBFleet } from "./wb-fleet.ts";
-import type { FleetPeer } from "./wb-fleet.ts";
+import { WBFleet } from "./wb-fleet.ts";
 import { WBSessionRoute } from "./wb-session-route.ts";
 
 /** The time (ms) of the last read that a peer answered, by daemon id. */
@@ -50,24 +49,4 @@ export function keepUnheard<T>(
 ): T[] {
   if (unheard.size === 0) return fresh;
   return fresh.concat(before.filter((row) => unheard.has(daemonOf(row))));
-}
-
-/** The line of one silent peer, keyed by its daemon id. */
-export type SilentLine = { id: string; text: string };
-
-/** One line per silent peer: its name, what is unknown, and the time of its
- * last good read when the page has one. */
-export function silentPeerLines(
-  heard: { silent: readonly string[]; peers: readonly FleetPeer[]; reads: PeerReads },
-  what: string,
-  fmt: (ms: number) => string,
-): SilentLine[] {
-  const { peers, reads } = heard;
-  return heard.silent.map((id) => {
-    const peer = peers.find((p) => p.daemon_id === id);
-    const name = peer ? textOr(peer.environment, textOr(peer.name, "A peer")) : "A peer";
-    const at = reads[id] ?? 0;
-    const when = at > 0 ? `shown as of ${fmt(at)}` : "not known yet";
-    return { id, text: `${name} did not answer. Its ${what} are ${when}.` };
-  });
 }

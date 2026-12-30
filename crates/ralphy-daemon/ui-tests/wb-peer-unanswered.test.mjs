@@ -1,6 +1,6 @@
 // Tests for a peer that did not answer a joined read: the daemon names it in
-// `x-ralphy-unanswered`, and the Projects panel and the attention list show it
-// as unknown, with the time of its last good read, not as empty.
+// `x-ralphy-unanswered`, and the Projects panel and the attention list keep
+// its last rows, not an empty list.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadShell, swapFetch } from "./harness.mjs";
@@ -57,37 +57,23 @@ function attentionPage(t, answers) {
   return data;
 }
 
-const request = (id) => ({ id, kind: "console-waiting", vendor: "claude", since: "2026-12-11T10:00:00Z", dismissable: false });
+const request = (id) => ({ id, kind: "console-waiting", vendor: "claude", since: "2026-12-11T10:00:00Z", dismissable: true });
 
-test("a peer named in x-ralphy-unanswered shows as unknown in the attention list", async (t) => {
+test("the requests of a silent peer stay until they are cleared here", async (t) => {
   const mine = request("a-1");
   const theirs = request(`${PEER}/a-2`);
   const data = attentionPage(t, [
     reply({ requests: [mine, theirs] }),
     reply({ requests: [mine] }, PEER),
-    reply({ requests: [mine] }),
+    reply({ requests: [mine] }, PEER),
+    reply({ requests: [mine, theirs] }),
   ]);
   await data.read();
-  assert.deepEqual(data.silentLines(), []);
   await data.read();
   assert.deepEqual(data.requests, [mine, theirs], "the peer's last requests stay");
-  const lines = data.silentLines();
-  assert.equal(lines.length, 1, "one line for the peer");
-  assert.match(lines[0].text, /WSL: Ubuntu did not answer/u);
-  assert.equal(data.nothingWaits(), false);
+  // The peer cannot be asked: the page clears its copy, with no POST.
+  await data.dismiss(theirs);
+  assert.deepEqual(data.requests, [mine]);
   await data.read();
-  assert.deepEqual(data.requests, [mine], "a peer that answers again lists what it has");
-  assert.deepEqual(data.silentLines(), []);
-});
-
-test("two silent peers with no name have lines with their own keys", async (t) => {
-  const [one, two] = ["01ARZ3NDEKTSV4RRFFQ69G5FB1", "01ARZ3NDEKTSV4RRFFQ69G5FB2"];
-  const data = attentionPage(t, [reply({ requests: [] }, `${one},${two}`)]);
-  await data.read();
-  const lines = data.silentLines();
-  assert.equal(lines[0].text, lines[1].text, "both lines say the same");
-  assert.deepEqual(
-    lines.map((line) => line.id),
-    [one, two],
-  );
+  assert.deepEqual(data.requests, [mine, theirs], "a peer that answers again lists what it has");
 });

@@ -7,6 +7,14 @@ import { join } from "node:path";
 import { fixture, partMarkup, UI } from "./harness.mjs";
 import { wbAttention } from "../assets/ui/wb-attention.ts";
 
+// The component with the stores of a page that has no other computer.
+function attention() {
+  const data = wbAttention();
+  const projects = { liveSessions: [], projects: [], fleetPeers: [], fleetThis: null };
+  data.$store = { projects };
+  return data;
+}
+
 const memory = () => fixture("api-attention--memory-short").requests[0];
 const disk = () => fixture("api-attention--disk-nearly-full").requests[0];
 
@@ -23,7 +31,7 @@ function actOn(request) {
 }
 
 test("machine rows name short memory and a full disk", () => {
-  const data = wbAttention();
+  const data = attention();
   assert.equal(data.kindOf(memory()), "Short of memory");
   assert.equal(data.kindOf(disk()), "A disk is nearly full");
   assert.equal(data.subOf(memory()), "Short of memory · reserved memory");
@@ -47,36 +55,36 @@ test("a local machine request opens this machine", () => {
   ]);
 });
 
-test("a machine request row has no Dismiss", () => {
-  const data = wbAttention();
-  assert.equal(data.canDismiss(memory()), false);
-  assert.equal(data.canDismiss(disk()), false);
-  assert.match(partMarkup("wb-attention.part.html"), /x-show="canDismiss\(r\)"/u);
-});
-
 const closed = () => fixture("api-attention--secret-closed").requests[0];
 
-test("a secret that does not open is a row with no action and no Dismiss", () => {
-  const data = wbAttention();
+test("a secret that does not open names the computer and shows its text on a click", () => {
+  const data = attention();
   const request = closed();
-  assert.equal(request.kind, "secret-closed");
   assert.equal(data.kindOf(request), "A secret does not open");
+  assert.equal(data.nameOf(request), "This computer");
   assert.match(data.subOf(request), /^A secret does not open · The daemon token does not open: /u);
-  assert.equal(data.actionOf(request), "none");
   assert.equal(data.dotOf(request), "");
-  assert.equal(data.canDismiss(request), false);
-  assert.deepEqual(actOn(request), []);
-});
-
-// pin: node lays out no text — the rule that shows the whole text of a row that opens nothing.
-test("the text of a request with no action is not cut", () => {
-  const markup = partMarkup("wb-attention.part.html");
-  assert.match(markup, /class="attention-main"[^>]*:disabled="actionOf\(r\) === 'none'"/u);
+  assert.equal(data.isWhole(request), false);
+  data.act(request);
+  assert.equal(data.isWhole(request), true);
+  data.act(request);
+  assert.equal(data.isWhole(request), false);
+  // pin: node lays out no text, and runs no binding of the markup.
+  assert.match(partMarkup("wb-attention.part.html"), /:class="\{ whole: isWhole\(r\) \}"/u);
   const css = readFileSync(join(UI, "styles", "02-rail-sidebar.css"), "utf8");
   const cut = css.indexOf("\n.attention-sub {");
-  const whole = css.indexOf("\n.attention-main:disabled .attention-sub {");
-  assert.ok(cut !== -1 && whole > cut, "the rule for the row with no action comes after");
-  const body = css.slice(whole, css.indexOf("}", whole));
-  assert.match(body, /display: block;/u);
-  assert.match(body, /-webkit-line-clamp: none;/u);
+  const whole = css.indexOf("\n.attention-main.whole .attention-sub {");
+  assert.ok(cut !== -1 && whole > cut, "the rule for the whole text comes after");
+});
+
+test("a row says which computer it is about when there are two", () => {
+  const data = attention();
+  const id = "01AAAAAAAAAAAAAAAAAAAAAAAA";
+  data.$store.projects.fleetPeers = [{ daemon_id: id, name: "wsl", environment: "WSL: Ubuntu" }];
+  const secret = { ...closed(), id: `${id}/secret:daemon-token` };
+  assert.equal(data.nameOf(secret), "WSL: Ubuntu");
+  assert.match(data.subOf(secret), /^A secret does not open · The daemon/u, "it is not said twice");
+  const vault = { ...secret, kind: "vault-full", repo: `${id}/owner/r`, detail: "a.txt" };
+  assert.equal(data.nameOf(vault), "owner/r");
+  assert.equal(data.subOf(vault), "The vault is full · WSL: Ubuntu · a.txt");
 });

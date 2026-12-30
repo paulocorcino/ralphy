@@ -148,7 +148,7 @@ pub(crate) fn requests<'a>(
             issue: None,
             since: fired.since.clone(),
             detail: None,
-            dismissable: kind.dismissable(),
+            dismissable: true,
         })
     })
 }

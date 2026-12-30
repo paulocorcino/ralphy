@@ -4,7 +4,7 @@
 //! The runs in the local list are the ones the attention tick read last
 //! (`attention::tick`), which this module starts with the route.
 //!
-//! `POST /api/attention/dismiss` hides a request that may be hidden (D12),
+//! `POST /api/attention/dismiss` hides a request (D12, amendment of 2026-12-29),
 //! on the daemon that owns it.
 
 use std::path::PathBuf;
@@ -106,7 +106,7 @@ pub(crate) struct DismissBody {
     pub(crate) id: String,
 }
 
-/// The text of a refusal to hide a live request.
+/// The text of a refusal of an older peer, which does not hide a live request.
 const STILL_OPEN: &str = "the request is still open and cannot be hidden";
 
 /// The owner of a request id: `Some((daemon_id, id on that daemon))` for a
@@ -115,9 +115,9 @@ fn peer_of(id: &str) -> Option<(&str, &str)> {
     id.split_once('/')
 }
 
-/// `POST /api/attention/dismiss {"id"}`: 200 for a request that may be
-/// hidden, or one already hidden; 409 for a live request; 404 for an id
-/// that names no request. A peer's request is dismissed on its peer.
+/// `POST /api/attention/dismiss {"id"}`: 200 for an open request, or
+/// one already hidden; 404 for an id that names no request. A peer's request
+/// is dismissed on its peer, and an older peer answers 409 for a live one.
 pub(crate) async fn dismiss_route(
     sessions: Arc<session::SessionManager>,
     (runs, dismissed): (Runs, Dismissed),
@@ -153,18 +153,16 @@ fn dismiss_local(
                 .into_response();
         }
     };
-    // An id already dismissed is dismissed again, which stores nothing: its
-    // request may have ended since, and the answer is still 200.
     let request = crate::attention::list(&consoles, &runs, &|_| false)
         .into_iter()
         .find(|request| request.id == id);
+    let done = || Json(serde_json::json!({ "dismissed": true })).into_response();
     match request {
-        Some(request) if !request.dismissable => (StatusCode::CONFLICT, STILL_OPEN).into_response(),
-        None if !dismissed.contains(id) => {
-            (StatusCode::NOT_FOUND, "unknown request").into_response()
-        }
-        _ => match dismissed.dismiss(id) {
-            Ok(_) => Json(serde_json::json!({ "dismissed": true })).into_response(),
+        // A request already dismissed can have ended since: still 200.
+        None if dismissed.contains(id) => done(),
+        None => (StatusCode::NOT_FOUND, "unknown request").into_response(),
+        Some(request) => match dismissed.dismiss(&request) {
+            Ok(_) => done(),
             Err(e) => {
                 tracing::warn!(error = %format!("{e:#}"), "could not store a dismissal");
                 (

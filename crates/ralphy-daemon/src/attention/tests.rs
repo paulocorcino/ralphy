@@ -109,7 +109,7 @@ fn a_waiting_console_is_one_request() {
     assert_eq!(request.kind, Kind::ConsoleWaiting);
     assert_eq!(request.id, "console:7");
     assert_eq!(request.detail.as_deref(), Some("permission: Bash"));
-    assert!(!request.dismissable);
+    assert!(request.dismissable);
     let wire = serde_json::to_value(request).expect("a request serializes");
     assert_eq!(wire["kind"], "console-waiting", "{wire}");
 }
@@ -178,7 +178,7 @@ fn a_waiting_run_is_one_request() {
     );
     assert_eq!(request.since, "2026-10-28T11:00:00-03:00");
     assert_eq!(request.detail.as_deref(), Some("permission: Bash"));
-    assert!(!request.dismissable);
+    assert!(request.dismissable);
     let wire = serde_json::to_value(request).expect("a request serializes");
     assert_eq!(wire["kind"], "run-waiting", "{wire}");
     // The planner runs the planning phase.
@@ -239,7 +239,7 @@ fn a_console_with_no_state_source_by_design_is_no_request() {
 #[test]
 fn a_dismissed_silence_does_not_hide_a_later_wait() {
     let at = std::time::SystemTime::UNIX_EPOCH;
-    let dismissed = |id: &str| id == "silent:5";
+    let dismissed = |request: &AttentionRequest| request.id == "silent:5";
     let mut silent = console(5, None, None);
     silent.agent_state = Some(AgentState::silent("No hook event.".to_owned(), at));
     assert_eq!(list(&[silent], &RunsRead::default(), &dismissed), []);
