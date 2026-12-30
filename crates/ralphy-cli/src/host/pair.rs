@@ -32,6 +32,7 @@ mod reach;
 mod refresh;
 mod remove;
 mod replace_key;
+mod uninstall;
 use connect::connect;
 pub(crate) use connect::os_of;
 pub(crate) use descriptor::Probe;
@@ -41,7 +42,7 @@ pub(crate) use port::{choose_local_port, FIRST_TUNNEL_PORT};
 use reach::saved_by_name;
 pub(super) use reach::saved_host;
 pub(crate) use refresh::{refresh_token, HostKeepsToken, TokenUnchanged};
-pub(crate) use remove::remove;
+pub(crate) use remove::{remove, Also};
 pub(crate) use replace_key::{replace_key, Run};
 
 /// The checks, the host's Ralphy, what the probe found, the name to store

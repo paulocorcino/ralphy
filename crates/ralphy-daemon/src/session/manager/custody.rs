@@ -17,6 +17,7 @@ mod starts;
 #[cfg(test)]
 use orphans::end_orphans;
 pub(super) use orphans::{live_root, Root};
+pub(crate) use starts::end_every_kept_console;
 
 use super::{ContainerShell, SessionManager};
 use crate::agent_state::conversation::Conversation;

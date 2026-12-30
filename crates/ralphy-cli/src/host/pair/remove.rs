@@ -17,7 +17,33 @@ use super::connect::{changed_host, detect_os, unknown_host};
 use super::keys_file::{remove_key, KeyLine};
 use super::reach::reach;
 use super::replace_key::identity_of;
+use super::uninstall::{other_computers, uninstall};
 use super::Session;
+
+/// What else the operator wants on the host, after its access is removed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Also {
+    Nothing,
+    /// Change the access token, which disconnects every other computer.
+    RotateToken,
+    /// Uninstall Ralphy (ADR-0067, amendment of 2026-12-30).
+    Uninstall,
+}
+
+impl Also {
+    /// Why nothing changed for a host that did not answer; `None` when the host is forgotten.
+    fn not_done(self, name: &str) -> Option<String> {
+        match self {
+            Also::Nothing => None,
+            Also::RotateToken => Some(format!(
+                "Its access token was not changed, and Ralphy still knows {name}"
+            )),
+            Also::Uninstall => Some(format!(
+                "Ralphy was not uninstalled from {name}. {name} is still in your list"
+            )),
+        }
+    }
+}
 
 /// What a host can hold of a replacement of the peer key.
 struct OtherKeys {
@@ -58,13 +84,13 @@ impl OtherKeys {
 }
 
 /// `ralphy host remove`: delete this computer's key line on the host and
-/// forget the descriptor. The host daemon keeps running; with `rotate_token`
-/// its token changes, which disconnects every other computer that uses it.
+/// forget the descriptor. The host daemon keeps running, unless `also` says that
+/// Ralphy goes too. The access to the host goes last.
 pub(crate) fn remove(
     shell: &mut impl HostShell,
     store: &Path,
     host: &PeerDescriptor,
-    rotate_token: bool,
+    also: Also,
     out: &mut Report<impl Write>,
 ) -> Result<()> {
     let name = host.name.as_str();
@@ -94,7 +120,7 @@ pub(crate) fn remove(
             public_line,
             others,
         };
-        return remove_unreached(store, host, rotate_token, unreached, out);
+        return remove_unreached(store, host, also, unreached, out);
     }
     let os = detect_os(shell, dest, identity.as_deref(), &uname)?;
     let mut s = Session {
@@ -104,16 +130,16 @@ pub(crate) fn remove(
         os,
     };
 
-    // Rotate before the key line goes: the peer key may be what signs in.
-    if rotate_token {
-        let ralphy = classify_describe(&s.run(&HostOp::Describe { with_token: false }, b"")?)?;
-        out.agree_to_restart(name, Consoles::of(&ralphy))?;
-        s.run_ok(&HostOp::RotateToken, b"")?;
-        s.run_ok(&HostOp::Restart, b"")?;
-        out.note(&format!(
-            "Changed the access token of {name}. \
-             Every other computer connected to {name} is now disconnected."
-        ))?;
+    // Before the key line goes: the peer key may be what signs in.
+    match also {
+        Also::Nothing => {}
+        Also::RotateToken => rotate(&mut s, name, out)?,
+        Also::Uninstall => {
+            let ours = public_line.iter().chain(&others.lines);
+            let ours: Vec<&str> = ours.filter_map(|line| key_body(line)).collect();
+            let others = other_computers(&mut s, &ours)?;
+            uninstall(&mut s, name, &others, out)?;
+        }
     }
 
     // The line of the key in use goes last: it may be what signs in.
@@ -135,6 +161,21 @@ pub(crate) fn remove(
     Ok(())
 }
 
+fn rotate<S: HostShell>(
+    s: &mut Session<'_, S>,
+    name: &str,
+    out: &mut Report<impl Write>,
+) -> Result<()> {
+    let ralphy = classify_describe(&s.run(&HostOp::Describe { with_token: false }, b"")?)?;
+    out.agree_to_restart(name, Consoles::of(&ralphy))?;
+    s.run_ok(&HostOp::RotateToken, b"")?;
+    s.run_ok(&HostOp::Restart, b"")?;
+    out.note(&format!(
+        "Changed the access token of {name}. \
+         Every other computer connected to {name} is now disconnected."
+    ))
+}
+
 /// A host that `ralphy host remove` could not reach: the SSH failure, the
 /// message that says so, and this computer's keys that may remain there.
 struct Unreached {
@@ -144,13 +185,13 @@ struct Unreached {
     others: OtherKeys,
 }
 
-/// `ralphy host remove` for a host that did not answer: with a token rotation
-/// it fails and Ralphy keeps the host; otherwise the descriptor is forgotten
+/// `ralphy host remove` for a host that did not answer: when more was to change
+/// there, it fails and Ralphy keeps the host; otherwise the descriptor is forgotten
 /// and the operator is told which key line to remove by hand.
 fn remove_unreached(
     store: &Path,
     host: &PeerDescriptor,
-    rotate_token: bool,
+    also: Also,
     unreached: Unreached,
     out: &mut Report<impl Write>,
 ) -> Result<()> {
@@ -161,10 +202,8 @@ fn remove_unreached(
         public_line,
         others,
     } = unreached;
-    if rotate_token {
-        let why =
-            format!("{silent}. Its access token was not changed, and Ralphy still knows {name}");
-        return Err(ssh_error(kind, why));
+    if let Some(kept) = also.not_done(name) {
+        return Err(ssh_error(kind, format!("{silent}. {kept}")));
     }
     others.forget(store, host, true)?;
     let lines: Vec<String> = public_line.into_iter().chain(others.lines).collect();

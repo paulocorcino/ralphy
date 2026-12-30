@@ -111,9 +111,10 @@ fn run_flow(cmd: &HostCommand) -> Result<()> {
         HostCommand::Remove {
             name,
             rotate_token,
+            uninstall,
             json,
             yes,
-        } => remove(name, *rotate_token, (*json, *yes)),
+        } => remove(name, also(*rotate_token, *uninstall), (*json, *yes)),
         HostCommand::ReplaceKey {
             only_continue,
             json,
@@ -124,13 +125,7 @@ fn run_flow(cmd: &HostCommand) -> Result<()> {
             outln!("{list}");
             Ok(())
         }
-        HostCommand::Key { destination } => {
-            let ssh = ssh_program()?;
-            let keygen = ssh_keygen(&ssh).context("no ssh-keygen program found")?;
-            let state = known::key(&ssh, &keygen, destination)?;
-            outln!("{state}");
-            Ok(())
-        }
+        HostCommand::Key { destination } => print_key(destination),
         HostCommand::Trust {
             destination,
             fingerprint,
@@ -207,7 +202,23 @@ fn update_host(
     )
 }
 
-fn remove(name: &str, rotate_token: bool, (json, yes): (bool, bool)) -> Result<()> {
+fn print_key(destination: &str) -> Result<()> {
+    let ssh = ssh_program()?;
+    let keygen = ssh_keygen(&ssh).context("no ssh-keygen program found")?;
+    let state = known::key(&ssh, &keygen, destination)?;
+    outln!("{state}");
+    Ok(())
+}
+
+fn also(rotate_token: bool, uninstall: bool) -> pair::Also {
+    match (rotate_token, uninstall) {
+        (_, true) => pair::Also::Uninstall,
+        (true, false) => pair::Also::RotateToken,
+        (false, false) => pair::Also::Nothing,
+    }
+}
+
+fn remove(name: &str, also: pair::Also, (json, yes): (bool, bool)) -> Result<()> {
     asking(json, yes, |local, out| {
         let host = pair::find_host(local.store, name)?;
         let destination = host
@@ -216,7 +227,7 @@ fn remove(name: &str, rotate_token: bool, (json, yes): (bool, bool)) -> Result<(
             .map(|t| t.destination.clone())
             .with_context(|| format!("{name} is not reached through a tunnel"))?;
         let mut shell = ssh::Ssh::new(&destination)?;
-        pair::remove(&mut shell, local.store, &host, rotate_token, out)
+        pair::remove(&mut shell, local.store, &host, also, out)
     })
 }
 

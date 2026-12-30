@@ -118,7 +118,8 @@ pub(crate) enum HostCommand {
         json: bool,
     },
     /// Remove a host: delete this computer's key line on the host and forget it
-    /// here. The host's daemon, repos and runs are not changed.
+    /// here. The host's daemon, repos and runs are not changed, unless you also
+    /// uninstall Ralphy there.
     Remove {
         /// The host's name, as the ADE shows it.
         name: String,
@@ -126,8 +127,12 @@ pub(crate) enum HostCommand {
         /// to the host is disconnected.
         #[arg(long)]
         rotate_token: bool,
-        /// Do not ask before the daemon on the host restarts, which closes the
-        /// consoles open there.
+        /// Also uninstall Ralphy from the host. Its consoles and runs end. Its
+        /// projects, its conversations and its `~/.ralphy` folder stay. When this
+        /// fails, the host is not removed.
+        #[arg(long, conflicts_with = "rotate_token")]
+        uninstall: bool,
+        /// Do not ask before the consoles open on the host close.
         #[arg(long)]
         yes: bool,
         /// Print progress as one JSON object per line.

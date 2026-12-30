@@ -11,14 +11,14 @@ fn paired_with_the_peer_key(store: &Path, dest: &str) -> PeerDescriptor {
 }
 
 /// A store with the peer key and a paired descriptor signed in with it.
-fn paired_store() -> (tempfile::TempDir, PeerDescriptor) {
+pub(in crate::host::pair) fn paired_store() -> (tempfile::TempDir, PeerDescriptor) {
     let store = tempfile::tempdir().unwrap();
     let host = paired_with_the_peer_key(store.path(), "svrapp");
     peer::write_descriptor(store.path(), &host).unwrap();
     (store, host)
 }
 
-fn linux_keys_host() -> FakeHost {
+pub(in crate::host::pair) fn linux_keys_host() -> FakeHost {
     FakeHost::before_doctor()
         .answer("uname -s", out(0, "Linux\n", ""))
         .answer("cat >", out(0, "", ""))
@@ -39,7 +39,7 @@ fn remove_deletes_exactly_our_line_and_forgets_the_descriptor() {
     assert_eq!(find_host(store.path(), HOST_ID).unwrap(), host);
     let mut fake = linux_keys_host();
     let mut printed = Report::text(Vec::new());
-    remove(&mut fake, store.path(), &host, false, &mut printed).unwrap();
+    remove(&mut fake, store.path(), &host, Also::Nothing, &mut printed).unwrap();
 
     let write = fake
         .calls
@@ -73,7 +73,14 @@ fn remove_rotate_token_rotates_then_restarts() {
     let (store, host) = paired_store();
     let mut fake = linux_keys_host();
     let mut printed = Report::text(Vec::new());
-    remove(&mut fake, store.path(), &host, true, &mut printed).unwrap();
+    remove(
+        &mut fake,
+        store.path(),
+        &host,
+        Also::RotateToken,
+        &mut printed,
+    )
+    .unwrap();
     let rotate = fake.index_of("rotate-token").expect("rotated");
     let restart = fake.index_of("daemon restart").expect("restarted");
     let write = fake.index_of("cat >").expect("keys written");
@@ -91,7 +98,14 @@ fn the_token_stays_while_nobody_agreed_to_close_the_consoles() {
     let mut fake = FakeHost::before_doctor().answer("describe", out(0, &json(&busy), ""));
     fake.answers.append(&mut linux_keys_host().answers);
     let mut report = Report::json(Vec::new());
-    let err = remove(&mut fake, store.path(), &host, true, &mut report).unwrap_err();
+    let err = remove(
+        &mut fake,
+        store.path(),
+        &host,
+        Also::RotateToken,
+        &mut report,
+    )
+    .unwrap_err();
     report.failed(&err).unwrap();
     let printed = String::from_utf8(report.into_inner()).unwrap();
     assert!(printed.contains(r#""kind":"closes_consoles""#), "{printed}");
@@ -118,7 +132,7 @@ fn remove_host_silent_prints_the_line() {
         &mut fake,
         store.path(),
         &host,
-        false,
+        Also::Nothing,
         &mut Report::text(Vec::new()),
     )
     .unwrap_err()
@@ -166,7 +180,7 @@ fn remove_on_a_windows_admin_changes_the_shared_keys_file() {
         &mut fake,
         store.path(),
         &host,
-        false,
+        Also::Nothing,
         &mut Report::text(Vec::new()),
     )
     .unwrap();
@@ -193,7 +207,7 @@ fn remove_stops_on_a_changed_host_key_and_keeps_the_descriptor() {
         &mut fake,
         store.path(),
         &host,
-        false,
+        Also::Nothing,
         &mut Report::text(Vec::new()),
     )
     .unwrap_err()
@@ -217,7 +231,7 @@ fn remove_rotate_token_on_a_silent_host_keeps_the_descriptor() {
         &mut fake,
         store.path(),
         &host,
-        true,
+        Also::RotateToken,
         &mut Report::text(Vec::new()),
     )
     .unwrap_err()
@@ -246,7 +260,7 @@ fn remove_reaches_a_host_whose_address_changed_by_its_name() {
         &mut fake,
         store.path(),
         &host,
-        false,
+        Also::Nothing,
         &mut Report::text(Vec::new()),
     )
     .unwrap();
@@ -297,7 +311,7 @@ fn a_removed_host_leaves_no_token() {
         &mut linux_keys_host(),
         store.path(),
         &closed,
-        false,
+        Also::Nothing,
         &mut printed,
     )
     .unwrap();

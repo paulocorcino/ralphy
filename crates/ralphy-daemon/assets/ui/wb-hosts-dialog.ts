@@ -12,6 +12,7 @@
 import type { FleetPeer } from "./wb-fleet.ts";
 import { component } from "./wb-alpine.ts";
 import * as WBHosts from "./wb-hosts.ts";
+import { removeText } from "./wb-hosts-help.ts";
 import { WBFail } from "./wb-fail.ts";
 import { WBFleet } from "./wb-fleet.ts";
 import { devWarn } from "./wb-log.ts";
@@ -21,6 +22,7 @@ type RemoveHost = {
   daemon: string;
   name: string;
   rotate: boolean;
+  uninstall: boolean;
   busy: boolean;
   lines: string[];
   failure: WBHosts.Failure | null;
@@ -33,6 +35,7 @@ function closedRemoveHost(): RemoveHost {
     daemon: "",
     name: "",
     rotate: false,
+    uninstall: false,
     busy: false,
     lines: [],
     failure: null,
@@ -188,7 +191,29 @@ export function hostsDialog() {
       return [h.state, fault ? "fault" : ""];
     },
     removeHostLabel() {
-      return WBHosts.asksToClose(this.removeHost.failure) ? "Continue" : "Remove";
+      if (WBHosts.asksToClose(this.removeHost.failure)) return "Continue";
+      return this.removeHost.uninstall ? "Remove and uninstall" : "Remove";
+    },
+    removeHostQuestion() {
+      return "Remove " + this.removeHost.name + " from this list?";
+    },
+    // SSH does not get in. In the other states only Ralphy there has a problem.
+    removeHostAway(h: FleetPeer) {
+      return h.state === "tunnel-closed";
+    },
+    // A choice made before the host went away can still be undone.
+    removeHostKeepsRalphy(h: FleetPeer) {
+      return this.removeHost.busy || (this.removeHostAway(h) && !this.removeHost.uninstall);
+    },
+    removeHostText(h: FleetPeer) {
+      return removeText(this.removeHost, this.removeHostAway(h));
+    },
+    removeHostUninstallLabel() {
+      return "Also uninstall Ralphy from " + this.removeHost.name;
+    },
+    // "Continue" agrees to what the last question said, so another choice asks again.
+    chooseRemoveHost(choice: { rotate: boolean } | { uninstall: boolean }) {
+      Object.assign(this.removeHost, { rotate: false, failure: null }, choice);
     },
     removeHostMessage() {
       return this.removeHost.failure?.message ?? "";
@@ -396,6 +421,7 @@ export function hostsDialog() {
         daemon: h.daemon_id,
         name: h.name,
         rotate: false,
+        uninstall: false,
         busy: false,
         lines: [],
         failure: null,
@@ -422,6 +448,7 @@ export function hostsDialog() {
         {
           host: this.removeHost.daemon,
           rotate_token: this.removeHost.rotate,
+          ...(this.removeHost.uninstall ? { uninstall: true } : {}),
           ...(agreed ? { close_consoles: true } : {}),
         },
         (st) => {

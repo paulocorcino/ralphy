@@ -14,6 +14,7 @@ mod connect_key;
 mod reach;
 mod remove;
 pub(in crate::host) use remove::paired_by_name;
+pub(super) use remove::{linux_keys_host, paired_store};
 
 const KEYS: &str = "ssh-ed25519 OTHER me@laptop\n\
 restrict,port-forwarding ssh-ed25519 BODY ralphy-peer@anvil\n\
@@ -71,7 +72,7 @@ pub(in crate::host) fn local(store: &Path) -> Local<'_> {
     }
 }
 
-fn json(d: &DaemonDescription) -> String {
+pub(super) fn json(d: &DaemonDescription) -> String {
     serde_json::to_string(d).expect("a description serializes")
 }
 

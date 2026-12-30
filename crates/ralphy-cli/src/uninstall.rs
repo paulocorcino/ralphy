@@ -33,6 +33,12 @@ pub(crate) struct UninstallArgs {
     /// default (`~/.cargo/bin` when it exists, otherwise `~/.local/bin`).
     #[arg(long)]
     dir: Option<PathBuf>,
+
+    /// `ralphy host remove --uninstall` on another computer runs this: it fails
+    /// before it removes Ralphy when the autostart stays, and no console starts by
+    /// itself after a new install.
+    #[arg(long, hide = true)]
+    for_host_remove: bool,
 }
 
 pub(crate) fn run(args: &UninstallArgs) -> Result<()> {
@@ -48,7 +54,12 @@ pub(crate) fn run(args: &UninstallArgs) -> Result<()> {
     // program ends, and its cleanup stops trying after 30 s.
     let choice = store_choice(args.purge, args.yes, std::io::stdin().is_terminal());
     let store_goes = store_goes(&store, choice)?;
+    remove_entries(args.for_host_remove)?;
     stop_daemon(&store)?;
+    if args.for_host_remove {
+        ralphy_daemon::automatic_start::turn_off_every_console(&store)
+            .context("turning off the start of the consoles")?;
+    }
     let dir = match &args.dir {
         Some(dir) => dir.clone(),
         None => crate::install::default_bin_dir()?,
@@ -137,15 +148,22 @@ impl Removal {
     }
 }
 
-/// Remove the autostart and the tray's entries, then end the tray and the
-/// daemon, in that order, so nothing starts the daemon again.
-fn stop_daemon(store: &Path) -> Result<()> {
+/// Remove the autostart and the tray's entries. An entry that stays is a warning,
+/// and an error when `strict`.
+fn remove_entries(strict: bool) -> Result<()> {
     for removal in REMOVALS {
         match removal.run() {
             Ok(()) => outln!("Removed {}.", removal.what()),
+            Err(e) if strict => return Err(e.context(format!("removing {}", removal.what()))),
             Err(e) => eoutln!("warning: could not remove {}: {e:#}", removal.what()),
         }
     }
+    Ok(())
+}
+
+/// End the tray and the daemon, after [`remove_entries`], so nothing starts the
+/// daemon again.
+fn stop_daemon(store: &Path) -> Result<()> {
     crate::tray::end_running(store);
     stop_unit();
     if crate::daemon::restart::stop(store)? {

@@ -146,7 +146,13 @@ impl Fleet {
         let host = super::super::find_host(self.path(), name)?;
         let mut report = Report::text(Vec::new());
         let mut shell = self.shell(name);
-        super::super::remove(&mut shell, self.path(), &host, false, &mut report)?;
+        super::super::remove(
+            &mut shell,
+            self.path(),
+            &host,
+            super::super::Also::Nothing,
+            &mut report,
+        )?;
         Ok(String::from_utf8(report.into_inner())?)
     }
 

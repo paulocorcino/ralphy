@@ -200,6 +200,7 @@ ralphy update --check
 - `ralphy tray install`, `ralphy tray uninstall`: its menu entry and its start at login, or not.
 - `ralphy host check`, `ralphy host add`: add another computer that the ADE reaches over SSH.
 - `ralphy host install`, `ralphy host remove`: install Ralphy on that computer, or forget it.
+  `ralphy host remove <name> --uninstall` also uninstalls Ralphy there.
 - `ralphy host update`: update a host to the version of this computer. When the new version does
   not work there, the old one comes back.
   A step that restarts its daemon closes the consoles open there, so it asks first; with no

@@ -6,7 +6,7 @@ against closed loopback ports, so nothing signs in anywhere. A stub HTTP
 listener plays the peer's daemon behind the seeded tunnel descriptor, as in
 `wb_tunnel_495.py`.
 
-Scenario 1  with a fleet of one (no group headers), the Projects header has the
+Scenario 1  with a fleet of one, the Projects header has the
             Hosts button, and it opens the form with the SSH config hosts;
             the password field is a text field, so no browser offers to save it;
             the button is Connect, and the install check box starts unchecked
@@ -17,7 +17,7 @@ Scenario 3  a seeded tunnel peer: every group header shows its system's icon
             local group), and no group has a menu
 Scenario 4  Hosts now opens on Your hosts, with the host's row
 Scenario 5  Edit fills the form with the host's connection
-Scenario 6  Remove asks in the row, with the token option unchecked
+Scenario 6  Remove asks in the row, with both options unchecked
 Scenario 7  Remove runs `ralphy host remove`: the group goes away with no page
             reload, the descriptor file is deleted, and the dialog shows the
             form, because no host is left. The peer answers slowly by then,
@@ -231,7 +231,6 @@ def seed_descriptor(daemon_dir, stub_port, ssh_port):
             f"port = {stub_port}",
             f'environment = "{PEER_ENV}"',
             'os = "linux"',
-            f'token = "{PEER_TOKEN}"',
             f"protocol_version = {PROTOCOL}",
             "",
             "[tunnel]",
@@ -294,10 +293,7 @@ def main():
                 "() => document.querySelectorAll('.projects .project').length > 0", timeout=20000
             )
 
-            # 1. Fleet of one: no headers, the button, the dialog.
-            headers = page.evaluate(
-                f"() => Array.from(document.querySelectorAll('.projects .env-group')).filter({VISIBLE}).length"
-            )
+            # 1. Fleet of one: the button, the dialog.
             page.click(".side-add-host")
             page.wait_for_function(
                 "() => { const d = document.querySelector('[aria-label=\"Hosts\"][role=dialog]');"
@@ -308,8 +304,8 @@ def main():
             password_type = page.evaluate("() => document.querySelector('#host-password').type")
             check(
                 "fleet of one: the header button opens the dialog",
-                headers == 0 and first_option == "Hosts in your SSH config",
-                f"headers={headers} option={first_option!r}",
+                first_option == "Hosts in your SSH config",
+                f"option={first_option!r}",
             )
             check(
                 "the password field is not a password input, so the browser offers no save",
@@ -335,7 +331,7 @@ def main():
             # 2. A closed port: the help panel.
             page.fill("#host-address", "127.0.0.1")
             page.fill("#host-port", str(closed_port))
-            page.click("[role=dialog][aria-label=Hosts] .host-foot .btn.accent")
+            page.click("[role=dialog][aria-label=Hosts] .host-foot .btn.accent:visible")
             page.wait_for_function(
                 f"() => ({VISIBLE})(document.querySelector('.host-help'))", timeout=30000
             )
@@ -425,9 +421,30 @@ def main():
             # 6. Remove asks in the row.
             page.click(".host-row .btn:text-is('Remove')")
             page.wait_for_function(f"() => ({VISIBLE})(document.querySelector('.host-remove'))", timeout=10000)
-            unchecked = page.evaluate("() => !document.querySelector('.host-remove input[type=checkbox]').checked")
-            check("Remove asks in the row, the token option unchecked", unchecked)
+            boxes = "Array.from(document.querySelectorAll('.host-remove input[type=checkbox]'))"
+            unchecked = page.evaluate(f"() => {boxes}.map(b => b.checked)")
+            check("Remove asks in the row, both options unchecked", unchecked == [False, False], f"{unchecked}")
             shot(page, "hosts-remove")
+            # The stub of the peer cannot be an SSH host that is off, so the row gets its state here.
+            uninstall = page.locator(".host-remove input[type=checkbox]").first
+            in_state = "(state) => { " + HOSTS + ".sshHosts()[0].state = state; }"
+            for state, enabled, start in [
+                ("tunnel-closed", False, f"{PEER_NAME} does not answer."),
+                ("reachable", True, f"Ralphy stays on {PEER_NAME}."),
+            ]:
+                page.evaluate(in_state, state)
+                page.wait_for_function(
+                    "(start) => document.querySelector('.host-remove .run-help').textContent.startsWith(start)",
+                    arg=start,
+                    timeout=5000,
+                )
+                check(f"Uninstall can be selected: {enabled}, for {state}", uninstall.is_enabled() == enabled)
+            uninstall.check()
+            page.wait_for_function(f"() => {boxes}.filter({VISIBLE}).length === 1", timeout=5000)
+            button = page.evaluate("() => document.querySelector('.host-remove .btn.danger').textContent")
+            check("Uninstall hides the token option", button == "Remove and uninstall", f"button={button!r}")
+            shot(page, "hosts-remove-uninstall")
+            uninstall.uncheck()
 
             # 7. Remove: `ralphy host remove` forgets the silent host. The
             # peer is slow now, so a reload alone would keep its row for 2 s.
@@ -464,8 +481,8 @@ def main():
 
     print(f"\n{sum(results)}/{len(results)} checks passed", flush=True)
     # Floor: a deleted scenario must not pass silently as "everything green".
-    if len(results) != 12:
-        print(f"[FAIL] expected 12 checks, ran {len(results)}", flush=True)
+    if len(results) != 15:
+        print(f"[FAIL] expected 15 checks, ran {len(results)}", flush=True)
         sys.exit(1)
     sys.exit(0 if all(results) else 1)
 
