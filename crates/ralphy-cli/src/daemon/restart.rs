@@ -395,9 +395,9 @@ pub(crate) fn spawn_outside_job(
 ) -> std::io::Result<std::process::Child> {
     use ralphy_proc_util::detach::{spawn_detached, Placement};
 
-    // Otherwise the child also inherits this command's own stdout, and a
-    // caller that reads it (a pipe, an SSH session) waits until the child ends.
-    ralphy_proc_util::keep_std_handles_from_children();
+    // Otherwise the child also inherits this command's output, and a caller
+    // that reads it (a pipe, an SSH session) waits until the child ends.
+    ralphy_proc_util::keep_handles_from_children();
     let (child, placement) = spawn_detached(spawn)?;
     if placement == Placement::InsideJob {
         eoutln!(

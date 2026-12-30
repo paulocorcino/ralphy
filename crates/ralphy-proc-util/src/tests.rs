@@ -371,7 +371,7 @@ fn locate_program_prefers_path_over_local_bin() {
 /// of `ralphy daemon restart` waited until the daemon stopped (2026-10-02).
 #[cfg(windows)]
 #[test]
-fn std_handles_do_not_reach_a_detached_grandchild() {
+fn no_copy_of_the_output_reaches_a_detached_grandchild() {
     use std::io::Read;
     use std::process::Stdio;
     use std::time::Duration;
@@ -421,7 +421,7 @@ fn std_handles_do_not_reach_a_detached_grandchild() {
 /// The parent of the test above: it starts a detached child and exits.
 #[cfg(windows)]
 #[test]
-#[ignore = "run only as the child of std_handles_do_not_reach_a_detached_grandchild"]
+#[ignore = "run only as the child of no_copy_of_the_output_reaches_a_detached_grandchild"]
 #[expect(
     clippy::zombie_processes,
     reason = "the grandchild must outlive this process; the test above ends it"
@@ -431,7 +431,8 @@ fn a_parent_that_leaves_a_detached_child() {
     use std::process::Stdio;
     const DETACHED_PROCESS: u32 = 0x0000_0008;
 
-    keep_std_handles_from_children();
+    let _copy = one_more_inheritable_stdout();
+    keep_handles_from_children();
     let child = Command::new(std::env::current_exe().expect("current_exe"))
         .args(["--exact", "tests::a_child_that_waits_a_minute", "--ignored"])
         .stdin(Stdio::null())
@@ -443,10 +444,33 @@ fn a_parent_that_leaves_a_detached_child() {
     println!("grandchild pid {}", child.id());
 }
 
+/// What an SSH server on Windows can leave in the process it starts.
+#[cfg(windows)]
+#[expect(unsafe_code, reason = "FFI: SetHandleInformation")]
+fn one_more_inheritable_stdout() -> std::os::windows::io::OwnedHandle {
+    use std::os::windows::io::{AsHandle, AsRawHandle};
+    use windows_sys::Win32::Foundation::{SetHandleInformation, HANDLE_FLAG_INHERIT};
+
+    let copy = std::io::stdout()
+        .as_handle()
+        .try_clone_to_owned()
+        .expect("copy the output");
+    // SAFETY: `copy` is a live handle, and only its inherit flag changes.
+    let set = unsafe {
+        SetHandleInformation(
+            copy.as_raw_handle(),
+            HANDLE_FLAG_INHERIT,
+            HANDLE_FLAG_INHERIT,
+        )
+    };
+    assert_ne!(set, 0, "make the copy inheritable");
+    copy
+}
+
 /// The grandchild: it waits until it is ended.
 #[cfg(windows)]
 #[test]
-#[ignore = "run only as the grandchild of std_handles_do_not_reach_a_detached_grandchild"]
+#[ignore = "run only as the grandchild of no_copy_of_the_output_reaches_a_detached_grandchild"]
 fn a_child_that_waits_a_minute() {
     std::thread::sleep(std::time::Duration::from_secs(60));
 }

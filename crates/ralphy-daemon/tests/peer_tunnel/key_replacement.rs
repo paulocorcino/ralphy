@@ -59,7 +59,7 @@ pub(super) fn start(
         tokens_in_settings: Vec::new(),
     };
     // The `ssh` stand-in lives longer than this test, and must not hold its output.
-    ralphy_proc_util::keep_std_handles_from_children();
+    ralphy_proc_util::keep_handles_from_children();
     let daemon = std::thread::spawn(move || ralphy_daemon::run(config));
     let deadline = Instant::now() + Duration::from_secs(30);
     loop {
