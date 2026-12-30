@@ -1637,10 +1637,28 @@ Code on the desk of another daemon, no other daemon running):
 | Ubuntu 22.04 in WSL, `systemctl --user restart` | 0.4 s | 3 of 3 |
 | macOS 12.7, `launchctl kickstart -k` | 8.3 s | 3 of 3 |
 
-*Not measured.* What a shutdown of Windows does to the daemon in WSL: if it gets a
-signal, and if it has the time to save the screens. When it does not, the daemon
-of Windows asks the WSL peer to save them first. A host on another computer
-never gets that request.
+**A real restart of Windows, measured on 2026-12-30** (Windows 11 26300, Ubuntu
+22.04 in WSL, the same scratch service and the daemon of the operator, one restart):
+
+| Time | What happened |
+| --- | --- |
+| 19:05:06.0 | the service in WSL gets SIGTERM |
+| 19:05:06.2 | its screens are saved, its 3 consoles are still marked active, and it has ended |
+| 19:05:08 | the last sign of Linux |
+| 19:05:24 | Windows starts |
+| 19:06:11 | the service runs again; 1 s later its 3 consoles continue the same conversations |
+| 19:07:42 | the daemon of Windows starts |
+
+The 7 active consoles of the operator in WSL continued their conversations too.
+
+So the daemon of Windows does **not** ask the WSL peer to save its consoles before
+a shutdown: systemd in WSL already stops the daemon in order. The daemon in WSL
+also started before the one of Windows, so in this restart something else started
+the distro. The wake at the start stays for a computer where nothing else does.
+
+*Not measured.* A shutdown that Windows forces, and a loss of power. A console is
+marked active while it runs, so it comes back, but its screen is saved at a clean
+stop and can then be missing or old.
 
 **Considered options, added.**
 
@@ -1650,6 +1668,8 @@ never gets that request.
   each conflict. The peer needs one fact more than it has.
 - **Put the consoles of a peer to sleep when the main computer stops.** An agent on
   another computer can go on working, which is why it runs there.
+- **Before a shutdown, the daemon of Windows asks the WSL peer to save its
+  consoles.** Dropped after the measurement above: nothing was lost without it.
 
 **Compliance, added.**
 
