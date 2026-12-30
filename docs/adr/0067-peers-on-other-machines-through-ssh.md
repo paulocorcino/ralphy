@@ -8,6 +8,8 @@ for the implementation. Amended 2026-09-29: the add flow can install Ralphy on
 the host, after the operator allows it (see "Amendment"). Amended 2026-12-20: a
 host whose address changed is found by its local name. Amended 2026-12-29: the
 Hosts dialog shows the version of each host and updates one host or all of them.
+Amended 2026-12-30: removing a host can also uninstall Ralphy there, when the
+operator selects it.
 
 Amended by ADR-0079 (proposed: a reattach shows the screen the host daemon keeps, not the last 512 KiB).
 
@@ -589,7 +591,8 @@ start the old `ExecStart`.
 and *Connect* (`host add`) sets them and restarts or starts the daemon, as it
 does today. `add` stays the only flow that configures the host daemon.
 
-**D9. `host remove` never uninstalls.** Other computers can use the same host
+**D9. `host remove` never uninstalls.** (Amended 2026-12-30: it does when the
+operator selects it, U1.) Other computers can use the same host
 daemon, and the computer that installed Ralphy does not own it. Removing a host
 still undoes only what belongs to this computer: its key line and its
 descriptor (§9).
@@ -1267,3 +1270,107 @@ them:
 older version is never installed, a "not known" on a line that blocks also
 blocks, Update all starts with this computer, and a job continues after a
 restart of the daemon. Reviewed in the PR.
+
+## Amendment (2026-12-30): removing a host can also uninstall Ralphy there
+
+The add flow can install Ralphy on a host, and nothing in the ADE can undo that:
+D9 says that `host remove` never uninstalls. The operator must sign in to the
+host and run `ralphy uninstall` there. This amendment changes §9, D9 and H3.
+
+**U1. Uninstalling is a choice, and it is off.** The remove question has a
+checkbox that is not selected. `ralphy host remove <host> --uninstall` is the
+same choice in a terminal. The reasons of D9 stay the reasons for the default:
+another computer can use the same daemon, and a host works with no other
+computer.
+
+| | Not selected | Selected |
+| --- | --- | --- |
+| The key line and the descriptor of this computer | Deleted | Deleted |
+| Ralphy and its autostart on the host | Stay | Removed |
+| Consoles and runs on the host | Go on | End |
+| Always on and the automatic start (ADR-0083) on the host | Go on | Nothing starts them |
+| `~/.ralphy` on the host | Stays | Stays |
+| Projects, and the conversations that the agents keep | Stay | Stay |
+
+**U2. A host that keeps Ralphy keeps its consoles.** This computer does not tell
+the host to stop the consoles that its desk opened. They run, and they start
+again after a restart of the host, until a person closes them in the ADE of the
+host. A host that stopped them by itself would end work that nobody asked to
+end. The remove question says that the agents continue.
+
+**U3. The host uninstalls first, and access goes last.** The order is:
+
+1. Read the facts of U4. Nothing on the host changes.
+2. Run `ralphy uninstall` on the host, without `--purge`.
+3. Check that no Ralphy daemon runs there and that the binary is gone.
+   `ralphy uninstall` only warns when it cannot remove the autostart, so its exit
+   code is not enough.
+4. Delete the key line, then forget the descriptor, as §9 says.
+
+When step 2 or 3 fails, the host stays in the list, with the reason, and the
+operator can try again. A host that has no Ralphy any more passes step 2: a
+second try after a failure of step 4 must work.
+
+**U4. The operator reads what ends.** The first **Remove** with the checkbox
+selected reads the facts. When one of these is true, the question shows it, and
+only a second press continues, as for a change of the token today:
+
+- The number of consoles and runs that end. A number that the host does not give
+  is "not known", never zero.
+- The other computers that can use the host. Each paired computer has a line in
+  the keys file with the comment `ralphy-peer@<name>`. A line can stay after a
+  computer stopped using the host, so the text says "can". The lines of other
+  computers are not changed.
+- On a Windows host, that a Ralphy in WSL cannot open its secrets without the
+  Ralphy of Windows (ADR-0109 D4).
+
+There is no TOTP code, as for V7: the peer key already gives a shell.
+
+**U5. A host that does not answer cannot be uninstalled.** The checkbox is
+disabled. Removing only the access stays possible, by the rule of §9.
+
+**U6. The folder `~/.ralphy` of the host is never deleted from here.** It has
+the settings, the logs and the secrets of a computer that another person can
+use. `ralphy uninstall --purge` on the host deletes it.
+
+**U7. The words.** They are for people whose first language is not English: one
+fact in each sentence, and the name of the host in place of "there" or "it".
+
+| When | Text |
+| --- | --- |
+| The question | Remove *name* from this list? |
+| Not selected | Ralphy stays on *name*. Its agents continue to work. |
+| The checkbox | Also uninstall Ralphy from *name* |
+| Selected | This closes all consoles on *name*. Your projects and conversations are not deleted. |
+| Consoles or runs end | 3 consoles and 1 run will close. |
+| Another computer | *other* can also use Ralphy on *name*. It will lose access. |
+| The host does not answer | *name* does not answer. You can only remove it from this list. |
+| It failed | Ralphy was not uninstalled from *name*. *name* is still in your list. |
+
+The buttons are **Cancel** and **Remove**. With the checkbox selected, the
+second is **Remove and uninstall**. The checkbox that changes the token is
+hidden then: a daemon that is gone has no token to change.
+
+**Rejected.**
+
+- *Remove always uninstalls.* One wrong press would end the work of another
+  computer, and adding the host again would not bring it back.
+- *The host stops the consoles of a computer that was removed.* See U2.
+- *The host stops them after some days without that computer.* A holiday would
+  stop the agents, and nobody would know why.
+
+**Not measured yet.** The implementation must check these before it relies on
+them, on Linux, macOS and Windows, with a scratch install:
+
+- `ralphy uninstall` through SSH with no terminal, run by the binary that it
+  deletes.
+- On Windows, that the cleanup which deletes the binary after the program ends
+  still runs when the SSH session closes.
+- On Linux, that `systemctl --user` answers in that session.
+- What starts by itself when Ralphy is installed on that host again, because the
+  folder that stays also keeps the list of its consoles.
+
+**Compliance.** Not checked by code until the implementation adds its tests: the
+checkbox is off when the question opens, a failed uninstall keeps the key line
+and the descriptor, a second try works on a host with no Ralphy, and `--purge`
+is never sent. Reviewed in the PR.
