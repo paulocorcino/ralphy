@@ -57,7 +57,7 @@ test("the question of the daemon is answered with the id of its job", async (t) 
   await scope.start(MAC);
   await next("asking");
   assert.equal(scope.asks(MAC), true);
-  assert.equal(scope.textFor(MAC), "1 runs.");
+  assert.equal(scope.textFor(MAC), "Update mac from rc.29 to rc.30? 1 runs.");
   assert.deepEqual(scope.informs(MAC), ["It moves."]);
   assert.equal(scope.shown({ ...MAC, daemon_id: "other" }), false);
   await scope.agree(MAC);
@@ -69,7 +69,7 @@ test("the question of the daemon is answered with the id of its job", async (t) 
     ["host.update.stop", { job: "<id>" }],
   ]);
   await next("asking", { asks: null });
-  assert.equal(scope.textFor(MAC), "mac changes from Ralphy rc.29 to rc.30.");
+  assert.equal(scope.textFor(MAC), "Update mac from rc.29 to rc.30?");
 });
 
 test("the end of the update reads the versions again and says how it ended", async (t) => {
@@ -81,8 +81,9 @@ test("the end of the update reads the versions again and says how it ended", asy
   assert.equal(reloads(), 0);
   await next("done");
   assert.deepEqual([scope.textFor(MAC), reloads()], ["Updated.", 1]);
-  await next("failed", { why: "no space on mac" });
-  assert.equal(scope.textFor(MAC), "No space on mac.");
+  await next("failed", { why: "cannot connect to mac", detail: "ssh: timed out" });
+  assert.equal(scope.textFor(MAC), "Cannot connect to mac.");
+  assert.equal(scope.detailFor(MAC), "ssh: timed out");
   assert.equal(scope.failed(MAC), true);
 });
 
@@ -115,8 +116,7 @@ test("Update all is offered for two computers, and this one is the first of them
   assert.equal(scope.allOffered(PAIR), false);
   assert.equal(
     scope.allText(PAIR),
-    "Update this computer first: Ralphy restarts here and 1 console closes. " +
-      "Then each host with an older version: mac, vps. A host that needs your answer is skipped.",
+    "Update this computer and 2 hosts (mac, vps)? This closes 1 console here.",
   );
   await scope.startAll(PAIR);
   await next("waiting", {}, { all: true, this: { phase: "changing", why: null } });
@@ -126,7 +126,7 @@ test("Update all is offered for two computers, and this one is the first of them
   await next("changing", {}, { all: true, stop: true });
   assert.deepEqual(
     [scope.canStop(PAIR), scope.allText(PAIR)],
-    [false, "Stopping after the host in progress."],
+    [false, "Stopping after this host."],
   );
   assert.deepEqual(sent, [
     ["host.update", { hosts: ["mac-id", "vps-id"], all: true, this: true }],
@@ -137,13 +137,13 @@ test("Update all is offered for two computers, and this one is the first of them
 test("a skipped host and a computer that went back say why", async (t) => {
   const { scope, next } = rows(t, { job: null });
   await next("skipped", { asks: "2 consoles close" }, { all: true });
-  assert.equal(scope.textFor(MAC), "Skipped: it needs your answer. Use its Update button.");
+  assert.equal(scope.textFor(MAC), "Skipped. Click Update on this host to answer.");
   await next("skipped", { asks: null, why: "no answer from mac" }, { all: true });
   assert.equal(scope.textFor(MAC), "Skipped. No answer from mac.");
   await next("cancelled", {}, { all: true, this: { phase: "failed", why: "it did not start" } });
   assert.equal(
     scope.allText([]),
-    "This computer was not updated, so no host was changed. It did not start.",
+    "This computer was not updated. No host was changed. It did not start.",
   );
   assert.match(scope.allLook(), /side-error/u);
 });
@@ -195,7 +195,7 @@ test("the update of a host that was removed here can be stopped", async (t) => {
   assert.equal(scope.canStop([MAC]), false, "its row has Cancel");
   assert.equal(scope.allText([MAC]), "");
   assert.equal(scope.canStop([]), true);
-  assert.equal(scope.allText([]), "The update of mac did not end.");
+  assert.equal(scope.allText([]), "The update of mac is not finished.");
 });
 
 test("the markup of a host row uses the methods of the store", (t) => {

@@ -30,36 +30,37 @@ fn a_failed_update_starts_the_old_daemon_whatever_else_fails() {
     let to_new = ["stop old", "start new"];
     let back = ["restore", "run old", "restore entry"];
     let after_new = [&to_new[..], &["stop new"], &back].concat();
-    let rows: [(&[&str], Vec<&str>, &str); 6] = [
-        (
-            &["start new"],
-            after_new.clone(),
-            "the previous version runs",
-        ),
-        (
-            &["start new", "stop new"],
-            after_new.clone(),
-            "the previous version runs",
-        ),
+    let new = "the new version did not start";
+    let again = "The old version is running again";
+    let no_start = format!("{new}. {again}. Reason: no start new");
+    let rows: [(&[&str], Vec<&str>, String); 6] = [
+        (&["start new"], after_new.clone(), no_start.clone()),
+        (&["start new", "stop new"], after_new.clone(), no_start),
         (
             &["start new", "restore"],
             after_new.clone(),
-            "the previous version runs; the previous binary is not back: no restore",
+            format!(
+                "{new}. {again}. The old program file is not back. \
+                 Reason: no start new; no restore"
+            ),
         ),
         (
             &["start new", "restore entry"],
             after_new.clone(),
-            "the previous version does not start at sign-in: no restore entry",
+            format!(
+                "{new}. {again}. It does not start by itself after a restart. \
+                 Reason: no start new; no restore entry"
+            ),
         ),
         (
             &["start new", "run old"],
             after_new,
-            "the previous version does not run: no run old",
+            format!("{new}. The old version did not start again. Reason: no start new; no run old"),
         ),
         (
             &["stop old"],
             [&["stop old"][..], &back].concat(),
-            "the previous version runs",
+            format!("the old version did not stop. {again}. Reason: no stop old"),
         ),
     ];
     for (fails, steps, end) in rows {
@@ -68,7 +69,7 @@ fn a_failed_update_starts_the_old_daemon_whatever_else_fails() {
         let why = result
             .expect_err("the new version does not run")
             .to_string();
-        assert!(why.ends_with(end), "{fails:?}: {why}");
+        assert_eq!(why, end, "{fails:?}");
     }
     let (ran, end) = run_with(&[]);
     assert_eq!(ran, to_new);

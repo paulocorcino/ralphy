@@ -14,7 +14,7 @@ use super::install::Offer;
 use super::pair::{HostKeepsToken, TokenUnchanged};
 use super::shell::{render, HostOs};
 use super::ssh::SshError;
-use super::update::Decision;
+use super::update::{words, Decision};
 use crate::update::checklist::Checklist;
 
 pub(crate) struct Report<W: Write> {
@@ -46,7 +46,9 @@ impl<W: Write> Report<W> {
 
     /// Go on only when the operator agrees to what the restart of the daemon on `host` closes.
     pub(crate) fn agree_to_restart(&mut self, host: &str, consoles: Consoles) -> Result<()> {
-        self.agree(host, consoles.ended_on(host)).map(|_| ())
+        let ends = consoles.ended_on(host);
+        let ends = ends.map(|ends| format!("Ralphy restarts on {host}. {ends}"));
+        self.agree(host, ends).map(|_| ())
     }
 
     /// Go on only when the operator agrees to `ends`. `false`: they agreed before the command
@@ -198,11 +200,11 @@ impl<W: Write> Report<W> {
     }
 
     /// From here on the host can have the new version, even when this command ends.
-    pub(crate) fn changing(&mut self, host: &str) -> Result<()> {
+    pub(crate) fn changing(&mut self) -> Result<()> {
         if self.json {
             self.event(&json!({"event": "changing"}))?;
         }
-        self.note(&format!("Changing Ralphy on {host}."))
+        self.note("Installing the new version. This can take a few minutes.")
     }
 
     /// The host has `version`, and its update ended well. Text mode said it in a note.
@@ -228,10 +230,12 @@ impl<W: Write> Report<W> {
             None => "other",
         };
         let key_line = ssh.and_then(|s| s.key_line.as_deref());
+        let (message, detail) = words::parts(e);
         self.event(&json!({
             "event": "failed",
             "kind": kind,
-            "message": format!("{e:#}"),
+            "message": message,
+            "detail": detail,
             "key_line": key_line,
         }))
     }

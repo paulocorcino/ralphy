@@ -35,16 +35,13 @@ impl Consoles {
         match self {
             Consoles::None => None,
             Consoles::Open(1) => Some(format!(
-                "1 console is open on {host}. Ralphy restarts there, which closes it and stops \
-                 the agent in it"
+                "This closes 1 console on {host} and stops its agent"
             )),
             Consoles::Open(n) => Some(format!(
-                "{n} consoles are open on {host}. Ralphy restarts there, which closes them and \
-                 stops the agents in them"
+                "This closes {n} consoles on {host} and stops their agents"
             )),
             Consoles::NotKnown => Some(format!(
-                "Ralphy restarts on {host}, which closes the consoles open there and stops the \
-                 agents in them. This computer could not count them"
+                "This closes all consoles on {host} and stops their agents"
             )),
         }
     }
@@ -95,7 +92,7 @@ pub(crate) fn agree(
             if crate::daemon::confirm::agrees(&ask("Continue?")?) {
                 return Ok(true);
             }
-            bail!("stopped before any change to Ralphy on {host}")
+            bail!("nothing was changed on {host}")
         }
         Consent::Nobody if json => Err(ClosesConsoles(ends).into()),
         Consent::Nobody => {

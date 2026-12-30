@@ -12,7 +12,7 @@ use super::super::ssh::{classify, HostOutput, HostShell, SshFailure};
 /// The options of the attempt by name for the paired host that is saved at `dest`; `None` when
 /// no such host has a name on the local network.
 pub(in crate::host) fn saved_by_name(store: &Path, dest: &str) -> Option<Vec<String>> {
-    let tunnel = saved_host(store, dest)?.tunnel?;
+    let tunnel = saved_host(store, dest)?.tunnel_spec()?;
     by_name_options(dest, tunnel.local_name.as_deref())
 }
 

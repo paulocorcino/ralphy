@@ -48,7 +48,7 @@ fn no_fix_runs_while_nobody_agreed_to_close_the_consoles() {
         d.open_consoles = Some(2);
     });
     let err = run_add(&mut fake, store.path()).unwrap_err().to_string();
-    assert!(err.contains("2 consoles are open on svrapp"), "{err}");
+    assert!(err.contains("This closes 2 consoles on svrapp"), "{err}");
     assert!(fake.index_of("require-token on").is_none());
     assert!(fake.index_of("daemon restart").is_none());
 }

@@ -126,9 +126,8 @@ pub(crate) fn offer(
         Sent::OwnBinary(_) => Source::ThisComputer,
         Sent::Release(tag) if on_host == Some(tag.as_str()) => {
             return Err(format!(
-                "the host already has {tag}, the latest release, but this computer runs a newer \
-                 development build. Wait for the next release, or build this version on the host \
-                 with cargo"
+                "the host already has {tag}, the latest release. This computer has a newer \
+                 development version. Wait for the next release"
             ));
         }
         Sent::Release(tag) => Source::Release(tag),
@@ -295,8 +294,11 @@ pub(crate) fn install(
     let on_host = old_version(&mut s, &ralphy, local)?;
     let offer = offer(&facts, on_host.as_deref(), local).map_err(|why| anyhow!(why))?;
 
-    out.agree_to_restart(dest, Consoles::of(&ralphy))?;
     let has_none = ralphy == RalphyOnHost::Missing;
+    if !has_none {
+        send::refuse_too_old(&offer)?;
+    }
+    out.agree_to_restart(dest, Consoles::of(&ralphy))?;
     let changed = send_and_change(&mut s, (fetch, has_none), &offer, out);
     send::discard(&mut s);
     let before = changed?;
@@ -341,7 +343,8 @@ fn send_and_change<S: HostShell>(
         send::checklist(s, offer)?
     };
     refuse_blocked_install(s.dest, offer, &facts)?;
-    send::put_in_place(s, &|| std::thread::sleep(send::BETWEEN_ASKS))?;
+    let name = s.dest;
+    send::put_in_place(s, name, &|| std::thread::sleep(send::BETWEEN_ASKS))?;
     Ok(facts)
 }
 

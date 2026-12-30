@@ -155,9 +155,9 @@ fn a_host_that_is_not_older_receives_nothing() {
         (host("v0.1.0-rc.30", &[good()]), None),
         (
             host("v0.1.0-rc.31", &[good()]),
-            Some("update Ralphy on this"),
+            Some("Update this computer first"),
         ),
-        (newer, Some("update Ralphy on this")),
+        (newer, Some("Update this computer first")),
     ];
     for (mut fake, refusal) in rows {
         let (result, _) = run(Consent::Given, &mut fake, &Ok("v0.1.0-rc.30".to_owned()));
@@ -190,19 +190,19 @@ fn an_update_that_stops_early_removes_the_part_file() {
     let refused = out(2, "", "error: unexpected argument '--checklist' found");
     too_old = too_old.answer("--checklist", refused);
     let rows = [
-        (host(old, &[full]), Consent::Given, "no space"),
-        (host(old, &[busy]), Consent::Nobody, "1 runs"),
+        (host(old, &[full]), Consent::Given, "not enough disk space"),
+        (host(old, &[busy]), Consent::Nobody, "1 run is"),
         (
             host(old, &[good(), busier]),
             Consent::Nobody,
-            "more work started",
+            "new work started",
         ),
-        (damaged, Consent::Given, "nothing was replaced"),
-        (too_old, Consent::Given, "only a later release"),
+        (damaged, Consent::Given, "did not arrive correctly"),
+        (too_old, Consent::Given, "needs a newer Ralphy release"),
         (
             host(old, &[good(), other]),
             Consent::Given,
-            "another computer sent",
+            "another computer is updating",
         ),
     ];
     for (mut fake, consent, reason) in rows {
@@ -289,7 +289,7 @@ fn the_question_is_between_two_commands_and_the_part_file_waits() {
     assert_eq!(event["event"], "decision");
     assert!(event["asks"]
         .as_str()
-        .is_some_and(|asks| asks.contains("1 runs")));
+        .is_some_and(|asks| asks.contains("1 run is")));
 
     let agreed = || serde_json::from_value(event["facts"].clone()).expect("the facts");
     let finish = |facts: &Checklist| {
@@ -340,4 +340,62 @@ fn a_change_whose_command_is_gone_is_read_from_the_host() {
     assert_eq!(back, Err("the new daemon did not answer".to_owned()));
     let never = read("v0.1.0-rc.29", vec![no_update()]).expect_err("it never started");
     assert!(never.contains("did not start"), "{never}");
+}
+
+/// The operator reads what to do; what `ssh` printed is the cause.
+#[test]
+fn a_failure_has_plain_words_and_keeps_its_cause() {
+    let timed_out = "ssh: connect to host 192.168.1.20 port 22: Connection timed out";
+    let mut fake = FakeHost::default().answer("uname -s", out(255, "", timed_out));
+    let (result, _) = run(Consent::Given, &mut fake, &Ok(String::new()));
+    let (text, detail) = words::parts(&result.expect_err("not reached"));
+    let wanted = "cannot connect to svrapp. Check that it is on and on this network";
+    assert_eq!(text, wanted);
+    let detail = detail.expect("a cause");
+    assert!(detail.ends_with(timed_out), "{detail}");
+}
+
+/// A host with another processor gets the release, which is too old here.
+#[test]
+fn a_release_that_cannot_replace_a_version_is_not_sent() {
+    let mut fake = host("v0.1.0-rc.29", &[good()]);
+    fake.answers.retain(|(needle, _)| needle != "--- uid");
+    let arm = LINUX_PROBE.replace("x86_64", "aarch64");
+    let mut fake = fake.answer("--- uid", out(0, &arm, ""));
+    let (result, _) = run(Consent::Given, &mut fake, &Ok(String::new()));
+    let said = result.expect_err("too old").to_string();
+    assert!(said.contains("needs a newer Ralphy release"), "{said}");
+    assert_eq!(fake.index_of("cat > "), None, "{:?}", fake.commands());
+
+    let offer = |source: Source| Offer {
+        version: String::new(),
+        target: "linux-arm64",
+        source,
+        folder: "a folder",
+    };
+    let next = Source::Release("v0.1.0-rc.52".to_owned());
+    send::refuse_too_old(&offer(next)).expect("it can replace a version");
+    send::refuse_too_old(&offer(Source::ThisComputer)).expect("this program can too");
+}
+
+#[test]
+fn a_question_says_what_the_update_ends() {
+    let asked = |change: fn(&mut Checklist)| {
+        let mut facts = good();
+        change(&mut facts);
+        words::question("mac", &findings(Order::Older, &facts), &facts)
+    };
+    assert_eq!(asked(|_| {}), None);
+    let busy = asked(|f| {
+        f.consoles = Some(2);
+        f.consoles_at_work = Some(1);
+        f.runs = Some(3);
+    });
+    let wanted = "1 agent is still working there. 3 runs are still active there. \
+                  This closes 2 consoles on mac and stops their agents";
+    assert_eq!(busy.as_deref(), Some(wanted));
+    let unknown = asked(|f| (f.consoles, f.runs, f.person_present) = (None, None, None));
+    let wanted = "An agent may still be working there. Someone may be using Ralphy there now. \
+                  This closes all consoles on mac and stops their agents";
+    assert_eq!(unknown.as_deref(), Some(wanted));
 }

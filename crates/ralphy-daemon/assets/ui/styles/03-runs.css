@@ -1001,7 +1001,8 @@ body.runs-open .runs {
   padding-top: var(--space-5);
   border-top: 1px solid var(--border);
 }
-.host-remove-error {
+.host-remove-error,
+.host-update-detail {
   white-space: pre-wrap;
-  word-break: break-all;
+  overflow-wrap: anywhere;
 }

@@ -3,21 +3,23 @@
 
 use std::io::Write;
 
-use anyhow::{anyhow, bail, Result};
+use anyhow::{Context, Result};
 use ralphy_daemon::peer::key::NewKey;
 use ralphy_daemon::peer::PeerDescriptor;
 use ralphy_release::{order, Build, Order};
 
 use super::checks::{classify_describe, parse_facts, RalphyOnHost};
-use super::consent::Consoles;
 use super::install::{offer, Fetch, Offer};
 use super::pair::{saved_host, sign_in, Destination, Local, Session};
 use super::report::Report;
 use super::send;
 use super::shell::{HostOp, InstalledOp};
 use super::ssh::HostShell;
-use super::update_rule::{findings, more_than, version_finding, Action, Finding, Question};
+use super::update_rule::{findings, more_than, version_finding, Action, Finding};
 use crate::update::checklist::Checklist;
+use words::Plain;
+
+pub(super) mod words;
 
 /// The parts of an update that a test replaces.
 pub(crate) struct Outside<'a> {
@@ -48,6 +50,27 @@ pub(crate) fn update(
         Destination<'_, impl FnOnce(&NewKey<'_>) -> Result<()>>,
         &Step,
     ),
+    outside: (&mut impl Fetch, &Outside<'_>),
+    out: &mut Report<impl Write>,
+) -> Result<()> {
+    let name = name_of(local, destination.dest);
+    run(shell, local, (destination, step, &name), outside, out)
+        .map_err(|e| words::in_plain_words(&name, e))
+}
+
+/// The name of the paired host that is saved at `dest`, as the operator knows it.
+fn name_of(local: &Local<'_>, dest: &str) -> String {
+    saved_host(local.store, dest).map_or_else(|| dest.to_owned(), |host| host.name)
+}
+
+fn run(
+    shell: &mut impl HostShell,
+    local: &Local<'_>,
+    (destination, step, name): (
+        Destination<'_, impl FnOnce(&NewKey<'_>) -> Result<()>>,
+        &Step,
+        &str,
+    ),
     (fetch, outside): (&mut impl Fetch, &Outside<'_>),
     out: &mut Report<impl Write>,
 ) -> Result<()> {
@@ -58,15 +81,15 @@ pub(crate) fn update(
             send::discard(&mut s);
             return Ok(());
         }
-        Step::Outcome(sent) => return outcome(&mut s, sent, (outside, out)),
+        Step::Outcome(sent) => return outcome(&mut s, (name, sent), (outside, out)),
         Step::Whole | Step::Prepare | Step::Finish(_) => {}
     }
-    let change = change_for(&mut s, local);
+    let change = change_for(&mut s, name, local);
     if matches!((step, &change), (Step::Finish(_), Ok(None) | Err(_))) {
         send::discard(&mut s);
     }
     let Some(change) = change? else {
-        out.note(&format!("{dest} already has the version of this computer."))?;
+        out.note(&format!("{name} already has this version."))?;
         return out.updated(&local.build.raw);
     };
     let changed = match step {
@@ -91,7 +114,7 @@ pub(crate) fn update(
             confirm(&change, (outside.version_through_tunnel)(&host), out)?;
         }
     }
-    out.note(&format!("{dest} now has Ralphy {}.", change.offer.version))?;
+    out.note(&format!("{name} now has Ralphy {}.", change.offer.version))?;
     out.updated(&change.offer.version)
 }
 
@@ -99,7 +122,7 @@ pub(crate) fn update(
 /// another version by now. It changes nothing but the part file.
 fn outcome<S: HostShell>(
     s: &mut Session<'_, S>,
-    sent: &str,
+    (name, sent): (&str, &str),
     (outside, out): (&Outside<'_>, &mut Report<impl Write>),
 ) -> Result<()> {
     let ended = send::wait_for_the_end(s, outside.wait);
@@ -109,19 +132,16 @@ fn outcome<S: HostShell>(
     if now == sent {
         return out.updated(sent);
     }
-    bail!(
-        "the update of {} did not start: it still has Ralphy {now}",
-        s.dest
-    )
+    Err(Plain(format!("the update did not start. {name} still has {now}")).into())
 }
 
 fn unknown_version() -> String {
     "an unknown version".to_owned()
 }
 
-/// What an update changes on `dest`.
+/// What an update changes on the host `name`.
 struct Change {
-    dest: String,
+    name: String,
     from: String,
     offer: Offer,
     order: Order,
@@ -129,16 +149,20 @@ struct Change {
 
 /// The change for the host of `s`; `None` when it has the version already. Nothing on the host
 /// changes.
-fn change_for<S: HostShell>(s: &mut Session<'_, S>, local: &Local<'_>) -> Result<Option<Change>> {
-    let dest = s.dest.to_owned();
+fn change_for<S: HostShell>(
+    s: &mut Session<'_, S>,
+    name: &str,
+    local: &Local<'_>,
+) -> Result<Option<Change>> {
     let facts = parse_facts(s.os, &s.run(&HostOp::Probe, b"")?.stdout);
     let ralphy = classify_describe(&s.run(&HostOp::Describe { with_token: false }, b"")?)?;
     if ralphy == RalphyOnHost::Missing {
-        bail!("{dest} has no Ralphy: run `ralphy host install {dest}`");
+        let install = format!("run `ralphy host install {}`", s.dest);
+        return Err(Plain(format!("{name} has no Ralphy. To install it, {install}")).into());
     }
     let from = send::version_in(&s.run(&HostOp::Version, b"")?);
     let from = from.unwrap_or_else(unknown_version);
-    let offer = offer(&facts, Some(&from), local).map_err(|why| anyhow!(why))?;
+    let offer = offer(&facts, Some(&from), local).map_err(Plain)?;
     let order = if ralphy.is_newer() {
         Order::Newer
     } else {
@@ -148,13 +172,14 @@ fn change_for<S: HostShell>(s: &mut Session<'_, S>, local: &Local<'_>) -> Result
         return Ok(None);
     }
     let change = Change {
-        dest,
+        name: name.to_owned(),
         from,
         offer,
         order,
     };
-    // Before the upload: this answer needs no fact of the host.
+    // Before the upload: these answers need no fact of the host.
     refuse_blocked(&change, version_finding(order).as_slice())?;
+    send::refuse_too_old(&change.offer)?;
     Ok(Some(change))
 }
 
@@ -175,10 +200,11 @@ fn whole<S: HostShell>(
     out: &mut Report<impl Write>,
 ) -> Result<Checklist> {
     let (seen, decision) = prepare(s, change, fetch, out)?;
+    out.note(&words::versions(&change.name, &decision))?;
     for line in &decision.informs {
         out.note(line)?;
     }
-    let asked = out.agree(&change.dest, decision.asks)?;
+    let asked = out.agree(&change.name, decision.asks)?;
     hand_over(s, change, asked.then_some(&seen), (outside, out))
 }
 
@@ -197,8 +223,10 @@ fn prepare<S: HostShell>(
     let decision = Decision {
         from: change.from.clone(),
         to: change.offer.version.clone(),
-        informs: informs.map(|f| informs_of(change, *f, &seen)).collect(),
-        asks: question(change, &found, &seen),
+        informs: informs
+            .map(|f| words::informs_of(change, *f, &seen))
+            .collect(),
+        asks: words::question(&change.name, &found, &seen),
     };
     Ok((seen, decision))
 }
@@ -214,28 +242,20 @@ fn hand_over<S: HostShell>(
     let now = send::checklist(s, &change.offer)?;
     refuse_blocked(change, &findings(change.order, &now))?;
     if agreed.is_some_and(|seen| more_than(seen, &now)) {
-        bail!(
-            "more work started on {} after you agreed, so nothing was changed. Run the update \
-             again",
-            change.dest
-        );
+        return Err(words::more_work(&change.name).into());
     }
     // Another computer can send its version to the same part file.
     if now.version != change.offer.version {
-        bail!(
-            "another computer sent Ralphy {} to {}, so nothing was changed. Run the update again",
-            now.version,
-            change.dest
-        );
+        return Err(words::another_computer(&change.name, &now.version));
     }
-    out.changing(&change.dest)?;
-    send::put_in_place(s, outside.wait)?;
+    out.changing()?;
+    send::put_in_place(s, &change.name, outside.wait)?;
     Ok(now)
 }
 
 pub(super) fn refuse_blocked_install(dest: &str, offer: &Offer, facts: &Checklist) -> Result<()> {
     let change = Change {
-        dest: dest.to_owned(),
+        name: dest.to_owned(),
         from: String::new(),
         offer: offer.clone(),
         order: Order::Older,
@@ -244,130 +264,11 @@ pub(super) fn refuse_blocked_install(dest: &str, offer: &Offer, facts: &Checklis
 }
 
 fn refuse_blocked(change: &Change, found: &[Finding]) -> Result<()> {
-    let blocks = found.iter().filter(|f| f.action == Action::Block);
-    let reasons: Vec<String> = blocks.map(|f| blocked_by(change, *f)).collect();
-    if reasons.is_empty() {
-        return Ok(());
+    let mut blocks = found.iter().filter(|f| f.action == Action::Block);
+    match blocks.next() {
+        Some(first) => Err(words::blocked_by(&change.name, *first).into()),
+        None => Ok(()),
     }
-    bail!("{}. Nothing was changed", reasons.join("; "))
-}
-
-fn blocked_by(change: &Change, finding: Finding) -> String {
-    let dest = &change.dest;
-    match (finding.question, finding.known) {
-        (Question::HostIsNewer, _) => format!(
-            "the Ralphy on {dest} ({}) is newer than {}: update Ralphy on this computer first",
-            change.from, change.offer.version
-        ),
-        (Question::NoSpace, true) => {
-            format!("{dest} has no space to keep the old version beside the new one")
-        }
-        (Question::NoSpace, false) => format!("{dest} did not say how much free space it has"),
-        (Question::UpdateInProgress, true) => format!("another update of {dest} is running"),
-        (Question::UpdateInProgress, false) => {
-            format!("{dest} did not say whether another update runs there")
-        }
-        (
-            Question::HasWork
-            | Question::PersonPresent
-            | Question::OtherProgram
-            | Question::NoStartAfterReboot,
-            _,
-        ) => format!("{dest} cannot be updated ({:?})", finding.question),
-    }
-}
-
-fn informs_of(change: &Change, finding: Finding, facts: &Checklist) -> String {
-    let dest = &change.dest;
-    match (finding.question, finding.known) {
-        (Question::OtherProgram, true) => format!(
-            "The daemon on {dest} runs from another folder. It moves to {}.",
-            change.offer.folder
-        ),
-        (Question::OtherProgram, false) if facts.daemon_runs => {
-            format!("It is not known from which folder the daemon on {dest} runs.")
-        }
-        (Question::OtherProgram, false) => format!("No daemon runs on {dest}."),
-        (
-            Question::HostIsNewer
-            | Question::NoSpace
-            | Question::UpdateInProgress
-            | Question::HasWork
-            | Question::PersonPresent
-            | Question::NoStartAfterReboot,
-            true,
-        ) => format!("The daemon on {dest} does not start again after a reboot."),
-        (
-            Question::HostIsNewer
-            | Question::NoSpace
-            | Question::UpdateInProgress
-            | Question::HasWork
-            | Question::PersonPresent
-            | Question::NoStartAfterReboot,
-            false,
-        ) => {
-            format!("It is not known whether the daemon on {dest} starts again after a reboot.")
-        }
-    }
-}
-
-/// What the operator must agree to; `None` when the update ends nothing.
-fn question(change: &Change, found: &[Finding], facts: &Checklist) -> Option<String> {
-    let dest = &change.dest;
-    let asks = found.iter().filter(|f| f.action == Action::Ask);
-    let mut lines: Vec<String> = asks.map(|f| asks_about(change, *f, facts)).collect();
-    let consoles = match facts.consoles {
-        Some(0) => Consoles::None,
-        Some(n) => Consoles::Open(n),
-        None => Consoles::NotKnown,
-    };
-    lines.extend(consoles.ended_on(dest));
-    if lines.is_empty() {
-        return None;
-    }
-    let versions = format!(
-        "{dest} changes from Ralphy {} to {}",
-        change.from, change.offer.version
-    );
-    lines.insert(0, versions);
-    Some(lines.join(". "))
-}
-
-fn asks_about(change: &Change, finding: Finding, facts: &Checklist) -> String {
-    let dest = &change.dest;
-    match (finding.question, finding.known) {
-        (Question::HostIsNewer, _) => {
-            "The two versions cannot be compared: the one that runs there can be newer".to_owned()
-        }
-        (Question::HasWork, true) => format!(
-            "Work that did not end: {} agents in consoles, {} runs",
-            counted(facts.consoles_at_work),
-            counted(facts.runs)
-        ),
-        (Question::HasWork, false) => {
-            format!("It is not known whether something works on {dest} now")
-        }
-        (
-            Question::PersonPresent
-            | Question::NoSpace
-            | Question::UpdateInProgress
-            | Question::OtherProgram
-            | Question::NoStartAfterReboot,
-            true,
-        ) => format!("A person uses the ADE of {dest} now"),
-        (
-            Question::PersonPresent
-            | Question::NoSpace
-            | Question::UpdateInProgress
-            | Question::OtherProgram
-            | Question::NoStartAfterReboot,
-            false,
-        ) => format!("It is not known whether a person uses the ADE of {dest} now"),
-    }
-}
-
-fn counted(number: Option<usize>) -> String {
-    number.map_or_else(|| "an unknown number of".to_owned(), |n| n.to_string())
 }
 
 /// An autostart entry with no daemon that runs can name the old program. The hand-over moves
@@ -396,13 +297,13 @@ fn confirm(
     let expected = &change.offer.version;
     match answer {
         Ok(version) if version == *expected => Ok(()),
-        Ok(version) => bail!(
-            "the daemon on {} answers as Ralphy {version}, not {expected}",
-            change.dest
-        ),
+        Ok(version) => {
+            let text = format!("{} still answers with {version}", change.name);
+            Err(Plain(text)).with_context(|| format!("expected {expected}"))
+        }
         Err(why) => out.note(&format!(
-            "{} has the new version, but this computer does not reach its daemon: {why}.",
-            change.dest
+            "{} has the new version, but this computer cannot connect to it: {why}.",
+            change.name
         )),
     }
 }

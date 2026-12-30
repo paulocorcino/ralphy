@@ -189,14 +189,19 @@ fn a_stop_while_the_version_is_sent_asks_nothing() {
 
 #[test]
 fn a_failure_has_a_reason() {
-    for (said, reason) in [
-        (r#"{"event":"failed","message":"no space"}"#, "no space"),
-        ("a crash", "the update ended and did not say why"),
+    for (said, reason, detail) in [
+        (
+            r#"{"event":"failed","message":"no space","detail":"1 MB"}"#,
+            "no space",
+            json!("1 MB"),
+        ),
+        ("a crash", "the update stopped. Try again", json!(null)),
     ] {
         let store = tempfile::tempdir().expect("a store");
         let mut daemon = Daemon::on(store.path(), &Cli::printing(&[said]));
         daemon.jobs.start(&one()).expect("started");
-        assert_eq!(daemon.wait_for("failed")["hosts"][0]["why"], reason);
+        let host = daemon.wait_for("failed")["hosts"][0].clone();
+        assert_eq!((&host["why"], &host["detail"]), (&json!(reason), &detail));
     }
 }
 
@@ -241,7 +246,7 @@ fn a_job_in_an_unknown_format_ends_with_that_reason() {
     let job = daemon.jobs.view()["job"].clone();
     assert_eq!(job["active"], false);
     let ended = job["ended"].as_str().expect("a reason");
-    assert!(ended.contains("another one started"), "{ended}");
+    assert!(ended.contains("cannot continue"), "{ended}");
     assert_eq!(cli.ran(), Vec::<String>::new());
 
     daemon.jobs.start(&one()).expect("a new job can start");
