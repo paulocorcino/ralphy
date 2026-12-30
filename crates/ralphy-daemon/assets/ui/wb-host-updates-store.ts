@@ -102,8 +102,8 @@ function stepOf(job: UpdateJob | null): string {
 // The place of a refusal that is about the whole list, where a host has its id.
 const ALL = "all";
 
-// How long the end of an update stays in the open dialog: time to read a failure and its cause.
-export const END_MS = 15_000;
+// How long the end of an update stays in the open dialog.
+export const END_MS = 5_000;
 
 export type HostUpdatesStore = ReturnType<typeof hostUpdatesStore>;
 
@@ -118,7 +118,7 @@ export function hostUpdatesStore() {
     seen: "",
     // A click waits for its reply: a second one is the same request.
     sending: false,
-    // The ended job that the operator had the time to read, also before a reload.
+    // The ended job whose end the operator saw, also before a reload.
     readEnd: window.WBView.read()?.updateRead ?? "",
     _dialogOpen: false,
     _endTimer: null as number | null,
@@ -159,10 +159,11 @@ export function hostUpdatesStore() {
       this._dialogOpen = true;
       this.countEnd();
     },
-    // An end that was not shown for its whole time is there again at the next open.
+    // The operator saw the end: it does not wait for the next open.
     closed() {
       this._dialogOpen = false;
       this.countEnd();
+      this.dropEnd();
     },
     countEnd() {
       if (this._endTimer !== null) window.clearTimeout(this._endTimer);
@@ -179,12 +180,15 @@ export function hostUpdatesStore() {
         return;
       }
       this._endTimer = null;
+      this.dropEnd();
+    },
+    dropEnd() {
       this.refused = { host: "", text: "" };
       if (this.job === null || this.job.active) return;
       this.readEnd = this.job.id;
       window.WBView.patch({ updateRead: this.job.id });
     },
-    // The job, without an end that the operator read.
+    // The job, without an end that the operator saw.
     shownJob(): UpdateJob | null {
       return this.job?.active !== true && this.job?.id === this.readEnd ? null : this.job;
     },

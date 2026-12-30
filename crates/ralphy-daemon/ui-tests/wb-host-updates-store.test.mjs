@@ -106,7 +106,7 @@ function timers(window) {
   return fire;
 }
 
-test("the end of an update goes away after the operator had the time to read it", async (t) => {
+test("the end of an update goes away after 5 s in the open dialog", async (t) => {
   const { scope, next, window } = rows(t, { job: null });
   const fire = timers(window);
   const kept = new Map();
@@ -118,14 +118,11 @@ test("the end of an update goes away after the operator had the time to read it"
   const failure = { why: "cannot connect to mac", detail: "ssh: timed out" };
   await next("changing");
   await next("failed", failure);
-  assert.deepEqual(fire(), [], "the dialog is closed: nobody read it");
-  scope.opened();
-  scope.closed();
-  assert.deepEqual(fire(), [], "closed too soon");
+  assert.deepEqual(fire(), [], "the dialog is closed: nobody saw it");
   scope.opened();
   assert.equal(scope.textFor(MAC), "Cannot connect to mac.");
   document.hidden = true;
-  assert.deepEqual(fire(), [15_000]);
+  assert.deepEqual(fire(), [5_000]);
   document.hidden = false;
   assert.equal(scope.failed(MAC), true, "the page was in the background");
   fire();
@@ -141,6 +138,9 @@ test("the end of an update goes away after the operator had the time to read it"
   assert.equal(reloaded.scope.textFor(MAC), "Changing Ralphy on mac.", "an update at work stays");
   await reloaded.next("failed", failure, { id: "second" });
   assert.equal(reloaded.scope.textFor(MAC), "Cannot connect to mac.", "its end is new");
+  reloaded.scope.closed();
+  reloaded.scope.opened();
+  assert.equal(reloaded.scope.textFor(MAC), "", "closing the dialog ends it for good");
 });
 
 test("the push that says that the job changed has no fields", () => {
