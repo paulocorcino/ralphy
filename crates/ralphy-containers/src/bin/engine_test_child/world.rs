@@ -78,7 +78,11 @@ pub(super) fn answer(asked: &Asked, line: &str) -> Option<Answer> {
         "DELETE" => delete(world, path, query, asked.api == "1.40"),
         _ => None,
     });
-    answered.map(|(status, body)| (status, body.to_string().into_bytes()))
+    answered.map(|(status, body)| match status {
+        // A client reads the body of a 204 as the start of the next answer.
+        204 => (status, Vec::new()),
+        _ => (status, body.to_string().into_bytes()),
+    })
 }
 
 /// `wslc <object> remove <id>`.

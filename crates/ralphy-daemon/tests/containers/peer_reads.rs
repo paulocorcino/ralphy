@@ -15,7 +15,7 @@ use ralphy_daemon::peer::PEER_PROTOCOL_VERSION;
 use serde_json::{json, Value};
 use tokio::sync::watch;
 
-use crate::live::{list_channel, listen, next, wait_until, PATIENCE, QUIET};
+use crate::live::{list_channel, listen, next, next_load_of, wait_until, QUIET};
 use crate::page::Channel;
 use crate::peers::{closed_port, follow, hosts, joined, main_daemon, stand_in, stand_in_saying};
 use crate::peers::{NEWER, OLD, OTHER, PEER, REFUSING};
@@ -170,7 +170,7 @@ async fn a_connected_peer_that_gave_no_list_is_read_again() {
     let own = Fake::new("docker", "1.44");
     let main = main_daemon(&own, &[(PEER, peer), (OTHER, closed_port().await)]);
     let mut page = list_channel(listen(&main).await).await;
-    let load = next(&mut page, "containers.load", PATIENCE).await;
+    let load = next_load_of(&mut page, PEER).await;
     assert!(load.is_some(), "the peer is connected");
     told(&mut page).await;
 
