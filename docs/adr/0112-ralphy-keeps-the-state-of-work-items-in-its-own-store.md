@@ -309,6 +309,8 @@ changes a command:
   that the tasks live in `TODO.md`, the agent obeyed it. So
   `ralphy workitem manage` looks for such a rule in `AGENTS.md` and `CLAUDE.md`,
   shows it, and changes nothing.
+- **The text is built first.** The note is a safety net, for a session that was
+  open before the project became managed, or that lost the text.
 - When a hook fails or is slow, the session and the answer of `gh` go on as they
   are, and only the text or the note is lost. An agent with no hook still meets
   the entry check (D5).
@@ -327,6 +329,11 @@ and few repeats:
   items too, but its free limit ended the run.
 - *Subagents with no service*: in Claude Code and Copilot, 0 of 5 with the text
   only in the main session, and 10 of 10 with the text given to the subagent.
+- *Both together*, with Claude Haiku in a project with a service, 16 kinds of
+  request: 14 of 48 with nothing, 32 of 47 with the note alone, 46 of 48 with
+  the text alone, 59 of 59 with both. No item was created twice. Only the text
+  made the agent reserve an item before it worked on it. The two cases of the
+  safety net are not measured.
 
 ## Consequences
 
