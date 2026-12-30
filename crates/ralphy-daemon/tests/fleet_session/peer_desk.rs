@@ -78,3 +78,79 @@ async fn a_peer_keeps_a_console_until_the_desk_that_opened_it_closes_it() {
     change_desk(local.port, 2, remove).await;
     until_custody(peer_store.path(), &[]).await;
 }
+
+/// Open the console `RECORD` on the peer from the page of `local`, with its
+/// record on the desk of `local`.
+async fn open_on_peer(local: u16) -> Ws {
+    let window = serde_json::json!({
+        "id": RECORD, "kind": "agent", "repo": peer_repo(), "agent": "claude",
+        "rect": { "left": 0, "top": 0, "width": 700, "height": 400 },
+    });
+    let create = serde_json::json!({ "op": "create", "type": "window", "record": window });
+    change_desk(local, 1, create).await;
+    let fields = serde_json::json!({ "repo": peer_repo(), "agent": "claude", "record": RECORD });
+    let mut ws = Ws::new(page::console(local, fields).await);
+    read_until(&mut ws, "READY", true).await;
+    ws
+}
+
+/// Wait until the peer keeps the console as Always on.
+async fn until_told_always_on(store: &Path) {
+    let file = store.join("consoles").join("custody.json");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !std::fs::read_to_string(&file).is_ok_and(|t| t.contains("\"always_on\"")) {
+        assert!(Instant::now() < deadline, "the peer never heard of it");
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+}
+
+/// Another daemon with the store of the peer, as after a restart.
+async fn start_peer_again(store: &Path) -> Daemon {
+    let auth = AuthState::fixed(
+        AuthPolicy::Bearer("peer-token".to_owned()),
+        SessionEpoch::in_memory_detached(),
+    );
+    serve(identity(PEER_ID, "peer"), store.join("repos.toml"), auth).await
+}
+
+/// End a daemon, and with it all it tells and serves.
+fn stop(daemon: &Daemon) {
+    daemon.shutdown.send_replace(true);
+    daemon.task.abort();
+}
+
+/// The desk hears nothing here: the peer starts from what it keeps. Then the
+/// other daemon comes back, with a desk where the console was closed.
+#[tokio::test]
+async fn a_peer_starts_an_always_on_console_alone_and_ends_it_when_it_was_closed() {
+    let (peer_store, _peer_repo, local_store, _local_repo, peer, local) = fixture().await;
+    let mut ws = open_on_peer(local.port).await;
+    let on = serde_json::json!({
+        "op": "set", "type": "window", "id": RECORD, "fields": { "alwaysOn": true },
+    });
+    change_desk(local.port, 2, on).await;
+    until_told_always_on(peer_store.path()).await;
+    ws.send(terminal(b"quit\r")).await.unwrap();
+    let state = |ended| [(RECORD.to_owned(), LOCAL_ID.to_owned(), ended)];
+    until_custody(peer_store.path(), &state(true)).await;
+    stop(&peer);
+    stop(&local);
+
+    let again = start_peer_again(peer_store.path()).await;
+    until_custody(peer_store.path(), &state(false)).await;
+
+    let desk = local_store.path().join("desk.toml");
+    std::fs::remove_file(&desk).expect("the desk was saved");
+    peer::write_descriptor(local_store.path(), &descriptor(PEER_ID, again.port))
+        .expect("the peer descriptor is written");
+    let registry = local_store.path().join("repos.toml");
+    let back = serve(
+        identity(LOCAL_ID, "local"),
+        registry,
+        AuthState::localhost(),
+    )
+    .await;
+    until_custody(peer_store.path(), &[]).await;
+    stop(&back);
+    stop(&again);
+}

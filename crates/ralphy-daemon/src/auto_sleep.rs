@@ -176,7 +176,7 @@ fn seen(sessions: &SessionManager, info: &SessionInfo, look: &Look) -> Option<Se
         turns: usage.turns,
         last_input: usage.last_input,
         open_request: look.open_requests.contains(&info.id),
-        always_on: look.always_on.contains(record),
+        always_on: look.always_on.contains(record) || sessions.is_always_on_elsewhere(record),
     };
     let held = blocker(Facts {
         offer,

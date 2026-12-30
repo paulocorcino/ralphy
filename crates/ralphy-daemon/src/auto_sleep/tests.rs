@@ -151,6 +151,15 @@ async fn a_held_console_stays_and_starts_again_after_the_operator_acts() {
     passes(&console.manager, 12, &["rec-1"], &[]).await;
     let always_on = AutomaticSleep::Held(IdleBlocker::AlwaysOn);
     assert_eq!(console.plan(), Some(always_on));
+    // The desk of another daemon has the console, and says the same.
+    let (other, record) = ("01ARZ3NDEKTSV4RRFFQ69G5FAV", "rec-1".to_owned());
+    let records = BTreeSet::from([record]);
+    console.manager.record_desk(console.id, other);
+    let say = |on: &BTreeSet<String>| console.manager.keep_of_desk(other, &records, Some(on));
+    say(&records);
+    free_passes(&console, 12).await;
+    assert_eq!(console.plan(), Some(always_on));
+    say(&BTreeSet::new());
     passes(&console.manager, 12, &[], &[console.id]).await;
     let request = AutomaticSleep::Held(IdleBlocker::OpenRequest);
     assert_eq!(console.plan(), Some(request));

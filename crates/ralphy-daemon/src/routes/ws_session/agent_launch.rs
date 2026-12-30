@@ -8,7 +8,7 @@ use axum::http::StatusCode;
 use super::antigravity_root;
 use super::refuse::Refusal;
 use super::upgrade::{Launched, Open, Opened};
-use super::SessionLabels;
+use super::{RecordAt, SessionLabels};
 use crate::routes::blocking_read;
 use crate::{agent_state, auth, checkout, registry, session, DaemonFailure};
 
@@ -169,6 +169,13 @@ impl Open {
             return Some(not_started(DaemonFailure::ConsoleCannotContinue));
         }
         let (desk, record) = (self.query.automatic.clone()?, self.record.clone()?);
+        let desk = match desk {
+            RecordAt::OwnDesk(desk) => desk,
+            RecordAt::OtherDesk => {
+                let kept = self.sessions.keeps_for_another_desk(&record);
+                return (!kept).then(|| not_started(DaemonFailure::ConsoleClosed));
+            }
+        };
         let closed = blocking_read(move || {
             // An unreadable desk closes no console.
             crate::desk::load_from(&desk)

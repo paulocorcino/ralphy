@@ -48,6 +48,14 @@ async fn deactivate_ends_the_console_and_keeps_its_conversation_and_screen() {
         manager.get(id).is_some(),
         "an Always on console keeps running"
     );
+    // The console is on the desk of another daemon, which says the same.
+    let other = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
+    let records = std::collections::BTreeSet::from(["rec-1".to_owned()]);
+    manager.record_desk(id, other);
+    manager.keep_of_desk(other, &records, Some(&records));
+    let elsewhere = manager.deactivate(id, |_| false).await;
+    assert_eq!(elsewhere, Err(DeactivateError::AlwaysOn));
+    manager.keep_of_desk(other, &records, Some(&std::collections::BTreeSet::new()));
     assert_eq!(manager.deactivate(id, |_| false).await, Ok(0));
     assert!(manager.get(id).is_none(), "the session ended");
     let console = kept_console(&ids);

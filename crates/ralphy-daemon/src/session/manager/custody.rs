@@ -31,6 +31,10 @@ pub(super) struct Entry {
     /// The daemon whose desk has the record; `None` for this one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     desk: Option<String>,
+    #[serde(flatten)]
+    other_desk: desks::OtherDesk,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    name: Option<String>,
     session: SessionId,
     repo: String,
     agent: String,
@@ -142,14 +146,16 @@ impl Custody {
         let mut entries = self.entries();
         let shell = shells::take_noted(&mut entries, info.id);
         let same = |e: &Entry| e.record.is_some() && e.record == info.record;
-        let desk = entries
+        let (desk, other_desk) = entries
             .iter()
             .find(|e| same(e))
-            .and_then(|e| e.desk.clone());
+            .map_or_default(|e| (e.desk.clone(), e.other_desk.confirmed()));
         entries.retain(|e| !same(e));
         entries.push(Entry {
             record: info.record.clone(),
             desk,
+            other_desk,
+            name: info.name.clone(),
             session: info.id,
             repo: info.repo.clone(),
             agent: info.agent.clone(),

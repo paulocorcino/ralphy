@@ -142,7 +142,8 @@ async fn a_peer_on_an_older_protocol_gives_its_version_and_keeps_it_when_it_stop
             "environment": "macOS",
         }))
     };
-    let about = || async { Json(serde_json::json!({ "version": "v0.0.1-rc.1" })) };
+    let about =
+        || async { Json(serde_json::json!({ "version": "v0.0.1-rc.1", "keeps_always_on": true })) };
     let stub = Router::new()
         .route("/api/peer/hello", get(hello))
         .route("/api/about", get(about));
@@ -158,6 +159,7 @@ async fn a_peer_on_an_older_protocol_gives_its_version_and_keeps_it_when_it_stop
     serving.abort();
     assert_eq!(up["state"], "version-mismatch", "got: {up}");
     assert_eq!(up["version"], "v0.0.1-rc.1", "got: {up}");
+    assert_eq!(up["keeps_always_on"], true, "got: {up}");
     assert!(up["update"].is_string(), "got: {up}");
 
     peer::write_descriptor(dir.path(), &descriptor(1)).unwrap();

@@ -20,6 +20,9 @@ pub(crate) struct PeerBuild {
     /// Absent from an older Ralphy.
     #[serde(default)]
     target: Option<String>,
+    /// Absent from an older Ralphy.
+    #[serde(default)]
+    keeps_always_on: bool,
 }
 
 /// Ask every peer for its version and remember each answer. A peer that does
@@ -97,6 +100,7 @@ impl Sender {
                 continue;
             };
             row.version = Some(build.version.clone());
+            row.keeps_always_on = build.keeps_always_on;
             row.update = self.stands(build, &row.os).map(word);
         }
     }
@@ -125,6 +129,7 @@ mod tests {
         };
         let stands = |version: &str, target: Option<&str>, os| {
             let build = PeerBuild {
+                keeps_always_on: false,
                 version: version.to_owned(),
                 target: target.map(str::to_owned),
             };
