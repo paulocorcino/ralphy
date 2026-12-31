@@ -1,6 +1,340 @@
 {
   "releases": [
     {
+      "version": "v0.1.0-rc.52",
+      "date": "2026-12-31",
+      "announce": true,
+      "entries": [
+        {
+          "id": "1521",
+          "kind": "security",
+          "text": "The daemon seals its secrets, and doctor names each one that does not open. An older Ralphy cannot read a sealed store.",
+          "topic": "sealed-secrets"
+        },
+        {
+          "id": "1522",
+          "kind": "security",
+          "text": "The daemon also seals the tokens of Telegram, the events service, Google Drive and each host on another computer.",
+          "topic": "sealed-secrets"
+        },
+        {
+          "id": "1523",
+          "kind": "security",
+          "text": "On macOS and Linux, the daemon's secrets are tied to the computer where the system allows it: `ralphy doctor` says if they are.",
+          "topic": "sealed-secrets"
+        },
+        {
+          "id": "1524",
+          "kind": "security",
+          "text": "In WSL, with `--peer-store`, your Windows account protects the secrets of the daemon: a copy of the WSL disk does not open them.",
+          "topic": "sealed-secrets"
+        },
+        {
+          "id": "1525",
+          "kind": "security",
+          "text": "Ralphy replaces its login token and each vault key once. Other browsers sign in one more time. An older Ralphy cannot open the vault.",
+          "topic": "sealed-secrets"
+        },
+        {
+          "id": "1526",
+          "kind": "security",
+          "text": "The SSH key that Ralphy uses for your other computers has a passphrase, and only the sealed store can open it.",
+          "topic": "sealed-secrets"
+        },
+        {
+          "id": "1527",
+          "kind": "security",
+          "text": "The daemon replaces its old SSH key on each of your hosts, and doctor names each host that still accepts the old key.",
+          "topic": "sealed-secrets"
+        },
+        {
+          "id": "1602-host-operator",
+          "kind": "security",
+          "text": "The access token can no longer add, install, update or remove a host. Only a person in the ADE or at a terminal can."
+        },
+        {
+          "id": "daemon-hardening",
+          "kind": "security",
+          "text": "The daemon is stricter with other web pages, ended logins, text from issues, and files that a project brings."
+        },
+        {
+          "id": "totp-replace",
+          "kind": "security",
+          "text": "A new authenticator app replaces the one in use only with a current code of that one."
+        },
+        {
+          "id": "zbus-advisories",
+          "kind": "security",
+          "text": "On Linux, a program on the same message bus can no longer make the Ralphy tray icon use up memory or stop."
+        },
+        {
+          "id": "1427",
+          "kind": "feature",
+          "text": "A Containers tab shows the container engines of this machine and their containers, by compose project.",
+          "headline": "📦 **Containers**: the containers of this machine in a tab"
+        },
+        {
+          "id": "1429",
+          "kind": "feature",
+          "text": "The Containers tab updates by itself and shows the CPU and memory of each container and host."
+        },
+        {
+          "id": "1431",
+          "kind": "feature",
+          "text": "A selected container shows its details and its logs, and buttons start, stop and restart it or open a shell in it."
+        },
+        {
+          "id": "1436",
+          "kind": "feature",
+          "text": "The Containers tab shows and operates the containers of every connected computer."
+        },
+        {
+          "id": "1437",
+          "kind": "feature",
+          "text": "A container has Origin, Network and Stats tabs, and its row draws a line of its CPU."
+        },
+        {
+          "id": "1439",
+          "kind": "feature",
+          "text": "The Containers tab lists the images, volumes and networks of each engine, and says what uses them."
+        },
+        {
+          "id": "1440",
+          "kind": "feature",
+          "text": "The Containers tab removes a container, a compose project or an image, after it shows the list of what goes."
+        },
+        {
+          "id": "1441",
+          "kind": "feature",
+          "text": "The Containers tab pulls an image by its name, in a console that uses your registry logins."
+        },
+        {
+          "id": "1452",
+          "kind": "feature",
+          "text": "Each machine header shows its CPU and memory use, and a click on the meter opens a summary of the machine's load.",
+          "topic": "machine-load",
+          "headline": "📈 **Machine meter** — the CPU and memory of each machine in its header"
+        },
+        {
+          "id": "1453",
+          "kind": "feature",
+          "text": "Each peer header shows its machine's CPU and memory use, or the word Disconnected when the peer cannot be reached.",
+          "topic": "machine-load",
+          "headline": "📈 **Machine meter** — the load of every machine of your fleet in its header"
+        },
+        {
+          "id": "1454",
+          "kind": "feature",
+          "text": "Short memory and a nearly full local disk each open an attention request, also on Telegram, even with no page open.",
+          "topic": "machine-load"
+        },
+        {
+          "id": "1455",
+          "kind": "feature",
+          "text": "The Resources tab shows a machine's CPU, memory, disks and network with live charts, and opens in its own window.",
+          "topic": "machine-load"
+        },
+        {
+          "id": "1456",
+          "kind": "feature",
+          "text": "The Resources tab lists the 10 heaviest processes by CPU, memory or I/O, and opens the console each one belongs to.",
+          "topic": "machine-load"
+        },
+        {
+          "id": "1457",
+          "kind": "feature",
+          "text": "The Resources tab lists the listening ports of a machine, who holds each one, and opens or copies its address.",
+          "topic": "machine-load"
+        },
+        {
+          "id": "1458",
+          "kind": "feature",
+          "text": "The Resources tab shows each GPU with its busy share and memory, and the load summary shows the GPU too.",
+          "topic": "machine-load"
+        },
+        {
+          "id": "1570",
+          "kind": "feature",
+          "text": "Sizes, speeds and counts in the ADE use the number format of the browser, such as `155,9 GB` in Portuguese."
+        },
+        {
+          "id": "1585",
+          "kind": "feature",
+          "text": "After a restart, an update or a crash, Ralphy continues each agent that was running.",
+          "headline": "🔁 **Agents come back** — running agents continue after Ralphy restarts"
+        },
+        {
+          "id": "1621",
+          "kind": "feature",
+          "text": "A console on another computer starts again after a restart there, and can be Always on.",
+          "headline": "🔁 **Consoles on other computers come back** — in WSL and on every paired host"
+        },
+        {
+          "id": "1623",
+          "kind": "feature",
+          "text": "Removing a host can also uninstall Ralphy there: select it in the Hosts dialog, or add `--uninstall`."
+        },
+        {
+          "id": "1570-spend",
+          "kind": "feature",
+          "text": "The Spend tab shows costs, tokens and shares in the number format of the browser."
+        },
+        {
+          "id": "1602-host-update",
+          "kind": "feature",
+          "text": "`ralphy host update` brings a paired computer to your version, and the old one comes back if it fails.",
+          "headline": "🔄 **Host updates** — bring another computer to your version of Ralphy"
+        },
+        {
+          "id": "1602-host-version",
+          "kind": "feature",
+          "text": "The Hosts dialog shows the version of Ralphy that each host runs.",
+          "headline": "🖥️ **Host versions** — see which Ralphy each host runs"
+        },
+        {
+          "id": "1602-update-all",
+          "kind": "feature",
+          "text": "Update all in the Hosts dialog updates this computer and then each host. An update from the ADE no longer asks for a login code.",
+          "headline": "🔄 **Update all** — update this computer and its hosts with one confirmation"
+        },
+        {
+          "id": "1602-update-button",
+          "kind": "feature",
+          "text": "The Hosts dialog has an Update button for a host that is behind, and the update goes on with the page closed.",
+          "headline": "🖥️ **Update button for hosts** — update another computer from the Hosts dialog"
+        },
+        {
+          "id": "bell-can-be-cleared",
+          "kind": "feature",
+          "text": "Each request in the bell can be cleared, one by one or with **Clear all**. It comes back only when the problem starts again."
+        },
+        {
+          "id": "browser-date-format",
+          "kind": "feature",
+          "text": "The ADE shows each date and time in the format of your browser's language.",
+          "headline": "📅 **Dates** — in the format of your browser"
+        },
+        {
+          "id": "cpu-cores",
+          "kind": "feature",
+          "text": "The Resources tab names the CPU of a machine and draws the use of each core.",
+          "topic": "machine-load"
+        },
+        {
+          "id": "resources-ports",
+          "kind": "feature",
+          "text": "The Ports list shows UDP ports, connections and what each program uses, and hides the system ports.",
+          "topic": "machine-load"
+        },
+        {
+          "id": "server-public-name",
+          "kind": "feature",
+          "text": "`ralphy daemon install --allowed-host <name>` opens a server's ADE by a domain, behind your proxy and with a login.",
+          "headline": "🌐 **Your server by a domain** — a script sets up Ralphy behind your proxy, with the login on"
+        },
+        {
+          "id": "1419",
+          "kind": "fix",
+          "text": "A note keeps list markers and names such as `MY_KEY` as you typed them. The note editor is now Milkdown Crepe 7.26.0."
+        },
+        {
+          "id": "1548",
+          "kind": "fix",
+          "text": "A run now shows the cost of a new model: it gets the price list once when a model has no price."
+        },
+        {
+          "id": "1549",
+          "kind": "fix",
+          "text": "A run skips an issue when the code of its closed blocker is on a branch that is not merged yet."
+        },
+        {
+          "id": "1555",
+          "kind": "fix",
+          "text": "The cost of `claude-opus-4-8` now follows the published price, as every other model does."
+        },
+        {
+          "id": "1586",
+          "kind": "fix",
+          "text": "On Linux, a stop of the daemon no longer marks its running consoles as ended."
+        },
+        {
+          "id": "1588",
+          "kind": "fix",
+          "text": "A console opened on another computer keeps its conversation when Ralphy restarts there."
+        },
+        {
+          "id": "1589",
+          "kind": "fix",
+          "text": "Agent consoles come back after a restart, a sign out or a cancelled shutdown of Windows."
+        },
+        {
+          "id": "1602-daemon-address",
+          "kind": "fix",
+          "text": "`ralphy daemon stop` and `daemon restart` also save the consoles of a daemon that listens on one network address."
+        },
+        {
+          "id": "1602-host-by-name",
+          "kind": "fix",
+          "text": "Checking or preparing a paired host whose address changed finds it by its name on the local network."
+        },
+        {
+          "id": "1602-one-hand-over",
+          "kind": "fix",
+          "text": "An update whose new version does not answer goes back to the version that ran before, with its login and pairing."
+        },
+        {
+          "id": "1602-restart-consent",
+          "kind": "fix",
+          "text": "Adding, installing or removing a host asks before it closes the consoles open there, and no longer stops half-way."
+        },
+        {
+          "id": "access-token-advanced",
+          "kind": "fix",
+          "text": "In Security, the access token is under Advanced, and Ralphy asks before it replaces the token."
+        },
+        {
+          "id": "changes-refresh-feedback",
+          "kind": "fix",
+          "text": "In the Changes panel, the Refresh button turns while Ralphy reads the changes."
+        },
+        {
+          "id": "console-start-after-token",
+          "kind": "fix",
+          "text": "A console starts after you replace the access token, and a start that fails says so."
+        },
+        {
+          "id": "guard-worktree-after-cd",
+          "kind": "fix",
+          "text": "In a console, an agent can remove a worktree by its full path after a `cd`, and a refusal says why."
+        },
+        {
+          "id": "host-add-windows-ver",
+          "kind": "fix",
+          "text": "`ralphy host add` and the Hosts window recognize a Windows host that they refused as \"not a Linux, macOS or Windows host\"."
+        },
+        {
+          "id": "launchd-uninstall-wait",
+          "kind": "fix",
+          "text": "On macOS, `ralphy daemon uninstall` and a second `daemon install` wait until the system has unloaded the daemon."
+        },
+        {
+          "id": "login-off-on",
+          "kind": "fix",
+          "text": "In Security, the login is Off or On, and On guides you through the authenticator app."
+        },
+        {
+          "id": "restart-over-ssh-windows",
+          "kind": "fix",
+          "text": "On a Windows host, `ralphy daemon restart` through SSH returns when the daemon runs, so the Hosts window does not wait."
+        },
+        {
+          "id": "server-first-start",
+          "kind": "fix",
+          "text": "The install script sets up the daemon on a new Linux server where no one has signed in yet."
+        }
+      ]
+    },
+    {
       "version": "v0.1.0-rc.51",
       "date": "2026-12-24",
       "announce": true,
