@@ -212,16 +212,11 @@ fn carry_ledgers(sources: &[&str], to: &str) {
 /// Move the events sink of the first key in `sources` that has one to `to`. A
 /// failure warns.
 fn carry_events_sink(sources: &[&str], to: &str) {
-    match EventsStore::load() {
-        Ok(mut events) => {
-            let moved = sources.iter().any(|from| events.rekey(from, to));
-            if moved {
-                if let Err(e) = events.save() {
-                    tracing::warn!(error = %e, "events sink not carried to the new project key");
-                }
-            }
-        }
-        Err(e) => tracing::warn!(error = %e, "events store unreadable; sink not carried"),
+    let carried = EventsStore::update(|events| {
+        sources.iter().any(|from| events.rekey(from, to));
+    });
+    if let Err(e) = carried {
+        tracing::warn!(error = %e, "events sink not carried to the new project key");
     }
 }
 
