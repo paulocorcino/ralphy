@@ -43,7 +43,7 @@ export const POLL_MS = 5000;
 export function stateText(connection: CloudConnection) {
   switch (connection.state) {
     case "disconnected":
-      return "Your vaults have no copy in Google Drive.";
+      return "This daemon sends no copy of your vaults to Google Drive.";
     case "waiting":
       return `The code expires at ${clockTime(connection.expires_at)}.`;
     case "code-expired":
