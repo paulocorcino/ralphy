@@ -1,7 +1,7 @@
 //! Run-time resolution of the run knobs (ADR-0010): a per-run flag, then the
 //! persisted `settings.json` value, then a default.
 
-use anyhow::{bail, Result};
+use anyhow::{anyhow, bail, Result};
 use ralphy_core::{BranchMode, Effort};
 
 /// Resolve a vendor-neutral optional model knob (ADR-0010). Precedence: `flag`,
@@ -39,23 +39,32 @@ pub(crate) fn resolve_str(
         .unwrap_or_else(|| default.to_owned())
 }
 
-/// Resolve one phase's neutral effort. Persisted strings are parsed even when
-/// supplied outside `config set`, so hand-edited settings fail before adapter construction.
+/// The effort word of one phase for one agent, or `None` for the vendor's
+/// default (ADR-0044, amendment 2026-12-31). Precedence: the phase's `flag` >
+/// the agent's `own` key > `shared`, the persisted `claude.*_effort`. `own`
+/// stays text, because Copilot has levels that [`Effort`] does not have; an
+/// empty one is unset.
 pub(crate) fn resolve_effort(
     flag: Option<Effort>,
-    persisted: Option<String>,
-    default: Option<Effort>,
-) -> Result<Option<Effort>> {
-    if let Some(flag) = flag {
-        return Ok(Some(flag));
-    }
-    match persisted.filter(|value| !value.is_empty()) {
-        Some(value) => value
-            .parse::<Effort>()
-            .map(Some)
-            .map_err(anyhow::Error::msg),
-        None => Ok(default),
-    }
+    own: Option<&str>,
+    shared: Option<Effort>,
+) -> Option<String> {
+    let own = own.filter(|word| !word.is_empty()).map(str::to_owned);
+    flag.map(|word| word.to_string())
+        .or(own)
+        .or_else(|| shared.map(|word| word.to_string()))
+}
+
+/// Read the persisted `claude.*_effort` named `key`. A wrong value in a
+/// hand-edited file is an error that names the key.
+pub(crate) fn parse_shared_effort(key: &str, persisted: Option<&str>) -> Result<Option<Effort>> {
+    persisted
+        .filter(|word| !word.is_empty())
+        .map(|word| {
+            word.parse::<Effort>()
+                .map_err(|e| anyhow!("{key} in settings.json: {e}"))
+        })
+        .transpose()
 }
 
 /// Resolve the effective queue assignee filter. Precedence:

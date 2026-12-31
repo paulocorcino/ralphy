@@ -2,9 +2,9 @@
 //! `.ralphy/settings.json`, whose keys are [`SUPPORTED_KEYS`].
 //!
 //! A run knob resolves as: the per-run flag, then `settings.json`, then a
-//! hardcoded default ([`resolve`]). The two Copilot effort keys have no flag
-//! (#227), and the adapter clamps their level per model (#233). Cursor has no
-//! model key: `--model` is mandatory on that vendor, so it has no unset state.
+//! hardcoded default ([`resolve`]). An effort reads the agent's own key, then
+//! `claude.*_effort`, and Copilot clamps its level per model (#233). Cursor has
+//! no model key: `--model` is mandatory on that vendor, so it has no unset state.
 
 use std::path::PathBuf;
 
@@ -20,8 +20,9 @@ mod view;
 mod write;
 
 pub(crate) use resolve::{
-    parse_branch_mode, resolve_assignee, resolve_effort, resolve_opencode_model,
-    resolve_optional_model, resolve_remote_control, resolve_str, resolve_u64,
+    parse_branch_mode, parse_shared_effort, resolve_assignee, resolve_effort,
+    resolve_opencode_model, resolve_optional_model, resolve_remote_control, resolve_str,
+    resolve_u64,
 };
 #[cfg(test)]
 use view::config_json;
@@ -153,8 +154,11 @@ files.encoding is the encoding the ADE uses for a file that is not UTF-8 \
 or UTF-16, for example windows-1252 (the default) or shift_jis. \
 files.upload_max_mb is the largest file the ADE may upload, in MB \
 (default 25, at most 1024). \
-The model, effort and time defaults apply only to Claude today; OpenCode's model \
-is opencode.model. \
+The claude model defaults apply only to Claude; OpenCode's model is \
+opencode.model. claude.plan_effort and claude.exec_effort set the effort of each \
+phase for Claude, and for an agent with no effort of its own. Cursor, Kimi and \
+OpenCode ignore the effort; Antigravity uses it only with a model id that has no \
+effort in its name. \
 copilot.plan_model, copilot.exec_model, copilot.plan_effort and \
 copilot.exec_effort set Copilot's model and effort for each phase. \
 copilot.allow_builtin_mcp_servers_i_understand_the_risk=true gives Copilot back \

@@ -1,99 +1,6 @@
 use super::*;
 
 #[test]
-fn effort_translation_preserves_each_resolved_phase() {
-    assert_eq!(
-        effort_strings(ResolvedEffort {
-            plan: Some(Effort::High),
-            exec: Some(Effort::Low),
-        }),
-        (Some("high".into()), Some("low".into()))
-    );
-    assert_eq!(
-        effort_strings(ResolvedEffort {
-            plan: None,
-            exec: None,
-        }),
-        (None, None)
-    );
-}
-
-/// Every `build_agent` arm hands the adapter the effort it resolved for each
-/// phase — through `effort_strings`, into the adapter's own setters (Copilot
-/// falls back to its persisted `copilot.*_effort`; `OpenCode`'s dialect rides
-/// `with_variant`). Read from production text with whitespace removed, one
-/// arm at a time, whatever the order of the arms.
-// pin: each build_agent arm passes both efforts to its adapter —
-// the adapters do not show their effort, so only the text shows it.
-#[test]
-fn every_arm_passes_each_translated_effort_to_the_adapter() {
-    let code: String = include_str!("../wiring.rs").split_whitespace().collect();
-    let code = code.split("#[cfg(test)]mod").next().unwrap_or_default();
-    let arms = [
-        "Claude",
-        "Codex",
-        "Copilot",
-        "Cursor",
-        "Kimi",
-        "OpenCode",
-        "Antigravity",
-    ];
-    let arm = |name: &str| -> &str {
-        let head = format!("CliAgent::{name}=>");
-        let start = code.find(&head).unwrap_or_else(|| panic!("no {name} arm")) + head.len();
-        let rest = code.split_at(start).1;
-        let end = arms
-            .iter()
-            .filter_map(|other| rest.find(&format!("CliAgent::{other}=>")))
-            .chain(rest.find("fnresolve_plan_agent("))
-            .min()
-            .unwrap_or(rest.len());
-        rest.split_at(end).0
-    };
-    let setters: &[&str] = &[
-        ".with_plan_effort(plan_effort)",
-        ".with_exec_effort(exec_effort)",
-    ];
-    // (arm, what its body must pass on)
-    let rows: [(&str, &[&str]); 5] = [
-        (
-            "Claude",
-            &["ClaudeAgent::new(", "plan_effort,run_dir", "exec_effort,"],
-        ),
-        ("Codex", setters),
-        (
-            "Copilot",
-            &[
-                ".with_plan_effort(plan_effort.or_else(||copilot.plan_effort.clone()))",
-                ".with_exec_effort(exec_effort.or_else(||copilot.exec_effort.clone()))",
-            ],
-        ),
-        ("Kimi", setters),
-        (
-            "OpenCode",
-            &[
-                ".with_plan_effort(plan_effort)",
-                ".with_exec_effort(exec_effort)",
-                ".with_variant(",
-            ],
-        ),
-    ];
-    for (name, needles) in rows {
-        let body = arm(name);
-        assert!(
-            body.contains("effort_strings(effort)"),
-            "the {name} arm must translate the resolved effort: {body}"
-        );
-        for needle in needles {
-            assert!(
-                body.contains(needle),
-                "the {name} arm must pass {needle}: {body}"
-            );
-        }
-    }
-}
-
-#[test]
 fn operating_branch_derives_per_mode() {
     // `new` mode cuts a fresh `afk/run-<stamp>` regardless of the current branch.
     assert_eq!(
@@ -260,27 +167,32 @@ fn resolve_copilot_models_per_phase() {
         ),
     ];
     for (case, plan, exec, settings, want_plan, want_exec) in rows {
-        let resolved = resolve_copilot(plan.map(str::to_owned), exec.map(str::to_owned), settings);
+        let resolved = resolve_copilot(
+            plan.map(str::to_owned),
+            exec.map(str::to_owned),
+            no_effort(),
+            settings,
+        );
         assert_eq!(resolved.plan_model.as_deref(), want_plan, "{case}: plan");
         assert_eq!(resolved.exec_model.as_deref(), want_exec, "{case}: exec");
     }
 }
-/// `resolve_copilot` still populates effort from settings only; flags merge
-/// at `build_agent`. Model flags must not leak into the effort fields.
+/// Model flags must not leak into the effort fields.
 #[test]
-fn resolve_copilot_effort_comes_from_settings_only() {
+fn a_copilot_model_flag_is_not_an_effort() {
     let persisted = ralphy_agent_copilot::CopilotSettings {
         plan_effort: Some("high".into()),
         exec_effort: Some("low".into()),
         ..Default::default()
     };
-    let resolved = resolve_copilot(Some("p".into()), Some("e".into()), &persisted);
+    let resolved = resolve_copilot(Some("p".into()), Some("e".into()), no_effort(), &persisted);
     assert_eq!(resolved.plan_effort, Some("high".into()));
     assert_eq!(resolved.exec_effort, Some("low".into()));
 
     let bare = resolve_copilot(
         Some("p".into()),
         Some("e".into()),
+        no_effort(),
         &ralphy_agent_copilot::CopilotSettings::default(),
     );
     assert_eq!(bare.plan_effort, None, "a model flag is not an effort");
@@ -293,6 +205,7 @@ fn resolve_copilot_allow_builtin_mcps_comes_from_settings_only() {
     let bare = resolve_copilot(
         Some("p".into()),
         Some("e".into()),
+        no_effort(),
         &ralphy_agent_copilot::CopilotSettings::default(),
     );
     assert!(!bare.allow_builtin_mcps, "the hatch defaults off");
@@ -301,7 +214,7 @@ fn resolve_copilot_allow_builtin_mcps_comes_from_settings_only() {
         allow_builtin_mcp_servers_i_understand_the_risk: true,
         ..Default::default()
     };
-    assert!(resolve_copilot(None, None, &persisted).allow_builtin_mcps);
+    assert!(resolve_copilot(None, None, no_effort(), &persisted).allow_builtin_mcps);
 }
 /// ADR-0042 has NO persisted Cursor model keys: `--model` is mandatory on this
 /// vendor (D4), so there is no "unset" state to persist — the phase flags are
@@ -342,52 +255,6 @@ fn resolve_cursor_allow_indexing_comes_from_settings_only() {
     assert!(resolve_cursor(None, None, &persisted).allow_indexing);
 }
 
-/// `--agent <name>` must reach that vendor's REAL adapter, not fall through to
-/// another one: the composition root's match is the last place the wiring can
-/// go silently wrong (ADR-0042 D1). Every agent the CLI accepts, built from a
-/// parsed `run`.
-#[test]
-fn build_agent_builds_every_agent_the_cli_accepts() {
-    use clap::{Parser, ValueEnum};
-    use ralphy_agent_antigravity::AntigravitySettings;
-    use ralphy_agent_copilot::CopilotSettings;
-    use ralphy_agent_cursor::CursorSettings;
-    let claude = ResolvedClaude {
-        plan_model: String::new(),
-        default_exec_model: String::new(),
-        max_minutes_per_issue: 30,
-        remote_control: false,
-        run_without_guard_proof: false,
-    };
-    for agent in CliAgent::value_variants() {
-        let name = agent.cli_name();
-        let cli = crate::cli::Cli::try_parse_from(["ralphy", "run", "--agent", name])
-            .unwrap_or_else(|e| panic!("`--agent {name}` must parse: {e}"));
-        let crate::cli::Command::Run(args) = cli.command else {
-            panic!("expected the run subcommand");
-        };
-        assert_eq!(args.agent, *agent, "{name}");
-        let none = ResolvedEffort {
-            plan: None,
-            exec: None,
-        };
-        let built = build_agent(
-            *agent,
-            &args,
-            PathBuf::from("/run"),
-            None,
-            None,
-            &claude,
-            none,
-            &resolve_copilot(None, None, &CopilotSettings::default()),
-            &resolve_cursor(None, None, &CursorSettings::default()),
-            &resolve_antigravity(None, None, none, &AntigravitySettings::default()),
-            Some(0),
-        );
-        assert_eq!(built.name(), name, "--agent {name} built another adapter");
-    }
-}
-
 /// Both tokens leave the process environment, so no child inherits either.
 /// nextest runs each test in its own process, so the env change is isolated.
 #[test]
@@ -399,7 +266,12 @@ fn strip_secret_tokens_from_env_removes_both() {
     assert!(std::env::var(telegram::config::TOKEN_ENV).is_err());
 }
 
-fn run_args(extra: &[&str]) -> RunArgs {
+fn no_effort() -> RunEffort {
+    let claude = ralphy_agent_claude::ClaudeSettings::default();
+    RunEffort::from_run(&run_args(&[]), &claude).expect("no effort is set")
+}
+
+pub(super) fn run_args(extra: &[&str]) -> RunArgs {
     use clap::Parser;
     let words = ["ralphy", "run"].into_iter().chain(extra.iter().copied());
     let cli = crate::cli::Cli::try_parse_from(words).expect("the run arguments parse");

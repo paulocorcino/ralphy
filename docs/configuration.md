@@ -86,10 +86,24 @@ the file:
 
 ## Claude run defaults (`claude.*`)
 
-The model/effort/budget knobs are **Claude-only today** (a Codex/OpenCode
-equivalent is deferred — Codex has no persisted model/effort defaults yet, and
-OpenCode's model lives under `opencode.model` below). Each is `None` out of the
-box, leaving the hardcoded run default in place.
+The model keys are for Claude only (OpenCode's model lives under
+`opencode.model` below). `claude.max_minutes_per_issue` is the limit of every
+agent. The two effort keys are also the fallback for the other agents, as the
+next lines say. Each key is `None` out of the box, leaving the run default in
+place.
+
+The effort of each phase is resolved in this order, for every agent:
+
+1. `--plan-effort` or `--exec-effort`.
+2. The agent's own key: `copilot.plan_effort` and `copilot.exec_effort`, or
+   `antigravity.plan_effort` and `antigravity.exec_effort`. Claude and Codex
+   have no other key.
+3. `claude.plan_effort` or `claude.exec_effort`.
+4. The default of the agent.
+
+With `--plan-agent`, each agent resolves its own effort. Cursor, Kimi and
+OpenCode ignore the effort. Antigravity uses it only with a model id that has no
+effort in its name.
 
 | Key | Flag | Values | Default | Meaning |
 | --- | --- | --- | --- | --- |
@@ -133,8 +147,8 @@ OpenCode effort is set per-run with `--exec-variant` (not persisted).
 | --- | --- | --- | --- | --- |
 | `copilot.plan_model` | `--plan-model` | any model id Copilot offers | none | The persisted planning-phase model. When unset, `--model` is omitted (ADR-0041 D4). |
 | `copilot.exec_model` | `--exec-model` | any model id Copilot offers | none | The persisted execution-phase model. When unset, `--model` is omitted (ADR-0041 D4). |
-| `copilot.plan_effort` | `--plan-effort` | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` | none | The reasoning effort *requested* for the planning phase. When unset, `--effort` is omitted (ADR-0041 D5). |
-| `copilot.exec_effort` | `--exec-effort` | same | none | The reasoning effort *requested* for the execution phase. When unset, `--effort` is omitted (ADR-0041 D5). |
+| `copilot.plan_effort` | `--plan-effort` | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` | none | The reasoning effort *requested* for the planning phase. When unset, `claude.plan_effort` is used; with neither, `--effort` is omitted (ADR-0041 D5). |
+| `copilot.exec_effort` | `--exec-effort` | same | none | The reasoning effort *requested* for the execution phase. When unset, `claude.exec_effort` is used; with neither, `--effort` is omitted (ADR-0041 D5). |
 | `copilot.allow_builtin_mcp_servers_i_understand_the_risk` | none | `true`, `false` | `false` | **Danger.** The D7 escape hatch: drops `--disable-builtin-mcps` from the argv AND suppresses the connected-server failure. See below. |
 
 ```powershell
@@ -148,9 +162,9 @@ account's own current selection, the correct default rather than a degraded
 fallback (ADR-0041 D4).
 
 Effort resolution: `--plan-effort`/`--exec-effort` (neutral five-rung lexicon) >
-`copilot.plan_effort`/`copilot.exec_effort` (persisted; seven-rung extensions for
-`none`/`minimal`/`max`, ADR-0044 D6) > omit `--effort`. The adapter then clamps
-whatever arrives per model (ADR-0041 D5a).
+`copilot.plan_effort`/`copilot.exec_effort` (persisted; these also take `none`
+and `minimal`, ADR-0044 D6) > `claude.plan_effort`/`claude.exec_effort` > omit
+`--effort`. The adapter then clamps whatever arrives per model (ADR-0041 D5a).
 
 ### The builtin-MCP escape hatch
 
@@ -301,8 +315,8 @@ apply.
 | --- | --- |
 | `antigravity.plan_model` | Model of the plan phase. Unset: `agy` uses the default model of your plan. List the ids with `ralphy models --agent antigravity`. |
 | `antigravity.exec_model` | Model of the execute phase. Same rules. |
-| `antigravity.plan_effort` | Effort of the plan phase: a level such as `low`, `medium` or `high`. Sent only with a model id that has no effort suffix. |
-| `antigravity.exec_effort` | Effort of the execute phase. Same rules. |
+| `antigravity.plan_effort` | Effort of the plan phase: a level such as `low`, `medium` or `high`. Sent only with a model id that has no effort suffix. Unset: `claude.plan_effort` is used. |
+| `antigravity.exec_effort` | Effort of the execute phase. Same rules. Unset: `claude.exec_effort` is used. |
 | `antigravity.run_without_guard_proof_i_understand_the_risk` | **Danger.** An Antigravity session must prove that its hooks run before it gets the task; without the proof it is refused. `true` lets such a session go on. Local only: `ralphy config set` on this machine; the daemon refuses to set it. |
 | `antigravity.console_agent_workflow_i_understand_the_risk` | **Danger.** In an Antigravity console of the ADE, the guard stops the agent from switching branches, pushing and writing pull requests, as it does in a run. `true` lets the agent of a console do these three things; every other guard rule stays. A run never allows them. Applies to consoles opened after the change. Set it in the ADE Settings, per repo, or with `ralphy config set`. |
 
