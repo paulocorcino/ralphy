@@ -1,0 +1,93 @@
+/* ---------------------------------------------------------------------------
+   The optional password of the Security dialog: when it can be saved, and the
+   requests that set, change and remove it (ADR-0032 §4, amendment E).
+   --------------------------------------------------------------------------- */
+import type { AlpineMagics } from "./wb-alpine.ts";
+import { apiFetch } from "./wb-api.ts";
+
+/** The members of the dialog that the password reads and calls. */
+export type PasswordDialog = {
+  $store: AlpineMagics["$store"];
+  securityForm: {
+    passwordDraft: string;
+    passwordConfirm: string;
+    passwordCurrent: string;
+    stepUpError: string;
+  };
+  noteStepUpRefusal(r: Response): void;
+  closePassword(): void;
+};
+
+// The `/api/security/password` body: the new password (empty = remove) and,
+// once one is enrolled, the current one, which the daemon demands before it
+// changes or removes the factor. `password` is ALWAYS present: an absent field
+// is a 400, never a clear.
+export function passwordBody(dialog: PasswordDialog, pw: string) {
+  const p = new URLSearchParams({ password: pw });
+  if (dialog.$store.connection.security.passwordSet) {
+    p.set("current", dialog.securityForm.passwordCurrent);
+  }
+  return p.toString();
+}
+
+// A matching confirmation is required before the value ever leaves the field.
+export function canSavePassword(dialog: PasswordDialog) {
+  const form = dialog.securityForm;
+  const needsCurrent = dialog.$store.connection.security.passwordSet && form.passwordCurrent === "";
+  const confirmed = form.passwordDraft === form.passwordConfirm;
+  return form.passwordDraft.trim() !== "" && confirmed && !needsCurrent;
+}
+
+export async function savePassword(dialog: PasswordDialog) {
+  if (!canSavePassword(dialog)) return;
+  const pw = dialog.securityForm.passwordDraft.trim();
+  dialog.securityForm.stepUpError = "";
+  try {
+    const r = await apiFetch("POST /api/security/password", {
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: passwordBody(dialog, pw),
+    });
+    if (!r.ok) {
+      notePasswordRefusal(dialog, r);
+      return;
+    }
+    const { password_set: passwordSet } = await r.json();
+    dialog.$store.connection.securityChanged({ passwordSet });
+  } catch {
+    return;
+  } finally {
+    dialog.securityForm.passwordCurrent = "";
+  }
+  dialog.closePassword();
+}
+
+export async function removePassword(dialog: PasswordDialog) {
+  const form = dialog.securityForm;
+  if (dialog.$store.connection.security.passwordSet && !form.passwordCurrent) return;
+  form.stepUpError = "";
+  try {
+    const r = await fetch("/api/security/password", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: passwordBody(dialog, ""),
+    });
+    if (!r.ok) {
+      notePasswordRefusal(dialog, r);
+      return;
+    }
+  } catch {
+    return;
+  } finally {
+    form.passwordCurrent = "";
+  }
+  dialog.$store.connection.securityChanged({ passwordSet: false });
+  dialog.closePassword();
+}
+
+export function notePasswordRefusal(dialog: PasswordDialog, r: Response) {
+  if (r.status === 401) {
+    dialog.securityForm.stepUpError = "Current password rejected.";
+  } else {
+    dialog.noteStepUpRefusal(r);
+  }
+}

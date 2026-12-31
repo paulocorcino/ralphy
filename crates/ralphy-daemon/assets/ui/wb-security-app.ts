@@ -1,0 +1,137 @@
+/* ---------------------------------------------------------------------------
+   The authenticator app of the Security dialog: the setup of a new app and its
+   confirm code, the removal, and the words for a refused code (ADR-0032 §C,
+   amendment E).
+   --------------------------------------------------------------------------- */
+import type { AlpineMagics } from "./wb-alpine.ts";
+import { apiFetch } from "./wb-api.ts";
+import { wbQr } from "./wb-qr.ts";
+
+/** The fields of the dialog's form that hold a setup in progress. */
+export type AppSetup = {
+  secret: string;
+  otpauthUri: string;
+  qrHtml: string;
+  pendingEnroll: boolean;
+  confirmCode: string;
+  totpError: string;
+};
+
+/** The members of the dialog that the authenticator app reads and calls. */
+export type AppDialog = {
+  $store: AlpineMagics["$store"];
+  securityForm: AppSetup & { requireLoginError: string };
+  askFreshCode(label: string): Promise<string | null>;
+  stepUpBody(fields: Record<string, string>, code: string): string;
+  noteStepUpRefusal(r: Response): void;
+  toggleRequireLogin(): Promise<void>;
+};
+
+/** Drop the setup in progress, its one-time secret included. */
+export function forgetSetup(form: AppSetup) {
+  form.pendingEnroll = false;
+  form.secret = "";
+  form.otpauthUri = "";
+  form.qrHtml = "";
+  form.confirmCode = "";
+  form.totpError = "";
+}
+
+// The words for a step-up refusal. `Retry-After` is the throttle (amendment
+// §D), the same brake the login has.
+export function stepUpRefusal(r: Response): string {
+  if (r.status === 429) {
+    const wait = (r.headers.get("Retry-After") ?? "") || "a few";
+    return `Too many attempts — wait ${wait} s and try again.`;
+  }
+  if (r.status === 401) {
+    return "Code rejected. Enter the current code from your authenticator app.";
+  }
+  // A daemon with a public name keeps its login (ADR-0032 amendment of 2026-12-26, V2).
+  if (r.status === 409) return "Ralphy has a public name, so the login stays on.";
+  return `The daemon refused (${r.status}).`;
+}
+
+/** Start the setup: a PENDING seed (mint-once), not armed until `confirmApp`
+ * proves possession. */
+export async function enrollApp(dialog: AppDialog) {
+  const form = dialog.securityForm;
+  form.requireLoginError = "";
+  try {
+    const r = await apiFetch("POST /api/security/totp/enroll");
+    if (!r.ok) {
+      form.requireLoginError = `The daemon refused (${r.status}).`;
+      return;
+    }
+    const { uri } = await r.json();
+    form.pendingEnroll = true;
+    form.totpError = "";
+    form.confirmCode = "";
+    form.otpauthUri = uri;
+    form.secret = (uri.split("secret=")[1] ?? "").split("&")[0] ?? "";
+    form.qrHtml = wbQr(uri);
+  } catch {
+    form.requireLoginError = "Cannot reach the daemon. Try again.";
+  }
+}
+
+/** Verify the code against the pending seed and arm it (ADR-0032 §C). */
+export async function confirmApp(dialog: AppDialog) {
+  const form = dialog.securityForm;
+  const code = form.confirmCode.trim();
+  if (code.length !== 6) return;
+  try {
+    const r = await apiFetch("POST /api/security/totp/confirm", {
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: "code=" + encodeURIComponent(code),
+    });
+    const ok = r.ok && (await r.json()).confirmed;
+    if (ok) {
+      dialog.$store.connection.securityChanged({ totpEnrolled: true });
+      forgetSetup(form);
+      // The person asked for the login: the app was only the way to it.
+      if (!dialog.$store.connection.security.requireLogin) await dialog.toggleRequireLogin();
+    } else {
+      form.totpError = "Wrong code. Enter the current code from your authenticator app.";
+    }
+  } catch {
+    form.totpError = "Cannot reach the daemon. Try again.";
+  }
+}
+
+/** Leave the setup: drop the pending seed on the daemon too. A pending seed
+ * never gated anything, so the route asks for no code. */
+export async function cancelAppSetup(dialog: AppDialog) {
+  try {
+    await fetch("/api/security/totp/revoke", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: "",
+    });
+  } catch {}
+  forgetSetup(dialog.securityForm);
+}
+
+/** Remove the app: the daemon deletes the live AND pending seeds. With a live
+ * seed armed it costs a fresh code (step-up). */
+export async function removeApp(dialog: AppDialog) {
+  const code = await dialog.askFreshCode("revoke two-factor");
+  if (code === null) return;
+  try {
+    const r = await fetch("/api/security/totp/revoke", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: dialog.stepUpBody({}, code),
+    });
+    if (!r.ok) {
+      dialog.noteStepUpRefusal(r);
+      return;
+    }
+  } catch {
+    return;
+  }
+  forgetSetup(dialog.securityForm);
+  // The daemon turned the required login off with the seed.
+  dialog.$store.connection.securityChanged({ totpEnrolled: false, requireLogin: false });
+  await dialog.$store.connection.probeSession();
+}

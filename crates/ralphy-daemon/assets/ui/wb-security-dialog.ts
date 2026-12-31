@@ -14,7 +14,14 @@
    --------------------------------------------------------------------------- */
 import { component } from "./wb-alpine.ts";
 import { apiFetch } from "./wb-api.ts";
-import { wbQr } from "./wb-qr.ts";
+import {
+  cancelAppSetup,
+  confirmApp,
+  enrollApp,
+  forgetSetup,
+  removeApp,
+  stepUpRefusal,
+} from "./wb-security-app.ts";
 import {
   afterRequireLogin,
   loginForced,
@@ -23,6 +30,13 @@ import {
   loginShown,
   postRequireLogin,
 } from "./wb-security-login.ts";
+import {
+  canSavePassword,
+  notePasswordRefusal,
+  passwordBody,
+  removePassword,
+  savePassword,
+} from "./wb-security-password.ts";
 
 /** The change of a toggle: the checkbox, which the handler puts back in sync. */
 type CheckboxChange = { target: HTMLInputElement | null };
@@ -95,14 +109,9 @@ export function securityDialog() {
     },
     closeSecurity() {
       this.securityOpen = false;
-      // Drop the one-time secret when leaving.
-      this.securityForm.secret = "";
-      this.securityForm.otpauthUri = "";
-      this.securityForm.qrHtml = "";
-      // The pending seed survives server-side (mint-once).
-      this.securityForm.pendingEnroll = false;
-      this.securityForm.confirmCode = "";
-      this.securityForm.totpError = "";
+      // Drop the one-time secret when leaving. The pending seed survives
+      // server-side (mint-once).
+      forgetSetup(this.securityForm);
       this.closePassword();
       this.securityForm.stepUpError = "";
       this.securityForm.requireLoginError = "";
@@ -155,125 +164,26 @@ export function securityDialog() {
       this.securityForm.stepUpError = stepUpRefusal(r);
     },
 
-    async enrollTotp() {
-      // A PENDING seed (mint-once); NOT armed until `confirmTotp()` proves
-      // possession.
-      this.securityForm.requireLoginError = "";
-      try {
-        const r = await apiFetch("POST /api/security/totp/enroll");
-        if (!r.ok) {
-          this.securityForm.requireLoginError = `The daemon refused (${r.status}).`;
-          return;
-        }
-        const { uri } = await r.json();
-        this.securityForm.pendingEnroll = true;
-        this.securityForm.totpError = "";
-        this.securityForm.confirmCode = "";
-        this.securityForm.otpauthUri = uri;
-        this.securityForm.secret = (uri.split("secret=")[1] ?? "").split("&")[0] ?? "";
-        this.securityForm.qrHtml = wbQr(uri);
-      } catch {
-        this.securityForm.requireLoginError = "Cannot reach the daemon. Try again.";
-      }
+    // The authenticator app (wb-security-app.ts).
+    enrollTotp() {
+      return enrollApp(this);
+    },
+    confirmTotp() {
+      return confirmApp(this);
+    },
+    cancelEnroll() {
+      return cancelAppSetup(this);
+    },
+    revokeTotp() {
+      return removeApp(this);
     },
 
-    async confirmTotp() {
-      // Verifies against the pending seed and arms it (ADR-0032 §C).
-      const code = this.securityForm.confirmCode.trim();
-      if (code.length !== 6) return;
-      try {
-        const r = await apiFetch("POST /api/security/totp/confirm", {
-          headers: { "Content-Type": "application/x-www-form-urlencoded" },
-          body: "code=" + encodeURIComponent(code),
-        });
-        const ok = r.ok && (await r.json()).confirmed;
-        if (ok) {
-          this.$store.connection.securityChanged({ totpEnrolled: true });
-          this.securityForm.pendingEnroll = false;
-          this.securityForm.secret = "";
-          this.securityForm.otpauthUri = "";
-          this.securityForm.qrHtml = "";
-          this.securityForm.confirmCode = "";
-          this.securityForm.totpError = "";
-          // The person asked for the login: the app was only the way to it.
-          if (!this.$store.connection.security.requireLogin) await this.toggleRequireLogin();
-        } else {
-          this.securityForm.totpError =
-            "Wrong code. Enter the current code from your authenticator app.";
-        }
-      } catch {
-        this.securityForm.totpError = "Cannot reach the daemon. Try again.";
-      }
-    },
-
-    async cancelEnroll() {
-      // Abandon an in-flight enrolment: drop the pending seed server-side too.
-      // A pending seed never gated anything, so no code is asked (the route
-      // only demands one for a LIVE seed).
-      try {
-        await fetch("/api/security/totp/revoke", {
-          method: "POST",
-          headers: { "Content-Type": "application/x-www-form-urlencoded" },
-          body: "",
-        });
-      } catch {}
-      this.securityForm.pendingEnroll = false;
-      this.securityForm.secret = "";
-      this.securityForm.otpauthUri = "";
-      this.securityForm.qrHtml = "";
-      this.securityForm.confirmCode = "";
-      this.securityForm.totpError = "";
-    },
-
-    async revokeTotp() {
-      // POST /api/security/totp/revoke deletes the live AND pending seeds. With
-      // a live seed armed it costs a fresh code (step-up): on a gated loopback
-      // bind this is the whole gate going away.
-      const code = await this.askFreshCode("revoke two-factor");
-      if (code === null) return;
-      try {
-        const r = await fetch("/api/security/totp/revoke", {
-          method: "POST",
-          headers: { "Content-Type": "application/x-www-form-urlencoded" },
-          body: this.stepUpBody({}, code),
-        });
-        if (!r.ok) {
-          this.noteStepUpRefusal(r);
-          return;
-        }
-      } catch {
-        return;
-      }
-      this.$store.connection.securityChanged({ totpEnrolled: false });
-      this.securityForm.pendingEnroll = false;
-      this.securityForm.secret = "";
-      this.securityForm.otpauthUri = "";
-      this.securityForm.qrHtml = "";
-      this.securityForm.confirmCode = "";
-      this.securityForm.totpError = "";
-      // The daemon turned the required login off with the seed.
-      this.$store.connection.securityChanged({ requireLogin: false });
-      await this.$store.connection.probeSession();
-    },
-
-    // The `/api/security/password` body: the new password (empty = remove)
-    // and, once one is enrolled, the current one — the step-up the daemon
-    // demands before it changes or removes the factor. `password` is ALWAYS
-    // present: an absent field is a 400, never a clear.
+    // The password (wb-security-password.ts).
     passwordBody(pw: string) {
-      const p = new URLSearchParams({ password: pw });
-      if (this.$store.connection.security.passwordSet) {
-        p.set("current", this.securityForm.passwordCurrent);
-      }
-      return p.toString();
+      return passwordBody(this, pw);
     },
-    // A matching confirmation is required before the value ever leaves the field.
     canSavePassword() {
-      const form = this.securityForm;
-      const passwordSet = this.$store.connection.security.passwordSet;
-      const needsCurrent = passwordSet && form.passwordCurrent === "";
-      const confirmed = form.passwordDraft === form.passwordConfirm;
-      return form.passwordDraft.trim() !== "" && confirmed && !needsCurrent;
+      return canSavePassword(this);
     },
     passwordActionText() {
       return this.$store.connection.security.passwordSet ? "Change" : "Add password";
@@ -287,54 +197,14 @@ export function securityDialog() {
       this.securityForm.passwordDraft = "";
       this.securityForm.passwordConfirm = "";
     },
-    async savePassword() {
-      if (!this.canSavePassword()) return;
-      const pw = this.securityForm.passwordDraft.trim();
-      this.securityForm.stepUpError = "";
-      try {
-        const r = await apiFetch("POST /api/security/password", {
-          headers: { "Content-Type": "application/x-www-form-urlencoded" },
-          body: this.passwordBody(pw),
-        });
-        if (!r.ok) {
-          this.notePasswordRefusal(r);
-          return;
-        }
-        this.$store.connection.securityChanged({ passwordSet: (await r.json()).password_set });
-      } catch {
-        return;
-      } finally {
-        this.securityForm.passwordCurrent = "";
-      }
-      this.closePassword();
+    savePassword() {
+      return savePassword(this);
     },
-    async clearPassword() {
-      if (this.$store.connection.security.passwordSet && !this.securityForm.passwordCurrent) return;
-      this.securityForm.stepUpError = "";
-      try {
-        const r = await fetch("/api/security/password", {
-          method: "POST",
-          headers: { "Content-Type": "application/x-www-form-urlencoded" },
-          body: this.passwordBody(""),
-        });
-        if (!r.ok) {
-          this.notePasswordRefusal(r);
-          return;
-        }
-      } catch {
-        return;
-      } finally {
-        this.securityForm.passwordCurrent = "";
-      }
-      this.$store.connection.securityChanged({ passwordSet: false });
-      this.closePassword();
+    clearPassword() {
+      return removePassword(this);
     },
     notePasswordRefusal(r: Response) {
-      if (r.status === 401) {
-        this.securityForm.stepUpError = "Current password rejected.";
-      } else {
-        this.noteStepUpRefusal(r);
-      }
+      notePasswordRefusal(this, r);
     },
     async remintToken() {
       // Rotates the token AND bumps the session epoch (ADR-0032 amendment §B):
@@ -475,21 +345,6 @@ const LOOSENINGS: Record<Loosening, { route: string; act: string; error: LoosenE
     error: "webContentError",
   },
 };
-
-// The words for a step-up refusal. `Retry-After` is the throttle (amendment
-// §D), the same brake the login has.
-function stepUpRefusal(r: Response): string {
-  if (r.status === 429) {
-    const wait = (r.headers.get("Retry-After") ?? "") || "a few";
-    return `Too many attempts — wait ${wait} s and try again.`;
-  }
-  if (r.status === 401) {
-    return "Code rejected. Enter the current code from your authenticator app.";
-  }
-  // A daemon with a public name keeps its login (ADR-0032 amendment of 2026-12-26, V2).
-  if (r.status === 409) return "Ralphy has a public name, so the login stays on.";
-  return `The daemon refused (${r.status}).`;
-}
 
 // `openFlag` is the path of the open flag that the dialog gives to `scrim()`.
 // Code outside the component asks the modal stack with it (`modalOpen`), and
