@@ -55,3 +55,18 @@ test("the button of the summary shows every disk, then the fullest again", () =>
   runIn(scope, click);
   assert.deepEqual(mounts(), ["C:", "E:", "G:"]);
 });
+
+const rows = (...volumes) =>
+  summaryRows(ENTRY, frameOf(volumes), false)
+    .filter((r) => r.key.startsWith("disk"))
+    .map((r) => [r.label, r.title]);
+
+test("the disks of a Mac have a short name, and their path in the title", () => {
+  const data = disk("/System/Volumes/Data", 21);
+  assert.deepEqual(rows(data), [["Disk", "/System/Volumes/Data"]]);
+  assert.deepEqual(rows(data, disk("/Volumes/Backup", 5)), [
+    ["Startup disk", "/System/Volumes/Data"],
+    ["Disk Backup", "/Volumes/Backup"],
+  ]);
+  assert.deepEqual(rows(disk("/", 40)), [["Disk /", "/"]]);
+});
