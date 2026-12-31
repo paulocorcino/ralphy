@@ -14,7 +14,7 @@ import * as WBConsoleSession from "./wb-console-session.ts";
 import { WBWindowState } from "./wb-window-state.ts";
 import { WBFleet } from "./wb-fleet.ts";
 import { wireSleep } from "./wb-console-sleep.ts";
-import { closeOnDaemon } from "./wb-console-close.ts";
+import { endSession } from "./wb-console-close.ts";
 import { createEphemeral, isEphemeral } from "./wb-console-ephemeral.ts";
 import { restsAtEnd } from "./wb-console-ended.ts";
 import { DESK_MAX } from "./wb-desk-folds.ts";
@@ -129,7 +129,7 @@ export function createSpawn(deps: SpawnDeps) {
 
     const peerDaemon = () => {
       if (sessionIdOf(win) == null && asked.id == null) return WBFleet.refDaemon(repo);
-      return win._term?.daemonId ?? win._deskDaemonId ?? "";
+      return WBWindowState.daemonOf(win) ?? "";
     };
     const peerStrip = {
       document,
@@ -335,9 +335,7 @@ export function createSpawn(deps: SpawnDeps) {
       // closes only its own window: `/api/sessions/close` tree-kills the child
       // another operator is driving.
       if (id != null && !watching) {
-        win._ending = true;
-        if (await closeOnDaemon(win, id)) finish();
-        else win._ending = false;
+        if (await endSession(win, id, toast)) finish();
       } else {
         finish();
       }

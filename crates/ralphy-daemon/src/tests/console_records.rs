@@ -354,7 +354,7 @@ fn workbench_session_assets_preserve_composite_repo_identity() {
     );
     assert!(
         include_str!("../../assets/ui/wb-console-spawn.ts")
-            .contains("if (await closeOnDaemon(win, id)) finish();"),
+            .contains("if (await endSession(win, id, toast)) finish();"),
         "the console's × must close its session on its daemon"
     );
     for pin in [

@@ -15,6 +15,7 @@ import { isEphemeral } from "./wb-console-ephemeral.ts";
 import { createCheckoutSwitcher } from "./wb-console-checkout.ts";
 import { agentStateTitle, newLabel } from "./wb-console-session.ts";
 import { paintTabShadow } from "./wb-console-place.ts";
+import type { Toast } from "./wb-console-close.ts";
 import type { ConsoleWin, DeskRecord, DeskWindowFields, Presentation } from "./wb-types.d.ts";
 
 // What the console's confirmation dialog takes.
@@ -47,6 +48,8 @@ export type TitleDeps = {
   lastSessions: () => HostedSession[];
   // The console's own confirmation dialog.
   askConfirm: (opts: ConfirmOptions) => Promise<unknown>;
+  // Says that a console could not be ended.
+  toast: Toast;
   // A repo ref's project name, and its tooltip text.
   projectNameOf: (ref: string | null | undefined) => string;
   projectTitleOf: (ref: string | null | undefined) => string;
@@ -64,6 +67,7 @@ export function createTitle(deps: TitleDeps) {
     desk,
     lastSessions,
     askConfirm,
+    toast,
     projectNameOf,
     projectTitleOf,
     setWin,
@@ -126,7 +130,7 @@ export function createTitle(deps: TitleDeps) {
     closeCheckoutMenu,
     checkoutMenu,
     openCheckoutMenu,
-    endLiveThen,
+    endLive,
   } = createCheckoutSwitcher({
     window,
     document,
@@ -135,6 +139,7 @@ export function createTitle(deps: TitleDeps) {
     lastSessions,
     agentStateTitle,
     askConfirm,
+    toast,
     setWin,
     renderTitle,
   });
@@ -354,7 +359,7 @@ export function createTitle(deps: TitleDeps) {
       danger: !ended,
     });
     if (ok !== true) return;
-    endLiveThen(win, () => win._relaunchIn?.(undefined, true));
+    if (await endLive(win)) win._relaunchIn(undefined, true);
   }
 
   return {
