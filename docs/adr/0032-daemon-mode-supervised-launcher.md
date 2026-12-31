@@ -1155,7 +1155,8 @@ restart can separate the two. While a name is stored, the routes that turn the
 login off or remove the authenticator answer 409, before they take a code.
 Replacing the authenticator stays possible. Until the first-run setup arms the
 login, the setup gate holds (ADR-0102 D6): the domain serves only the page
-that asks for the setup code. Removing the name leaves the login on, because
+that asks for the setup code, except to a request with the access token
+(ADR-0102 D6, amendment of 2026-12-31). Removing the name leaves the login on, because
 the proxy may still forward.
 
 **V3. `daemon install` changes nothing that would lock the operator out.** It
@@ -1199,8 +1200,9 @@ a network bind, which S3 gives a shared host, did not start.
   start creates an identity, so the setup counts as done, and V3 then refuses
   the public name. A script does not run it: the first start takes the name
   from the host name (ADR-0102 D1).
-- While the setup gate holds, a peer is refused too. To use both ways on one
-  server, the operator finishes the setup, then runs `ralphy host add`.
+- While the setup gate holds, a peer works: it has the access token.
+  *Amended 2026-12-31 (ADR-0102 D6):* before, the gate refused a peer too, and
+  the operator finished the setup before `ralphy host add`.
 
 **Considered options.**
 

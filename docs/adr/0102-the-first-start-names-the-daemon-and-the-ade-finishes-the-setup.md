@@ -104,6 +104,18 @@ opens the setup. The bar stays for that case.
 with the access token. An update knows by that answer that the new daemon works
 (ADR-0056 §13), also on a host whose setup did not end.
 
+*Amended 2026-12-31:* the setup gate serves every request that has the access
+token, except the setup routes (`/api/setup` and below) and the requests that
+change the login (`/api/security/`, all but `GET`). With no authenticator set,
+those changes ask for no fresh code, so the token could turn the login off.
+`ralphy host add`
+reads that token over SSH, from a file that only the operator's account can
+read, so a peer has already proved who it is. Before this, a host with two
+person accounts refused the daemon that added it until somebody set an
+authenticator there. The setup is for a person who opens this daemon in a
+browser: without the token, the gate stays as it was. The token opens nothing
+more than it opens after the setup.
+
 **D7. The setup has four steps.** A step indicator, Back, Skip and Continue
 are on every step.
 
@@ -204,8 +216,7 @@ every other change of state (ADR-0074).
   never contains the code, and that no route reads it from a query string.
 - D5: not checked by code yet: the build adds a test that a setup route
   refuses a request with no setup cookie, on every bind policy.
-- D6: not checked by code: the shared-host gate is checked with the build of
-  ADR-0032 S4.
+- D6: `crates/ralphy-daemon/tests/setup_gate.rs`.
 - D7, D8, D10: not checked by code: UI behavior, checked in the browser
   (docs/TESTING.md).
 - D9: not checked by code yet: the build adds a test that a rename changes

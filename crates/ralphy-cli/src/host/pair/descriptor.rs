@@ -7,13 +7,14 @@ use std::path::Path;
 use anyhow::{bail, Result};
 use ralphy_daemon::peer::{self, DaemonDescription, PeerDescriptor, TunnelSpec};
 
+use super::super::probe::SetupPending;
 use super::super::report::Report;
 use super::super::ssh::HostShell;
 use super::Session;
 
 /// The `daemon_id` that answers through a tunnel opened with this spec and the
 /// host's access token, or why nothing answered.
-pub(crate) type Probe<'a> = &'a dyn Fn(&TunnelSpec, Option<&str>) -> Result<String, String>;
+pub(crate) type Probe<'a> = &'a dyn Fn(&TunnelSpec, Option<&str>) -> Result<String>;
 
 /// `descriptor` with the `name` the daemon dials as `<name>.local` when the
 /// saved address does not answer. An empty name is stored too: it says the
@@ -37,6 +38,11 @@ pub(super) fn tunnel_descriptor(
     let Err(why) = reached_through_socket(&descriptor, d, probe) else {
         return Ok(descriptor);
     };
+    // The daemon did answer, so its port would refuse too.
+    if why.is::<SetupPending>() {
+        return Err(why);
+    }
+    let why = format!("{why:#}");
     let by_port = DaemonDescription {
         socket: None,
         ..d.clone()
@@ -75,7 +81,7 @@ fn reached_through_socket(
     descriptor: &PeerDescriptor,
     d: &DaemonDescription,
     probe: Probe<'_>,
-) -> Result<(), String> {
+) -> Result<()> {
     let Some(tunnel) = descriptor
         .tunnel
         .as_ref()
@@ -85,7 +91,7 @@ fn reached_through_socket(
     };
     match probe(tunnel, d.token.as_deref()) {
         Ok(id) if Some(id.as_str()) == d.daemon_id.as_deref() => Ok(()),
-        Ok(id) => Err(format!("another daemon answered: {id}")),
+        Ok(id) => bail!("another daemon answered: {id}"),
         Err(why) => Err(why),
     }
 }
@@ -111,7 +117,7 @@ fn port_fallback(
         ),
         Err(why) => bail!(
             "the host does not forward a connection to the daemon's socket ({socket_why}), \
-             and its port {} does not reach this account's daemon ({why}): ask the host's \
+             and its port {} does not reach this account's daemon ({why:#}): ask the host's \
              administrator to set `AllowStreamLocalForwarding yes` for sshd",
             d.port
         ),

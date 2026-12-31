@@ -114,6 +114,8 @@ pub enum DaemonFailure {
     ContainersOff,
     /// A host verb came with a bearer: only the ADE may change a host.
     HostsOperatorOnly,
+    /// The key file of a host verb is not a full path on the daemon's computer.
+    HostKeyFileNotFullPath,
     /// `host.update` names no host that this computer reaches over SSH.
     HostUpdateBadTarget,
     /// An update job is active, and there is one at a time.
@@ -231,6 +233,7 @@ impl FailureSet for DaemonFailure {
             Self::ContainersOperatorOnly,
             Self::ContainersOff,
             Self::HostsOperatorOnly,
+            Self::HostKeyFileNotFullPath,
             Self::HostUpdateBadTarget,
             Self::HostUpdateRuns,
             Self::HostUpdateNotOpen,
@@ -316,6 +319,7 @@ impl FailureSet for DaemonFailure {
             Self::ContainersOperatorOnly => "containers-operator-only",
             Self::ContainersOff => "containers-off",
             Self::HostsOperatorOnly => "hosts-operator-only",
+            Self::HostKeyFileNotFullPath => "host-key-file-not-full-path",
             Self::HostUpdateBadTarget => "host-update-bad-target",
             Self::HostUpdateRuns => "host-update-runs",
             Self::HostUpdateNotOpen => "host-update-not-open",
@@ -354,6 +358,7 @@ impl FailureSet for DaemonFailure {
             Self::VaultStepFailed => &["step"],
             Self::ContainersEngineRefused => &["status"],
             Self::ContainersNoProgram => &["program"],
+            Self::HostKeyFileNotFullPath => &["example"],
             Self::VaultBadVariable | Self::VaultKindNeedsValue => &["field"],
             Self::VaultSameVariable => &["first", "second"],
             Self::VaultPeerOlder | Self::ContainersResultUnknown => &["env"],

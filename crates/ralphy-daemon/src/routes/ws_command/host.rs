@@ -42,9 +42,22 @@ fn check(cmd: &Command, verb: Verb, secret_ok: bool) -> Result<Checked, serde_js
         Ok(argv) => Ok((password, argv)),
         Err(e) => {
             tracing::warn!(error = %e, "refused a host command with invalid params");
-            Err(serde_json::json!({ "status": "error", "message": "invalid host options" }))
+            Err(params_refusal(&e))
         }
     }
+}
+
+/// The error reply for params that `host_argv` refused.
+fn params_refusal(error: &dispatch::ArgvError) -> serde_json::Value {
+    if *error != dispatch::ArgvError::BadParam("identity") {
+        return serde_json::json!({ "status": "error", "message": "invalid host options" });
+    }
+    let example = if cfg!(windows) {
+        r"C:\Users\you\.ssh\id_ed25519"
+    } else {
+        "/home/you/.ssh/id_ed25519"
+    };
+    failure_reply(&DaemonFailure::HostKeyFileNotFullPath.failure(&[("example", example)]))
 }
 
 /// The refusal a host verb gets before it runs, or `None` when it passes.

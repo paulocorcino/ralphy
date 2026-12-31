@@ -409,7 +409,7 @@ export function hostsDialog() {
           }
         } else if (st.status === "error") {
           this.addHostFailed(
-            WBFail.failed(st, "Could not reach the host: the daemon did not start the command."),
+            WBFail.failed(st, "Could not start the command: the daemon did not answer."),
           );
           this.addHostStep({ type: "busy", value: false });
         }

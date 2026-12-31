@@ -120,6 +120,7 @@ async fn host_verbs_run_locally_with_no_repo() {
 
     a_check_runs_with_no_repo(port).await;
     an_option_destination_is_refused(port).await;
+    a_key_file_with_no_full_path_is_named(port).await;
     a_mutate_is_ok_and_a_text_query_is_an_error(port).await;
     a_password_goes_to_stdin_only(port).await;
 
@@ -190,6 +191,21 @@ async fn an_option_destination_is_refused(port: u16) {
         frames,
         [serde_json::json!({"status": "error", "message": "invalid host options"})]
     );
+}
+
+/// (b1) A key file with no full path spawns nothing, and the reply names the field.
+async fn a_key_file_with_no_full_path_is_named(port: u16) {
+    let frames = replies(
+        port,
+        "host.check",
+        serde_json::json!({"destination": "svrapp", "identity": "~/.ssh/id_ed25519"}),
+    )
+    .await;
+    let codes: Vec<_> = frames
+        .iter()
+        .map(|f| f.pointer("/failure/code")?.as_str())
+        .collect();
+    assert_eq!(codes, [Some("host-key-file-not-full-path")], "{frames:?}");
 }
 
 /// (b2) The reply of a Mutate and of a Query with no JSON line.
