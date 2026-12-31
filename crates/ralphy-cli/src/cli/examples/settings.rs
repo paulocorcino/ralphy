@@ -14,6 +14,10 @@ pub(super) const EXAMPLES: &[CommandExamples] = &[
                 "Set the command that checks the work on an issue when its plan has no checks",
                 "ralphy config set verify.command \"cargo test\"",
             ),
+            (
+                "Copy the ignored files .env and .vscode into each new worktree",
+                "ralphy config set worktree.copy \".env,.vscode/\"",
+            ),
         ],
     ),
     (

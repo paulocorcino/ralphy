@@ -326,6 +326,7 @@ fn every_registry_key_is_handled_by_all_subcommands() {
             "claude.console_context_limit" => "250000",
             "claude.console_subagent_model" => "sonnet",
             "runs.keep" => "50",
+            "verify.timeout_minutes" | "idle_minutes" => "30",
             "files.upload_max_mb" => "25",
             "events.url" => "https://sink.example/hook",
             // Validated against effort vocabularies, so `x` is refused.

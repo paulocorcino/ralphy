@@ -99,10 +99,14 @@ const SUPPORTED_KEYS: &[&str] = &[
     "queue.trust_all_comments",
     "verify.command",
     "verify.require_verify_gate",
+    "verify.timeout_minutes",
+    "idle_minutes",
     "files.encoding",
     "files.upload_max_mb",
     "runs.keep",
     "worktree.allow_outside",
+    "worktree.copy",
+    "worktree.share",
     "events.url",
     "events.token",
     "claude.plan_model",
@@ -144,10 +148,17 @@ save events.url first, and save the token again after you change the server. \
 verify.command is the command that checks an issue's work when the plan has no \
 checks. verify.require_verify_gate=true leaves an unchecked issue open for a \
 person instead of closing it. \
+verify.timeout_minutes is how many minutes the check may take (default 90). \
+idle_minutes is how many minutes an agent may show no progress before a run stops \
+it (default 20, or 45 for Claude in a terminal session; 0 turns this off). \
 queue.trust_all_comments=true lets a run read every issue comment; by default \
 it reads only comments from owners, members and collaborators. \
 runs.keep is how many run folders a repo keeps (default 50; 0 keeps every folder). \
 worktree.allow_outside=true lets a worktree outside the repo folder be made and removed. \
+worktree.copy lists the files and folders that Ralphy copies into each new worktree, \
+and worktree.share the folders that it links there, such as node_modules. Git must \
+ignore them. Separate the names with commas; for a name that has a comma, edit \
+.ralphy/settings.json. \
 files.encoding is the encoding the ADE uses for a file that is not UTF-8 \
 or UTF-16, for example windows-1252 (the default) or shift_jis. \
 files.upload_max_mb is the largest file the ADE may upload, in MB \

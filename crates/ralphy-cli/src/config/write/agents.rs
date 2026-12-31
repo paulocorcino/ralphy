@@ -74,8 +74,7 @@ fn parse_subagent_model(key: &str, value: &str) -> Result<String> {
     Ok(value.to_owned())
 }
 
-/// Set a key of an agent section (`opencode.*`, `claude.*`, `copilot.*`,
-/// `cursor.*`).
+/// Set a key of an agent section.
 pub(super) fn set_agent_key(s: &mut Settings, key: &str, value: &str) -> Result<()> {
     match key {
         "opencode.model" => with_opencode(s, |o| o.model = Some(value.to_owned()))?,

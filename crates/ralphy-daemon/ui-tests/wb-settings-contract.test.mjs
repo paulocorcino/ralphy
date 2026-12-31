@@ -16,16 +16,24 @@ const TEXT = {
   base_branch: "origin/develop",
   "events.url": "https://sink.example/hook",
   "opencode.model": "kimi-for-coding/k2p7",
+  "copilot.plan_model": "claude-opus-4.6",
+  "copilot.exec_model": "gpt-5.4",
+  "antigravity.plan_model": "gemini-3.8-flash",
+  "antigravity.exec_model": "gemini-3.8-flash",
+  "worktree.copy": " .env \n\n.vscode/\n",
+  "worktree.share": "node_modules",
 };
 
 const control = (it, value) =>
-  it.type === "toggle" ? { type: "checkbox", checked: value } : { type: it.type, value: String(value) };
+  it.type === "toggle"
+    ? { type: "checkbox", checked: value }
+    : { type: it.type === "lines" ? "textarea" : it.type, value: String(value) };
 
 // What the operator can put in the control of `it`, as the dialog draws it.
 function entries(s, it) {
   if (it.type === "toggle") return [true, false];
   if (it.type === "number") return [it.min, it.max].filter((n) => n !== undefined);
-  if (it.type === "text") return [TEXT[it.key]];
+  if (it.type === "text" || it.type === "lines") return [TEXT[it.key]];
   return s.fieldChoices(it).map((c) => c.value);
 }
 
@@ -42,6 +50,7 @@ async function shownFor(s, config, it, stored) {
 // `config get --json` gives a toggle as a boolean and a number as a number.
 function asStored(it, sent) {
   if (it.type === "toggle") return sent === "true";
+  if (it.type === "lines") return sent.split(",");
   return it.type === "number" ? Number(sent) : sent;
 }
 
@@ -72,8 +81,9 @@ async function sentBy({ s, config, sent }, it) {
   const sends = sent.filter(([verb]) => verb === "config.set").map(([, value]) => value);
   for (const value of sends) {
     const stored = asStored(it, value);
+    const shown = it.type === "lines" ? stored.join("\n") : stored;
     // oxlint-disable-next-line no-await-in-loop -- each read replaces the values of the one before
-    assert.equal(await shownFor(s, config, it, stored), stored, `${it.key}: ${value} shows as itself`);
+    assert.equal(await shownFor(s, config, it, stored), shown, `${it.key}: ${value} shows as itself`);
   }
   return sends;
 }

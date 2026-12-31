@@ -34,6 +34,9 @@ fn contract() -> BTreeMap<String, Row> {
 
 /// A value of the JSON view, in the words of `config set`.
 fn words(value: &Value) -> String {
+    if let Some(names) = value.as_array() {
+        return names.iter().map(words).collect::<Vec<_>>().join(",");
+    }
     value
         .as_str()
         .map_or_else(|| value.to_string(), str::to_owned)

@@ -1,5 +1,5 @@
 // The git sections of the settings schema (`WB_SETTINGS` in wb-settings.ts): how a run
-// uses branches, and where an agent may make a worktree.
+// uses branches, and what a worktree gets.
 import type { Section } from "./wb-settings.ts";
 
 export const GIT_SECTIONS: Section[] = [
@@ -32,10 +32,10 @@ export const GIT_SECTIONS: Section[] = [
   },
   {
     id: "worktrees",
-    title: "Agent worktrees",
+    title: "Worktrees",
     icon: "bi-diagram-2",
     scope: "project",
-    blurb: "Working trees that an agent makes by itself, beside the worktrees Ralphy makes.",
+    blurb: "Separate copies of the project folder, so agents do not change the same files.",
     items: [
       {
         key: "worktree.allow_outside",
@@ -46,6 +46,26 @@ export const GIT_SECTIONS: Section[] = [
           "When on, an agent may make a worktree outside the project folder, and a run does not " +
           "fail for it. A worktree a console makes outside the project shows on the attention " +
           "list.",
+      },
+      {
+        key: "worktree.copy",
+        label: "Copy into new worktrees",
+        type: "lines",
+        placeholder: ".env",
+        default: "",
+        help:
+          "Files and folders that git ignores, one on each line. Ralphy copies them into each " +
+          "worktree it makes.",
+      },
+      {
+        key: "worktree.share",
+        label: "Share with new worktrees",
+        type: "lines",
+        placeholder: "node_modules",
+        default: "",
+        help:
+          "Folders that git ignores, one on each line. They are linked, not copied: a change in " +
+          "a worktree also changes the project folder.",
       },
     ],
   },

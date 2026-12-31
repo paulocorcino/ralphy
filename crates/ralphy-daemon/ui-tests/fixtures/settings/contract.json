@@ -166,5 +166,87 @@
       "true",
       "false"
     ]
+  },
+  "idle_minutes": {
+    "default": null,
+    "sends": [
+      "0"
+    ]
+  },
+  "worktree.copy": {
+    "default": null,
+    "sends": [
+      ".env,.vscode/"
+    ]
+  },
+  "worktree.share": {
+    "default": null,
+    "sends": [
+      "node_modules"
+    ]
+  },
+  "copilot.plan_model": {
+    "default": null,
+    "sends": [
+      "claude-opus-4.6"
+    ]
+  },
+  "copilot.exec_model": {
+    "default": null,
+    "sends": [
+      "gpt-5.4"
+    ]
+  },
+  "copilot.plan_effort": {
+    "default": null,
+    "sends": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ]
+  },
+  "copilot.exec_effort": {
+    "default": null,
+    "sends": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ]
+  },
+  "antigravity.plan_model": {
+    "default": null,
+    "sends": [
+      "gemini-3.8-flash"
+    ]
+  },
+  "antigravity.exec_model": {
+    "default": null,
+    "sends": [
+      "gemini-3.8-flash"
+    ]
+  },
+  "antigravity.plan_effort": {
+    "default": null,
+    "sends": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ]
+  },
+  "antigravity.exec_effort": {
+    "default": null,
+    "sends": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ]
   }
 }

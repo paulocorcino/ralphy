@@ -1,6 +1,6 @@
 # Text field
 
-A one-line input or a native `<select>`. Class `.text-field`; `.set-input`
+A one-line input, a native `<select>`, or a `<textarea>` for a list of names. Class `.text-field`; `.set-input`
 and `.host-input` are older names for the same rule.
 
 Layer: element (atom). Made of: no smaller part.
@@ -47,6 +47,10 @@ that is not in the list shows as itself, at the end. After a refusal, or no
 answer, the page reads the settings again and the field shows the stored value.
 An edit made while a save runs stays in the field. Text that is no number is
 not sent: a toast says "Enter a number." and the stored value comes back.
+
+A list of names is a `<textarea class="set-input" rows="3">` with one name on
+each line. The page drops empty lines. A name with a comma is not sent: a toast
+says why and the stored value comes back.
 
 ## Spacing
 

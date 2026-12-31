@@ -434,3 +434,21 @@ console act — the moment a dev wants isolation is at the console) and any
 "open in worktree" on a branch (a worktree IS a new branch, §2). Nothing on
 the daemon or CLI changed. Scripts 403/405–409/411/412 and `wb_agent_state`
 carry the new expectations.
+
+## Amendment (2026-12-31): the carry-over lists have a command and a field
+
+`worktree.copy` and `worktree.share` could be changed only in
+`.ralphy/settings.json`. Now `ralphy config set` and the Settings page change
+them too. What a worktree gets, and when, does not change.
+
+- `config set` takes the names separated by commas and replaces the list.
+  `config unset` empties it. `config get --json` answers an array, or `null`
+  for an empty list.
+- The page shows one name on each line. It refuses a name that has a comma and
+  names the file, because `config set` would read it as two names.
+- `config set` does not check the names. The rules stay in one place,
+  `checkouts::carry_over`: a relative path inside the repository, which exists
+  and which git ignores. A path is often added before it exists.
+- A session of the ADE can set both lists. This gives it no new power: it can
+  already open a console in the project (ADR-0072 D1). A link that git ignores
+  is followed, so its content can come from outside the project.

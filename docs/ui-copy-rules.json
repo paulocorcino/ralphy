@@ -42,6 +42,7 @@
     "Claude",
     "OpenCode",
     "Antigravity",
+    "Copilot",
     "Telegram",
     "Google",
     "Drive",
@@ -193,6 +194,12 @@
       "text": "What's new",
       "rule": "contraction",
       "reason": "The fixed name of this panel in most products. Readers know the phrase as a whole (#426)."
+    },
+    {
+      "file": "wb-settings-agents.ts",
+      "text": "The model that writes the plan. To see the names, run in a terminal: ralphy models --agent antigravity",
+      "rule": "banned:ralphy",
+      "reason": "The text ends with a command the operator types. Code keeps its case."
     },
     {
       "file": "wb-settings-events.ts",

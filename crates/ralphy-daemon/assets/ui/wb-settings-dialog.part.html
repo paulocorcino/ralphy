@@ -85,6 +85,11 @@
                                :disabled="fieldDisabled(sec, it)" :title="fieldHint(sec, it)"
                                :value="fieldValue(it, $el)" @change="changeSetting(it, $event.target)" />
                       </template>
+                      <template x-if="it.type === 'lines'">
+                        <textarea class="set-input" rows="3" spellcheck="false" :id="fieldId(it)" :placeholder="it.placeholder"
+                                  :disabled="fieldDisabled(sec, it)" :title="fieldHint(sec, it)"
+                                  :value="fieldValue(it, $el)" @change="changeSetting(it, $event.target)"></textarea>
+                      </template>
                       <template x-if="it.type === 'secret'">
                         <output class="set-state" :id="fieldId(it)" :title="fieldHint(sec, it)" x-text="settings[it.key]"></output>
                       </template>

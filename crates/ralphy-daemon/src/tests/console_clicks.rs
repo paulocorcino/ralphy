@@ -202,10 +202,7 @@ fn every_settable_key_the_panel_offers_is_a_key_the_cli_accepts() {
             checked += 1;
         }
     }
-    // Events stands in the daemon group, so its project keys are not
-    // cross-checked above (the CLI's contract test does that) — but a
-    // LOCAL-ONLY key offered there (`events.token`, audit F12) must still be
-    // declared `readonly`, wherever it sits.
+    // A LOCAL-ONLY key must be declared `readonly` in a section of any scope.
     for key in dispatch::LOCAL_ONLY_KEYS {
         let Some(at) = schema.find(&format!("key: \"{key}\"")) else {
             continue;
@@ -224,13 +221,13 @@ fn every_settable_key_the_panel_offers_is_a_key_the_cli_accepts() {
     // The declaration is worth nothing if the markup ignores it: an
     // `it.readonly` the input never reads is a field that still takes an
     // edit and still comes back refused.
-    // One binding per control of the schema: select, text, toggle, number. A
+    // One binding per control of the schema: select, text, lines, toggle, number. A
     // secret has no control.
     assert_eq!(
         INDEX_HTML
             .matches(r#":disabled="fieldDisabled(sec, it)""#)
             .count(),
-        4,
+        5,
         "index.html must disable each control that a readonly item can declare"
     );
     // A click on a label, and a screen reader, reach the control by its `for`.

@@ -27,6 +27,17 @@ pub(crate) fn set(ws: &Workspace, key: &str, value: &str) -> Result<()> {
     Ok(())
 }
 
+/// The names of a list, separated by commas. Whether a worktree can carry one is
+/// checked when it is made (`checkouts::carry_over`).
+fn parse_names(key: &str, value: &str) -> Result<Vec<String>> {
+    let names = value.split(',').map(str::trim).filter(|n| !n.is_empty());
+    let names: Vec<String> = names.map(str::to_owned).collect();
+    if names.is_empty() {
+        bail!("{key} must name at least one path, got '{value}'");
+    }
+    Ok(names)
+}
+
 /// Set a key of the core settings; a key of an agent section goes on to
 /// [`set_agent_key`].
 fn set_core_key(s: &mut Settings, key: &str, value: &str) -> Result<()> {
@@ -38,6 +49,21 @@ fn set_core_key(s: &mut Settings, key: &str, value: &str) -> Result<()> {
             })?;
             s.verify.require_verify_gate = Some(b);
         }
+        "verify.timeout_minutes" => {
+            let minutes = value.parse::<u64>().ok().filter(|n| *n >= 1);
+            let minutes = minutes.ok_or_else(|| {
+                anyhow!("{key} must be a whole number of minutes, at least 1, got '{value}'")
+            })?;
+            s.verify.timeout_minutes = Some(minutes);
+        }
+        "idle_minutes" => {
+            let minutes = value.parse::<u64>().with_context(|| {
+                format!("{key} must be a whole number of minutes (0 turns it off), got '{value}'")
+            })?;
+            s.idle_minutes = Some(minutes);
+        }
+        "worktree.copy" => s.worktree.copy = parse_names(key, value)?,
+        "worktree.share" => s.worktree.share = parse_names(key, value)?,
         "base_branch" => s.base_branch = Some(value.to_owned()),
         "files.encoding" => s.files.encoding = Some(value.to_owned()),
         "files.upload_max_mb" => {
@@ -132,6 +158,10 @@ fn unset_key(s: &mut Settings, key: &str) -> Result<()> {
     match key {
         "verify.command" => s.verify.command = None,
         "verify.require_verify_gate" => s.verify.require_verify_gate = None,
+        "verify.timeout_minutes" => s.verify.timeout_minutes = None,
+        "idle_minutes" => s.idle_minutes = None,
+        "worktree.copy" => s.worktree.copy.clear(),
+        "worktree.share" => s.worktree.share.clear(),
         "base_branch" => s.base_branch = None,
         "files.encoding" => s.files.encoding = None,
         "files.upload_max_mb" => s.files.upload_max_mb = None,

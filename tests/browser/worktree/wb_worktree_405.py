@@ -357,7 +357,7 @@ PROMPT_STATE = (
     "    note: (p.querySelector('.wb-worktree-note') || {}).textContent || '',"
     "    error: (() => { const e = p.querySelector('.prompt-error'); return e && !e.hidden ? e.textContent.trim() : ''; })() }; }"
 )
-CARRY_NOTE = "Ignored files are copied only when worktree.copy or worktree.share in settings.json names them."
+CARRY_NOTE = "A new worktree gets only the ignored files that the settings of the project name."
 
 
 def open_switcher_menu(page):

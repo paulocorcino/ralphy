@@ -6,7 +6,7 @@ import type { Item, Scope } from "./wb-settings.ts";
 /** The choice of a list that removes the key. */
 const UNSET = "unset";
 /** A form control that a setting is changed with. */
-export type Control = HTMLInputElement | HTMLSelectElement;
+export type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 /** One choice of a list. */
 export type Choice = { value: string; label: string };
 
@@ -48,9 +48,21 @@ export function listChoices(it: Item, stored: unknown): Choice[] {
 
 const isCheckbox = (el: Control): el is HTMLInputElement => el.type === "checkbox";
 
+/** The names of a `lines` field, one on each line, with no empty line. */
+function namesOf(text: string): string {
+  const names = text.split("\n").map((name) => name.trim());
+  return names.filter((name) => name !== "").join("\n");
+}
+
 /** What the operator put in a control. */
 export function controlValue(el: Control): string | boolean {
-  return isCheckbox(el) ? el.checked : el.value;
+  if (isCheckbox(el)) return el.checked;
+  return el.type === "textarea" ? namesOf(el.value) : el.value;
+}
+
+/** `value` as `config set` reads it: only a `lines` field holds a line end. */
+export function sentValue(value: unknown): string {
+  return String(value).replaceAll("\n", ",");
 }
 
 /**
@@ -84,15 +96,30 @@ export function choiceShown(edits: Edits, option: HTMLOptionElement, stored: unk
   return list !== null && edits.has(list) ? list.value === option.value : option.value === stored;
 }
 
-/** Whether a number field holds text that is no number; its `value` is "" then. */
-export function isUnreadable(el: { validity?: { badInput: boolean } }): boolean {
+/** Whether a number field holds text that is no number. */
+function isUnreadable(el: { validity?: { badInput: boolean } }): boolean {
   return el.validity?.badInput === true;
+}
+
+/**
+ * Why the text of a control cannot be sent, or "". A number field that holds no number has ""
+ * as its `value`; a comma separates two names for `config set`.
+ */
+export function unsendable(el: Control): string {
+  if (isUnreadable(el)) return "Enter a number.";
+  if (el.type !== "textarea" || !el.value.includes(",")) return "";
+  return "Put one name on each line. For a name with a comma, edit .ralphy/settings.json.";
 }
 
 /** What the page says about a secret it never receives: `reply` is its mask, or why no read. */
 function secretState(reply: unknown): string {
   if (typeof reply !== "string" || reply === "") return "Not set";
   return reply.startsWith("(") ? "Could not be read" : "Set";
+}
+
+function shownValue(it: Item, value: JsonValue | undefined): unknown {
+  if (it.type === "secret") return secretState(value);
+  return Array.isArray(value) ? value.map(String).join("\n") : (value ?? emptyValue(it));
 }
 
 /**
@@ -107,6 +134,6 @@ export function copyProjectConfig(
   for (const it of items) {
     if (!(it.key in cfg)) continue;
     const value = cfg[it.key];
-    settings[it.key] = it.type === "secret" ? secretState(value) : (value ?? emptyValue(it));
+    settings[it.key] = shownValue(it, value);
   }
 }
