@@ -19,6 +19,7 @@ mod output;
 pub mod pid;
 pub mod process;
 pub mod session;
+pub mod shared_file;
 mod shell;
 #[cfg(windows)]
 pub mod shutdown_level;
