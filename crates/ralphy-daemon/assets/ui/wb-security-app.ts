@@ -6,6 +6,8 @@
 import type { AlpineMagics } from "./wb-alpine.ts";
 import { apiFetch } from "./wb-api.ts";
 import { wbQr } from "./wb-qr.ts";
+import { loseAccess, OPEN_AGAIN } from "./wb-security-state.ts";
+import type { LoginKeeper } from "./wb-security-state.ts";
 
 /** The fields of the dialog's form that hold a setup in progress. */
 export type AppSetup = {
@@ -21,10 +23,14 @@ export type AppSetup = {
 export type AppDialog = {
   $store: AlpineMagics["$store"];
   securityForm: AppSetup & { requireLoginError: string; stepUpError: string };
+  securityOpen: boolean;
   appRemovalLocksOut: boolean;
+  lockedOut: boolean;
+  loginKeptBy: LoginKeeper;
   askFreshCode(label: string): Promise<string | null>;
   stepUpBody(fields: Record<string, string>, code: string): string;
-  noteStepUpRefusal(r: Response): void;
+  noteStepUpRefusal(r: Response): Promise<void>;
+  lostAccess(r: Response): Promise<boolean>;
   toggleRequireLogin(): Promise<void>;
   hideState(why: string): void;
 };
@@ -52,8 +58,7 @@ export function stepUpRefusal(r: Response): string {
   if (r.status === 401) {
     return "Code rejected. Enter the current code from your authenticator app.";
   }
-  // A daemon with a public name keeps its login (ADR-0032 amendment of 2026-12-26, V2).
-  if (r.status === 409) return "Ralphy has a public name, so the login stays on.";
+  if (r.status === 409) return "The login stays on. The line under “Login” says why.";
   return `The daemon refused (${r.status}).`;
 }
 
@@ -69,6 +74,8 @@ export async function enrollApp(dialog: AppDialog) {
       return;
     }
     const { uri } = await r.json();
+    // The secret is not kept in a dialog that closed.
+    if (!dialog.securityOpen) return;
     form.pendingEnroll = true;
     form.totpError = "";
     form.confirmCode = "";
@@ -91,6 +98,7 @@ export async function confirmApp(dialog: AppDialog) {
       body: "code=" + encodeURIComponent(code),
     });
     if (!r.ok) {
+      if (await dialog.lostAccess(r)) return;
       form.totpError = r.status === 429 ? stepUpRefusal(r) : `The daemon refused (${r.status}).`;
       return;
     }
@@ -120,9 +128,10 @@ export async function cancelAppSetup(dialog: AppDialog) {
   forgetSetup(dialog.securityForm);
 }
 
-const OPEN_AGAIN =
-  "To open it again, run “ralphy daemon setup”, then “ralphy daemon restart”, " +
-  "on the computer that runs Ralphy.";
+const NAME_KEEPS_APP =
+  "Ralphy has a public name, so the login stays on. To remove the name, run " +
+  "“ralphy daemon install --no-allowed-host” on the computer that runs Ralphy. " +
+  "Ralphy then also starts when you log in to that computer.";
 
 /** Who can open Ralphy after the removal. The daemon says whether a browser still can. */
 function removalMessage(dialog: AppDialog) {
@@ -137,6 +146,11 @@ function removalMessage(dialog: AppDialog) {
 /** Remove the app: the daemon deletes the live AND pending seeds. With a live
  * seed armed it costs a fresh code (step-up). */
 export async function removeApp(dialog: AppDialog) {
+  // A public name keeps the app (ADR-0032 amendment of 2026-12-26, V2).
+  if (dialog.loginKeptBy === "public-name") {
+    dialog.securityForm.stepUpError = NAME_KEEPS_APP;
+    return;
+  }
   const sure = await dialog.$store.modals.askConfirm({
     title: "Remove the authenticator app?",
     message: removalMessage(dialog),
@@ -154,7 +168,7 @@ export async function removeApp(dialog: AppDialog) {
       body: dialog.stepUpBody({}, code),
     });
     if (!r.ok) {
-      dialog.noteStepUpRefusal(r);
+      await dialog.noteStepUpRefusal(r);
       return;
     }
   } catch {
@@ -165,7 +179,7 @@ export async function removeApp(dialog: AppDialog) {
   // The daemon turned the required login off with the seed.
   dialog.$store.connection.securityChanged({ totpEnrolled: false, requireLogin: false });
   if (dialog.appRemovalLocksOut) {
-    dialog.hideState(`This browser has no access to Ralphy now. ${OPEN_AGAIN}`);
+    loseAccess(dialog);
     return;
   }
   await dialog.$store.connection.probeSession();

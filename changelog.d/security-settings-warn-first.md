@@ -1,4 +1,4 @@
 ---
 kind: fix
 ---
-Security settings warns before a change that logs you out or shuts the browser out, and says when a read or a change fails.
+The Security dialog warns before a change that ends logins or blocks every browser, and shows an error when a read or a change fails.

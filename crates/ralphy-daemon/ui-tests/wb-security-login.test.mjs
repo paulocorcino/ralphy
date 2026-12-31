@@ -6,6 +6,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadComponent, swapFetch } from "./harness.mjs";
 
+// The reply of `GET /api/security/state` for the security fact `s`.
+const stateReply = (s, kept = null) => ({
+  token_set: true, password_set: s.passwordSet ?? false, totp_enrolled: s.totpEnrolled, require_login: s.requireLogin,
+  remote_images: false, web_content: false, app_removal_locks_out: false, login_kept_by: kept,
+});
+
 // The dialog on the page of the harness, with a `fetch` that records each
 // request and a login screen that records its calls. `enrolled` says whether a
 // TOTP seed is armed, `unreachable` makes `fetch` throw, and `shown` is a
@@ -21,6 +27,9 @@ async function toggle({ enrolled, requireLogin, ok = true, code = "", unreachabl
   const requests = [];
   const real = globalThis.fetch;
   globalThis.fetch = (url, init) => { // own: toggle runs once per row of a loop; each swap ends before the next
+    if (url === "/api/security/state") {
+      return Promise.resolve(Response.json(stateReply({ totpEnrolled: enrolled, requireLogin })));
+    }
     requests.push([url, init.body]);
     if (unreachable) throw new TypeError("Failed to fetch");
     return Promise.resolve({ ok, status: ok ? 200 : 401, headers: { get: () => null } });
@@ -96,10 +105,11 @@ test("a refused or failed request leaves the setting as it was and says why", as
 });
 
 // The Login card: two segments over the same gate. The card says who can open
-// Ralphy now, and a network bind with an armed seed keeps the login on.
-function card(security) {
+// Ralphy now, and `keptBy` is what the daemon says keeps the login on.
+function card(security, keptBy = null) {
   const { scope, shell } = loadComponent("wbSecurityDialog", { magics: { $nextTick: (fn) => fn() } });
   shell.$store.connection.securityChanged(security);
+  scope.loginKeptBy = keptBy;
   const toggles = [];
   scope.toggleRequireLogin = () => Promise.resolve(toggles.push("toggle"));
   return { scope, toggles };
@@ -107,20 +117,22 @@ function card(security) {
 
 test("the Login card says who can open Ralphy and which choice is on", () => {
   const rows = [
-    // (case, security, note start, login on, Off locked). A linked app stays
+    // (case, security, note start, login on, what keeps it on). A linked app stays
     // on screen with the login off, because its code is still asked.
-    ["no app", { policy: "localhost", requireLogin: false, totpEnrolled: false }, "Anyone", false, false],
-    ["app, no login", { policy: "localhost", requireLogin: false, totpEnrolled: true }, "Anyone", false, false],
-    ["login on", { policy: "session", requireLogin: true, totpEnrolled: true }, "Every browser", true, false],
-    ["network", { policy: "session", requireLogin: false, totpEnrolled: true }, "Ralphy is open", true, true],
+    ["no app", { policy: "localhost", requireLogin: false, totpEnrolled: false }, "Anyone", false, null],
+    ["app, no login", { policy: "localhost", requireLogin: false, totpEnrolled: true }, "Anyone", false, null],
+    ["login on", { policy: "session", requireLogin: true, totpEnrolled: true }, "Every browser", true, null],
+    ["network", { policy: "session", requireLogin: false, totpEnrolled: true }, "Ralphy asks", true, "access-token"],
+    ["network, asked too", { policy: "session", requireLogin: true, totpEnrolled: true }, "Ralphy asks", true, "access-token"],
+    ["public name", { policy: "session", requireLogin: true, totpEnrolled: true }, "Ralphy has a public", true, "public-name"],
   ];
-  for (const [name, security, note, on, offLocked] of rows) {
-    const { scope } = card(security);
+  for (const [name, security, note, on, keptBy] of rows) {
+    const { scope } = card(security, keptBy);
     assert.ok(scope.loginNote().startsWith(note), `${name}: ${scope.loginNote()}`);
     assert.equal(scope.loginPressed(true), on, name);
     assert.equal(scope.loginPressed(false), !on, name);
     assert.equal(scope.loginSegClass(on), "on", name);
-    assert.equal(scope.loginOffLocked(), offLocked, name);
+    assert.equal(scope.loginOffLocked(), keptBy !== null, name);
     assert.equal(scope.passwordShown(), on, `${name}: the password needs the login`);
     assert.equal(scope.appShown(), security.totpEnrolled, `${name}: the app`);
   }
@@ -149,7 +161,7 @@ test("a segment changes the gate only when it is not the one on", async () => {
   assert.deepEqual(off.toggles, [], "Off is already the choice");
   await off.scope.chooseLogin(true);
   assert.deepEqual(off.toggles, ["toggle"]);
-  const network = card({ policy: "session", requireLogin: false, totpEnrolled: true });
+  const network = card({ policy: "session", requireLogin: true, totpEnrolled: true }, "access-token");
   await network.scope.chooseLogin(false);
   assert.deepEqual(network.toggles, [], "the network login cannot be lifted here");
 });
@@ -161,6 +173,7 @@ function offDialog(t, replies = {}) {
   const connection = shell.$store.connection;
   connection.securityChanged({ policy: "localhost", requireLogin: false, totpEnrolled: false });
   connection.logOff = () => Promise.resolve();
+  scope.securityOpen = true;
   const asked = [];
   swapFetch(t, (url) => {
     asked.push(url.replace("/api/security/", ""));
@@ -234,6 +247,7 @@ function actingDialog(t, security, reply, yes = true) {
   connection.logOff = () => Promise.resolve(steps.push("log-off"));
   connection.probeSession = () => Promise.resolve(steps.push("probe"));
   swapFetch(t, (url) => {
+    if (url === "/api/security/state") return Promise.resolve(Response.json(stateReply(security)));
     steps.push(url.replace("/api/security/", ""));
     return reply === null
       ? Promise.reject(new TypeError("no network"))
@@ -248,7 +262,7 @@ const LOGIN_ON = { policy: "session", requireLogin: true, totpEnrolled: true, pa
 const LOGIN_OFF = { policy: "localhost", requireLogin: false, totpEnrolled: true, passwordSet: false };
 
 test("removing the app says who can open Ralphy after it, before the code is asked", async (t) => {
-  const remedy = "To open it again, run “ralphy daemon setup”, then “ralphy daemon restart”, on the computer that runs Ralphy.";
+  const remedy = "To open it again, run “ralphy daemon setup”, then “ralphy daemon restart”, on the computer that runs Ralphy. For a Ralphy in WSL, run them in WSL.";
   const rows = [
     // (case, security, the browser loses access, the question, what follows)
     ["locked out", LOGIN_ON, true, `The login turns off, and no browser can open Ralphy. ${remedy}`, []],
@@ -269,6 +283,15 @@ test("removing the app says who can open Ralphy after it, before the code is ask
   await no.scope.revokeTotp();
   assert.equal(no.steps.length, 1, "a no asks no code and sends nothing");
   assert.equal(no.connection.security.totpEnrolled, true);
+});
+
+test("a public name keeps the app, and the dialog says so before it asks anything", async (t) => {
+  const { scope, connection, steps } = actingDialog(t, LOGIN_ON, {});
+  scope.loginKeptBy = "public-name";
+  await scope.revokeTotp();
+  assert.deepEqual(steps, []);
+  assert.match(scope.securityForm.stepUpError, /ralphy daemon install --no-allowed-host/u);
+  assert.equal(connection.security.totpEnrolled, true);
 });
 
 test("a changed or removed password goes to the login page only where there is a login", async (t) => {

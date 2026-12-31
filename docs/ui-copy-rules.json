@@ -213,10 +213,22 @@
       "reason": "The text ends with a command the operator types. Code keeps its case."
     },
     {
-      "file": "wb-security-app.ts",
-      "text": "To open it again, run “ralphy daemon setup”, then “ralphy daemon restart”, on the computer that runs Ralphy.",
+      "file": "wb-security-state.ts",
+      "text": "To open it again, run “ralphy daemon setup”, then “ralphy daemon restart”, on the computer that runs Ralphy. For a Ralphy in WSL, run them in WSL.",
       "rule": "banned:ralphy",
       "reason": "The text names two commands the operator types. Code keeps its case."
+    },
+    {
+      "file": "wb-security-app.ts",
+      "text": "Ralphy has a public name, so the login stays on. To remove the name, run “ralphy daemon install --no-allowed-host” on the computer that runs Ralphy. Ralphy then also starts when you log in to that computer.",
+      "rule": "banned:ralphy",
+      "reason": "The text names a command the operator types. Code keeps its case."
+    },
+    {
+      "file": "wb-security-dialog.part.html",
+      "text": "The token was replaced. To see the new one, run “ralphy daemon describe --with-token” on the computer that runs Ralphy.",
+      "rule": "banned:ralphy",
+      "reason": "The text names a command the operator types. Code keeps its case."
     },
     {
       "file": "wb-settings-agents.ts",

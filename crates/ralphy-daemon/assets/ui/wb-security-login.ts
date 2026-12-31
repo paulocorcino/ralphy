@@ -3,13 +3,15 @@
    or off (ADR-0032 §A), and what the dialog does after the daemon took one.
    --------------------------------------------------------------------------- */
 import type { AlpineMagics } from "./wb-alpine.ts";
+import type { LoginKeeper } from "./wb-security-state.ts";
 
 /** The members of the dialog that the login switch calls. */
 export type LoginDialog = {
   $store: AlpineMagics["$store"];
   securityForm: { requireLoginError: string };
   stepUpBody(fields: Record<string, string>, code: string): string;
-  noteStepUpRefusal(r: Response): void;
+  noteStepUpRefusal(r: Response): Promise<void>;
+  lostAccess(r: Response): Promise<boolean>;
   closeSecurity(): void;
 };
 
@@ -33,9 +35,10 @@ export async function postRequireLogin(dialog: LoginDialog, want: boolean, code:
 
 async function noteLoginRefusal(dialog: LoginDialog, want: boolean, r: Response) {
   if (!want) {
-    dialog.noteStepUpRefusal(r);
+    await dialog.noteStepUpRefusal(r);
     return;
   }
+  if (await dialog.lostAccess(r)) return;
   // A 400 says which secret does not open.
   const reason = r.status === 400 ? await r.text() : "";
   dialog.securityForm.requireLoginError = reason || `The daemon refused (${r.status}).`;
@@ -89,16 +92,15 @@ export function loginShown(s: LoginFact, settingUp: boolean) {
   return loginOn(s) || settingUp;
 }
 
-/** Whether a network bind asks every browser to log in, which "Off" cannot lift. */
-export function loginForced(s: LoginFact) {
-  return s.policy === "session" && !s.requireLogin;
-}
+const KEPT_NOTE = {
+  "public-name": "Ralphy has a public name, so the login stays on.",
+  "access-token": "Ralphy asks for an access token, so every browser must log in with the code.",
+};
 
-/** The line under the title of the Login card: who can open Ralphy now. */
-export function loginNote(s: LoginFact) {
-  if (loginForced(s)) {
-    return "Ralphy is open to the network, so every browser must log in with the code.";
-  }
+/** The line under the title of the Login card: who can open Ralphy now, and why
+ * "Off" cannot be chosen. */
+export function loginNote(s: LoginFact, keptBy: LoginKeeper) {
+  if (keptBy !== null) return KEPT_NOTE[keptBy];
   if (s.requireLogin) return "Every browser must log in with a code.";
   return "Anyone who uses this computer can open Ralphy.";
 }

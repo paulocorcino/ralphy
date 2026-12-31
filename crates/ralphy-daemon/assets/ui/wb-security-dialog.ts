@@ -13,7 +13,6 @@
    `main.ts` registers it as `wbSecurityDialog` (ADR-0075 D5).
    --------------------------------------------------------------------------- */
 import { component } from "./wb-alpine.ts";
-import { apiFetch } from "./wb-api.ts";
 import {
   cancelAppSetup,
   confirmApp,
@@ -26,7 +25,6 @@ import {
 import {
   afterRequireLogin,
   appShown,
-  loginForced,
   loginNote,
   loginOn,
   loginShown,
@@ -40,6 +38,9 @@ import {
   removePassword,
   savePassword,
 } from "./wb-security-password.ts";
+import { hiddenStateText, readSecurityState } from "./wb-security-state.ts";
+import type { LoginKeeper } from "./wb-security-state.ts";
+import { replaceToken } from "./wb-security-token.ts";
 
 /** The change of a toggle: the checkbox, which the handler puts back in sync. */
 type CheckboxChange = { target: HTMLInputElement | null };
@@ -52,6 +53,8 @@ function syncCheckbox(ev: CheckboxChange | undefined, checked: boolean) {
 export function securityDialog() {
   // Hands the step-up code back to the action that asked; out of Alpine's data.
   let stepUpResolve: ((code: string | null) => void) | null = null;
+  // The number of the newest state read. Each close drops the open read too.
+  let reads = 0;
   // Every `shell()` member this component's code or markup reads or calls.
   // `loadComponent` in ui-tests/harness.mjs fails on any other name, and the
   // type check fails on a name the code reads.
@@ -85,6 +88,9 @@ export function securityDialog() {
       // Why each switch that loosens a policy did not change, shown under it.
       remoteImagesError: "",
       webContentError: "",
+      // The token was replaced and no login ended with it, so the dialog says
+      // where the new one is.
+      tokenReplaced: false,
     },
     // The step-up prompt (ADR-0032 amendment E): lowering the auth posture —
     // rotating the token, lifting the login gate, revoking TOTP — costs a
@@ -92,58 +98,59 @@ export function securityDialog() {
     // three; `label` says which.
     stepUp: { open: false, code: "", label: "" },
 
-    // The daemon answered the last read. Until then, and after a failed read,
-    // no control shows, because its value is not known (ADR-0070 D3).
+    // The daemon answered a read since the dialog opened. Until then, and after
+    // a failed read, no control shows. ADR-0070 D3 keeps an old value, marked as
+    // not current; this dialog does not, because it changes protections, and a
+    // choice made on an old value is worse than no choice.
     stateRead: false,
     // Why the controls are not there.
     stateError: "",
     // The daemon says that removing the authenticator app leaves every browser
     // without access.
     appRemovalLocksOut: false,
+    // No browser can open Ralphy: the way back shows until a read succeeds.
+    lockedOut: false,
+    // What keeps the login on, so that "Off" cannot turn it off.
+    loginKeptBy: null as LoginKeeper,
 
     openSecurity() {
+      // A request of an earlier opening can have ended after its close.
+      this.forgetForm();
       this.securityOpen = true;
+      this.hideState("");
       return this.readState();
     },
-    // The REAL daemon auth state.
-    async readState() {
-      try {
-        const r = await apiFetch("GET /api/security/state");
-        if (!r.ok) {
-          this.hideState(readFailed(`the daemon refused (${r.status})`));
-          return;
-        }
-        const s = await r.json();
-        this.$store.connection.securityChanged({
-          tokenSet: s.token_set,
-          passwordSet: s.password_set,
-          totpEnrolled: s.totp_enrolled,
-          requireLogin: s.require_login,
-          remoteImages: s.remote_images,
-          webContent: s.web_content,
-        });
-        this.appRemovalLocksOut = s.app_removal_locks_out;
-        this.stateRead = true;
-        this.stateError = "";
-      } catch {
-        this.hideState(readFailed("the daemon did not answer"));
-      }
+    // The REAL daemon auth state. The newest read wins.
+    readState() {
+      reads += 1;
+      const mine = reads;
+      return readSecurityState(this, () => mine !== reads);
     },
     hideState(why: string) {
       this.stateRead = false;
-      this.stateError = why;
+      this.stateError = hiddenStateText(this.lockedOut, why);
     },
     stateLoading() {
       return !this.stateRead && this.stateError === "";
     },
     closeSecurity() {
       this.securityOpen = false;
-      // Drop the one-time secret when leaving. The pending seed survives
-      // server-side (mint-once).
+      reads += 1;
+      this.hideState("");
+      this.forgetForm();
+    },
+    // Drop what was typed, the one-time secret, the code prompt and every
+    // message. The pending seed survives server-side (mint-once).
+    forgetForm() {
       forgetSetup(this.securityForm);
       this.closePassword();
-      this.securityForm.stepUpError = "";
-      this.securityForm.requireLoginError = "";
+      Object.assign(this.securityForm, {
+        stepUpError: "",
+        requireLoginError: "",
+        remoteImagesError: "",
+        webContentError: "",
+        tokenReplaced: false,
+      });
       this.cancelStepUp();
     },
 
@@ -154,8 +161,10 @@ export function securityDialog() {
     },
     // Ask the operator for the current 6-digit code before `label`. Resolves
     // to the code, to `""` when no seed is armed (nothing to ask), or to
-    // `null` when they cancel.
+    // `null` when they cancel. A question that was answered after the dialog
+    // closed opens no prompt: the next person would see it.
     askFreshCode(label: string) {
+      if (!this.securityOpen) return Promise.resolve(null);
       if (!this.stepUpNeeded()) return Promise.resolve("");
       this.cancelStepUp();
       this.securityForm.stepUpError = "";
@@ -189,8 +198,17 @@ export function securityDialog() {
     },
     // Turn a step-up refusal into the line under the card. `Retry-After` is
     // the throttle (amendment §D) — the same brake the login has.
-    noteStepUpRefusal(r: Response) {
+    async noteStepUpRefusal(r: Response) {
+      if (await this.lostAccess(r)) return;
       this.securityForm.stepUpError = stepUpRefusal(r);
+    },
+    // A 401 is a wrong code, or a login that ended in another browser. A 409
+    // says that this dialog shows an old fact. The state read tells: true when
+    // it took the controls away.
+    async lostAccess(r: Response) {
+      if (r.status !== 401 && r.status !== 409) return false;
+      await this.readState();
+      return !this.stateRead;
     },
 
     // The authenticator app (wb-security-app.ts).
@@ -233,44 +251,14 @@ export function securityDialog() {
       return removePassword(this);
     },
     notePasswordRefusal(r: Response) {
-      notePasswordRefusal(this, r);
+      return notePasswordRefusal(this, r);
     },
-    async remintToken() {
-      // Rotates the token AND bumps the session epoch (ADR-0032 amendment §B):
-      // every cookie, this browser's included, is invalidated IMMEDIATELY.
-      // Costs a fresh code once TOTP is armed (step-up): the session must not
-      // be able to rotate the key it rides on.
-      const sure = await this.$store.modals.askConfirm({
-        title: "Replace the access token?",
-        message: "The old token stops working. Every browser that logged in must log in again.",
-        confirmLabel: "Replace token",
-        danger: true,
-      });
-      if (!sure) return;
-      this.securityForm.stepUpError = "";
-      const code = await this.askFreshCode("replace the access token");
-      if (code === null) return;
-      try {
-        const r = await fetch("/api/security/token/remint", {
-          method: "POST",
-          headers: { "Content-Type": "application/x-www-form-urlencoded" },
-          body: this.stepUpBody({}, code),
-        });
-        if (!r.ok) {
-          this.noteStepUpRefusal(r);
-          return;
-        }
-      } catch {
-        this.securityForm.stepUpError = NO_ANSWER;
-        return;
-      }
-      if (this.$store.connection.security.policy === "session") {
-        void this.$store.connection.logOff();
-      }
+    remintToken() {
+      return replaceToken(this);
     },
 
     loginNote() {
-      return loginNote(this.$store.connection.security);
+      return loginNote(this.$store.connection.security, this.loginKeptBy);
     },
     loginPressed(on: boolean) {
       return loginShown(this.$store.connection.security, this.securityForm.pendingEnroll) === on;
@@ -296,7 +284,7 @@ export function securityDialog() {
       return passwordConfirm !== "" && passwordDraft !== passwordConfirm;
     },
     loginOffLocked() {
-      return loginForced(this.$store.connection.security);
+      return this.loginKeptBy !== null;
     },
     // A segment of the Login card. "On" with no app starts its setup, and
     // `confirmTotp` then turns the login on; "Off" during the setup leaves it.
@@ -349,8 +337,7 @@ export function securityDialog() {
             body: this.stepUpBody({ enable: String(want) }, code),
           });
           ok = r.ok;
-          if (!ok) this.securityForm[error] = stepUpRefusal(r);
-          if (!ok) this.noteStepUpRefusal(r);
+          if (!ok) await this.noteLoosenRefusal(r, error);
         } catch {
           this.securityForm[error] = NO_ANSWER;
         }
@@ -359,6 +346,12 @@ export function securityDialog() {
       // `:checked` won't re-sync when the bound value did not change.
       if (ev?.target) ev.target.checked = this.$store.connection.security[flag];
       return ok;
+    },
+
+    async noteLoosenRefusal(r: Response, error: LoosenError) {
+      if (await this.lostAccess(r)) return;
+      this.securityForm[error] = stepUpRefusal(r);
+      this.securityForm.stepUpError = stepUpRefusal(r);
     },
 
     async toggleRemoteImages(ev?: CheckboxChange) {
@@ -370,11 +363,6 @@ export function securityDialog() {
       await this.loosen("webContent", ev);
     },
   });
-}
-
-/** Why the settings are not on screen. */
-function readFailed(cause: string) {
-  return `Could not read the security settings: ${cause}.`;
 }
 
 /** A switch of the dialog that loosens a content policy of the daemon. */

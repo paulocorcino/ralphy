@@ -16,7 +16,8 @@ export type PasswordDialog = {
     passwordCurrent: string;
     stepUpError: string;
   };
-  noteStepUpRefusal(r: Response): void;
+  noteStepUpRefusal(r: Response): Promise<void>;
+  lostAccess(r: Response): Promise<boolean>;
   closePassword(): void;
   closeSecurity(): void;
 };
@@ -51,7 +52,7 @@ export async function savePassword(dialog: PasswordDialog) {
       body: passwordBody(dialog, pw),
     });
     if (!r.ok) {
-      notePasswordRefusal(dialog, r);
+      await notePasswordRefusal(dialog, r);
       return;
     }
     const { password_set: passwordSet } = await r.json();
@@ -77,7 +78,7 @@ export async function removePassword(dialog: PasswordDialog) {
       body: passwordBody(dialog, ""),
     });
     if (!r.ok) {
-      notePasswordRefusal(dialog, r);
+      await notePasswordRefusal(dialog, r);
       return;
     }
   } catch {
@@ -91,10 +92,9 @@ export async function removePassword(dialog: PasswordDialog) {
   await afterPasswordChange(dialog);
 }
 
-export function notePasswordRefusal(dialog: PasswordDialog, r: Response) {
-  if (r.status === 401) {
+export async function notePasswordRefusal(dialog: PasswordDialog, r: Response) {
+  if (r.status !== 401) await dialog.noteStepUpRefusal(r);
+  else if (!(await dialog.lostAccess(r))) {
     dialog.securityForm.stepUpError = "Current password rejected.";
-  } else {
-    dialog.noteStepUpRefusal(r);
   }
 }

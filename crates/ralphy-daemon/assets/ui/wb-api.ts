@@ -206,6 +206,8 @@ interface ApiRoutes {
       web_content: boolean;
       /** Removing the authenticator app leaves every browser without access. */
       app_removal_locks_out: boolean;
+      /** What keeps the login on when "Off" is chosen; `null` when nothing does. */
+      login_kept_by: "public-name" | "access-token" | null;
       neighbor_warning: boolean;
       /** How this daemon keeps its secrets; `null` before it read the store key. */
       protection_level: "system" | "this-machine" | "owner-only" | null;

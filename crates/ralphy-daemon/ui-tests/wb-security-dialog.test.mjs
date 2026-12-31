@@ -27,8 +27,15 @@ function dialog(opts = {}) {
     "wbSecurityDialog",
     Object.assign({ magics: { $nextTick: (fn) => fn() } }, opts),
   );
+  state.securityOpen = true;
   return { state, data, shell, window };
 }
+
+// A good read of a daemon with nothing set.
+const NOTHING_SET = {
+  token_set: false, password_set: false, totp_enrolled: false, require_login: false,
+  remote_images: false, web_content: false, app_removal_locks_out: false, login_kept_by: null,
+};
 
 // The dialog calls the bare `fetch`. `routes` maps a URL to its reply; `asked`
 // collects each request as `[url, body]`.
@@ -131,16 +138,22 @@ test("a password can be saved only with a draft, a matching confirmation and the
   assert.equal(state.canSavePassword(), true);
 });
 
-test("step-up refusals name the throttle's wait and a rejected code", () => {
+test("step-up refusals name the throttle's wait, a rejected code and a login that stays on", async () => {
   const { state } = dialog();
-  state.noteStepUpRefusal({ status: 429, headers: { get: () => "17" } });
-  assert.match(state.securityForm.stepUpError, /wait 17 s/u);
-  state.noteStepUpRefusal({ status: 401 });
-  assert.match(state.securityForm.stepUpError, /Code rejected/u);
-  state.noteStepUpRefusal({ status: 409 });
-  assert.match(state.securityForm.stepUpError, /public name, so the login stays on/u);
-  state.notePasswordRefusal({ status: 401 });
-  assert.match(state.securityForm.stepUpError, /Current password rejected/u);
+  const route = { "/api/security/state": { body: { ...NOTHING_SET, login_kept_by: "access-token" } } };
+  await withFetch(route, async (asked) => {
+    await state.noteStepUpRefusal({ status: 429, headers: { get: () => "17" } });
+    assert.match(state.securityForm.stepUpError, /wait 17 s/u);
+    assert.deepEqual(asked, []);
+    await state.noteStepUpRefusal({ status: 401 });
+    assert.match(state.securityForm.stepUpError, /Code rejected/u);
+    await state.notePasswordRefusal({ status: 401 });
+    assert.match(state.securityForm.stepUpError, /Current password rejected/u);
+    state.loginKeptBy = null;
+    await state.noteStepUpRefusal({ status: 409 });
+    assert.match(state.securityForm.stepUpError, /The login stays on/u);
+    assert.equal(state.loginOffLocked(), true, "the dialog showed an old fact and read it again");
+  });
 });
 
 // The security fact is the Alpine store `connection`, because the boot, the
@@ -176,7 +189,7 @@ test("the dialog changes the security fact only through securityChanged", async 
   await withFetch(
     {
       "/api/security/state": {
-        body: { token_set: false, password_set: false, totp_enrolled: false, require_login: false, remote_images: true, web_content: true },
+        body: { ...NOTHING_SET, remote_images: true, web_content: true },
       },
       "/api/security/password": { body: { password_set: true } },
       "/api/security/totp/confirm": { body: { confirmed: true } },
@@ -221,7 +234,7 @@ const stateRoute = (reply) => ({ "/api/security/state": reply });
 test("the settings show only after a good read, and a failed one says why and can be tried again", async () => {
   const good = {
     token_set: true, password_set: true, totp_enrolled: true, require_login: true,
-    remote_images: true, web_content: false, app_removal_locks_out: true,
+    remote_images: true, web_content: false, app_removal_locks_out: true, login_kept_by: "access-token",
   };
   const { state, shell } = dialog();
   assert.equal(state.stateLoading(), true);
@@ -238,6 +251,7 @@ test("the settings show only after a good read, and a failed one says why and ca
     assert.equal(state.stateRead, true, "the second try shows the settings");
     assert.equal(state.stateError, "");
     assert.equal(state.appRemovalLocksOut, true);
+    assert.equal(state.loginKeptBy, "access-token");
     assert.equal(shell.$store.connection.security.requireLogin, true);
   }
 });
@@ -271,7 +285,7 @@ test("each switch that loosens a policy posts to its own route and changes its o
 
     // A refusal leaves the fact, and the switch goes back to it.
     const refused = dialog();
-    await withFetch({ [route]: { ok: false, status: 401 } }, async () => {
+    await withFetch({ [route]: { ok: false, status: 401 }, ...stateRoute({ body: NOTHING_SET }) }, async () => {
       await refused.state[method](box);
     });
     assert.equal(refused.shell.$store.connection.security[fact], false, method);
@@ -352,11 +366,20 @@ test("the account menu closes itself and asks the dialog to open with workbench:
 
 // pin: log off closes the dialog —
 // the handler is only in the markup, so the test runs its text.
-test("log off closes the dialog with the workbench:log-off event", async () => {
+test("log off closes the dialog with the workbench:log-off event, and nothing typed or shown stays", async () => {
   const sent = [];
   const loaded = loadShell({ window: { dispatchEvent: (e) => sent.push(e) } });
-  const { scope: state } = loadComponent("wbSecurityDialog", { from: loaded });
+  const { scope: state } = loadComponent("wbSecurityDialog", { from: loaded, magics: { $nextTick: (fn) => fn() } });
   state.securityOpen = true;
+  const empty = structuredClone(state.securityForm);
+  Object.assign(state.securityForm, {
+    passwordOpen: true, passwordCurrent: "old", passwordDraft: "new", passwordConfirm: "new",
+    pendingEnroll: true, secret: "ABC", otpauthUri: "otpauth://x", qrHtml: "<svg>", confirmCode: "123",
+    totpError: "x", stepUpError: "x", requireLoginError: "x", remoteImagesError: "x", webContentError: "x",
+    tokenReplaced: true,
+  });
+  loaded.state.$store.connection.securityChanged({ totpEnrolled: true });
+  const asked = state.askFreshCode("one");
   await loaded.state.$store.connection.logOff();
   const ev = sent.find((e) => e.type === "workbench:log-off");
   assert.ok(ev, `log off sends workbench:log-off on the window; sent ${sent.map((e) => e.type)}`);
@@ -364,19 +387,26 @@ test("log off closes the dialog with the workbench:log-off event", async () => {
   const handler = wrapperTag().match(/@workbench:log-off\.window="([^"]*)"/u)[1];
   evalIn(state, handler);
   assert.equal(state.securityOpen, false);
+  assert.deepEqual({ ...state.securityForm }, empty);
+  assert.equal(state.stepUp.open, false);
+  assert.equal(await asked, null, "the waiting change stops");
+  assert.equal(await state.askFreshCode("two"), null);
+  assert.equal(state.stepUp.open, false, "a question answered after log off opens no prompt");
 });
 
 // The steps of one "Replace token…" click, in order, when the person answers `yes`.
-async function replaceToken(t, yes) {
+async function replaceToken(t, yes, policy = "session") {
   const steps = [];
   swapFetch(t, (url, init) => {
     if (url.includes("/token/")) steps.push(`${url} ${init.body}`);
     return Promise.resolve(new Response(null, { status: 200 }));
   });
   const { scope, shell } = loadComponent("wbSecurityDialog");
+  shell.$store.connection.securityChanged({ policy });
   shell.$store.connection.logOff = () => Promise.resolve(steps.push("log-off"));
-  shell.$store.modals.askConfirm = ({ title }) => {
+  shell.$store.modals.askConfirm = ({ title, message }) => {
     steps.push(title);
+    if (message.includes("must log in again")) steps.push("says that logins end");
     return Promise.resolve(yes);
   };
   scope.askFreshCode = () => {
@@ -384,18 +414,25 @@ async function replaceToken(t, yes) {
     return Promise.resolve("123456");
   };
   await scope.remintToken();
+  if (scope.securityForm.tokenReplaced) steps.push("says where the new token is");
   return steps;
 }
 
 test("a no keeps the access token: no code is asked and nothing is sent", async (t) => {
-  assert.deepEqual(await replaceToken(t, false), ["Replace the access token?"]);
+  assert.deepEqual(await replaceToken(t, false), ["Replace the access token?", "says that logins end"]);
 });
 
-test("a yes asks for the code, replaces the access token and logs off", async (t) => {
+test("a yes asks for the code, replaces the access token and logs off where there is a login", async (t) => {
+  const change = ["code", "/api/security/token/remint code=123456"];
   assert.deepEqual(await replaceToken(t, true), [
     "Replace the access token?",
-    "code",
-    "/api/security/token/remint code=123456",
+    "says that logins end",
+    ...change,
     "log-off",
+  ]);
+  assert.deepEqual(await replaceToken(t, true, "localhost"), [
+    "Replace the access token?",
+    ...change,
+    "says where the new token is",
   ]);
 });
