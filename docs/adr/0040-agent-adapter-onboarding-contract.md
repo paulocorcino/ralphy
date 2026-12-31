@@ -251,7 +251,7 @@ the daemon has its own, in Tier 4):
 
 `cli/agent.rs` `CliAgent` + `ALL` (**the array length is hardcoded — bump
 it**) + `cli_name` + `accepts_images` · `init/gate.rs` `agent_logged_in`'s
-argv arm · `run/wiring.rs` `build_agent` · **`run.rs`**
+argv arm · `run/wiring/agents.rs` `build_agent` · **`run.rs`**
 (loads the vendor's settings section and threads the resolved values through —
 distinct from `wiring.rs`) · **`config.rs`** (see below) · four one-shot
 dispatch matches (`init/run.rs`, `init/issues.rs`, `triage.rs`, and

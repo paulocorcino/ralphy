@@ -186,3 +186,29 @@ threaded into every adapter in `run/wiring.rs`; per-adapter posture
 (`ralphy-agent-*`); the telemetry split in `runstate/fields.rs`; the CONTEXT.md
 `Effort` entry (D1); and this ADR's amendments to 0004/0005/0041. Copilot needs
 **no** change to its clamp (D6). Kimi/Gemini keep their no-op, now documented.
+
+## Amendment 2026-12-31 — the agent's own key wins over `claude.*_effort`
+
+This changes the order that D5 left to the wiring. D5 stays: the resolved word
+still reaches every adapter. D6 stays: Copilot's own levels stay in its crate.
+
+- Before: `claude.plan_effort` and `claude.exec_effort` were read as the effort
+  of the run and won over `copilot.*_effort` and `antigravity.*_effort`. With
+  `claude.exec_effort=low` and `copilot.exec_effort=high`, a Copilot run asked
+  for `low`. For Copilot, the amendment of 2026-07-23 to ADR-0041 put the
+  resolved word ahead of the own keys; this amendment replaces that order.
+- Now each phase resolves in this order: the flag, the own key of the agent
+  that runs the phase, `claude.*_effort`, the default of the vendor. The key
+  that names the agent is the more exact choice of the operator.
+- `claude.*_effort` stays the fallback, so an agent with no own key keeps the
+  value it had. There is no new key and no migration. Only an operator who set
+  both keys sees a change.
+- With `--plan-agent`, each agent resolves its own effort.
+- A wrong `claude.*_effort` stops the run before it starts, also when the
+  agent has its own key (D3). A flag for that phase still replaces the wrong
+  value.
+- A wrong value in the own key of an agent does not fall back to
+  `claude.*_effort`: the adapter handles it, as it does without a Claude key.
+
+Checked by the tests of `resolve_effort`, which alone holds the order
+(`crates/ralphy-cli/src/config/resolve.rs`).

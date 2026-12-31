@@ -19,6 +19,7 @@ mod quota_verbs;
 mod registry_verbs;
 mod stream;
 mod survey_verbs;
+mod switches;
 #[cfg(test)]
 mod tests;
 mod update_verbs;
@@ -41,6 +42,7 @@ use crate::vault::GRANT_HEADER;
 use crate::{dispatch, fleet, peer, protocol, registry, session};
 
 /// What serving a command needs: the stores, this daemon and its consoles.
+#[derive(Clone)]
 pub(crate) struct CommandCtx {
     pub(crate) registry_path: PathBuf,
     pub(crate) peers_dir: PathBuf,
@@ -95,12 +97,7 @@ pub(crate) async fn answer_one(ctx: &CommandCtx, cmd: &Command, who: &SocketAudi
     if let Some(action) = verb.engine_action() {
         return Answer::Reply(engine_verbs::answer(ctx, cmd, action, who).await);
     }
-    let own = quota_verbs::answer(ctx, cmd, verb)
-        .or_else(|| containers_verbs::answer(ctx, cmd, verb))
-        .or_else(|| survey_verbs::answer(ctx, cmd, verb))
-        .or_else(|| automatic_sleep_verbs::answer(ctx, cmd, verb))
-        .or_else(|| automatic_start_verbs::answer(ctx, cmd, verb));
-    if let Some(reply) = own {
+    if let Some(reply) = switches::answer(ctx, cmd, verb).await {
         return Answer::Reply(reply);
     }
     let daemon_id = ctx.daemon_id.as_deref();

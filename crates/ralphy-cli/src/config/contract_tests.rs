@@ -56,9 +56,9 @@ fn default_in_use(ws: &Workspace, key: &str) -> Option<Value> {
     let core = Settings::load(ws).expect("an empty workspace has settings");
     let section: ClaudeSettings = core.agent_settings(ClaudeSettings::SECTION).unwrap();
     let claude = resolve_claude(&args, &section, &core);
-    let effort = |stored| {
-        let level = resolve_effort(None, stored, None).expect("no effort is stored");
-        level.map(|level| Value::from(level.to_string()))
+    let effort = |stored: Option<String>| {
+        let shared = parse_shared_effort(key, stored.as_deref()).expect("no effort is stored");
+        resolve_effort(None, None, shared).map(Value::from)
     };
     match key {
         "queue.assignee" => {
