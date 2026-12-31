@@ -2,6 +2,7 @@
 //! new version in place, and the lock from the read to the write.
 
 use std::fs::{File, OpenOptions, TryLockError};
+use std::io::ErrorKind;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -14,7 +15,8 @@ pub const LOCK_LIMIT: Duration = Duration::from_secs(3);
 /// Holds the exclusive lock of the file at `path` against other processes and
 /// threads, until the returned file is dropped. The lock is on `<path>.lock`,
 /// which stays on disk, and its folder must exist. The system ends the lock
-/// of a process that dies. It is not reentrant.
+/// of a process that dies. It is not reentrant. On a file system with no locks
+/// it logs a warning and holds nothing.
 pub fn lock_beside(path: &Path) -> Result<File> {
     lock_beside_within(path, LOCK_LIMIT)
 }
@@ -24,19 +26,44 @@ pub fn lock_beside(path: &Path) -> Result<File> {
 pub fn lock_beside_within(path: &Path, limit: Duration) -> Result<File> {
     let mut lock = path.as_os_str().to_owned();
     lock.push(".lock");
-    let file = OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .open(&lock)
-        .with_context(|| format!("opening {}", lock.display()))?;
-    if !lock_within(&file, limit).with_context(|| format!("locking {}", lock.display()))? {
+    let lock = Path::new(&lock);
+    let file = open_lock(lock).with_context(|| format!("opening {}", lock.display()))?;
+    if !held_or_no_locks(path, lock_within(&file, limit))
+        .with_context(|| format!("locking {}", lock.display()))?
+    {
         bail!(
             "another command still changes {}; try again",
             path.display()
         );
     }
     Ok(file)
+}
+
+/// Open the lock file at `lock`, and make it when it does not exist. The lock
+/// file of another user can be read-only here; a lock needs no more than that.
+fn open_lock(lock: &Path) -> std::io::Result<File> {
+    let mut options = OpenOptions::new();
+    options.write(true).create(true).truncate(false);
+    options.open(lock).or_else(|e| match e.kind() {
+        ErrorKind::PermissionDenied => File::open(lock).map_err(|_| e),
+        _ => Err(e),
+    })
+}
+
+/// `locked`, where a file system that has no locks counts as held: a writer of
+/// `path` goes on there, as it did before the lock.
+fn held_or_no_locks(path: &Path, locked: std::io::Result<bool>) -> std::io::Result<bool> {
+    match locked {
+        Err(e) if e.kind() == ErrorKind::Unsupported => {
+            tracing::warn!(
+                path = %path.display(),
+                "this file system has no file locks; do not change this file from two commands \
+                 at the same time"
+            );
+            Ok(true)
+        }
+        locked => locked,
+    }
 }
 
 /// Waits up to `limit` for the exclusive lock of `file`; `false` when another
@@ -78,7 +105,7 @@ pub fn rename_over(from: &Path, to: &Path) -> std::io::Result<()> {
 /// indexer or a scanner holds the file open.
 #[cfg(windows)]
 fn is_brief_lock(e: &std::io::Error) -> bool {
-    e.kind() == std::io::ErrorKind::PermissionDenied || matches!(e.raw_os_error(), Some(5 | 32))
+    e.kind() == ErrorKind::PermissionDenied || matches!(e.raw_os_error(), Some(5 | 32))
 }
 
 /// Renames `from` over `to`.
@@ -100,5 +127,31 @@ mod tests {
         assert!(refused.to_string().contains("try again"), "{refused}");
         drop(held);
         lock_beside_within(&path, Duration::ZERO).expect("it is free");
+    }
+
+    /// The lock file of another user, for example after a `sudo`.
+    #[test]
+    fn a_lock_file_that_cannot_be_written_is_locked_too() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let path = dir.path().join("a.toml");
+        let lock = dir.path().join("a.toml.lock");
+        std::fs::write(&lock, "").expect("the lock file");
+        let writable = std::fs::metadata(&lock).expect("the file").permissions();
+        let mut read_only = writable.clone();
+        read_only.set_readonly(true);
+        std::fs::set_permissions(&lock, read_only).expect("read-only");
+        let held = lock_beside_within(&path, Duration::ZERO);
+        let second = lock_beside_within(&path, Duration::ZERO);
+        std::fs::set_permissions(&lock, writable).expect("writable, so the folder can go");
+        held.expect("the lock");
+        second.expect_err("it is held");
+    }
+
+    #[test]
+    fn a_writer_goes_on_only_where_the_file_system_has_no_locks() {
+        let answer = |locked| held_or_no_locks(Path::new("a.toml"), locked);
+        assert!(answer(Err(ErrorKind::Unsupported.into())).expect("no locks"));
+        assert!(!answer(Ok(false)).expect("held by another"));
+        answer(Err(ErrorKind::PermissionDenied.into())).expect_err("a real failure");
     }
 }
