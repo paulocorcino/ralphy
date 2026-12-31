@@ -88,3 +88,11 @@ test("the contract fixture is what the page shows and sends, and the page shows 
   }
   assert.deepEqual(page, CONTRACT);
 });
+
+// A save goes to the open project or to this browser: nothing saves a key of the daemon.
+test("a section saved in the daemon has a body of its own and no items", () => {
+  const { scope: s } = loadComponent("wbSettingsDialog");
+  const sections = WB_SETTINGS.filter((sec) => s.savedScope(sec) === "daemon");
+  assert.ok(sections.length > 0);
+  assert.deepEqual(sections.flatMap((sec) => sec.items.map((it) => it.key)), []);
+});

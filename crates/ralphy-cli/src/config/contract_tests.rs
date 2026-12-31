@@ -1,6 +1,11 @@
 //! What the Settings page shows and sends, against the CLI that stores it. The
 //! page's own test (`ui-tests/wb-settings-contract.test.mjs`) proves that the
 //! fixture is what the page does.
+//!
+//! Not covered: a CLI key that the page does not offer, a CLI range wider than
+//! the page's, a new effort default in the run, and the difference between "no
+//! default" and "the page claims none" (both are `null`). The CLI stores any
+//! model name, so a wrong one passes.
 
 use std::collections::BTreeMap;
 
@@ -34,6 +39,12 @@ fn words(value: &Value) -> String {
         .map_or_else(|| value.to_string(), str::to_owned)
 }
 
+/// The encoding the daemon reads the files of `ws` with.
+fn encoding_in_use(ws: &Workspace) -> String {
+    let encoding = ralphy_daemon::textcodec::fallback_for(ws.repo_root());
+    encoding.name().to_ascii_lowercase()
+}
+
 /// What Ralphy uses for `key` when nothing is set, from the code a run or the
 /// daemon calls. `None`: Ralphy passes nothing and the agent chooses.
 fn default_in_use(ws: &Workspace, key: &str) -> Option<Value> {
@@ -63,10 +74,7 @@ fn default_in_use(ws: &Workspace, key: &str) -> Option<Value> {
             named.map(Value::from)
         }
         "worktree.allow_outside" => Some(core.worktree.allow_outside().into()),
-        "files.encoding" => {
-            let encoding = ralphy_daemon::textcodec::fallback_for(ws.repo_root());
-            Some(encoding.name().to_ascii_lowercase().into())
-        }
+        "files.encoding" => Some(encoding_in_use(ws).into()),
         "verify.require_verify_gate" => {
             Some(resolve_switch(core.verify.require_verify_gate).into())
         }
@@ -104,6 +112,12 @@ fn every_value_the_page_sends_is_stored_and_read_back() {
             let read = words(&config_json(&ws).unwrap()[&key]);
             if read != *sent {
                 wrong.push(format!("{key} = {sent}: read back as {read}"));
+            }
+            // The CLI stores any text here, and the daemon reads a name it does
+            // not know as the default.
+            let used = encoding_in_use(&ws);
+            if key == "files.encoding" && used != *sent {
+                wrong.push(format!("{key} = {sent}: the daemon uses {used}"));
             }
         }
         if !row.sends.is_empty() {
