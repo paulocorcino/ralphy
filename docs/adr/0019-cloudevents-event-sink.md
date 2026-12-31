@@ -221,7 +221,7 @@ same project on two machines has two separate configurations. The main daemon
 is not in the path.
 
 **The rule.** `events.url` stays editable in the ADE, and a saved token is
-never sent to another server. The *server* of a URL is its scheme, host and
+never sent to another server. The _server_ of a URL is its scheme, host and
 port, with the default port filled in and the host in lower case.
 
 - **E1.** Saving an `events.url` with another server removes the saved token of
@@ -261,12 +261,12 @@ machine to run it.
 
 **Rejected.**
 
-- *`events.url` only in the terminal.* It closes the same hole and the data
+- _`events.url` only in the terminal._ It closes the same hole and the data
   one too, but each change then needs a terminal on each peer.
-- *Every event goes through the main daemon, as the Telegram messages do.* A
+- _Every event goes through the main daemon, as the Telegram messages do._ A
   run on a peer would need the main daemon to be running, and the token would
   have to move between machines.
-- *Ask for a login factor when the server changes.* It protects nothing when
+- _Ask for a login factor when the server changes._ It protects nothing when
   no factor is set, which is the default, and the terminal does not ask.
 
 ## Consequences
