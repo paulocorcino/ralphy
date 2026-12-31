@@ -577,7 +577,7 @@ A file's kind is the kind of most of its tests. *Pins* counts its pin tests, and
 | `crates/ralphy-daemon/tests/security_logins.rs` | pin | 5 | 5 | 5 |
 | `crates/ralphy-daemon/tests/security_remote_images.rs` | pin | 1 | 1 | 1 |
 | `crates/ralphy-daemon/tests/security_routes.rs` | pin | 1 | 1 | 1 |
-| `crates/ralphy-daemon/tests/security_step_up.rs` | pin | 1 | 1 | 1 |
+| `crates/ralphy-daemon/tests/security_step_up/main.rs` | pin | 1 | 1 | 1 |
 | `crates/ralphy-daemon/tests/security_web_content.rs` | pin | 1 | 1 | 1 |
 | `crates/ralphy-daemon/tests/serve_pidfile.rs` | pin | 1 | 1 | 1 |
 | `crates/ralphy-daemon/tests/session_colour_env.rs` | pin | 2 | 2 | 2 |
