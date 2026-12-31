@@ -43,8 +43,10 @@ A value that the page never receives has no field: `<output class="set-state">`
 says "Set" or "Not set" in its place.
 
 A list starts with "Default (…)", which removes the setting. A stored value
-that is not in the list shows as itself, at the end. After a refusal the field
-shows the stored value again.
+that is not in the list shows as itself, at the end. After a refusal, or no
+answer, the page reads the settings again and the field shows the stored value.
+An edit made while a save runs stays in the field. Text that is no number is
+not sent: a toast says "Enter a number." and the stored value comes back.
 
 ## Spacing
 

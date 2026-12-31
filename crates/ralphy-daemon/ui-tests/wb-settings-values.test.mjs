@@ -7,6 +7,7 @@ import { WB_SETTINGS } from "../assets/ui/wb-settings.ts";
 
 const itemOf = (key) => WB_SETTINGS.flatMap((s) => s.items).find((it) => it.key === key);
 const sectionOf = (key) => WB_SETTINGS.find((s) => s.items.some((it) => it.key === key));
+const settle = () => new Promise((r) => { setImmediate(r); });
 const ok = (config) => ({ status: "ok", config });
 
 // The dialog of `slug` with the daemon's `config.get` value. `answer` gives the
@@ -48,7 +49,65 @@ test("a refusal and no answer both put the stored value back in the control, and
   said.length = 0;
   answer = Promise.reject(new Error("offline"));
   await refused();
-  assert.deepEqual(said, refusedEdits().map(() => "Could not change the setting: the daemon did not answer."));
+  assert.deepEqual(said, refusedEdits().map(() => "The daemon did not answer. The change may have been saved."));
+});
+
+test("a change that was stored before the error or the lost answer shows as stored", async () => {
+  const config = {};
+  for (const end of [() => ({ status: "error", message: "could not write .gitignore" }), () => Promise.reject(new Error("offline"))]) {
+    config["claude.console_name"] = false;
+    // oxlint-disable-next-line no-await-in-loop -- one dialog at a time
+    const { s } = await openDialog(config, () => {
+      config["claude.console_name"] = true;
+      return end();
+    });
+    const el = { type: "checkbox", checked: true };
+    // oxlint-disable-next-line no-await-in-loop -- one dialog at a time
+    await s.changeSetting(itemOf("claude.console_name"), el);
+    assert.equal(el.checked, true);
+    assert.equal(s.settings["claude.console_name"], true);
+  }
+});
+
+test("the saves of a page go one at a time, in the order of the clicks", async () => {
+  const { s, window } = await openDialog({});
+  const waiting = [];
+  window.WBDaemon.observe = (_verb, { key, value }) =>
+    new Promise((resolve, reject) => { waiting.push({ sent: `${key}=${value}`, resolve, reject }); });
+  const saves = [
+    s.saveSetting("claude.console_name", true),
+    s.saveSetting("base_branch", "dev"),
+    s.saveSetting("claude.console_name", false),
+  ];
+  for (const sent of ["claude.console_name=true", "base_branch=dev", "claude.console_name=false"]) {
+    // oxlint-disable-next-line no-await-in-loop -- one reply at a time is the point
+    await settle();
+    assert.deepEqual(waiting.map((w) => w.sent), [sent]);
+    waiting.pop().resolve({ status: "ok" });
+  }
+  await Promise.all(saves);
+  assert.equal(s.settings["claude.console_name"], false);
+});
+
+test("a number the browser cannot read is not sent, and the stored value comes back", async () => {
+  const sent = [];
+  const { s, said } = await openDialog({ "claude.console_context_limit": 250_000 }, (verb) => {
+    sent.push(verb);
+    return { status: "ok" };
+  });
+  const el = { type: "number", value: "", validity: { badInput: true } };
+  await s.changeSetting(itemOf("claude.console_context_limit"), el);
+  assert.deepEqual([sent, said, el.value], [[], ["Enter a number."], "250000"]);
+  await s.changeSetting(itemOf("claude.console_context_limit"), { ...el, value: "", validity: { badInput: false } });
+  assert.deepEqual(sent, ["config.unset"], "an emptied field is still the default");
+
+  // Typed while a save of the same field runs: the value that was sent comes back.
+  const busy = { type: "number", value: "300000", validity: { badInput: false } };
+  const save = s.changeSetting(itemOf("claude.console_context_limit"), busy);
+  Object.assign(busy, { value: "", validity: { badInput: true } });
+  s.refuseUnreadable(itemOf("claude.console_context_limit"), busy);
+  assert.equal(busy.value, "300000");
+  await save;
 });
 
 test("an emptied field shows its default again", async () => {
@@ -61,14 +120,35 @@ test("an emptied field shows its default again", async () => {
   }
 });
 
-test("an edit made while the save runs stays in the control", async () => {
+// This covers the values the bindings are given. That Alpine then leaves the text alone is
+// checked in a browser: tests/browser/settings/wb_settings_edits.py.
+test("the bindings give a control its own edit back until that edit is saved", async () => {
+  const it = itemOf("base_branch");
   const el = { type: "text", value: "first" };
-  const { s } = await openDialog({}, () => {
+  const { s } = await openDialog({ base_branch: "old" }, () => {
     el.value = "second";
     return { status: "ok" };
   });
-  await s.changeSetting(itemOf("base_branch"), el);
-  assert.equal(el.value, "second");
+  assert.equal(s.fieldValue(it, el), "old", "no edit: the stored value");
+  const save = s.changeSetting(it, el);
+  assert.equal(s.fieldValue(it, el), "first");
+  await save;
+  assert.deepEqual([el.value, s.settings.base_branch, s.fieldValue(it, el)], ["second", "first", "second"]);
+  await s.changeSetting(it, el);
+  s.settings.base_branch = "from the terminal";
+  assert.equal(s.fieldValue(it, el), "from the terminal", "the edit was saved: the stored value again");
+
+  const box = { type: "checkbox", checked: true };
+  const list = { type: "select-one", value: "opus" };
+  const option = (value) => ({ value, closest: () => list });
+  const saves = [
+    s.changeSetting(itemOf("claude.console_name"), box),
+    s.changeSetting(itemOf("claude.plan_model"), list),
+  ];
+  assert.equal(s.fieldOn(itemOf("claude.console_name"), box), true);
+  const chosen = ["opus", "unset"].map((v) => s.fieldChoice(itemOf("claude.plan_model"), option(v)));
+  assert.deepEqual(chosen, [true, false]);
+  await Promise.all(saves);
 });
 
 test("a project never shows the values, the error or the late reply of another one", async () => {
@@ -86,7 +166,9 @@ test("a project never shows the values, the error or the late reply of another o
   const readB = open("o/b");
   assert.equal(s.settings["claude.plan_model"], "unset", "the value of the other project is gone at once");
   assert.equal(s.fieldDisabled(sectionOf("base_branch"), itemOf("base_branch")), true, "not read yet: no edit");
-  const [save, oldRead, read] = waiting;
+  await settle();
+  const sentTo = (verb, repo) => waiting.find((w) => w.verb === verb && w.repo === repo);
+  const [save, oldRead, read] = [sentTo("config.set", "o/a"), sentTo("config.get", "o/a"), sentTo("config.get", "o/b")];
   read.resolve(ok({ "claude.plan_model": "opus" }));
   await readB;
   oldRead.resolve(ok({ "claude.plan_model": "of-a" }));
@@ -100,9 +182,20 @@ test("a project never shows the values, the error or the late reply of another o
   await open("o/c");
   assert.equal(s.settings["claude.plan_model"], "unset", "a failed read shows no value of the last project");
   assert.notEqual(s.settingsError, "");
+  await open(null);
+  assert.equal(s.settingsError, "", "no project: no error of the one that was closed");
+  await open("o/c");
   window.WBDaemon.observe = () => Promise.resolve(ok({}));
   await s.readSettings();
   assert.equal(s.settingsError, "", "a good read ends the error");
+
+  window.WBDaemon.observe = () => Promise.resolve(ok({ "events.url": "https://of-c.example" }));
+  await s.readSettings();
+  window.WBDaemon.observe = () => Promise.resolve({ status: "error", message: "not JSON" });
+  await s.readSettings();
+  assert.equal(s.fieldDisabled(sectionOf("base_branch"), itemOf("base_branch")), true, "a failed read: no edit");
+  await open(null);
+  assert.deepEqual([s.settings["events.url"], s.settingsError], ["", ""], "a closed project leaves nothing");
 });
 
 test("a read that started before a save does not bring the old value back", async () => {
@@ -113,7 +206,7 @@ test("a read that started before a save does not bring the old value back", asyn
   const reread = s.readSettings();
   await s.saveSetting("base_branch", "new");
   reads[0](ok({ base_branch: "old" }));
-  await new Promise((r) => { setImmediate(r); });
+  await settle();
   assert.equal(s.settings.base_branch, "new");
   assert.equal(reads.length, 2, "it reads again");
   reads[1](ok({ base_branch: "new" }));

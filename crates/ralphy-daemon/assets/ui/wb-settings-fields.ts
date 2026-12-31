@@ -67,6 +67,33 @@ export function showInControl(el: Control, value: unknown) {
   else el.value = typeof value === "string" || typeof value === "number" ? String(value) : "";
 }
 
+/**
+ * The controls that hold an edit newer than the stored value: the page writes no value over them.
+ * `value` is the last one that was sent, or the stored one once that save ended.
+ */
+export type Edits = Map<Control, { key: string; value: unknown }>;
+
+/** The value a text or number field shows: its own while it holds an edit. */
+export function valueShown(edits: Edits, el: Control, stored: unknown): unknown {
+  return edits.has(el) ? el.value : stored;
+}
+
+/** Whether a check box shows on. */
+export function onShown(edits: Edits, el: HTMLInputElement, stored: unknown): boolean {
+  return edits.has(el) ? el.checked : stored === true;
+}
+
+/** Whether `option` is the one its list shows. */
+export function choiceShown(edits: Edits, option: HTMLOptionElement, stored: unknown): boolean {
+  const list = option.closest("select");
+  return list !== null && edits.has(list) ? list.value === option.value : option.value === stored;
+}
+
+/** Whether a number field holds text that is no number; its `value` is "" then. */
+export function isUnreadable(el: { validity?: { badInput: boolean } }): boolean {
+  return el.validity?.badInput === true;
+}
+
 /** What the page says about a secret it never receives: `reply` is its mask, or why no read. */
 function secretState(reply: unknown): string {
   if (typeof reply !== "string" || reply === "") return "Not set";

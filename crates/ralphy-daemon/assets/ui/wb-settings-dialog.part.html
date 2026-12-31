@@ -1,7 +1,8 @@
     <div class="settings-dialog" x-data="wbSettingsDialog" @workbench:settings-open.window="openSettings()"
          @workbench:log-off.window="settingsOpen = false"
          @workbench:settings-section.window="settingsSection = $event.detail.section"
-         @workbench:panels-reread.window="settingsOpen && readSettings()">
+         @workbench:panels-reread.window="settingsOpen && readSettings()"
+         @workbench:project-changed.window="settingsOpen && readSettings()">
     <div class="modal-scrim" x-cloak x-bind="$store.modals.scrim('settingsOpen', () => closeSettings())">
       <div class="modal settings-modal" role="dialog" aria-modal="true" aria-label="Settings">
         <div class="modal-head">
@@ -50,7 +51,10 @@
             </template>
           </nav>
           <div class="settings-content">
-            <p class="side-error" x-show="settingsError" x-text="settingsError"></p>
+            <div class="sec-actions settings-unread" x-show="settingsError">
+              <p class="side-error" x-text="settingsError"></p>
+              <button class="btn" @click="readSettings()">Try again</button>
+            </div>
             <template x-for="sec in SETTINGS" :key="sec.id">
               <section x-show="settingsSection === sec.id">
                 <div class="settings-h2row">
@@ -72,14 +76,14 @@
                         <select class="set-input" :id="fieldId(it)" :disabled="fieldDisabled(sec, it)"
                                 :title="fieldHint(sec, it)" @change="changeSetting(it, $event.target)">
                           <template x-for="o in fieldChoices(it)" :key="o.value">
-                            <option :value="o.value" :selected="settings[it.key] === o.value" x-text="o.label"></option>
+                            <option :value="o.value" :selected="fieldChoice(it, $el)" x-text="o.label"></option>
                           </template>
                         </select>
                       </template>
                       <template x-if="it.type === 'text'">
                         <input class="set-input" type="text" :id="fieldId(it)" :placeholder="it.placeholder || ''"
                                :disabled="fieldDisabled(sec, it)" :title="fieldHint(sec, it)"
-                               :value="settings[it.key]" @change="changeSetting(it, $event.target)" />
+                               :value="fieldValue(it, $el)" @change="changeSetting(it, $event.target)" />
                       </template>
                       <template x-if="it.type === 'secret'">
                         <output class="set-state" :id="fieldId(it)" :title="fieldHint(sec, it)" x-text="settings[it.key]"></output>
@@ -87,12 +91,13 @@
                       <template x-if="it.type === 'toggle'">
                         <input class="set-check" type="checkbox" :id="fieldId(it)"
                                :disabled="fieldDisabled(sec, it)" :title="fieldHint(sec, it)"
-                               :checked="settings[it.key] === true" @change="changeSetting(it, $event.target)" />
+                               :checked="fieldOn(it, $el)" @change="changeSetting(it, $event.target)" />
                       </template>
                       <template x-if="it.type === 'number'">
                         <input class="set-input set-num" type="number" :id="fieldId(it)" :min="it.min" :max="it.max"
                                :disabled="fieldDisabled(sec, it)" :title="fieldHint(sec, it)"
-                               :value="settings[it.key]" @change="changeSetting(it, $event.target)" />
+                               :value="fieldValue(it, $el)" @change="changeSetting(it, $event.target)"
+                               @blur="refuseUnreadable(it, $el)" />
                       </template>
                     </div>
                     <p class="set-help" x-text="it.help"></p>

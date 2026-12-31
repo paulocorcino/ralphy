@@ -332,7 +332,7 @@ test("log off closes the dialog with the workbench:log-off event", async () => {
   assert.equal(state.settingsOpen, false);
 });
 
-test("the open dialog reads its settings again on workbench:panels-reread, and a closed one does not", () => {
+test("the open dialog reads its settings again when the page or the project changes, and a closed one does not", () => {
   const sent = [];
   const loaded = loadShell({ window: { dispatchEvent: (e) => sent.push(e) } });
   const { scope: state } = loadComponent("wbSettingsDialog", { from: loaded });
@@ -343,12 +343,14 @@ test("the open dialog reads its settings again on workbench:panels-reread, and a
 
   const reads = [];
   state.readSettings = () => reads.push("settings");
-  state.settingsOpen = false;
-  evalIn(state, handlerOf("workbench:panels-reread"));
-  assert.deepEqual(reads, [], "a closed dialog reads nothing");
-  state.settingsOpen = true;
-  evalIn(state, handlerOf("workbench:panels-reread"));
-  assert.deepEqual(reads, ["settings"]);
+  for (const event of ["workbench:panels-reread", "workbench:project-changed"]) {
+    state.settingsOpen = false;
+    evalIn(state, handlerOf(event));
+    assert.deepEqual(reads, [], `${event}: a closed dialog reads nothing`);
+    state.settingsOpen = true;
+    evalIn(state, handlerOf(event));
+    assert.deepEqual(reads.splice(0), ["settings"], event);
+  }
 });
 
 // The Daemon section says how the secrets of this daemon are kept only when nothing protects
@@ -390,7 +392,7 @@ test("a value the daemon refuses is said in a toast, and an empty one goes back 
   await state.saveSetting("claude.console_context_limit", "5000");
   await state.saveSetting("claude.console_context_limit", "");
   assert.deepEqual(said, ["Could not change the setting: too small."]);
-  assert.deepEqual(calls, [
+  assert.deepEqual(calls.filter(([verb]) => verb !== "config.get"), [
     ["config.set", "claude.console_context_limit"],
     ["config.unset", "claude.console_context_limit"],
   ]);

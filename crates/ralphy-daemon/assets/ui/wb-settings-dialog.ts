@@ -21,16 +21,20 @@ import { WBNotify, notifyTestText } from "./wb-notify.ts";
 import { WB_SETTINGS } from "./wb-settings.ts";
 import type { Item, Section } from "./wb-settings.ts";
 import {
+  choiceShown,
   controlValue,
   copyProjectConfig,
   emptyValues,
+  isUnreadable,
   keysSavedIn,
   listChoices,
+  onShown,
   removesKey,
   savedScope,
   showInControl,
+  valueShown,
 } from "./wb-settings-fields.ts";
-import type { Choice, Control } from "./wb-settings-fields.ts";
+import type { Choice, Control, Edits } from "./wb-settings-fields.ts";
 import { fullTime } from "./wb-time.ts";
 
 const OWNER_ONLY_WORDS = "Not protected: a copy opens anywhere";
@@ -78,7 +82,7 @@ async function writeProjectSetting(slug: string, key: string, value: unknown): P
     if (!WBFail.isError(reply)) return "";
     return WBFail.failed(reply, "Could not change the setting: the daemon gave no reason.");
   } catch {
-    return "Could not change the setting: the daemon did not answer.";
+    return "The daemon did not answer. The change may have been saved.";
   }
 }
 
@@ -96,6 +100,9 @@ async function readProjectConfig(slug: string) {
 }
 
 export function settingsDialog() {
+  const edits: Edits = new Map();
+  // The project saves of this page, one at a time and in the order of the clicks.
+  let lastSave: Promise<unknown> = Promise.resolve();
   // Every `shell()` member this component's code or markup reads or calls.
   // `loadComponent` in ui-tests/harness.mjs fails on any other name, and the
   // type check fails on a name the code reads.
@@ -189,34 +196,44 @@ export function settingsDialog() {
       void this.readProtection();
     },
     // The project whose values the page shows, "" while none was read: a field shows
-    // only its default then, and a project setting is not written.
+    // only its default then.
     settingsOf: "",
+    // Whether the last read gave the values of the open project; without it no project
+    // setting is written.
     projectRead() {
-      return this.projectOpen() && this.settingsOf === this.$store.projects.openSlug;
+      const slug = this.$store.projects.openSlug;
+      return this.projectOpen() && this.settingsError === "" && this.settingsOf === slug;
     },
     // Why the open project's settings could not be read, or "".
     settingsError: "",
-    // How many project settings this page saved: a read that started before the last one is old.
+    // How many saves of a project setting ended: a read that started before the last end is old.
     settingSaves: 0,
     // The open repo's resolved config (`config.get`) over the defaults. A value of
     // the project that was open before never stays, and a late reply is dropped.
     async readSettings(): Promise<void> {
       const slug = this.$store.projects.openSlug ?? "";
-      if (this.settingsOf !== slug) this.clearProjectValues();
+      if (slug === "" || this.settingsOf !== slug) this.clearProjectValues();
       if (slug === "") return;
       const saves = this.settingSaves;
       const { config, error } = await readProjectConfig(slug);
       if (this.$store.projects.openSlug !== slug) return;
       if (this.settingSaves !== saves) return this.readSettings();
       this.settingsError = error;
-      this.settingsOf = config === null ? "" : slug;
-      if (config !== null) copyProjectConfig(this.settings, config);
+      if (config === null) return;
+      this.settingsOf = slug;
+      copyProjectConfig(this.settings, config);
     },
     clearProjectValues() {
       this.settingsOf = "";
       this.settingsError = "";
       const empty = emptyValues();
-      for (const key of keysSavedIn("project")) this.settings[key] = empty[key];
+      const keys = keysSavedIn("project");
+      for (const key of keys) this.settings[key] = empty[key];
+      for (const [el, { key }] of edits) {
+        if (!keys.has(key)) continue;
+        edits.delete(el);
+        showInControl(el, empty[key]);
+      }
     },
     closeSettings() {
       this.settingsOpen = false;
@@ -329,12 +346,42 @@ export function settingsDialog() {
       await this.postDeskRestore({ version: parsed.version }, "Could not upload the desk layout");
     },
 
+    // What each control shows. Each reads the stored value first, so Alpine calls it again
+    // when that value changes, also while the control holds an edit.
+    fieldValue(it: Item, el: Control) {
+      return valueShown(edits, el, this.settings[it.key]);
+    },
+    fieldOn(it: Item, el: HTMLInputElement) {
+      return onShown(edits, el, this.settings[it.key]);
+    },
+    fieldChoice(it: Item, el: HTMLOptionElement) {
+      return choiceShown(edits, el, this.settings[it.key]);
+    },
     // A control the operator changed. It ends with the value that is stored: the new
-    // one, or the old one after a refusal. An edit made in the meantime stays.
+    // one, or the old one after a refusal. An edit made in the meantime stays: its own
+    // change event saves it.
     async changeSetting(it: Item, el: Control) {
+      if (isUnreadable(el)) {
+        this.refuseUnreadable(it, el);
+        return;
+      }
       const sent = controlValue(el);
+      const edit = { key: it.key, value: sent as unknown };
+      edits.set(el, edit);
       await this.saveSetting(it.key, sent);
-      if (controlValue(el) === sent) showInControl(el, this.settings[it.key]);
+      if (edits.get(el) !== edit) return;
+      edit.value = this.settings[it.key];
+      if (controlValue(el) !== sent || isUnreadable(el)) return;
+      edits.delete(el);
+      showInControl(el, edit.value);
+    },
+    // Text that is no number is not sent. Its `value` is "", so an empty field gets no change
+    // event for it: the field also asks here when it is left.
+    refuseUnreadable(it: Item, el: Control) {
+      if (!isUnreadable(el)) return;
+      this.$store.modals.toast("Enter a number.");
+      const edit = edits.get(el);
+      showInControl(el, edit === undefined ? this.settings[it.key] : edit.value);
     },
     async saveSetting(key: string, value: unknown) {
       // A client-scoped key is this browser's preference: view store, never
@@ -353,12 +400,16 @@ export function settingsDialog() {
         this.$store.modals.toast(`Could not change the setting: ${why}`);
         return;
       }
-      const error = await writeProjectSetting(slug, key, value);
+      const save = lastSave.then(() => writeProjectSetting(slug, key, value));
+      lastSave = save;
+      const error = await save;
+      this.settingSaves += 1;
       if (error !== "") {
         this.$store.modals.toast(error);
+        // An error or no answer does not prove that the file is unchanged.
+        if (this.$store.projects.openSlug === slug) await this.readSettings();
         return;
       }
-      this.settingSaves += 1;
       if (this.$store.projects.openSlug === slug) {
         this.settings[key] = removesKey(value) ? emptyValues()[key] : value;
       }
