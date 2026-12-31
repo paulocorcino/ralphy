@@ -60,6 +60,9 @@ fn every_adapter_gets_the_effort_of_each_phase() {
     }
 }
 
+/// The plan and the execute effort of one agent.
+type Efforts = (&'static str, &'static str);
+
 /// Copilot and Antigravity use their own effort before Claude's; the flag wins
 /// over both. The other phase agent of a split run still gets Claude's.
 #[test]
@@ -93,7 +96,7 @@ fn an_own_effort_key_wins_over_the_claude_key() {
     };
     let own = ("xhigh", "high");
     // (flags, the plan and execute effort of Copilot, Antigravity and Codex)
-    let rows: [(&[&str], [(&str, &str); 3]); 2] = [
+    let rows: [(&[&str], [Efforts; 3]); 2] = [
         (&[], [own, own, ("medium", "low")]),
         (
             &["--plan-effort", "low", "--exec-effort", "max"],
