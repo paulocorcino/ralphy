@@ -111,6 +111,8 @@ struct LiveToken {
     fallback: Mutex<Option<String>>,
     /// The operator gave the token in the environment: Ralphy never replaces it.
     from_env: AtomicBool,
+    /// The token that the operator gave in the environment, also when it is not in use.
+    given: Mutex<Option<String>>,
     /// Whether the token waits for its replacement (ADR-0109 D6), as of the last rebuild.
     waits: AtomicBool,
     /// Held by a rebuild and by a replacement, so neither puts back a token the other ended.

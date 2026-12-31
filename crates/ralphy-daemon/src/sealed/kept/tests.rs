@@ -98,13 +98,13 @@ fn no_advice_deletes_a_store_key_that_is_there() {
         ),
         (
             StoreKeyError::WindowsAccount(WindowsAccountError::NotStarted(some())),
-            "First start the Ralphy daemon on Windows once, or update Ralphy on Windows, check \
-             that WSL can start Windows programs, and start this daemon again. ",
+            "First wait some minutes: a running daemon tries again by itself. If it stays so, \
+             start the Ralphy daemon on Windows once, or update Ralphy on Windows. ",
         ),
         (
             StoreKeyError::WindowsAccount(WindowsAccountError::NoAnswer(some())),
-            "First start the Ralphy daemon on Windows once, or update Ralphy on Windows, check \
-             that WSL can start Windows programs, and start this daemon again. ",
+            "First wait some minutes: a running daemon tries again by itself. If it stays so, \
+             start the Ralphy daemon on Windows once, or update Ralphy on Windows. ",
         ),
         (
             StoreKeyError::Read(some()),

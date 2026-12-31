@@ -11,6 +11,7 @@ use axum::response::{IntoResponse, Response};
 use crate::routes::now_unix;
 use crate::{auth, cookie};
 
+mod closed;
 pub(crate) mod replace_token;
 pub(crate) mod setup_gate;
 
@@ -168,6 +169,10 @@ async fn guard(
     mut req: axum::extract::Request,
     next: axum::middleware::Next,
 ) -> Response {
+    // Before every other rule: some of them serve a request that no policy authorized.
+    if state.is_closed() {
+        return closed::refusal();
+    }
     match early(state, setup, &req) {
         Some(Early::Serve) => return next.run(req).await,
         Some(Early::Refuse(refused)) => return refused,
@@ -294,5 +299,38 @@ mod tests {
         };
         assert!(carries("127.0.0.1:7257"));
         assert!(!carries("192.168.0.10:7257"));
+    }
+
+    /// Each path here is served with no login in some other policy.
+    #[tokio::test]
+    async fn a_closed_policy_serves_nothing() {
+        use tower::ServiceExt;
+        let auth = auth::AuthState::fixed(
+            auth::AuthPolicy::Closed,
+            crate::epoch::SessionEpoch::in_memory_detached(),
+        );
+        let app = axum::Router::new()
+            .fallback(|| async { "served" })
+            .layer(axum::middleware::from_fn_with_state(auth, require_auth));
+        let paths = LOGIN_ALLOWLIST.iter().chain(&[
+            "/",
+            "/wb.js",
+            "/preview/x/a.html",
+            "/api/about",
+            "/api/setup/code",
+            "/ws",
+        ]);
+        for path in paths {
+            for bearer in ["", "Bearer ", "Bearer token"] {
+                let request = axum::http::Request::get(*path)
+                    .header(header::HOST, "127.0.0.1:7257")
+                    .header(header::AUTHORIZATION, bearer)
+                    .body(axum::body::Body::empty())
+                    .unwrap();
+                let reply = app.clone().oneshot(request).await.unwrap();
+                assert_eq!(reply.status(), StatusCode::SERVICE_UNAVAILABLE, "{path}");
+                assert!(reply.headers().contains_key(header::RETRY_AFTER));
+            }
+        }
     }
 }

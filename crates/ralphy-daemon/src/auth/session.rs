@@ -255,11 +255,16 @@ impl AuthState {
         }
     }
 
+    /// Whether nobody can sign in, because a login secret does not open yet.
+    pub(crate) fn is_closed(&self) -> bool {
+        matches!(self.policy(), AuthPolicy::Closed)
+    }
+
     /// The session of the live policy, when it is one.
     pub(super) fn session(&self) -> Option<Arc<SessionAuth>> {
         match self.policy() {
             AuthPolicy::Session(session) => Some(session),
-            AuthPolicy::Localhost | AuthPolicy::Bearer(_) => None,
+            AuthPolicy::Localhost | AuthPolicy::Bearer(_) | AuthPolicy::Closed => None,
         }
     }
 

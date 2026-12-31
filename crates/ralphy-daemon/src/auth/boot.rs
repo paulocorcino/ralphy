@@ -31,8 +31,9 @@ fn default_bound_addr() -> SocketAddr {
 impl AuthState {
     /// Boot the auth state for a bind (the composition-root path). Reads the
     /// on-disk seed/password/require-login flag and computes the initial policy;
-    /// fails closed exactly where `for_bind` does. The cookie names carry
-    /// `daemon_id`, the id of the daemon's identity.
+    /// fails closed exactly where `for_bind` does. While the login secrets wait for Windows, the
+    /// policy is [`AuthPolicy::Closed`]. The cookie names carry `daemon_id`, the id of the
+    /// daemon's identity.
     pub fn boot(
         bound_addr: SocketAddr,
         token: Option<String>,
@@ -73,7 +74,13 @@ impl AuthState {
             login_lacks_seed: AtomicBool::new(false),
             cookie_names: CookieNames::for_daemon(daemon_id),
         };
-        state.rebuild_in(dir)?;
+        if let Err(e) = state.rebuild_in(dir) {
+            if !e.is::<WaitsForWindows>() {
+                return Err(e);
+            }
+            tracing::warn!(error = %e, "nobody can sign in until the login secrets open");
+            *state.policy.write().unwrap_or_else(PoisonError::into_inner) = AuthPolicy::Closed;
+        }
         Ok(Arc::new(state))
     }
 
@@ -105,7 +112,9 @@ impl AuthState {
         let bind_ip = IpAddr::from([127, 0, 0, 1]);
         let revoked = match &policy {
             AuthPolicy::Session(s) => s.revoked.clone(),
-            AuthPolicy::Localhost | AuthPolicy::Bearer(_) => RevokedLogins::default(),
+            AuthPolicy::Localhost | AuthPolicy::Bearer(_) | AuthPolicy::Closed => {
+                RevokedLogins::default()
+            }
         };
         Arc::new(AuthState {
             policy: RwLock::new(policy),
@@ -158,18 +167,28 @@ impl AuthState {
                 revoked: self.revoked.clone(),
             },
         )?;
-        *self.policy.write().unwrap_or_else(PoisonError::into_inner) = next;
-        self.login_lacks_seed.store(lacks_seed, Ordering::Relaxed);
+        self.put_policy(next, lacks_seed);
         let Loosened {
             remote_images,
             web_content,
         } = &self.loosened;
         remote_images.store(remote_images_enabled_in(dir), Ordering::Relaxed);
         web_content.store(web_content_enabled_in(dir), Ordering::Relaxed);
+        self.look_at_the_given_token();
         let waits = self.may_replace_token() && token_waits_in(dir);
         self.token.waits.store(waits, Ordering::Relaxed);
         self.token.changed.send_replace(());
         Ok(())
+    }
+
+    /// Puts `next` in use. A policy with no seed is open behind the setup gate only, so the gate
+    /// closes before the policy is there: this also runs while requests are served.
+    fn put_policy(&self, next: AuthPolicy, lacks_seed: bool) {
+        if lacks_seed {
+            self.login_lacks_seed.store(true, Ordering::SeqCst);
+        }
+        *self.policy.write().unwrap_or_else(PoisonError::into_inner) = next;
+        self.login_lacks_seed.store(lacks_seed, Ordering::SeqCst);
     }
 
     /// The credentials of the store `dir`. A login that is on needs the token as its
@@ -217,11 +236,30 @@ impl AuthState {
     /// operator gave is never replaced. One that the policy does not use, because the store has
     /// another, is not in use, and the token of the store is Ralphy's own.
     pub(crate) fn set_token_from_env(&self, given: Option<&str>) {
-        let from_env = given.is_some_and(|given| self.token_now().as_deref() == Some(given));
-        self.token.from_env.store(from_env, Ordering::Relaxed);
-        if from_env {
+        let mut kept = self
+            .token
+            .given
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        *kept = given.map(str::to_owned);
+        drop(kept);
+        self.look_at_the_given_token();
+        if self.token.from_env.load(Ordering::Relaxed) {
             self.token.waits.store(false, Ordering::Relaxed);
         }
+    }
+
+    /// Whether the token in use is the one that the operator gave: another one can be in use
+    /// after the token of the store opens.
+    fn look_at_the_given_token(&self) {
+        let given = self
+            .token
+            .given
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        let from_env = given.is_some_and(|given| self.token_now() == Some(given));
+        self.token.from_env.store(from_env, Ordering::Relaxed);
     }
 
     /// Whether the token waits for its replacement (ADR-0109 D6).
@@ -255,7 +293,7 @@ impl AuthState {
         let store = match self.policy() {
             AuthPolicy::Bearer(token) => return Some(token),
             AuthPolicy::Session(session) => return Some(session.token.clone()),
-            AuthPolicy::Localhost => self.token.store.as_deref(),
+            AuthPolicy::Localhost | AuthPolicy::Closed => self.token.store.as_deref(),
         };
         let on_disk = store.map_or(Ok(None), |dir| load_token_from(&token_path_in(dir)));
         on_disk
@@ -341,10 +379,19 @@ fn token_waits_in(dir: &Path) -> bool {
 }
 
 /// The token a daemon on `bind_ip` starts with: [`effective_token_from`], where a token that
-/// does not open stops the start only when the policy needs it.
+/// does not open stops the start only when the policy needs it. One that waits for Windows is
+/// absent here, and [`AuthState::boot`] then lets nobody in.
 pub(crate) fn token_at_boot(bind_ip: IpAddr, env_token: Option<String>) -> Result<Option<String>> {
-    let needed = needs_login_secrets(bind_ip, requirements_in(&store_dir()?)?);
-    login_secret(needed, effective_token_from(env_token))
+    let store = store_dir()?;
+    let needed = needs_login_secrets(bind_ip, requirements_in(&store)?);
+    absent_while_it_waits(login_secret(needed, effective_token_from(env_token)))
+}
+
+fn absent_while_it_waits(token: Result<Option<String>>) -> Result<Option<String>> {
+    match token {
+        Err(e) if e.is::<WaitsForWindows>() => Ok(None),
+        read => read,
+    }
 }
 
 /// Whether the daemon of `store` asks for the access token on 127.0.0.1.
@@ -379,8 +426,16 @@ fn login_secret<T>(needed: bool, read: Result<Option<T>>) -> Result<Option<T>> {
     }
 }
 
+/// A login secret that can open later with no repair; the text says why it does not open now.
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
+struct WaitsForWindows(String);
+
 fn with_action(error: anyhow::Error) -> anyhow::Error {
     match error.downcast_ref::<SealedError>() {
+        Some(closed) if closed.waits_for_windows() => {
+            anyhow::Error::new(WaitsForWindows(closed.advice()))
+        }
         Some(closed) => anyhow::Error::msg(closed.advice()),
         None => error,
     }

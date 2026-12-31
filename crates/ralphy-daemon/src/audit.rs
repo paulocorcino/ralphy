@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock, PoisonError};
+use std::sync::{Mutex, Once, OnceLock, PoisonError};
 
 use anyhow::{Context, Result};
 #[cfg(test)]
@@ -36,7 +36,8 @@ pub(crate) fn log_path_in(dir: &Path) -> PathBuf {
 /// The audit log of one daemon store, and the key of its device cookies.
 pub(crate) struct Audit {
     dir: Option<PathBuf>,
-    key: OnceLock<Option<DeviceKey>>,
+    key: OnceLock<DeviceKey>,
+    key_failed: Once,
     /// Serializes appends and prunes.
     writer: Mutex<Writer>,
     /// The last normalized facts of each device since the daemon started.
@@ -53,6 +54,7 @@ impl Audit {
         Audit {
             dir,
             key: OnceLock::new(),
+            key_failed: Once::new(),
             writer: Mutex::new(Writer::default()),
             last_facts: Mutex::new(HashMap::new()),
             pushes: None,
@@ -79,24 +81,24 @@ impl Audit {
     /// The device-cookie key. With `create`, a missing key is made, so a
     /// store gets the file only when a browser first needs a cookie. `None`
     /// when the log is off, or the key cannot be read or created (logged
-    /// once).
+    /// once); the next request reads it again.
     pub(crate) fn key(&self, create: bool) -> Option<&DeviceKey> {
         if let Some(key) = self.key.get() {
-            return key.as_ref();
+            return Some(key);
         }
         let path = device::key_path_in(self.dir.as_ref()?);
         if !create && !path.exists() {
             return None;
         }
-        self.key
-            .get_or_init(|| {
-                DeviceKey::load_or_create(&path)
-                    .inspect_err(|e| {
-                        tracing::warn!(error = format!("{e:#}"), "device cookies are off");
-                    })
-                    .ok()
-            })
-            .as_ref()
+        match DeviceKey::load_or_create(&path) {
+            Ok(key) => Some(self.key.get_or_init(|| key)),
+            Err(e) => {
+                self.key_failed.call_once(|| {
+                    tracing::warn!(error = format!("{e:#}"), "device cookies are off");
+                });
+                None
+            }
+        }
     }
 
     /// Record a page's report of its device facts: `device_facts` the first

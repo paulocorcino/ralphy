@@ -144,3 +144,10 @@ fn doctor_names_the_hosts_with_an_old_key() {
     let damaged = old_key_hosts(store).concat();
     assert!(damaged.contains("peer-key-replacement.json"), "{damaged}");
 }
+
+#[test]
+fn a_running_daemon_with_a_closed_login_is_named() {
+    let answered = |status| closed_in(Err(Answered(status).into()));
+    assert_eq!(answered(503), [LOGIN_CLOSED]);
+    assert_eq!(answered(404), [""; 0]);
+}

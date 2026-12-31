@@ -44,6 +44,9 @@ pub enum AuthPolicy {
     /// (ADR-0032 §4). Additive so the `Localhost`/`Bearer` call sites stay
     /// untouched.
     Session(Arc<SessionAuth>),
+    /// The policy needs a login secret that does not open yet: no request is authorized, by
+    /// any credential and from any address (ADR-0109, amendment of 2026-12-31).
+    Closed,
 }
 
 impl AuthPolicy {
@@ -71,6 +74,7 @@ impl AuthPolicy {
             AuthPolicy::Localhost => "localhost",
             AuthPolicy::Bearer(_) => "bearer",
             AuthPolicy::Session(_) => "session",
+            AuthPolicy::Closed => "closed",
         }
     }
 
@@ -85,6 +89,7 @@ impl AuthPolicy {
             // still authorizes non-browser clients unchanged (the cookie path is
             // handled by the middleware, which owns `now`).
             AuthPolicy::Session(s) => bearer_matches(header, &s.token),
+            AuthPolicy::Closed => false,
         }
     }
 }
@@ -308,6 +313,7 @@ impl std::fmt::Debug for AuthPolicy {
             AuthPolicy::Localhost => "Localhost",
             AuthPolicy::Bearer(_) => "Bearer",
             AuthPolicy::Session(_) => "Session",
+            AuthPolicy::Closed => "Closed",
         })
     }
 }
@@ -364,7 +370,7 @@ pub(super) fn compute_policy_with(
             (true, None) | (false, _) => Ok(AuthPolicy::Localhost),
         },
         bearer @ AuthPolicy::Bearer(_) => Ok(upgrade_with(bearer, token, seed, password, shared)),
-        session @ AuthPolicy::Session(_) => Ok(session),
+        decided @ (AuthPolicy::Session(_) | AuthPolicy::Closed) => Ok(decided),
     }
 }
 

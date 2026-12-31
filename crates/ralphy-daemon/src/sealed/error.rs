@@ -14,11 +14,23 @@ pub struct SealedError {
 }
 
 impl SealedError {
+    /// Whether the secret only waits for Windows (ADR-0109, amendment of 2026-12-31).
+    pub(crate) fn waits_for_windows(&self) -> bool {
+        self.reason.can_pass()
+    }
+
     pub(super) fn new(secret: &Secret, reason: Reason) -> SealedError {
         SealedError {
             secret: secret.clone(),
             reason,
         }
+    }
+}
+
+impl Reason {
+    /// Whether the secret can open later with no repair, as [`StoreKeyError::can_pass`] says.
+    fn can_pass(&self) -> bool {
+        matches!(self, Reason::StoreKey(e) | Reason::NextStoreKey(e) if e.can_pass())
     }
 }
 
@@ -70,6 +82,19 @@ pub enum StoreKeyError {
     Read(String),
     #[error("{0}")]
     Write(String),
+}
+
+impl StoreKeyError {
+    /// Whether the same question can get another answer later: Windows did not start its Ralphy,
+    /// or gave no answer. Any other failure stays until somebody repairs it.
+    pub(super) fn can_pass(&self) -> bool {
+        matches!(
+            self,
+            StoreKeyError::WindowsAccount(
+                WindowsAccountError::NotStarted(_) | WindowsAccountError::NoAnswer(_)
+            )
+        )
+    }
 }
 
 /// What the Ralphy binary for Windows did in place of giving the bytes.

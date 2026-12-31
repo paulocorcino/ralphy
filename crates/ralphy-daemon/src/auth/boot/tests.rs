@@ -1,7 +1,7 @@
 use super::super::tests::state_for;
 use super::super::{set_require_login_in, set_require_token_in};
 use super::*;
-use crate::sealed::Secret;
+use crate::sealed::{Scene, Secret};
 
 const LOOPBACK: IpAddr = IpAddr::V4(std::net::Ipv4Addr::LOCALHOST);
 const NETWORK: IpAddr = IpAddr::V4(std::net::Ipv4Addr::new(100, 64, 0, 1));
@@ -75,4 +75,18 @@ fn a_login_secret_that_no_policy_needs_does_not_stop_the_start() {
     let state = state_for(LOOPBACK, 7257, &[]);
     state.rebuild_in(store.path()).unwrap();
     assert_eq!(state.policy().name(), "localhost");
+}
+
+#[test]
+fn a_needed_token_is_absent_at_the_start_only_while_it_waits() {
+    let scene = Scene::sealed();
+    let at_start = |mode| {
+        let copy = scene.in_a_new_process();
+        scene.set_mode(mode);
+        let read = load_token_from(&token_path_in(copy.path()));
+        absent_while_it_waits(login_secret(true, read))
+    };
+    assert_eq!(at_start("").unwrap().as_deref(), Some("a token"));
+    assert_eq!(at_start("fail").unwrap(), None);
+    at_start("refuse other-account").unwrap_err();
 }

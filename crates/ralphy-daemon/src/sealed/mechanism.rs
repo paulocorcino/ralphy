@@ -7,7 +7,7 @@ mod dpapi;
 mod protocol;
 mod systemd;
 mod temporary;
-mod windows_binary;
+pub(in crate::sealed) mod windows_binary;
 
 use std::path::Path;
 

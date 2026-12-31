@@ -6,10 +6,14 @@
 //! - `old` does not know the command, as a version of Ralphy from before it.
 //! - `refuse <words>` refuses with these words.
 //! - `fail` answers, then fails.
+//! - `only <socket>` answers when `WSL_INTEROP` ends with this name; else it fails as WSL does.
+//!
+//! It adds a line to `fake-asked` each time it starts.
 //!
 //! What it protects is a name, then the bytes with each byte changed.
 
 use std::io::{Read, Write};
+use std::path::Path;
 use std::process::ExitCode;
 use std::time::Duration;
 
@@ -26,9 +30,15 @@ fn main() -> Result<ExitCode> {
     ensure!(here == own, "started in {}", here.display());
     let args: Vec<String> = std::env::args().skip(1).collect();
     ensure!(args == ["seal-bytes"], "asked {args:?}");
+    note_the_question()?;
     let mode = std::fs::read_to_string("fake-mode").unwrap_or_default();
     match mode.split_once(' ') {
         Some(("refuse", words)) => refuse(words),
+        Some(("only", socket)) if came_through(socket) => answer(),
+        Some(("only", _)) => {
+            writeln!(std::io::stderr(), "<3>WSL ERROR: accept4 failed 110")?;
+            Ok(ExitCode::FAILURE)
+        }
         _ if mode == "hang" => {
             std::thread::sleep(Duration::from_secs(3600));
             Ok(ExitCode::FAILURE)
@@ -40,6 +50,16 @@ fn main() -> Result<ExitCode> {
         _ if mode == "fail" => answer().map(|_| ExitCode::FAILURE),
         _ => answer(),
     }
+}
+
+fn note_the_question() -> Result<()> {
+    let mut asked = std::fs::File::options();
+    let mut asked = asked.append(true).create(true).open("fake-asked")?;
+    Ok(writeln!(asked, "asked")?)
+}
+
+fn came_through(socket: &str) -> bool {
+    std::env::var_os("WSL_INTEROP").is_some_and(|used| Path::new(&used).ends_with(socket))
 }
 
 fn refuse(words: &str) -> Result<ExitCode> {

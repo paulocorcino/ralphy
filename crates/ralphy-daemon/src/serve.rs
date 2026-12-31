@@ -15,6 +15,7 @@ use crate::{bind_addr, DaemonConfig, StorePaths};
 
 mod first_sealing;
 mod listen;
+mod open_again;
 mod peers;
 #[cfg(windows)]
 mod session_end;
@@ -24,7 +25,7 @@ mod stop;
 
 #[cfg(test)]
 pub(crate) use first_sealing::prepare_store;
-use first_sealing::seal_then_read_token;
+use first_sealing::{seal_then_read_token, ToSeal};
 use listen::serve_until_stopped;
 #[cfg(test)]
 use listen::{serve_listeners, SOCKETS_WAIT};
@@ -111,16 +112,13 @@ pub(crate) async fn serve(
     // socket (ADR-0032 §4).
     // `run` read the env token and removed it from the environment before
     // the runtime started.
-    let token_from_env = env_token.as_deref().is_some_and(|token| !token.is_empty());
-    let token = seal_then_read_token(
-        store.as_deref(),
-        (tokens_in_settings, peer_stores.clone()),
-        addr,
-        env_token,
-    )?;
+    let from_env = env_token.as_deref().is_some_and(|token| !token.is_empty());
+    let to_seal = ToSeal::of(store.as_deref(), tokens_in_settings, &peer_stores);
+    let token = seal_then_read_token(to_seal.as_ref(), addr, env_token)?;
     let daemon_id = id.as_ref().map(|i| i.id.to_string());
-    let given = (token, token_from_env);
+    let given = (token, from_env);
     let auth_state = boot_auth(addr, given, &allowed_hosts, daemon_id.as_deref())?;
+    open_again::spawn(to_seal, &auth_state, shutdown_rx.clone());
     // Announce this daemon into every peer store (ADR-0052 §3). Done AFTER the
     // listener is bound so the descriptor carries the BOUND port — an OS-assigned
     // port (`--port 0`) is announced correctly, never the requested one — and

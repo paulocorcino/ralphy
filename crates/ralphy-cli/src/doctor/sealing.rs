@@ -8,6 +8,8 @@ use ralphy_daemon::peer::key::replacement::hosts_left;
 use ralphy_daemon::sealed::{ProtectionLevel, SealedError};
 use ralphy_daemon::{auth, password, totp};
 
+use crate::daemon::bearer::Answered;
+
 use super::probe::{read_daemon_json, running_daemon_port};
 use super::{Tool, ToolLine};
 
@@ -33,6 +35,9 @@ pub(crate) struct SealingFacts {
     /// Each host that can still accept an SSH key that Ralphy replaced.
     pub old_key_hosts: Vec<String>,
 }
+
+const LOGIN_CLOSED: &str = "the running daemon cannot open its login secrets yet, so nobody can \
+     sign in. It tries again by itself. The log of the daemon says why they do not open";
 
 /// The part of `GET /api/security/state` that lists the secrets that do not open.
 #[derive(serde::Deserialize)]
@@ -109,8 +114,7 @@ fn old_key_hosts(store: &Path) -> Vec<String> {
         .collect()
 }
 
-/// The login secrets of `store` that do not open. A daemon that needs one does not start without
-/// it, so nothing else names it.
+/// The login secrets of `store` that do not open in this process.
 fn login_closed(store: &Path) -> Vec<String> {
     let failures = [
         auth::load_token_from(&auth::token_path_in(store)).err(),
@@ -141,8 +145,16 @@ fn daemon_closed() -> Vec<String> {
     let Some(port) = running_daemon_port() else {
         return Vec::new();
     };
-    match read_daemon_json::<StateReply>(port, "/api/security/state", Duration::from_secs(3)) {
+    let path = "/api/security/state";
+    closed_in(read_daemon_json(port, path, Duration::from_secs(3)))
+}
+
+/// What `reply` of the daemon says. While its login is closed it gives no list, only a 503, and
+/// the same secrets can open in this process.
+fn closed_in(reply: anyhow::Result<StateReply>) -> Vec<String> {
+    match reply {
         Ok(reply) => reply.secrets_closed,
+        Err(e) if matches!(e.downcast_ref(), Some(Answered(503))) => vec![LOGIN_CLOSED.to_owned()],
         Err(e) => {
             let error = format!("{e:#}");
             tracing::debug!(error, "could not read the secrets that do not open");

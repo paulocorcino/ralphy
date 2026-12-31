@@ -12,6 +12,11 @@ static WARNED: Once = Once::new();
 
 pub(crate) type Reply = ureq::http::Response<ureq::Body>;
 
+/// The daemon gave another status than the command wants.
+#[derive(Debug, thiserror::Error)]
+#[error("the daemon answered {0}")]
+pub(crate) struct Answered(pub(crate) u16);
+
 /// The token this process sends, or why it sends none.
 pub(crate) struct Bearer {
     token: Option<String>,
@@ -98,7 +103,7 @@ impl Bearer {
     /// The error of the reply `status`, which is not the one the command wants.
     pub(crate) fn refused(&self, status: u16) -> anyhow::Error {
         self.missed(status)
-            .unwrap_or_else(|| anyhow::anyhow!("the daemon answered {status}"))
+            .unwrap_or_else(|| Answered(status).into())
     }
 
     /// The error of a daemon that needs the token and got none: it names the token that does
