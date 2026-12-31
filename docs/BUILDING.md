@@ -361,7 +361,9 @@ How it runs:
   the new daemon does not answer on its port, the previous one is put back and
   started.
 - The log is in `~/.ralphy/update-logs/`. Its last line is
-  `RESULT: OK|FAILED|CANCELLED|DOWN`. Exit codes: 0 OK, 1 failed (the previous
+  `RESULT: OK|FAILED|CANCELLED|DOWN`. When this computer has a WSL peer that
+  could not be updated (WSL does not answer, or cannot read the Windows
+  drive), the line says so and why, and the result is still `OK`. Exit codes: 0 OK, 1 failed (the previous
   version runs), 2 no daemon runs, 3 the update ended with no result,
   4 cancelled.
 
