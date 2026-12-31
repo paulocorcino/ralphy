@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use super::fake::{Scene, NAMED};
 use super::*;
 use crate::sealed::first::{self, Host as SealingHost};
 use crate::sealed::mechanism::{
@@ -9,107 +10,11 @@ use crate::sealed::mechanism::{
 };
 use crate::sealed::ProtectionLevel::{self, System};
 use crate::sealed::{
-    ensure_store_key_with, first::FirstSealing, open_sealed, seal_owner_only, Secret, StoreKeyError,
+    ensure_store_key_with, first::FirstSealing, open_again, open_sealed, seal_owner_only,
+    waits_for_windows, Secret, StoreKeyError,
 };
 
 const KEY: &[u8] = b"32 bytes that stand for the key.";
-const NAMED: &str = r"C:\Ralphy bin\ralphy.exe";
-
-/// A Windows computer with a Ralphy, and a distribution on it. The folder is not one for
-/// temporary files: such a store never asks the Windows account.
-struct Scene {
-    root: tempfile::TempDir,
-    _host: fake::Installed,
-}
-
-impl Scene {
-    fn new() -> Scene {
-        Scene::with_limits(Duration::from_secs(60), Duration::from_secs(60))
-    }
-
-    fn with_limits(to_make: Duration, to_open: Duration) -> Scene {
-        let tests = std::env::current_exe().unwrap();
-        let root = tempfile::tempdir_in(tests.parent().unwrap()).unwrap();
-        let host = Host {
-            is_wsl: true,
-            drives: root.path().join("mnt"),
-            to_make,
-            to_open,
-        };
-        let scene = Scene {
-            root,
-            _host: fake::install(host),
-        };
-        scene.put_binary("Ralphy bin");
-        std::fs::create_dir(scene.store()).unwrap();
-        scene
-    }
-
-    fn store(&self) -> PathBuf {
-        self.root.path().join("store")
-    }
-
-    fn windows_store(&self) -> PathBuf {
-        self.root.path().join("windows")
-    }
-
-    fn folder(&self, name: &str) -> PathBuf {
-        self.root.path().join("mnt/c").join(name)
-    }
-
-    fn put_binary(&self, folder: &str) {
-        let name = format!("seal_test_child{}", std::env::consts::EXE_SUFFIX);
-        let tests = std::env::current_exe().unwrap();
-        let found = tests.ancestors().skip(1).map(|folder| folder.join(&name));
-        let built = found.into_iter().find(|path| path.is_file());
-        let built = built.expect("the fake binary is built");
-        let to = self.folder(folder).join("ralphy.exe");
-        std::fs::create_dir_all(self.folder(folder)).unwrap();
-        std::fs::hard_link(&built, &to)
-            .or_else(|_| std::fs::copy(&built, &to).map(drop))
-            .unwrap();
-    }
-
-    fn set_mode(&self, mode: &str) {
-        std::fs::write(self.folder("Ralphy bin").join("fake-mode"), mode).unwrap();
-    }
-
-    /// What a start of the Windows daemon writes.
-    fn windows_starts(&self, binary: &str) {
-        write_path_file(&self.windows_store(), Path::new(binary)).unwrap();
-    }
-
-    fn keep(&self) {
-        keep_folder(&self.store(), &self.windows_store()).unwrap();
-    }
-
-    /// A store in WSL whose key the Windows account protects, with a token.
-    fn sealed() -> Scene {
-        let scene = Scene::new();
-        scene.windows_starts(NAMED);
-        scene.keep();
-        let level = ensure_store_key_with(&scene.store(), &[WindowsAccount]).unwrap();
-        assert_eq!(level, System);
-        seal_owner_only(&scene.store(), &Secret::DaemonToken, b"a token").unwrap();
-        scene
-    }
-
-    /// The files of the store in a new folder: what a process with no key in memory finds.
-    fn in_a_new_process(&self) -> tempfile::TempDir {
-        self.copy_of(&self.store())
-    }
-
-    fn copy_of(&self, store: &Path) -> tempfile::TempDir {
-        let copy = tempfile::tempdir_in(self.root.path()).unwrap();
-        for item in std::fs::read_dir(store).unwrap() {
-            let from = item.unwrap().path();
-            if from.is_file() {
-                std::fs::copy(&from, copy.path().join(from.file_name().unwrap())).unwrap();
-            }
-        }
-        copy
-    }
-}
 
 /// A store with a token, whose key `mechanisms` protect.
 fn seal_with(store: &Path, mechanisms: &[Mechanism], header: &str) {
@@ -316,7 +221,11 @@ fn a_missing_windows_binary_is_named() {
         let secret = open_sealed(copy.path(), &Secret::DaemonToken).unwrap_err();
         let advice = secret.advice();
         assert!(advice.contains(&said), "{advice}");
-        let first = "First start the Ralphy daemon on Windows once, or update Ralphy on Windows";
+        let first = if case == "Ralphy on Windows refused: " {
+            "First start the Ralphy daemon on Windows once, or update Ralphy on Windows"
+        } else {
+            "First wait some minutes: a running daemon tries again by itself"
+        };
         assert!(advice.contains(first), "{advice}");
         assert!(!advice.to_lowercase().contains("delete"), "{advice}");
         assert_eq!(std::fs::read(copy.path().join("store-key")).unwrap(), key);
@@ -346,6 +255,103 @@ fn a_missing_windows_binary_is_named() {
         not_started,
         "this store does not say where Ralphy on Windows is",
     );
+}
+
+/// A systemd service has no `WSL_INTEROP`, and the socket it uses then can be dead (#1639).
+#[test]
+fn a_key_opens_through_another_socket_of_wsl() {
+    let scene = Scene::sealed();
+    let protected = protect(&scene.store(), KEY).unwrap();
+    scene.asked();
+    let open = || unprotect(&scene.store(), &protected);
+    scene.set_mode("only live");
+    assert_eq!(open().unwrap().as_slice(), KEY);
+    assert_eq!(
+        scene.asked(),
+        3,
+        "its own socket, the dead one, the live one"
+    );
+    scene.set_mode("only no-socket");
+    let Err(NoAnswer(why)) = open() else {
+        panic!("a dead socket answered");
+    };
+    assert!(why.contains("accept4 failed 110"), "{why}");
+    assert_eq!(scene.asked(), 3);
+    scene.set_mode("refuse other-account");
+    assert!(matches!(open(), Err(Refused(_))));
+    assert_eq!(scene.asked(), 1, "a refusal is an answer");
+    // A new key has another way, so its start does not wait.
+    scene.set_mode("only live");
+    assert!(protect(&scene.store(), KEY).is_err());
+    assert_eq!(scene.asked(), 1);
+}
+
+#[test]
+fn the_sockets_share_one_time_limit() {
+    let scene = Scene::with_limits(Duration::from_secs(60), Duration::from_millis(1500));
+    scene.windows_starts(NAMED);
+    scene.keep();
+    scene.set_mode("hang");
+    let started = Instant::now();
+    unprotect(&scene.store(), KEY).unwrap_err();
+    assert!(started.elapsed() < Duration::from_secs(3), "one limit each");
+    assert_eq!(scene.asked(), 3);
+    let minute = Duration::from_secs(60);
+    let until = Instant::now() + minute;
+    assert!(share(until, 1) <= minute / 2);
+    assert!(share(until, 0) > minute / 2);
+    assert_eq!(share(Instant::now(), 0), Duration::ZERO);
+}
+
+#[test]
+fn a_key_that_got_no_answer_is_asked_again() {
+    let scene = Scene::sealed();
+    let copy = scene.in_a_new_process();
+    let token = || open_sealed(copy.path(), &Secret::DaemonToken);
+    assert!(open_again(copy.path()), "nothing waits");
+    scene.set_mode("fail");
+    token().unwrap_err();
+    assert!(waits_for_windows(copy.path()));
+    assert!(!open_again(copy.path()));
+    scene.set_mode("");
+    token().expect_err("a read does not ask again");
+    assert!(open_again(copy.path()));
+    assert!(!waits_for_windows(copy.path()));
+    assert_eq!(token().unwrap().expect("a token").as_slice(), b"a token");
+
+    let refused = scene.in_a_new_process();
+    scene.set_mode("fail");
+    open_sealed(refused.path(), &Secret::DaemonToken).unwrap_err();
+    scene.set_mode("refuse other-account");
+    assert!(open_again(refused.path()), "a refusal ends the wait");
+    scene.asked();
+    assert!(open_again(refused.path()));
+    assert_eq!(scene.asked(), 0);
+}
+
+#[test]
+fn a_read_does_not_wait_while_windows_is_asked_again() {
+    let scene = Scene::sealed();
+    let copy = scene.in_a_new_process();
+    scene.set_mode("fail");
+    open_sealed(copy.path(), &Secret::DaemonToken).unwrap_err();
+    scene.asked();
+    let _short = fake::install(Host {
+        to_open: Duration::from_secs(3),
+        ..Host::this()
+    });
+    scene.set_mode("hang");
+    let asked = scene.folder("Ralphy bin").join("fake-asked");
+    let store = copy.path().to_owned();
+    let reader = std::thread::spawn(move || {
+        while !asked.exists() {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        open_sealed(&store, &Secret::DaemonToken).unwrap_err();
+    });
+    assert!(!open_again(copy.path()));
+    assert!(reader.is_finished(), "the read waited for Windows");
+    reader.join().unwrap();
 }
 
 /// The limit to open a key is not the one to make it: here the other one is a minute.

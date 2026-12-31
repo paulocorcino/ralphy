@@ -30,7 +30,9 @@
   Other ralphy processes (a `ralphy run` in a terminal, for example) are NOT
   stopped: they keep their version until they end. The log lists them.
 
-  The last log line is `RESULT: <OK|FAILED|CANCELLED|DOWN> - <text>`.
+  The last log line is `RESULT: <OK|FAILED|CANCELLED|DOWN> - <text>`. When this
+  computer has a WSL peer that could not be updated, the text says so and why;
+  the result is still OK, because Windows was updated.
   Exit codes: 0 OK, 1 FAILED (the previous version runs), 2 DOWN (no daemon
   runs), 3 the update process ended with no result, 4 CANCELLED.
 
@@ -95,7 +97,8 @@ param(
     [string]$Bin,
     [string]$Store,
     [int]$Port = 0,
-    [string]$TargetDir
+    [string]$TargetDir,
+    [string]$WslNotUpdated = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -272,6 +275,25 @@ function Test-WslPeer([string]$storeDir) {
     } catch { return $false }
 }
 
+# Why a peer that this store knows in WSL is not updated; empty when it knows none.
+function Get-WslSkipReason([string]$storeDir) {
+    $known = @(Get-ChildItem -Path (Join-Path $storeDir 'peers') -Filter '*.toml' -ErrorAction SilentlyContinue |
+            Where-Object {
+                $text = Get-Content -LiteralPath $_.FullName -Raw
+                $text -match '(?ms)^\[nudge\]\s*?$.*?^distro = "([^"]+)"' -and
+                (-not $Distro -or $Matches[1] -eq $Distro)
+            })
+    if ($known.Count -eq 0) { return '' }
+    try {
+        & wsl.exe @WslTarget --cd / -e true 2>&1 | Out-Null
+        if ($LASTEXITCODE -ne 0) { return 'WSL does not answer' }
+        $drive = '/mnt/' + $storeDir.Substring(0, 1).ToLowerInvariant()
+        & wsl.exe @WslTarget --cd / -e ls -d "$drive/" 2>&1 | Out-Null
+        if ($LASTEXITCODE -ne 0) { return "WSL cannot read the Windows drive ($drive)" }
+    } catch { return 'WSL does not start' }
+    return 'its service ralphy-daemon does not run'
+}
+
 # ---------------------------------------------------------------- -Status
 
 if ($Status) {
@@ -362,7 +384,12 @@ if (-not $Worker) {
     Write-Host "Daemon:    port $daemonPort, pid $($pidInfo.Pid)"
     $wsl = (-not $SkipWsl) -and (Test-WslPeer $storeDir)
     if ($ScrollProbe) { Write-Host 'Probe:     the Windows daemon is built with the scroll probe' -ForegroundColor Yellow }
-    Write-Host "WSL peer:  $(if ($wsl) { "$WslName, updated after Windows" } elseif ($SkipWsl) { 'skipped (-SkipWsl)' } else { 'not found, skipped' })"
+    $wslReason = if ($wsl -or $SkipWsl) { '' } else { Get-WslSkipReason $storeDir }
+    if ($wslReason) {
+        Write-Host "WSL peer:  NOT updated: $wslReason" -ForegroundColor Yellow
+    } else {
+        Write-Host "WSL peer:  $(if ($wsl) { "$WslName, updated after Windows" } elseif ($SkipWsl) { 'skipped (-SkipWsl)' } else { 'not found, skipped' })"
+    }
 
     # The restart ends every console of the daemon and the agents inside.
     if (-not $Yes) {
@@ -432,6 +459,7 @@ if (-not $Worker) {
         '-Port', $daemonPort, '-TargetDir', "`"$target`"", '-Delay', $Delay)
     if ($Distro) { $argv += @('-Distro', $Distro) }
     if (-not $wsl) { $argv += '-SkipWsl' }
+    if ($wslReason) { $argv += @('-WslNotUpdated', "`"$wslReason`"") }
     if ($ScrollProbe) { $argv += '-ScrollProbe' }
     $client = if ($GDriveClient) { $GDriveClient } else { Join-Path $Repo '.ralphy\gdrive-client.json' }
     if (Test-Path -LiteralPath $client) {
@@ -573,6 +601,7 @@ function Wait-Cancel {
 }
 
 $wsl = -not $SkipWsl
+$wslSkipped = if ($WslNotUpdated) { "WSL peer skipped: $WslNotUpdated" } else { 'WSL peer skipped' }
 $wslHelper = $null
 $prev = "$Bin.prev"
 $before = Get-Version $Bin
@@ -743,7 +772,7 @@ try {
             exit 1
         }
     } else {
-        Write-Phase '2/4 WSL peer skipped'
+        Write-Phase "2/4 $wslSkipped"
     }
     [UpdateRalphyWatchdog]::Disarm()
 
@@ -795,7 +824,8 @@ try {
             $wslNote = '; WSL peer updated'
         }
     } else {
-        Write-Phase '4/4 WSL peer skipped'
+        Write-Phase "4/4 $wslSkipped"
+        if ($WslNotUpdated) { $wslNote = "; the WSL peer was NOT updated: $WslNotUpdated" }
     }
 
     foreach ($old in Get-ChildItem -Path (Split-Path $Bin) -Filter 'ralphy.exe.old*' -ErrorAction SilentlyContinue) {

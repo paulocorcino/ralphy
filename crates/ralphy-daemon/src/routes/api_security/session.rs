@@ -171,7 +171,9 @@ pub(crate) fn session_state_route(
                 let cookie_header = headers.get(header::COOKIE).and_then(|v| v.to_str().ok());
                 state.cookie_login(cookie_header, now_unix()).is_some()
             }
-            auth::AuthPolicy::Localhost | auth::AuthPolicy::Bearer(_) => false,
+            auth::AuthPolicy::Localhost
+            | auth::AuthPolicy::Bearer(_)
+            | auth::AuthPolicy::Closed => false,
         };
     let password = matches!(&auth, auth::AuthPolicy::Session(s) if s.password.is_some());
     Json(SessionState {

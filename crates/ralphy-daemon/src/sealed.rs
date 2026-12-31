@@ -33,6 +33,8 @@ pub use error::{Reason, RecordError, SealedError, StoreKeyError, WindowsAccountE
 pub use first::FirstSealing;
 pub(crate) use kept::{Closed, KEPT};
 pub(crate) use lock::StoreLock;
+#[cfg(test)]
+pub(crate) use mechanism::windows_binary::fake::Scene;
 pub use remove::remove_sealed;
 pub(crate) use remove::remove_sealed_at;
 pub(crate) use secret::peer_key_passphrases;
@@ -204,6 +206,18 @@ pub fn keep_standing(store: &Path, first: &FirstSealing) {
         // The failure is kept by the open itself.
         drop(open_sealed(store, &secret));
     }
+}
+
+/// Whether the store key of `store` did not open because Windows gave no answer, which can
+/// pass (ADR-0109, amendment of 2026-12-31).
+pub(crate) fn waits_for_windows(store: &Path) -> bool {
+    store_key::is_waiting(store)
+}
+
+/// Asks Windows again for the store key of `store`. Returns whether the wait is over: the key
+/// opened, or failed for a reason that does not pass.
+pub(crate) fn open_again(store: &Path) -> bool {
+    store_key::open_again(store)
 }
 
 /// Whether the daemon token of `store` waits for its replacement (ADR-0109 D6).

@@ -209,9 +209,9 @@ pub(crate) async fn claim_route(t: TelegramShared, body: ClaimBody) -> Response 
 pub(crate) fn is_machine_bearer(policy: &crate::auth::AuthPolicy, header: Option<&str>) -> bool {
     match policy {
         crate::auth::AuthPolicy::Localhost => header.is_some_and(|h| h.starts_with("Bearer ")),
-        crate::auth::AuthPolicy::Bearer(_) | crate::auth::AuthPolicy::Session(_) => {
-            policy.authorizes(header)
-        }
+        crate::auth::AuthPolicy::Bearer(_)
+        | crate::auth::AuthPolicy::Session(_)
+        | crate::auth::AuthPolicy::Closed => policy.authorizes(header),
     }
 }
 

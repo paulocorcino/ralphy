@@ -117,8 +117,8 @@ fn start_again(reason: &StoreKeyError) -> &'static str {
              daemon again"
         }
         StoreKeyError::WindowsAccount(_) => {
-            "start the Ralphy daemon on Windows once, or update Ralphy on Windows, check that WSL \
-             can start Windows programs, and start this daemon again"
+            "wait some minutes: a running daemon tries again by itself. If it stays so, start the \
+             Ralphy daemon on Windows once, or update Ralphy on Windows"
         }
         StoreKeyError::Missing
         | StoreKeyError::Damaged

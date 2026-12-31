@@ -4,14 +4,15 @@
 //! `--peer-store`. The binary is never looked up on a `PATH`.
 
 #[cfg(test)]
-mod fake;
+pub(crate) mod fake;
+mod interop;
 #[cfg(test)]
 mod tests;
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 use zeroize::Zeroizing;
@@ -42,6 +43,10 @@ struct Host {
     drives: PathBuf,
     to_make: Duration,
     to_open: Duration,
+    /// The other ways from WSL to Windows, for a question that got no answer.
+    other_sockets: fn(&Host) -> Vec<PathBuf>,
+    /// The folder where WSL keeps those sockets.
+    sockets: PathBuf,
 }
 
 impl Host {
@@ -55,6 +60,8 @@ impl Host {
             drives: PathBuf::from("/mnt"),
             to_make: TO_MAKE,
             to_open: TO_OPEN,
+            other_sockets: |host| interop::others(&host.sockets),
+            sockets: PathBuf::from(interop::FOLDER),
         }
     }
 }
@@ -149,18 +156,60 @@ type Answered = Result<Zeroizing<Vec<u8>>, WindowsAccountError>;
 
 pub(super) fn protect(store: &Path, plain: &[u8]) -> Answered {
     let host = Host::this();
-    ask(store, &host, (Verb::Protect, plain), host.to_make)
+    let binary = binary_of(store, &host).map_err(NotStarted)?;
+    ask(&binary, None, (Verb::Protect, plain), host.to_make)
 }
 
 pub(super) fn unprotect(store: &Path, protected: &[u8]) -> Answered {
     let host = Host::this();
-    ask(store, &host, (Verb::Open, protected), host.to_open)
+    let binary = binary_of(store, &host).map_err(NotStarted)?;
+    let until = Instant::now() + host.to_open;
+    let others = (host.other_sockets)(&host);
+    let mut left = others.len();
+    let mut answered = ask(&binary, None, (Verb::Open, protected), share(until, left));
+    for socket in &others {
+        if !matches!(answered, Err(NoAnswer(_))) {
+            break;
+        }
+        left -= 1;
+        tracing::info!(socket = %socket.display(), "asking Windows again through another socket");
+        let again = ask(
+            &binary,
+            Some(socket),
+            (Verb::Open, protected),
+            share(until, left),
+        );
+        // Of failures with no answer, the first is the one to repair.
+        if !matches!(again, Err(NoAnswer(_))) {
+            answered = again;
+        }
+    }
+    answered
 }
 
-fn ask(store: &Path, host: &Host, (verb, bytes): (Verb, &[u8]), limit: Duration) -> Answered {
-    let binary = binary_of(store, host).map_err(NotStarted)?;
-    let mut command = Command::new(&binary);
+/// The time for one question: half of what is left until `until` while `left` other sockets
+/// wait for their turn, so one that hangs leaves time for them.
+fn share(until: Instant, left: usize) -> Duration {
+    let time = until.saturating_duration_since(Instant::now());
+    if left == 0 {
+        time
+    } else {
+        time / 2
+    }
+}
+
+/// Asks `binary` one question, through the interop socket `socket` of WSL when one is given.
+fn ask(
+    binary: &Path,
+    socket: Option<&Path>,
+    (verb, bytes): (Verb, &[u8]),
+    limit: Duration,
+) -> Answered {
+    let mut command = Command::new(binary);
     command.arg(COMMAND);
+    if let Some(socket) = socket {
+        command.env(interop::VARIABLE, socket);
+    }
     // Windows cannot use a folder of the distribution, and says so on stderr.
     if let Some(folder) = binary.parent() {
         command.current_dir(folder);

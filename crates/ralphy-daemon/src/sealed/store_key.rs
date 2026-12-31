@@ -48,7 +48,7 @@ struct Opened {
 
 /// The keys this process opened, by the path of the key file. The mechanism runs once per key
 /// file, also when it fails: each secret of the store waits for it, and a program that hangs
-/// would hold each one up. A start of the daemon asks it again.
+/// would hold each one up. [`open_again`] and a start of the daemon ask it again.
 static OPENED: LazyLock<Mutex<HashMap<PathBuf, Opened>>> = LazyLock::new(Mutex::default);
 
 /// The store key of `store`, opened with the mechanism its header names and no other; `None`
@@ -100,6 +100,39 @@ fn open_read(path: PathBuf, file: Zeroizing<Vec<u8>>) -> Result<Arc<StoreKey>, S
     };
     opened.insert(path, entry);
     key
+}
+
+/// The key files of `store` that did not open for a reason that can pass, with what they hold.
+fn waiting(store: &Path) -> Vec<(PathBuf, Zeroizing<Vec<u8>>)> {
+    let opened = OPENED.lock().unwrap_or_else(PoisonError::into_inner);
+    [path_in(store), next_path_in(store)]
+        .into_iter()
+        .filter_map(|path| {
+            let known = opened.get(&path)?;
+            let can_pass = known.key.as_ref().is_err_and(StoreKeyError::can_pass);
+            can_pass.then(|| (path, known.file.clone()))
+        })
+        .collect()
+}
+
+/// Whether a key of `store` did not open for a reason that can pass.
+pub(super) fn is_waiting(store: &Path) -> bool {
+    !waiting(store).is_empty()
+}
+
+/// Asks the mechanism again for each key of `store` that waits. Returns whether none waits any
+/// more: each one opened, or failed for good. The keys in memory stay free while it asks, so no
+/// other read waits for it.
+pub(super) fn open_again(store: &Path) -> bool {
+    for (path, file) in waiting(store) {
+        let key = open_file(store, &file).map(Arc::new);
+        if key.as_ref().is_err_and(StoreKeyError::can_pass) {
+            return false;
+        }
+        let mut opened = OPENED.lock().unwrap_or_else(PoisonError::into_inner);
+        opened.insert(path, Opened { file, key });
+    }
+    true
 }
 
 /// The mechanism that the header of the store key names; `None` with no store key.

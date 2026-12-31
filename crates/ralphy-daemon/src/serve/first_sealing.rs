@@ -3,6 +3,8 @@
 
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::Result;
@@ -12,35 +14,65 @@ use crate::{auth, sealed, update_record};
 /// How often a sealing that waits looks at the update record.
 const LOOK_EVERY: Duration = Duration::from_millis(500);
 
+/// What the first sealing of a store works on.
+#[derive(Clone)]
+pub(super) struct ToSeal {
+    pub(super) store: PathBuf,
+    pub(super) in_settings: Vec<sealed::TokenInSettings>,
+    pub(super) peer_stores: Vec<PathBuf>,
+    /// Whether the sealing waits for an update, or runs since its end. It stays true after an
+    /// update that went back: this daemon then seals nothing.
+    pub(super) late: Arc<AtomicBool>,
+}
+
+impl ToSeal {
+    /// The work on `store`; `None` with no store.
+    pub(super) fn of(
+        store: Option<&Path>,
+        in_settings: Vec<sealed::TokenInSettings>,
+        peer_stores: &[PathBuf],
+    ) -> Option<ToSeal> {
+        Some(ToSeal {
+            store: store?.to_owned(),
+            in_settings,
+            peer_stores: peer_stores.to_owned(),
+            late: Arc::default(),
+        })
+    }
+
+    pub(super) fn is_late(&self) -> bool {
+        self.late.load(Ordering::SeqCst)
+    }
+}
+
 /// The token the daemon starts with. The first sealing runs before this first read of a login
 /// secret, because it writes each one again. With an update in progress it runs later, and
 /// keeps the value of each secret, so the token read here stays correct.
 pub(super) fn seal_then_read_token(
-    store: Option<&Path>,
-    (in_settings, peer_stores): (Vec<sealed::TokenInSettings>, Vec<PathBuf>),
+    to_seal: Option<&ToSeal>,
     addr: SocketAddr,
     env_token: Option<String>,
 ) -> Result<Option<String>> {
-    if let Some(store) = store {
+    if let Some(to_seal) = to_seal {
+        let store = &to_seal.store;
         if update_record::in_progress_in(store) {
             tracing::info!("the first sealing waits for the end of the update");
-            tokio::spawn(seal_after_the_update(
-                store.to_path_buf(),
-                in_settings,
-                peer_stores,
-            ));
+            to_seal.late.store(true, Ordering::SeqCst);
+            tokio::spawn(seal_after_the_update(to_seal.clone()));
         } else {
-            prepare_store(store, &in_settings, &peer_stores);
+            prepare_store(store, &to_seal.in_settings, &to_seal.peer_stores);
         }
     }
     auth::token_at_boot(addr.ip(), env_token)
 }
 
-async fn seal_after_the_update(
-    store: PathBuf,
-    in_settings: Vec<sealed::TokenInSettings>,
-    peer_stores: Vec<PathBuf>,
-) {
+async fn seal_after_the_update(to_seal: ToSeal) {
+    let ToSeal {
+        store,
+        in_settings,
+        peer_stores,
+        late,
+    } = to_seal;
     while update_record::in_progress_in(&store) {
         tokio::time::sleep(LOOK_EVERY).await;
     }
@@ -54,6 +86,7 @@ async fn seal_after_the_update(
     if let Err(e) = sealing.await {
         tracing::warn!(error = %e, "the first sealing did not complete; the next start tries it");
     }
+    late.store(false, Ordering::SeqCst);
 }
 
 /// The Windows account can only protect a store key when its Ralphy is known before the sealing.
@@ -125,7 +158,14 @@ mod tests {
                 result: Some(UpdateResult { healthy, why: None }),
             };
             record.write_in(store.path()).expect("the record");
-            seal_after_the_update(store.path().to_owned(), Vec::new(), Vec::new()).await;
+            let to_seal = ToSeal::of(Some(store.path()), Vec::new(), &[]).expect("a store");
+            to_seal.late.store(true, Ordering::SeqCst);
+            seal_after_the_update(to_seal.clone()).await;
+            assert_eq!(
+                to_seal.is_late(),
+                !healthy,
+                "it can end only after the sealing"
+            );
             let text = std::fs::read(&token).expect("the token");
             assert_eq!(text.starts_with(b"RALPHY-SEALED"), sealed, "{healthy}");
         }
