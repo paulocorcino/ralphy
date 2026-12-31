@@ -336,11 +336,13 @@ test("a restart and a placeholder's Launch mark the console as relaunching", () 
 // The layout after a take-down wakes the siblings the old window covered, and
 // a sibling may throw there: the restart still builds its new window (#904).
 const noop = () => {};
-test("a restart survives a layout throw", async (t) => {
+test("a restart and a close survive a layout throw", async (t) => {
   const { markRelaunch } = load();
   let closeClick;
+  let status = 500;
+  const emitted = [];
   const requests = [];
-  t.mock.method(globalThis, "fetch", (url) => { requests.push(url); return Promise.resolve({ status: 500 }); });
+  t.mock.method(globalThis, "fetch", (url) => { requests.push(url); return Promise.resolve({ status }); });
   const win = {
     _deskId: "w-a",
     _deskRepo: "peer/o/r",
@@ -394,7 +396,7 @@ test("a restart survives a layout throw", async (t) => {
   });
   const realWB = globalThis.WB;
   const logged = t.mock.method(console, "error", noop);
-  globalThis.WB = { emit: noop };
+  globalThis.WB = { emit: (type) => emitted.push(type) };
   try {
     spawn.spawnWindow({ id: 7, repo: "peer/o/r" }, "console", "peer/o/r", {
       id: "w-a", daemonId: "local-host",
@@ -406,6 +408,10 @@ test("a restart survives a layout throw", async (t) => {
     assert.equal(win._ending, false, "a refused close leaves the next end to the console");
     layoutThrows = true;
     assert.doesNotThrow(() => win._relaunchIn());
+    status = 200;
+    closeClick();
+    await new Promise(setImmediate);
+    assert.equal(emitted.at(-1), "console-close", "the close goes to its end");
   } finally {
     globalThis.WB = realWB;
   }

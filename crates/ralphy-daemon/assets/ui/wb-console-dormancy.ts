@@ -20,6 +20,7 @@ import { isEphemeral } from "./wb-console-ephemeral.ts";
 import { dormantAfterMs } from "./wb-console-gpu.ts";
 import { inTab } from "./wb-console-place.ts";
 import { sendDocument } from "./wb-events.ts";
+import { devError } from "./wb-log.ts";
 import type { Stack } from "./wb-stage-stack.ts";
 import type { WBDeskSync } from "./wb-desk-sync.ts";
 import type { ResumeTrigger } from "./wb-resume.ts";
@@ -127,12 +128,24 @@ export function createDormancy(deps: DormancyDeps) {
     for (const w of wins) w._term?.notePage(hidden);
   }
 
+  // The state of a window with no terminal: the mark, and a new `.session-body`.
+  //
+  // The body is REPLACED, not reused: `attachTerminal` registers its touch
+  // handlers on the body node and `term.dispose()` does not remove them, so
+  // attaching twice into one div would double every gesture.
+  function markAsleep(win: ConsoleWin) {
+    win._dormant = true;
+    win.classList.add("dormant");
+    const stale = win.querySelector(".session-body");
+    if (stale) {
+      const fresh = document.createElement("div");
+      fresh.className = "session-body";
+      stale.replaceWith(fresh);
+    }
+  }
+
   // Dispose the renderer, keep the window: frame, title, state dot (fed by the
   // `/api/sessions` poll, not this socket) and desk record are untouched.
-  //
-  // The `.session-body` is REPLACED, not reused: `attachTerminal` registers its
-  // touch handlers on the body node and `term.dispose()` does not remove them,
-  // so attaching twice into one div would double every gesture.
   function sleepWindow(win: ConsoleWin) {
     const t = win._term;
     if (!t) return false;
@@ -146,21 +159,15 @@ export function createDormancy(deps: DormancyDeps) {
     if (t.sessionId != null) win._wantsSession = t.sessionId;
     t.dispose("dormant");
     win._term = null;
-    win._dormant = true;
-    win.classList.add("dormant");
-    const stale = win.querySelector(".session-body");
-    if (stale) {
-      const fresh = document.createElement("div");
-      fresh.className = "session-body";
-      stale.replaceWith(fresh);
-    }
+    markAsleep(win);
     return true;
   }
 
   // Rebuild through the shipped factory with the wiring this window was born
   // with. NOT a takeover: the reattach is the ordinary one, so a session another
   // client claimed while this one slept parks visibly instead of being stolen
-  // back (ADR-0051 §9).
+  // back (ADR-0051 §9). A terminal that cannot be built leaves the window
+  // asleep, so the next ask tries again.
   function wakeWindow(win: ConsoleWin) {
     if (!win._dormant) return false;
     const body = win.querySelector<HTMLElement>(".session-body");
@@ -168,13 +175,18 @@ export function createDormancy(deps: DormancyDeps) {
     if (!body || !wiring || win._dormantSession == null) return false;
     win._dormant = false;
     win.classList.remove("dormant");
-    win._term = attachTerminal(body, {
-      ...wiring,
-      id: win._dormantSession,
-      daemon: win._deskDaemonId,
-      watch: win._dormantWatch,
-      takeover: false,
-    });
+    try {
+      win._term = attachTerminal(body, {
+        ...wiring,
+        id: win._dormantSession,
+        daemon: win._deskDaemonId,
+        watch: win._dormantWatch,
+        takeover: false,
+      });
+    } catch (e) {
+      markAsleep(win);
+      throw e;
+    }
     win._dormantSession = null;
     win._rewire?.(win._term);
     return true;
@@ -225,16 +237,21 @@ export function createDormancy(deps: DormancyDeps) {
   }
 
   // Re-ask only the windows whose cover changed: `applyDormancy` restarts the
-  // grace period, and the callers run on every columns repaint.
+  // grace period, and the callers run on every columns repaint. One window that
+  // throws while it wakes does not stop the next ones (#904, #925).
   function refreshCover() {
     if (painting) return;
     for (const win of wins) {
       const covered = isCovered(win);
       if (covered === (win._covered === true)) continue;
       win._covered = covered;
-      // The size it kept while covered goes now, on the next frame.
-      if (!covered) win._term?.uncovered();
-      applyDormancy(win);
+      try {
+        // The size it kept while covered goes now, on the next frame.
+        if (!covered) win._term?.uncovered();
+        applyDormancy(win);
+      } catch (e) {
+        devError("a console could not follow its cover", e);
+      }
     }
   }
 
