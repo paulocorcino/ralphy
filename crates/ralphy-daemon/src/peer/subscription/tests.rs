@@ -23,6 +23,7 @@ const WITHIN: Duration = Duration::from_secs(15);
 const QUICK: Timing = Timing {
     linger: Duration::from_millis(200),
     retry: Duration::from_millis(300),
+    refused: Duration::from_millis(600),
     silence: Duration::from_secs(10),
 };
 
@@ -117,6 +118,9 @@ enum StandIn {
     /// `Refuses` a `detail` open and answers any other as `FallsSilent`, as
     /// a peer that knows only the `meter` level.
     RefusesDetail,
+    /// `Refuses` two opens, then answers as `FallsSilent`, as a peer that was
+    /// updated.
+    RefusesTwice,
 }
 
 /// A stand-in peer whose handshake passes and whose page socket answers
@@ -154,8 +158,14 @@ async fn answer(mut socket: WebSocket, opens: Arc<AtomicUsize>, stand_in: StandI
         if open.verb != "channel.open" {
             continue;
         }
-        opens.fetch_add(1, Ordering::SeqCst);
-        for frame in reply(stand_in, &open) {
+        let before = opens.fetch_add(1, Ordering::SeqCst);
+        let not_yet_updated = matches!(stand_in, StandIn::RefusesTwice) && before < 2;
+        let now = if not_yet_updated {
+            StandIn::Refuses
+        } else {
+            stand_in
+        };
+        for frame in reply(now, &open) {
             if socket.send(Message::Binary(frame.into())).await.is_err() {
                 return;
             }
@@ -178,7 +188,7 @@ fn reply(stand_in: StandIn, open: &Command) -> Vec<Vec<u8>> {
             };
             vec![protocol::encode(&Frame::Command(closed))]
         }
-        StandIn::FallsSilent => {
+        StandIn::FallsSilent | StandIn::RefusesTwice => {
             let meter = Command {
                 id: 0,
                 verb: "machine.meter".to_owned(),
@@ -277,19 +287,25 @@ async fn the_upstream_ends_after_the_linger() {
     );
 }
 
+/// The first round is two opens: the detail, then the meter alone.
 #[tokio::test]
-async fn a_refused_open_is_unsupported_and_not_retried() {
-    let (opens, port) = stand_in_peer(StandIn::Refuses).await;
+async fn a_peer_that_refused_is_asked_again_for_everything_later() {
+    let (_opens, port) = stand_in_peer(StandIn::RefusesTwice).await;
     let subscriptions = subscriptions();
-    let hold = subscriptions.hold(&descriptor(port), SharedKind::Machine, meter());
+    let detail = json!({ "level": "detail", "views": ["performance"] });
+    let start = Instant::now();
+    let hold = subscriptions.hold(&descriptor(port), SharedKind::Machine, detail);
     assert!(
         becomes(|| is(&hold, &PeerState::Unsupported)).await,
         "the peer reads as unsupported: {:?}",
         hold.state().borrow()
     );
-    tokio::time::sleep(QUICK.retry * 4).await;
-    assert_eq!(opens.load(Ordering::SeqCst), 1, "no second open");
-    assert!(is(&hold, &PeerState::Unsupported), "still unsupported");
+    assert!(
+        becomes(|| matches!(*hold.state().borrow(), Some(PeerState::Live(_)))).await,
+        "the updated peer is live with the same hold: {:?}",
+        hold.state().borrow()
+    );
+    assert!(start.elapsed() >= QUICK.refused, "not again and again");
 }
 
 #[tokio::test]
