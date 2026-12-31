@@ -195,7 +195,8 @@ still reaches every adapter. D6 stays: Copilot's own levels stay in its crate.
 - Before: `claude.plan_effort` and `claude.exec_effort` were read as the effort
   of the run and won over `copilot.*_effort` and `antigravity.*_effort`. With
   `claude.exec_effort=low` and `copilot.exec_effort=high`, a Copilot run asked
-  for `low`. No decision said so.
+  for `low`. For Copilot, the amendment of 2026-07-23 to ADR-0041 put the
+  resolved word ahead of the own keys; this amendment replaces that order.
 - Now each phase resolves in this order: the flag, the own key of the agent
   that runs the phase, `claude.*_effort`, the default of the vendor. The key
   that names the agent is the more exact choice of the operator.
@@ -206,6 +207,8 @@ still reaches every adapter. D6 stays: Copilot's own levels stay in its crate.
 - A wrong `claude.*_effort` stops the run before it starts, also when the
   agent has its own key (D3). A flag for that phase still replaces the wrong
   value.
+- A wrong value in the own key of an agent does not fall back to
+  `claude.*_effort`: the adapter handles it, as it does without a Claude key.
 
 Checked by the tests of `resolve_effort`, which alone holds the order
 (`crates/ralphy-cli/src/config/resolve.rs`).

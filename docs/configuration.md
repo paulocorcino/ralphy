@@ -102,7 +102,8 @@ The effort of each phase is resolved in this order, for every agent:
 4. The default of the agent.
 
 With `--plan-agent`, each agent resolves its own effort. Cursor, Kimi and
-OpenCode ignore the effort.
+OpenCode ignore the effort. Antigravity uses it only with a model id that has no
+effort in its name.
 
 | Key | Flag | Values | Default | Meaning |
 | --- | --- | --- | --- | --- |

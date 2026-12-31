@@ -157,7 +157,8 @@ files.upload_max_mb is the largest file the ADE may upload, in MB \
 The claude model defaults apply only to Claude; OpenCode's model is \
 opencode.model. claude.plan_effort and claude.exec_effort set the effort of each \
 phase for Claude, and for an agent with no effort of its own. Cursor, Kimi and \
-OpenCode ignore the effort. \
+OpenCode ignore the effort; Antigravity uses it only with a model id that has no \
+effort in its name. \
 copilot.plan_model, copilot.exec_model, copilot.plan_effort and \
 copilot.exec_effort set Copilot's model and effort for each phase. \
 copilot.allow_builtin_mcp_servers_i_understand_the_risk=true gives Copilot back \

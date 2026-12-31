@@ -29,7 +29,9 @@ fn budget() -> Budget {
 /// Each adapter gets the effort of each phase, also the ones that ignore it.
 #[test]
 fn every_adapter_gets_the_effort_of_each_phase() {
-    let args = run_args(&["--plan-effort", "high", "--exec-effort", "low"]);
+    let mut flags = vec!["--plan-effort", "high", "--exec-effort", "low"];
+    flags.extend(["--exec-variant", "fast"]);
+    let args = run_args(&flags);
     let effort = RunEffort::from_run(&args, &ClaudeSettings::default()).unwrap();
     let copilot = resolve_copilot(None, None, effort, &CopilotSettings::default());
     let agy = resolve_antigravity(None, None, effort, &AntigravitySettings::default());
@@ -45,6 +47,9 @@ fn every_adapter_gets_the_effort_of_each_phase() {
         ),
         format!("{:?}", antigravity::agent(&agy, &claude(), dir(), None, 20)),
     ];
+    // OpenCode keeps its own word beside the effort (ADR-0044 D8).
+    let [.., opencode, _] = &built;
+    assert!(opencode.contains(r#"variant: Some("fast")"#), "{opencode}");
     for shown in built {
         for field in [
             r#"plan_effort: Some("high")"#,
@@ -65,10 +70,12 @@ fn an_own_effort_key_wins_over_the_claude_key() {
         ..Default::default()
     };
     let copilot = CopilotSettings {
+        plan_effort: Some("xhigh".into()),
         exec_effort: Some("high".into()),
         ..Default::default()
     };
     let agy = AntigravitySettings {
+        plan_effort: Some("xhigh".into()),
         exec_effort: Some("high".into()),
         ..Default::default()
     };
@@ -84,15 +91,19 @@ fn an_own_effort_key_wins_over_the_claude_key() {
             format!("{:?}", codex_agent(&args, effort, dir(), &budget())),
         ]
     };
-    // (flags, the execute effort of Copilot, Antigravity and Codex)
-    let rows: [(&[&str], [&str; 3]); 2] = [
-        (&[], ["high", "high", "low"]),
-        (&["--exec-effort", "xhigh"], ["xhigh"; 3]),
+    let own = ("xhigh", "high");
+    // (flags, the plan and execute effort of Copilot, Antigravity and Codex)
+    let rows: [(&[&str], [(&str, &str); 3]); 2] = [
+        (&[], [own, own, ("medium", "low")]),
+        (
+            &["--plan-effort", "low", "--exec-effort", "max"],
+            [("low", "max"); 3],
+        ),
     ];
     for (flags, want) in rows {
-        for (agent, exec) in shown(flags).iter().zip(want) {
+        for (agent, (plan, exec)) in shown(flags).iter().zip(want) {
             for field in [
-                r#"plan_effort: Some("medium")"#.to_owned(),
+                format!(r#"plan_effort: Some("{plan}")"#),
                 format!(r#"exec_effort: Some("{exec}")"#),
             ] {
                 assert!(
