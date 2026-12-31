@@ -238,7 +238,9 @@ payloads. Slice 1b of this ADR builds it in `peer/`, from the shape of
 observer reuse it, and D8's lease renewed by a 30 s read gives way to
 it. The file tree moves onto it later. It is the standing subscription
 per peer that epic #1271 noted. A meter never wakes a sleeping peer. A
-peer whose protocol version does not know `machine` shows no meter.
+peer whose protocol version does not know `machine` shows no meter. It is
+asked again every 30 s while a reader holds it, so its meter appears after an
+update of that peer (amended 2026-12-31).
 
 ### Warnings
 

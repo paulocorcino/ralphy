@@ -44,11 +44,14 @@ pub(crate) enum PeerState {
 }
 
 /// How long an unheld subscription lives on, how often a lost peer is
-/// dialed again while held, and how long a silent upstream counts as live.
+/// dialed again while held, how often a peer that refused is asked again, and
+/// how long a silent upstream counts as live.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Timing {
     pub(crate) linger: Duration,
     pub(crate) retry: Duration,
+    /// An update of the peer can bring the kind it refused.
+    pub(crate) refused: Duration,
     /// A peer's page socket beats every 2 s, so this long with no message
     /// at all is a peer gone without closing its socket (sleep, lost network).
     pub(crate) silence: Duration,
@@ -58,6 +61,7 @@ impl Timing {
     pub(crate) const PRODUCTION: Timing = Timing {
         linger: Duration::from_secs(30),
         retry: Duration::from_secs(15),
+        refused: Duration::from_secs(30),
         silence: SILENCE,
     };
 }
@@ -178,8 +182,7 @@ impl PeerSubscriptions {
         let upstream = Upstream {
             me: self.me.clone(),
             kind,
-            retry: self.timing.retry,
-            silence: self.timing.silence,
+            timing: self.timing,
             state: Arc::clone(&state),
             upstreams: Arc::clone(&self.upstreams),
             kept: Map::new(),
@@ -276,8 +279,7 @@ enum End {
 struct Upstream {
     me: Me,
     kind: SharedKind,
-    retry: Duration,
-    silence: Duration,
+    timing: Timing,
     state: Arc<watch::Sender<Option<PeerState>>>,
     upstreams: Arc<AtomicUsize>,
     /// What the peer sent in some frames, put back into each later frame.
@@ -289,22 +291,17 @@ struct Upstream {
 impl Upstream {
     async fn run(mut self, mut ask: watch::Receiver<Ask>) {
         loop {
-            match self.attempt(&mut ask).await {
+            let (state, delay) = match self.attempt(&mut ask).await {
                 End::Stopped => return,
-                End::Changed => {}
-                End::Refused => {
-                    if !self.fall_back(&ask) {
-                        self.state.send_replace(Some(PeerState::Unsupported));
-                        return;
-                    }
-                }
-                End::Lost => {
-                    self.least_only = false;
-                    self.state.send_replace(Some(PeerState::Disconnected));
-                    if !self.wait(&mut ask).await {
-                        return;
-                    }
-                }
+                End::Changed => continue,
+                End::Refused if self.fall_back(&ask) => continue,
+                End::Refused => (PeerState::Unsupported, self.timing.refused),
+                End::Lost => (PeerState::Disconnected, self.timing.retry),
+            };
+            self.least_only = false;
+            self.state.send_replace(Some(state));
+            if !self.wait(delay, &mut ask).await {
+                return;
             }
         }
     }
@@ -360,7 +357,7 @@ impl Upstream {
                 changed = ask.changed() => {
                     return if changed.is_ok() { End::Changed } else { End::Stopped };
                 }
-                event = channel.next_within(self.silence) => {
+                event = channel.next_within(self.timing.silence) => {
                     if let Some(end) = self.take(event) {
                         return end;
                     }
@@ -389,11 +386,11 @@ impl Upstream {
         }
     }
 
-    /// Wait the retry delay, or less when the union changes. False when the
+    /// Wait `delay`, or less when the union changes. False when the
     /// subscription ended meanwhile.
-    async fn wait(&self, ask: &mut watch::Receiver<Ask>) -> bool {
+    async fn wait(&self, delay: Duration, ask: &mut watch::Receiver<Ask>) -> bool {
         tokio::select! {
-            () = tokio::time::sleep(self.retry) => true,
+            () = tokio::time::sleep(delay) => true,
             changed = ask.changed() => changed.is_ok(),
         }
     }
