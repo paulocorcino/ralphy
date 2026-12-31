@@ -50,7 +50,7 @@ pub(super) struct Peer {
 pub(super) struct PeerSetup {
     /// The peer's vault space switch.
     pub(super) switch_on: bool,
-    /// The peer has a connected storage provider of its own.
+    /// The storage provider of the peer is connected.
     pub(super) own_connection: bool,
     /// The peer lists no send of its vault yet; else a send before the test is recorded.
     pub(super) never_sent: bool,
@@ -67,7 +67,7 @@ pub(super) async fn start_peer(setup: PeerSetup) -> Peer {
     if !setup.never_sent {
         record_a_send_before(dir.path(), &registry);
     }
-    let storage = setup.own_connection.then(|| shared(&connected()));
+    let storage = setup.own_connection.then(connected).unwrap_or_default();
     let dependencies = RouterDependencies {
         auth: auth::AuthState::localhost(),
         roster_locator: Arc::new(session::Agent::locate_program),
@@ -76,7 +76,7 @@ pub(super) async fn start_peer(setup: PeerSetup) -> Peer {
         neighbor_ports: None,
         quota_tick: false,
         engines: ralphy_containers::EngineSearch::default(),
-        cloud_storage: storage,
+        cloud_storage: Some(shared(&storage)),
     };
     let me = identity::Identity {
         id: PEER_ID.parse().expect("a ulid"),

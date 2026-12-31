@@ -275,8 +275,9 @@ connection of its **main daemon**. Nothing else in this ADR changes.
   no connection of its own cannot send. So the main daemon that holds the
   peer's claim takes `vault.cloud.send` for that checkout: its cloud sender
   sends the vault at once, with no wait of 60 s, and the peer records the
-  result as before. Then the main daemon relays the verb to the peer, whose
-  reply carries the new state. A peer with its own connection sends by
+  result as before. Then the main daemon asks the peer for `vault.state`,
+  whose reply carries the new state. When it sent nothing, it relays the verb
+  to the peer instead. A peer with its own connection sends by
   itself, as before. The main daemon sends nothing for a peer whose switch
   is off, and does not ask it for the bytes.
 - **The first copy of a peer vault.** When the cloud sender first sees a

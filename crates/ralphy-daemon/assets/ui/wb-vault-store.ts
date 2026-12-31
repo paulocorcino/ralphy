@@ -83,8 +83,8 @@ function stateOf(reply: DaemonReply): VaultState | null {
   return found === "open" && granted === false ? "needs-password" : found;
 }
 
-// Whether a failed reply asks for the password of a vault on another computer.
-function needsPassword(reply: DaemonReply | null) {
+/** Whether a failed reply asks for the password of a vault on another computer. */
+export function needsPassword(reply: DaemonReply | null) {
   const failure = reply !== null && "failure" in reply ? reply.failure : undefined;
   return isRecord(failure) && failure["code"] === "vault-password-again";
 }

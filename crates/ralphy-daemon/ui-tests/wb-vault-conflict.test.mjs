@@ -158,3 +158,41 @@ test("a failed read of the other side keeps the pick blocked and says why", asyn
   assert.equal(page.conflict.pickBlocked(), true);
   assert.notEqual(page.conflict.error, "");
 });
+
+test("the right password clears the ask for it and shows the sides", async () => {
+  const again = {
+    status: "error",
+    failure: {
+      domain: "daemon",
+      code: "vault-password-again",
+      text: { cause: "The vault on this computer needs its password again." },
+    },
+  };
+  let granted = false;
+  const page = await opened({
+    "vault.state": () => ({ ...fixture("vault.state"), granted }),
+    "vault.open": () => {
+      granted = true;
+      return { ...fixture("vault.open"), granted };
+    },
+    "vault.sides": () => (granted ? fixture("vault.sides") : again),
+    "vault.other": () => (granted ? { status: "ok", other: false } : again),
+  });
+  await page.conflict.check();
+  assert.equal(page.store.state, "needs-password");
+  assert.equal(page.conflict.shown(), false, "the password form asks, not this card");
+  page.dialog.password = "the right password";
+  const sent = [];
+  const { dispatchEvent } = globalThis.window;
+  globalThis.window.dispatchEvent = (event) => sent.push(event.type);
+  try {
+    await page.dialog.submitOpen();
+  } finally {
+    globalThis.window.dispatchEvent = dispatchEvent;
+  }
+  assert.deepEqual(sent, ["workbench:vault-unlocked"]);
+  assert.match(partMarkup(PART), /x-data="wbVaultConflict"[^>]*@workbench:vault-unlocked\.window="read\(\)"/u);
+  await page.conflict.read();
+  assert.equal(page.conflict.errorShown(), false);
+  assert.equal(page.conflict.choosing(), true, "a conflict hidden by the password shows");
+});
