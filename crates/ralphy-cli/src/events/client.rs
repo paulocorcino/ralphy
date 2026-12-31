@@ -105,7 +105,7 @@ pub(crate) fn classify_status(code: u16) -> PostOutcome {
 
 #[cfg(test)]
 mod tests {
-    use std::io::{BufRead as _, BufReader, Write as _};
+    use std::io::{BufRead as _, BufReader, Read as _, Write as _};
     use std::net::TcpListener;
 
     use super::*;
@@ -134,13 +134,22 @@ mod tests {
     /// Answers one request with `reply`, and gives its head.
     fn answer_once(listener: &TcpListener, reply: &str) -> String {
         let (mut stream, _) = listener.accept().unwrap();
-        let head: Vec<String> = BufReader::new(&stream)
+        let mut reader = BufReader::new(&stream);
+        let head: Vec<String> = reader
+            .by_ref()
             .lines()
             .map(Result::unwrap)
             .take_while(|line| !line.is_empty())
             .collect();
+        let head = head.join("\n").to_ascii_lowercase();
+        // Windows resets a connection that closes with unread bytes, and the reply is lost.
+        let length = head
+            .lines()
+            .find_map(|line| line.strip_prefix("content-length:"));
+        let length = length.map_or(0, |length| length.trim().parse().unwrap());
+        std::io::copy(&mut reader.take(length), &mut std::io::sink()).unwrap();
         stream.write_all(reply.as_bytes()).unwrap();
-        head.join("\n").to_ascii_lowercase()
+        head
     }
 
     #[test]
