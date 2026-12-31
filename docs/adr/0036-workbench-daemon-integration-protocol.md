@@ -1035,7 +1035,8 @@ What holds:
   control character. It also refuses a key path that is not absolute, a name
   that could be read as an option, a fingerprint that is not `SHA256:` and 43
   base64 characters, and a `rotate_token` that is not a boolean. A refusal is
-  one `invalid host options` frame, and nothing spawns. `ssh` still gets `--`
+  one `invalid host options` frame, and nothing spawns. A refused key path has
+  its own failure, `host-key-file-not-full-path`. `ssh` still gets `--`
   before the destination.
 - **The run lock does not apply.** No verb here touches a repo, so there is no
   run to wait for.

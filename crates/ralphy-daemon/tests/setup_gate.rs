@@ -1,8 +1,7 @@
 //! The setup gate (ADR-0102 D6, D7): while the require-login marker is on, no
 //! TOTP seed is armed and the first-run setup is pending, the daemon serves only
-//! the page, the setup code trade and, with the setup cookie, the steps that arm
-//! the login. Drives one router in process via `oneshot`, on a loopback or a
-//! network bound address.
+//! the page, the setup code trade, a peer with the token and, with the setup cookie,
+//! the steps that arm the login. Drives one router in process, on either bind.
 //!
 //! Every test sets `RALPHY_DAEMON_DIR` to its own store, and nextest runs each
 //! test in its own process, so no two values race. The setup code is a secret:
@@ -237,16 +236,17 @@ async fn the_setup_gate_serves_a_peer_that_has_the_token() {
     let token = token.expect("read the token").expect("a token");
     let ask = async |method: &str, path: &str, token: &str| {
         let req = Request::builder().method(method).uri(path);
-        let req = req.header(header::AUTHORIZATION, format!("Bearer {token}"));
-        let req = req.body(Body::empty()).expect("a request");
-        let sent = daemon.app.clone().oneshot(req).await;
-        sent.expect("the router answers").status().as_u16()
+        let req = req.header("Authorization", format!("Bearer {token}"));
+        let sent = daemon.app.clone().oneshot(req.body(Body::empty()).unwrap());
+        sent.await.expect("the router answers").status().as_u16()
     };
     for path in ["/api/about", "/api/peer/hello", "/api/repos"] {
         assert_eq!(ask("GET", path, &token).await, 200, "{path}");
         assert_eq!(ask("GET", path, "x").await, 401, "{path}");
     }
-    assert_eq!(ask("POST", "/api/setup/dismiss", &token).await, 401);
+    for path in ["/api/setup/dismiss", "/api/security/require-login"] {
+        assert_eq!(ask("POST", path, &token).await, 401, "{path}");
+    }
 }
 
 #[tokio::test]

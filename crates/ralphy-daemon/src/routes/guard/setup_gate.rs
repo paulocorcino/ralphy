@@ -2,9 +2,10 @@
 //! TOTP seed is armed and the first-run setup is pending, the daemon serves the
 //! page, `GET /api/session` and the setup code trade; with a setup cookie, also
 //! the setup routes and the Security routes that arm the login. A request with the
-//! access token, such as one of a peer, passes to all but the setup. What the gate
-//! serves skips the bind policy: the code or the token is the credential. The gate
-//! ends when the seed is armed or the login is off, not when the setup is done.
+//! access token, such as one of a peer, passes to all but the changes of the setup and
+//! the login. What the gate serves skips the bind policy: the code or the token is
+//! the credential. The gate ends when the seed is armed or the login is off, not when
+//! the setup is done.
 
 use std::path::{Path, PathBuf};
 
@@ -90,7 +91,7 @@ impl SetupGate {
         let asked = (req.method().as_str(), req.uri().path());
         let admitted = is_page_shell(asked)
             || OPEN.contains(&asked)
-            || (!is_setup(asked.1) && carries_the_token(auth, req))
+            || (!needs_the_setup_code(asked) && carries_the_token(auth, req))
             || (WITH_SETUP_COOKIE.contains(&asked) && self.cookie_valid(auth, req));
         Some(if admitted {
             Verdict::Admit
@@ -113,9 +114,13 @@ impl SetupGate {
     }
 }
 
-/// Whether `path` is a route of the setup, which only the setup code opens.
-fn is_setup(path: &str) -> bool {
-    path == "/api/setup" || path.starts_with("/api/setup/")
+/// Whether the setup code alone opens the request: a setup route, or a change of the login.
+/// With no seed armed, a Security route asks for no fresh code, so the token could turn the
+/// login off.
+fn needs_the_setup_code((method, path): (&str, &str)) -> bool {
+    path == "/api/setup"
+        || path.starts_with("/api/setup/")
+        || (method != "GET" && path.starts_with("/api/security/"))
 }
 
 /// Whether `req` has the access token. The policy of a loopback bind asks for none here, so the

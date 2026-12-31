@@ -16,12 +16,13 @@ use ralphy_wording::FailureSet as _;
 
 use super::ssh::open_peer_key;
 
-/// The host's daemon serves only its setup, so it refuses a correct access token too.
+/// The host's daemon serves only its setup. One older than the ADR-0102 amendment of
+/// 2026-12-31 refuses a correct access token too; a newer one refuses only a wrong token.
 #[derive(Debug, thiserror::Error)]
 #[error(
-    "the first setup of Ralphy on this host is not finished, so its daemon refuses every other \
-     computer: sign in to the host with SSH, run `ralphy daemon setup` there, then add the host \
-     again"
+    "the first setup of Ralphy on this host is not finished, and its daemon did not accept the \
+     access token: update Ralphy on the host, or sign in to it with SSH and run \
+     `ralphy daemon setup`, then try again"
 )]
 pub(crate) struct SetupPending;
 
