@@ -40,12 +40,12 @@ async fn reply(
         fleet::Route::Local { slug } => slug.to_owned(),
         fleet::Route::UnknownDaemon { daemon_id } => return unknown_daemon(daemon_id),
         fleet::Route::Peer { peer, slug } => {
-            if verb == vault::VaultVerb::CloudSend {
-                send_now_for_peer(ctx, &peer.daemon_id, slug, cmd).await;
-            }
+            let sent = verb == vault::VaultVerb::CloudSend
+                && send_now_for_peer(ctx, &peer.daemon_id, slug, cmd).await;
+            let relayed = if sent { &state_read(cmd) } else { cmd };
             let kept = vault::Kept::in_store(&store_dir(&ctx.peers_dir));
             super::vault_on_peer::forget_removed_peers(&kept, &descriptors);
-            return super::vault_on_peer::relay(&kept, peer, cmd, slug).await;
+            return super::vault_on_peer::relay(&kept, peer, relayed, slug).await;
         }
     };
     let registry_path = ctx.registry_path.clone();
@@ -66,15 +66,25 @@ async fn reply(
     .unwrap_or_else(|| vault_failure(DaemonFailure::VaultUnavailable, &[]))
 }
 
-/// Sends the vault of a peer checkout now when this daemon sends for that peer. The relay
-/// that follows reads the state the send left; a peer with its own connection sends there.
-async fn send_now_for_peer(ctx: &CommandCtx, peer: &str, slug: &str, cmd: &Command) {
+/// The read of the state of the vault `cmd` names. After a send by this daemon the peer gets
+/// this read: a relayed send would fail on a peer with no connection, and hide the good one.
+fn state_read(cmd: &Command) -> Command {
+    Command {
+        verb: "vault.state".to_owned(),
+        ..cmd.clone()
+    }
+}
+
+/// Sends the vault of a peer checkout now when this daemon sends for that peer. True when the
+/// peer has the result; a peer with its own connection sends by itself.
+async fn send_now_for_peer(ctx: &CommandCtx, peer: &str, slug: &str, cmd: &Command) -> bool {
     let checkout = cmd
         .payload
         .get("checkout")
         .and_then(serde_json::Value::as_str);
     let sent = ctx.cloud_now.send(peer, slug, checkout).await;
     tracing::debug!(peer, repo = slug, sent, "a cloud send asked for now");
+    sent
 }
 
 /// The reply to a verb of the CLI: on the checkout that holds the payload's `cwd`, never the
