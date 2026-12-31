@@ -174,7 +174,7 @@ export function wbVaultDialog() {
       if (this.openBlocked()) return;
       const { password } = this;
       this.clearPasswords();
-      await this.$store.vault.open(password);
+      if (await this.$store.vault.open(password)) sendWindow(window, "workbench:vault-unlocked");
     },
     removeFromGit() {
       void this.$store.vault.removeFromGit();

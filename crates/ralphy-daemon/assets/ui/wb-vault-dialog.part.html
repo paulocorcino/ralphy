@@ -107,7 +107,7 @@
           </section>
           <p class="side-error" x-show="$store.vault.error" x-text="$store.vault.error"></p>
           <section class="sec-card vault-conflict" x-data="wbVaultConflict" x-show="shown()"
-                   @workbench:vault-open.window="check()">
+                   @workbench:vault-open.window="check()" @workbench:vault-unlocked.window="read()">
             <div class="vault-choice" x-show="choosing()">
               <p class="vault-choice-title">⚠ The vault file changed. Which one do you keep?</p>
               <p class="sec-note vault-warning" x-show="hasOther()">

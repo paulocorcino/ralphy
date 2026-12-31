@@ -13,6 +13,7 @@
 import { component } from "./wb-alpine.ts";
 import { WBFail } from "./wb-fail.ts";
 import { formatSize } from "./wb-number.ts";
+import { needsPassword } from "./wb-vault-store.ts";
 import { isRecord } from "./wb-vault-view.ts";
 import { momentTime } from "./wb-time.ts";
 
@@ -124,15 +125,23 @@ export function wbVaultConflict() {
       const store = this.$store.vault;
       if (!store.pointAtOpenCheckout()) return;
       this.picked = "";
+      await this.read();
+    },
+    // Reads both again once the vault opens: before its password, a vault on
+    // another computer does not tell them.
+    async read() {
+      const store = this.$store.vault;
       this.error = "";
       const reply = await store.call("vault.sides");
       this.sides = this.failed(reply) || reply === null ? [] : sidesOfReply(reply);
       await this.loadOther();
     },
-    // Whether `reply` is a failure; then `error` says why.
+    // Whether `reply` is a failure; then `error` says why, unless the password
+    // form of the modal already asks for the password.
     failed(reply: DaemonReply | null) {
       if (reply !== null && !WBFail.isError(reply)) return false;
-      this.error = WBFail.cause(reply, "The daemon did not answer.");
+      const asked = needsPassword(reply) && this.$store.vault.state !== "open";
+      this.error = asked ? "" : WBFail.cause(reply, "The daemon did not answer.");
       return true;
     },
     // A failure keeps the side known before, so a kept side still blocks a pick.

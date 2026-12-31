@@ -416,6 +416,8 @@ interface WindowEventMap {
   "workbench:vault-open": CustomEvent<null>;
   /** The vault password reminder was clicked: show the check of this vault. */
   "workbench:vault-check": CustomEvent<{ repo: string; checkout: string }>;
+  /** The vault of the modal opened with its password. */
+  "workbench:vault-unlocked": CustomEvent<null>;
   "workbench:vault-close": CustomEvent<null>;
   "workbench:vault-add-file": CustomEvent<null>;
   "workbench:vault-new-secret": CustomEvent<null>;
