@@ -4,6 +4,8 @@ Status: accepted (design interview 2026-07-03; implemented).
 
 Amended by ADR-0109 (proposed): the events tokens leave `events.toml` for one sealed file of the store.
 
+Amended 2026-12-31 (proposed): §10, a saved token goes only to the server it was saved for.
+
 _Amended by ADR-0024 (2026-07-06): the ring/worker/Layer/handle this ADR describes
 as mirroring the Telegram notifier (ADR-0007) is now a single shared
 `crate::delivery` spine, with the sink expressed as a `DeliveryEngine` fold over it.
@@ -205,6 +207,68 @@ The human-readable queue scope phrase the empty-queue notice needs (`labels
 onto `RunEvent::QueueBuilt.scope`, deliberately NOT mapped into the
 `dev.ralphy.queue.built` envelope. The wire format is unchanged.
 
+### 10. Amendment (2026-12-31, proposed): a saved token belongs to one server
+
+**The problem.** The ADE can change `events.url`, and the token of the repo
+stays. So a person with an ADE session, but not the token, can enter the
+address of their own server. The next run then sends the saved token there.
+This holds for a project of a peer too: the change is relayed, the peer saves
+it, and the runs of the peer send the token of that other machine.
+
+**The facts that do not change.** A run sends its own events, from the machine
+it runs on. The URL and the token are saved on that machine, per project. The
+same project on two machines has two separate configurations. The main daemon
+is not in the path.
+
+**The rule.** `events.url` stays editable in the ADE, and a saved token is
+never sent to another server. The *server* of a URL is its scheme, host and
+port, with the default port filled in and the host in lower case.
+
+- **E1.** Saving an `events.url` with another server removes the saved token of
+  that project. Another path or query on the same server keeps it.
+- **E2.** `config unset events.url` removes the saved token too. Without this,
+  an unset followed by a set would go around E1.
+- **E3.** `config set events.token` is refused when the project has no
+  `events.url`. A token that an older version saved with no URL is removed when
+  the first URL is saved.
+- **E4.** `events.url` must be a valid `http` or `https` URL with a host.
+  Any other value is refused and changes nothing. Plain `http` stays allowed,
+  with the warning that exists today.
+- **E5.** The change of the URL and the removal of the token are one update of
+  the store. If the update fails, no run may find the new URL with the old
+  token.
+- **E6.** The sink never sends the token to the target of a redirect.
+- **E7.** The rule is in the CLI, the one writer of the store. So it holds the
+  same in the terminal, in the ADE, and on a peer that runs this version.
+- **E8.** `RALPHY_EVENTS_TOKEN` does not change. It is given by whoever starts
+  the run, it is not saved, and it goes to the URL that is saved.
+
+**What the ADE shows.** The events settings name the machine that sends. When a
+token is saved and the server changes, the page asks first: "The saved token
+will be removed." It says the command that saves a new token, and on which
+machine to run it.
+
+**What this does not protect.**
+
+- The events themselves. After a change of the URL, the data of the next runs
+  (project, branch, issue titles, plans, the email of git) goes to the new
+  server. ADR-0072 D1 accepts this.
+- A peer with an older version. It keeps the old behavior until it is updated.
+- A person who opens a console from the ADE. They act as the operator and can
+  read what the operator can read (ADR-0072 D1).
+- `RALPHY_EVENTS_TOKEN`, when it is set in the environment of the daemon: it
+  follows a changed URL.
+
+**Rejected.**
+
+- *`events.url` only in the terminal.* It closes the same hole and the data
+  one too, but each change then needs a terminal on each peer.
+- *Every event goes through the main daemon, as the Telegram messages do.* A
+  run on a peer would need the main daemon to be running, and the token would
+  have to move between machines.
+- *Ask for a login factor when the server changes.* It protects nothing when
+  no factor is set, which is the default, and the terminal does not ask.
+
 ## Consequences
 
 - The platform can be built against [docs/events.md](../events.md) alone:
@@ -220,3 +284,17 @@ onto `RunEvent::QueueBuilt.scope`, deliberately NOT mapped into the
   versioned type name (rules in [docs/events.md](../events.md)).
 - The deferred daemon mode and the ADR-0020 `--push` snapshot both reuse this
   sink unchanged — emission paths, identity and delivery semantics are shared.
+- After a change of the server, the operator saves the token again. Until then
+  the events go with no token, and a server that needs one refuses them. The
+  run does not stop.
+
+## Compliance
+
+This section covers §10. None of these checks exists yet: they come with the
+code.
+
+- E1, E2, E3, E4: tests of `config set` and `config unset` in `ralphy-cli`.
+- E5: a test in which the save of the store fails.
+- E6: a test with a local server that answers with a redirect.
+- E7: a test of a peer that gets a new URL from the main daemon.
+- E8: a test with the variable set and a changed URL.
