@@ -2,7 +2,7 @@
 
 A scratch daemon runs over its own `RALPHY_DAEMON_DIR` (see
 `wb_setup_step1.py`). The script opens the setup link, keeps the suggested name
-in step 1, skips both login factors in step 2, adds a project from a temporary
+in step 1, chooses No login in step 2, adds a project from a temporary
 git repository in step 3, and skips the first agent in step 4, so it works on
 a machine with or without an agent. It checks that the page ends in the
 workbench with the new project listed, and that `GET /api/setup` answers 409
@@ -83,8 +83,7 @@ def steps(pw, base, store, daemon):
             "() => document.querySelector('.setup-steps-text')?.textContent.includes('Step 2')",
             timeout=15000,
         )
-        page.locator(f"{PAGE} button", has_text="Skip the password").click()
-        page.locator(f"{PAGE} button", has_text="Skip the authenticator app").click()
+        page.locator(f"{PAGE} input[name=setup-login][value=none]").check()
         press(page, "Continue")
         page.wait_for_function(
             "() => document.querySelector('.setup-steps-text')?.textContent.includes('Step 3')",

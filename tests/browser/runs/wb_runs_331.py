@@ -44,6 +44,9 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import first_page  # noqa: E402
+
 # The Windows console's default codepage (cp1252 here) cannot encode the glyphs
 # this script prints in its detail strings; force utf-8 stdout so a PASSING
 # assertion never dies on its own detail.
@@ -185,6 +188,7 @@ def build():
 
 
 def launch(daemon_dir):
+    first_page.name_daemon(EXE, empty_env(daemon_dir))
     return subprocess.Popen(
         [EXE, "daemon", "--port", str(PORT)],
         env=empty_env(daemon_dir),

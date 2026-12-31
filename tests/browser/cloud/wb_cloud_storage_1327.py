@@ -29,6 +29,9 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import first_page  # noqa: E402
+
 sys.stdout.reconfigure(encoding="utf-8")
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -159,7 +162,7 @@ def run(page, cloud):
     code = section.locator(".cloud-code").first
     code.wait_for(state="visible", timeout=10000)
     check("the code shows in large type", code.inner_text() == "ABCD-EFGH", repr(code.inner_text()))
-    check("the QR code of the Google page shows", section.locator(".totp-qr img").first.is_visible())
+    check("the QR code of the Google page shows", section.locator(".totp-qr svg").first.is_visible())
     page.screenshot(path=str(SHOT_DIR / "1327-cloud-storage-code.png"))
     section.get_by_role("button", name="Copy code and open Google").first.click()
     page.wait_for_function("() => window.__opened.length > 0", timeout=5000)
@@ -182,6 +185,7 @@ def main():
     build()
     daemon_dir = tempfile.mkdtemp(prefix="wb1327_daemon_")
     env = scratch_env(daemon_dir)
+    first_page.name_daemon(EXE, env)
     subprocess.run([str(EXE), "daemon", "add", make_fixture_repo()], env=env, check=True, capture_output=True)
     port = free_port()
     base = f"http://127.0.0.1:{port}/"

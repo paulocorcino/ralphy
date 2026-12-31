@@ -1,11 +1,13 @@
-"""The setup bar and the Finish setup item lead back to a pending setup, and a
-dismiss ends them on every page.
+"""A pending setup opens on its own on every page that needs no code, and a
+dismiss ends it on every page.
 
 A scratch daemon runs over its own `RALPHY_DAEMON_DIR`, on a port of 7258-7266
 that does not answer when the script starts, with its first-run setup pending.
-Two pages of a throwaway browser profile open the ADE with no setup cookie. Each
-shows the bar, and the account menu shows Finish setup. A dismiss in the first
-page hides the bar and the item in both pages.
+Two pages of a throwaway browser profile open the ADE with no setup cookie and
+no code. Each opens the setup page at step 1. The first page
+posts the dismiss that the account menu posts. Continue on the second page then
+ends in the ADE, and a reload of the first page shows no setup page, no bar and
+no Finish setup item. When the bar shows is tested in `wb-setup-bar.test.mjs`.
 
 The setup code is a secret: the script never reads, prints or sends it. The
 daemon is stopped through its own handle, never by name.
@@ -19,6 +21,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from wb_setup_step1 import SHOTS, check, scratch_run  # noqa: E402
 
+PAGE = ".setup-page"
 BAR = ".neighbor-bar:has-text('The setup of this daemon is not finished')"
 ITEM = ".account-menu .setup-item"
 WAIT_MS = 15000
@@ -31,25 +34,27 @@ def open_page(browser, base):
     return page
 
 
-def bar_shown(page, shown):
-    """True once the bar is visible (`shown`) or hidden (not `shown`)."""
+def becomes(page, selector, state):
+    """True once `selector` is `state` ("visible" or "hidden")."""
     try:
-        page.wait_for_selector(BAR, state="visible" if shown else "hidden", timeout=WAIT_MS)
+        page.wait_for_selector(selector, state=state, timeout=WAIT_MS)
         return True
     except Exception as e:  # noqa: BLE001
-        print(f"the bar did not become {'visible' if shown else 'hidden'}: {type(e).__name__}", flush=True)
+        print(f"{selector} did not become {state}: {type(e).__name__}", flush=True)
         return False
 
 
-def item_shown(page, shown):
-    """Open the account menu and read whether the Finish setup item shows."""
+def at_step_1(page):
+    return becomes(page, f"{PAGE} .setup-steps-text:has-text('Step 1 of 4')", "visible")
+
+
+def ade_only(page):
+    """The ADE with no trace of the setup: the account menu opens under no page."""
+    if not (becomes(page, PAGE, "hidden") and becomes(page, BAR, "hidden")):
+        return False
     page.locator(".avatar-btn").click()
-    try:
-        page.wait_for_selector(".account-menu", state="visible", timeout=WAIT_MS)
-        return page.locator(ITEM).is_visible() == shown
-    finally:
-        page.keyboard.press("Escape")
-        page.locator("body").click(position={"x": 700, "y": 400})
+    page.wait_for_selector(".account-menu", state="visible", timeout=WAIT_MS)
+    return not page.locator(ITEM).is_visible()
 
 
 def bar_check(pw, base, store, daemon):
@@ -57,15 +62,15 @@ def bar_check(pw, base, store, daemon):
     try:
         first = open_page(browser, base)
         second = open_page(browser, base)
-        check("the bar shows on two pages", bar_shown(first, True) and bar_shown(second, True))
-        check("the menu shows Finish setup", item_shown(first, True))
+        check("two pages with no code open the setup", at_step_1(first) and at_step_1(second))
         os.makedirs(SHOTS, exist_ok=True)
         first.screenshot(path=os.path.join(SHOTS, "wb_setup_bar.png"))
-        first.locator(".avatar-btn").click()
-        first.locator(ITEM + " >> text=Dismiss the setup").click()
-        both = bar_shown(first, False) and bar_shown(second, False)
-        gone = item_shown(first, False) and item_shown(second, False)
-        check("dismiss hides the bar on every page", both and gone)
+        status = first.evaluate("async () => (await fetch('/api/setup/dismiss', { method: 'POST' })).status")
+        check("a page dismisses the setup", status == 200, f"answered {status}")
+        second.locator(f"{PAGE} button[type=submit]").click()
+        check("Continue on the other page ends in the ADE", ade_only(second))
+        first.reload()
+        check("a reload shows the ADE with no setup", ade_only(first))
     finally:
         browser.close()
 

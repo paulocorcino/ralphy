@@ -297,14 +297,12 @@ def main():
             page.locator(".tab[data-tab='consoles'], .tab").filter(
                 has_text="Consoles"
             ).first.click()
-            page.get_by_role("button", name="Consoles").click()
-            page.wait_for_selector(
-                ".console-choice .dropdown-item[title='Not installed here.']",
-                state="visible",
-            )
-            unavailable = page.locator(".console-choice").filter(
+            plus = page.locator(".consoles-plus")
+            plus.click()
+            unavailable = page.locator(".consoles-add .console-choice").filter(
                 has=page.locator(".dropdown-item[title='Not installed here.']")
             ).first
+            unavailable.wait_for(state="visible")
             check(
                 "unavailable peer roster row states the reason and keeps try-anyway",
                 unavailable.locator(".dropdown-item").is_disabled()
@@ -312,7 +310,7 @@ def main():
                 == "Not installed here."
                 and unavailable.locator(".row-try").is_visible(),
             )
-            page.get_by_role("button", name="Consoles").click()
+            plus.click()
 
             page.evaluate(
                 "(repo) => window.WBConsole.open({repo, plain: true})", SLUG

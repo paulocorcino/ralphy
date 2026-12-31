@@ -29,6 +29,9 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import first_page  # noqa: E402
+
 sys.stdout.reconfigure(encoding="utf-8")
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -127,6 +130,10 @@ class FakeCloud:
 
     def answer(self, route):
         req = route.request
+        if req.url.endswith("/targets"):
+            # The daemon lists its own projects with no account.
+            route.continue_()
+            return
         if req.url.endswith("/copies"):
             body = self.copies
         elif req.url.endswith("/install"):
@@ -150,10 +157,10 @@ def run(page, cloud, folder):
     row.wait_for(state="visible", timeout=10000)
     text = row.inner_text()
     check("the list shows the copy's folder", "source" in text, repr(text))
-    check("the list shows its origin host and newest date", "From Host-A, newest 2026-12-13 10:00 UTC" in text)
+    check("the list shows its origin host and newest date", "From Host-A, newest 13/12/2026, 10:00" in text, repr(text))
     row.get_by_role("button", name="Choose").click()
     version = modal.locator("#cloud-restore-version option").first
-    check("the versions show", "2026-12-13 10:00 UTC" in version.inner_text(), repr(version.inner_text()))
+    check("the versions show", "13/12/2026, 10:00" in version.inner_text(), repr(version.inner_text()))
     target = modal.locator("#cloud-restore-target")
     check("the project is the target", Path(folder).name in target.inner_text(), repr(target.inner_text()))
     modal.get_by_role("button", name="Install", exact=True).click()
@@ -179,6 +186,7 @@ def main():
     build()
     daemon_dir = tempfile.mkdtemp(prefix="wb1330_daemon_")
     env = scratch_env(daemon_dir)
+    first_page.name_daemon(EXE, env)
     folder = make_fixture_repo()
     subprocess.run([str(EXE), "daemon", "add", folder], env=env, check=True, capture_output=True)
     port = free_port()
@@ -192,7 +200,9 @@ def main():
             sys.exit(1)
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True, args=["--disable-webgl", "--disable-gpu"])
-            page = browser.new_context(viewport={"width": 1400, "height": 900}).new_page()
+            page = browser.new_context(
+                viewport={"width": 1400, "height": 900}, locale="en-GB", timezone_id="UTC"
+            ).new_page()
             cloud = FakeCloud(folder)
             page.route(lambda url: "/api/cloud-storage" in url, cloud.answer)
             page.goto(base)
