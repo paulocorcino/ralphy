@@ -20,12 +20,17 @@ export type AppSetup = {
 /** The members of the dialog that the authenticator app reads and calls. */
 export type AppDialog = {
   $store: AlpineMagics["$store"];
-  securityForm: AppSetup & { requireLoginError: string };
+  securityForm: AppSetup & { requireLoginError: string; stepUpError: string };
+  appRemovalLocksOut: boolean;
   askFreshCode(label: string): Promise<string | null>;
   stepUpBody(fields: Record<string, string>, code: string): string;
   noteStepUpRefusal(r: Response): void;
   toggleRequireLogin(): Promise<void>;
+  hideState(why: string): void;
 };
+
+/** The words for a request that got no answer. */
+export const NO_ANSWER = "The daemon did not answer. Try again.";
 
 /** Drop the setup in progress, its one-time secret included. */
 export function forgetSetup(form: AppSetup) {
@@ -85,15 +90,18 @@ export async function confirmApp(dialog: AppDialog) {
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: "code=" + encodeURIComponent(code),
     });
-    const ok = r.ok && (await r.json()).confirmed;
-    if (ok) {
-      dialog.$store.connection.securityChanged({ totpEnrolled: true });
-      forgetSetup(form);
-      // The person asked for the login: the app was only the way to it.
-      if (!dialog.$store.connection.security.requireLogin) await dialog.toggleRequireLogin();
-    } else {
-      form.totpError = "Wrong code. Enter the current code from your authenticator app.";
+    if (!r.ok) {
+      form.totpError = r.status === 429 ? stepUpRefusal(r) : `The daemon refused (${r.status}).`;
+      return;
     }
+    if (!(await r.json()).confirmed) {
+      form.totpError = "Wrong code. Enter the current code from your authenticator app.";
+      return;
+    }
+    dialog.$store.connection.securityChanged({ totpEnrolled: true });
+    forgetSetup(form);
+    // The person asked for the login: the app was only the way to it.
+    if (!dialog.$store.connection.security.requireLogin) await dialog.toggleRequireLogin();
   } catch {
     form.totpError = "Cannot reach the daemon. Try again.";
   }
@@ -112,10 +120,32 @@ export async function cancelAppSetup(dialog: AppDialog) {
   forgetSetup(dialog.securityForm);
 }
 
+const OPEN_AGAIN =
+  "To open it again, run “ralphy daemon setup”, then “ralphy daemon restart”, " +
+  "on the computer that runs Ralphy.";
+
+/** Who can open Ralphy after the removal. The daemon says whether a browser still can. */
+function removalMessage(dialog: AppDialog) {
+  const { requireLogin } = dialog.$store.connection.security;
+  if (dialog.appRemovalLocksOut) {
+    return `The login turns off, and no browser can open Ralphy. ${OPEN_AGAIN}`;
+  }
+  if (requireLogin) return "The login turns off. Anyone who uses this computer can open Ralphy.";
+  return "To turn the login on later, you must add an app again.";
+}
+
 /** Remove the app: the daemon deletes the live AND pending seeds. With a live
  * seed armed it costs a fresh code (step-up). */
 export async function removeApp(dialog: AppDialog) {
-  const code = await dialog.askFreshCode("revoke two-factor");
+  const sure = await dialog.$store.modals.askConfirm({
+    title: "Remove the authenticator app?",
+    message: removalMessage(dialog),
+    confirmLabel: "Remove app",
+    danger: true,
+  });
+  if (!sure) return;
+  dialog.securityForm.stepUpError = "";
+  const code = await dialog.askFreshCode("remove the authenticator app");
   if (code === null) return;
   try {
     const r = await fetch("/api/security/totp/revoke", {
@@ -128,10 +158,15 @@ export async function removeApp(dialog: AppDialog) {
       return;
     }
   } catch {
+    dialog.securityForm.stepUpError = NO_ANSWER;
     return;
   }
   forgetSetup(dialog.securityForm);
   // The daemon turned the required login off with the seed.
   dialog.$store.connection.securityChanged({ totpEnrolled: false, requireLogin: false });
+  if (dialog.appRemovalLocksOut) {
+    dialog.hideState(`This browser has no access to Ralphy now. ${OPEN_AGAIN}`);
+    return;
+  }
   await dialog.$store.connection.probeSession();
 }

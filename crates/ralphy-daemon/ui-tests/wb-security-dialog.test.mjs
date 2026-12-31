@@ -216,6 +216,42 @@ test("the dialog changes the security fact only through securityChanged", async 
   ]);
 });
 
+const stateRoute = (reply) => ({ "/api/security/state": reply });
+
+test("the settings show only after a good read, and a failed one says why and can be tried again", async () => {
+  const good = {
+    token_set: true, password_set: true, totp_enrolled: true, require_login: true,
+    remote_images: true, web_content: false, app_removal_locks_out: true,
+  };
+  const { state, shell } = dialog();
+  assert.equal(state.stateLoading(), true);
+  const rows = [
+    [{}, "Could not read the security settings: the daemon did not answer."],
+    [stateRoute({ ok: false, status: 500 }), "Could not read the security settings: the daemon refused (500)."],
+  ];
+  for (const [replies, why] of rows) {
+    await withFetch(replies, () => state.openSecurity());
+    assert.equal(state.stateRead, false);
+    assert.equal(state.stateError, why);
+    assert.equal(state.stateLoading(), false);
+    await withFetch(stateRoute({ body: good }), () => state.readState());
+    assert.equal(state.stateRead, true, "the second try shows the settings");
+    assert.equal(state.stateError, "");
+    assert.equal(state.appRemovalLocksOut, true);
+    assert.equal(shell.$store.connection.security.requireLogin, true);
+  }
+});
+
+// pin: no card of the dialog shows before a good read —
+// node runs no Alpine over the markup, so only its text shows the binding.
+test("every part of the dialog that shows a setting waits for the read", () => {
+  const html = partMarkup(PART);
+  const cards = [...html.matchAll(/<(?:section|details)\b[^>]*>/gu)].map(([tag]) => tag);
+  const settings = cards.filter((tag) => !tag.includes("step-up"));
+  assert.equal(settings.length, 3);
+  for (const tag of settings) assert.match(tag, /x-show="stateRead"/u);
+});
+
 test("each switch that loosens a policy posts to its own route and changes its own fact", async () => {
   // [the method, its route, its fact, whether the dialog then asks for a
   //  reload, the note under the other switch]

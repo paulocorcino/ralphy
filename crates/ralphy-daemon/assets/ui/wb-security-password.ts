@@ -4,6 +4,8 @@
    --------------------------------------------------------------------------- */
 import type { AlpineMagics } from "./wb-alpine.ts";
 import { apiFetch } from "./wb-api.ts";
+import { NO_ANSWER } from "./wb-security-app.ts";
+import { afterPasswordChange } from "./wb-security-login.ts";
 
 /** The members of the dialog that the password reads and calls. */
 export type PasswordDialog = {
@@ -16,6 +18,7 @@ export type PasswordDialog = {
   };
   noteStepUpRefusal(r: Response): void;
   closePassword(): void;
+  closeSecurity(): void;
 };
 
 // The `/api/security/password` body: the new password (empty = remove) and,
@@ -54,11 +57,13 @@ export async function savePassword(dialog: PasswordDialog) {
     const { password_set: passwordSet } = await r.json();
     dialog.$store.connection.securityChanged({ passwordSet });
   } catch {
+    dialog.securityForm.stepUpError = NO_ANSWER;
     return;
   } finally {
     dialog.securityForm.passwordCurrent = "";
   }
   dialog.closePassword();
+  await afterPasswordChange(dialog);
 }
 
 export async function removePassword(dialog: PasswordDialog) {
@@ -76,12 +81,14 @@ export async function removePassword(dialog: PasswordDialog) {
       return;
     }
   } catch {
+    dialog.securityForm.stepUpError = NO_ANSWER;
     return;
   } finally {
     form.passwordCurrent = "";
   }
   dialog.$store.connection.securityChanged({ passwordSet: false });
   dialog.closePassword();
+  await afterPasswordChange(dialog);
 }
 
 export function notePasswordRefusal(dialog: PasswordDialog, r: Response) {

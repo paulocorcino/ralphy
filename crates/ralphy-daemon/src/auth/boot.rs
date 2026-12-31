@@ -158,15 +158,7 @@ impl AuthState {
             );
         }
         self.reload_revoked()?;
-        let next = policy::compute_policy_with(
-            self.bind_ip,
-            credentials,
-            require,
-            policy::Shared {
-                epoch: self.epoch.clone(),
-                revoked: self.revoked.clone(),
-            },
-        )?;
+        let next = policy::compute_policy_with(self.bind_ip, credentials, require, self.shared())?;
         self.put_policy(next, lacks_seed);
         let Loosened {
             remote_images,
@@ -179,6 +171,42 @@ impl AuthState {
         self.token.waits.store(waits, Ordering::Relaxed);
         self.token.changed.send_replace(());
         Ok(())
+    }
+
+    /// Whether no browser can open this daemon after the authenticator app of the store `dir` is
+    /// removed. A store that does not read counts as yes: the page then warns.
+    pub(crate) fn app_removal_locks_out(&self, dir: &Path) -> bool {
+        self.policy_without_app(dir).map_or_else(
+            |e| {
+                let error = format!("{e:#}");
+                tracing::warn!(
+                    error,
+                    "the policy without the authenticator app is not known"
+                );
+                true
+            },
+            |policy| !policy.admits_a_browser(),
+        )
+    }
+
+    /// The policy of the store `dir` with no seed. The removal turns the required login off too.
+    fn policy_without_app(&self, dir: &Path) -> Result<AuthPolicy> {
+        let require = Requirements {
+            login: false,
+            ..requirements_in(dir)?
+        };
+        let credentials = Credentials {
+            totp: None,
+            ..self.credentials_in(dir, require)?
+        };
+        policy::compute_policy_with(self.bind_ip, credentials, require, self.shared())
+    }
+
+    fn shared(&self) -> policy::Shared {
+        policy::Shared {
+            epoch: self.epoch.clone(),
+            revoked: self.revoked.clone(),
+        }
     }
 
     /// Puts `next` in use. A policy with no seed is open behind the setup gate only, so the gate

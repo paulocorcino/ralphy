@@ -204,6 +204,8 @@ interface ApiRoutes {
       require_login: boolean;
       remote_images: boolean;
       web_content: boolean;
+      /** Removing the authenticator app leaves every browser without access. */
+      app_removal_locks_out: boolean;
       neighbor_warning: boolean;
       /** How this daemon keeps its secrets; `null` before it read the store key. */
       protection_level: "system" | "this-machine" | "owner-only" | null;

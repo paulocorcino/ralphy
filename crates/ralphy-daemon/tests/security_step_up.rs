@@ -5,7 +5,8 @@
 //! `/api/security/password` demands the current one and a body with no
 //! `password` field never clears it. With nothing armed every one of them stays
 //! frictionless (bootstrap). A new authenticator app over a live one costs a
-//! code of the live one. Drives the `Router` in-process via `oneshot`, like
+//! code of the live one, and the state says when the removal shuts the browser
+//! out. Drives the `Router` in-process via `oneshot`, like
 //! `tests/security_routes.rs`.
 //!
 //! SOLE env-setter in its file: `RALPHY_DAEMON_DIR` is process-global, so this
@@ -28,6 +29,7 @@ use axum::http::{header, Request, StatusCode};
 use hmac::{Hmac, Mac};
 use http_body_util::BodyExt;
 use ralphy_daemon::auth::AuthState;
+use ralphy_daemon::epoch::SessionEpoch;
 use ralphy_daemon::router;
 use sha1::Sha1;
 use tower::ServiceExt;
@@ -61,6 +63,13 @@ async fn body_string(resp: axum::response::Response) -> String {
         .expect("read the response body")
         .to_bytes();
     String::from_utf8_lossy(&bytes).into_owned()
+}
+
+fn get(path: &str) -> Request<Body> {
+    Request::builder()
+        .uri(path)
+        .body(Body::empty())
+        .expect("build the request")
 }
 
 fn post_form(path: &str, body: String) -> Request<Body> {
@@ -151,6 +160,7 @@ async fn posture_downgrades_cost_a_fresh_factor_once_one_is_armed() {
     failures_lock_the_step_up_out(&state, &dir).await;
 
     a_new_app_over_a_live_one_costs_a_code_of_the_live_one().await;
+    the_state_says_when_removing_the_app_shuts_the_browser_out().await;
 
     std::env::remove_var("RALPHY_DAEMON_DIR");
 }
@@ -198,6 +208,48 @@ async fn a_new_app_over_a_live_one_costs_a_code_of_the_live_one() {
     assert_eq!(resp.status(), StatusCode::OK);
     assert!(body_string(resp).await.contains("\"confirmed\":true"));
     assert_ne!(live_secret(), before, "the new app is the live one");
+}
+
+/// What the state says before the removal is what a browser with no token meets after it.
+async fn the_state_says_when_removing_the_app_shuts_the_browser_out() {
+    // (the bind, the token required on loopback, whether the browser is shut out)
+    for (bind, require_token, shut_out) in [
+        ("100.64.0.1:7257", false, true),
+        ("127.0.0.1:7257", true, true),
+        ("127.0.0.1:7257", false, false),
+    ] {
+        let dir = tempfile::tempdir().expect("make the store folder");
+        std::env::set_var("RALPHY_DAEMON_DIR", dir.path());
+        arm_seed(dir.path());
+        ralphy_daemon::auth::save_token_to("tok", &ralphy_daemon::auth::token_path_in(dir.path()))
+            .expect("save the token");
+        ralphy_daemon::auth::set_require_login_in(dir.path(), true).expect("turn the login on");
+        ralphy_daemon::auth::set_require_token_in(dir.path(), require_token)
+            .expect("set the marker");
+        let bound = bind.parse().expect("a valid address");
+        let epoch = SessionEpoch::in_memory_detached();
+        let state = AuthState::boot(bound, None, epoch, &[], None).expect("boot the daemon");
+        assert_eq!(state.policy().name(), "session", "{bind} {require_token}");
+
+        let with_token = |mut req: Request<Body>| {
+            let bearer = header::HeaderValue::from_static("Bearer tok");
+            req.headers_mut().insert(header::AUTHORIZATION, bearer);
+            req
+        };
+        let ask = with_token(get("/api/security/state"));
+        let resp = app(&state).oneshot(ask).await.unwrap();
+        let reply: serde_json::Value =
+            serde_json::from_str(&body_string(resp).await).expect("the state is JSON");
+        let said = reply.get("app_removal_locks_out");
+        assert_eq!(said, Some(&shut_out.into()), "{bind}: {reply}");
+
+        let remove = post_form("/api/security/totp/revoke", format!("code={}", code(0)));
+        let resp = app(&state).oneshot(with_token(remove)).await.unwrap();
+        assert_eq!(resp.status(), StatusCode::OK, "{bind} {require_token}");
+        let page = app(&state).oneshot(get("/api/session")).await.unwrap();
+        let refused = page.status() == StatusCode::UNAUTHORIZED;
+        assert_eq!(refused, shut_out, "{bind} {require_token}");
+    }
 }
 
 /// With nothing armed, every downgrade is free.

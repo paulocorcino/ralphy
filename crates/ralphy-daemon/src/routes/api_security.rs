@@ -42,6 +42,7 @@ pub(crate) async fn security_state_route(
         }
     };
     let mut reply = security_state_at(&dir);
+    reply.app_removal_locks_out = state.app_removal_locks_out(&dir);
     if matches!(state.policy(), auth::AuthPolicy::Localhost) {
         reply.neighbor_warning = !search.list().await.is_empty();
         if watch.noticed(reply.neighbor_warning) {

@@ -55,12 +55,33 @@ export async function afterRequireLogin(dialog: LoginDialog, want: boolean) {
   }
 }
 
+/** Whether a changed password ends this login: a daemon with no login has none to end. */
+export function passwordEndsLogins(s: LoginFact) {
+  return s.policy === "session";
+}
+
+// The daemon ended every login with the password: go to the login page. The
+// second read tells that page whether it still asks for a password.
+export async function afterPasswordChange(dialog: Pick<LoginDialog, "$store" | "closeSecurity">) {
+  const { connection } = dialog.$store;
+  if (!passwordEndsLogins(connection.security)) return;
+  dialog.closeSecurity();
+  await connection.logOff();
+  await connection.probeSession();
+}
+
 /** The security fact that the Login card reads. */
 type LoginFact = AlpineMagics["$store"]["connection"]["security"];
 
 /** Whether the login is on: asked for, or set by a network bind with an armed seed. */
 export function loginOn(s: LoginFact) {
   return s.requireLogin || s.policy === "session";
+}
+
+/** Whether the app's row shows. A linked app stays with the login off, and its
+ * code is still asked, so the person can remove it. */
+export function appShown(s: LoginFact, settingUp: boolean) {
+  return !settingUp && (loginOn(s) || s.totpEnrolled);
 }
 
 /** Whether the card shows "On": the login is on, or its setup is open. */

@@ -29,6 +29,9 @@ pub(crate) struct SecurityState {
     pub(crate) remote_images: bool,
     /// The persisted `daemon-web-content` flag (ADR-0089).
     pub(crate) web_content: bool,
+    /// Removing the authenticator app leaves every browser without access. Only the live auth
+    /// state knows it, so the route fills it in.
+    pub(crate) app_removal_locks_out: bool,
     /// An open daemon (no login) shares its host with a neighbor.
     pub(crate) neighbor_warning: bool,
     /// The factors that are set and do not open, each with its reason.
@@ -61,6 +64,7 @@ pub(crate) fn security_state_at(dir: &Path) -> SecurityState {
         require_login: auth::require_login_enabled_in(dir),
         remote_images: auth::remote_images_enabled_in(dir),
         web_content: auth::web_content_enabled_in(dir),
+        app_removal_locks_out: false,
         neighbor_warning: false,
         unusable,
         protection_level: KEPT.level_in(dir).map(ProtectionLevel::wire),

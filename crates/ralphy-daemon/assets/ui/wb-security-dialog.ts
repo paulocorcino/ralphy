@@ -20,14 +20,17 @@ import {
   enrollApp,
   forgetSetup,
   removeApp,
+  NO_ANSWER,
   stepUpRefusal,
 } from "./wb-security-app.ts";
 import {
   afterRequireLogin,
+  appShown,
   loginForced,
   loginNote,
   loginOn,
   loginShown,
+  passwordEndsLogins,
   postRequireLogin,
 } from "./wb-security-login.ts";
 import {
@@ -89,23 +92,49 @@ export function securityDialog() {
     // three; `label` says which.
     stepUp: { open: false, code: "", label: "" },
 
-    async openSecurity() {
+    // The daemon answered the last read. Until then, and after a failed read,
+    // no control shows, because its value is not known (ADR-0070 D3).
+    stateRead: false,
+    // Why the controls are not there.
+    stateError: "",
+    // The daemon says that removing the authenticator app leaves every browser
+    // without access.
+    appRemovalLocksOut: false,
+
+    openSecurity() {
       this.securityOpen = true;
-      // The REAL daemon auth state (GET /api/security/state).
+      return this.readState();
+    },
+    // The REAL daemon auth state.
+    async readState() {
       try {
         const r = await apiFetch("GET /api/security/state");
-        if (r.ok) {
-          const s = await r.json();
-          this.$store.connection.securityChanged({
-            tokenSet: s.token_set,
-            passwordSet: s.password_set,
-            totpEnrolled: s.totp_enrolled,
-            requireLogin: s.require_login,
-            remoteImages: s.remote_images,
-            webContent: s.web_content,
-          });
+        if (!r.ok) {
+          this.hideState(readFailed(`the daemon refused (${r.status})`));
+          return;
         }
-      } catch {}
+        const s = await r.json();
+        this.$store.connection.securityChanged({
+          tokenSet: s.token_set,
+          passwordSet: s.password_set,
+          totpEnrolled: s.totp_enrolled,
+          requireLogin: s.require_login,
+          remoteImages: s.remote_images,
+          webContent: s.web_content,
+        });
+        this.appRemovalLocksOut = s.app_removal_locks_out;
+        this.stateRead = true;
+        this.stateError = "";
+      } catch {
+        this.hideState(readFailed("the daemon did not answer"));
+      }
+    },
+    hideState(why: string) {
+      this.stateRead = false;
+      this.stateError = why;
+    },
+    stateLoading() {
+      return !this.stateRead && this.stateError === "";
     },
     closeSecurity() {
       this.securityOpen = false;
@@ -218,6 +247,7 @@ export function securityDialog() {
         danger: true,
       });
       if (!sure) return;
+      this.securityForm.stepUpError = "";
       const code = await this.askFreshCode("replace the access token");
       if (code === null) return;
       try {
@@ -231,6 +261,7 @@ export function securityDialog() {
           return;
         }
       } catch {
+        this.securityForm.stepUpError = NO_ANSWER;
         return;
       }
       if (this.$store.connection.security.policy === "session") {
@@ -247,9 +278,22 @@ export function securityDialog() {
     loginSegClass(on: boolean) {
       return this.loginPressed(on) ? "on" : "";
     },
-    // The app and the password belong to a login that is on.
-    loginItemsShown() {
+    appShown() {
+      return appShown(this.$store.connection.security, this.securityForm.pendingEnroll);
+    },
+    // The password belongs to a login that is on.
+    passwordShown() {
       return loginOn(this.$store.connection.security) && !this.securityForm.pendingEnroll;
+    },
+    passwordFieldsShown() {
+      return this.passwordShown() && this.securityForm.passwordOpen;
+    },
+    passwordEndsLogins() {
+      return passwordEndsLogins(this.$store.connection.security);
+    },
+    passwordsDiffer() {
+      const { passwordConfirm, passwordDraft } = this.securityForm;
+      return passwordConfirm !== "" && passwordDraft !== passwordConfirm;
     },
     loginOffLocked() {
       return loginForced(this.$store.connection.security);
@@ -308,7 +352,7 @@ export function securityDialog() {
           if (!ok) this.securityForm[error] = stepUpRefusal(r);
           if (!ok) this.noteStepUpRefusal(r);
         } catch {
-          this.securityForm[error] = "The daemon did not answer. Try again.";
+          this.securityForm[error] = NO_ANSWER;
         }
       }
       if (ok) this.$store.connection.securityChanged({ [flag]: want });
@@ -326,6 +370,11 @@ export function securityDialog() {
       await this.loosen("webContent", ev);
     },
   });
+}
+
+/** Why the settings are not on screen. */
+function readFailed(cause: string) {
+  return `Could not read the security settings: ${cause}.`;
 }
 
 /** A switch of the dialog that loosens a content policy of the daemon. */

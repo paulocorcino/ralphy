@@ -107,7 +107,8 @@ function card(security) {
 
 test("the Login card says who can open Ralphy and which choice is on", () => {
   const rows = [
-    // (case, security, note start, login on, Off locked)
+    // (case, security, note start, login on, Off locked). A linked app stays
+    // on screen with the login off, because its code is still asked.
     ["no app", { policy: "localhost", requireLogin: false, totpEnrolled: false }, "Anyone", false, false],
     ["app, no login", { policy: "localhost", requireLogin: false, totpEnrolled: true }, "Anyone", false, false],
     ["login on", { policy: "session", requireLogin: true, totpEnrolled: true }, "Every browser", true, false],
@@ -120,7 +121,8 @@ test("the Login card says who can open Ralphy and which choice is on", () => {
     assert.equal(scope.loginPressed(false), !on, name);
     assert.equal(scope.loginSegClass(on), "on", name);
     assert.equal(scope.loginOffLocked(), offLocked, name);
-    assert.equal(scope.loginItemsShown(), on, `${name}: the app and the password need the login`);
+    assert.equal(scope.passwordShown(), on, `${name}: the password needs the login`);
+    assert.equal(scope.appShown(), security.totpEnrolled, `${name}: the app`);
   }
 });
 
@@ -129,6 +131,7 @@ test("removing the app shows Off, and adding it again can turn the login on", as
   const connection = shell.$store.connection;
   connection.securityChanged({ policy: "session", requireLogin: true, totpEnrolled: true });
   connection.probeSession = () => Promise.resolve(connection.securityChanged({ policy: "localhost" }));
+  shell.$store.modals.askConfirm = () => Promise.resolve(true);
   scope.askFreshCode = () => Promise.resolve("123456");
   swapFetch(t, () => Promise.resolve({ ok: true, status: 200 }));
   await scope.revokeTotp();
@@ -172,7 +175,8 @@ test("On with no app opens the setup, and the code from the app turns the login 
   await scope.chooseLogin(true);
   assert.equal(scope.securityForm.secret, "ABC");
   assert.equal(scope.loginPressed(true), true, "the card shows the choice");
-  assert.equal(scope.loginItemsShown(), false);
+  assert.equal(scope.appShown(), false);
+  assert.equal(scope.passwordShown(), false);
   assert.equal(connection.security.requireLogin, false, "the login is still off");
   scope.securityForm.confirmCode = "123456";
   await scope.confirmTotp();
@@ -209,4 +213,108 @@ test("the password fields open on a click, and closing the dialog empties them",
   scope.closeSecurity();
   assert.equal(scope.securityForm.passwordOpen, false);
   assert.equal(scope.securityForm.passwordDraft, "");
+});
+
+// The dialog of a daemon that answers a change with `reply`, or with nothing
+// when `reply` is null. `steps` records, in order, what the person is asked
+// and what happens.
+function actingDialog(t, security, reply, yes = true) {
+  const { scope, shell } = loadComponent("wbSecurityDialog", { magics: { $nextTick: (fn) => fn() } });
+  const { connection, modals } = shell.$store;
+  connection.securityChanged(security);
+  const steps = [];
+  modals.askConfirm = ({ message }) => {
+    steps.push(message);
+    return Promise.resolve(yes);
+  };
+  scope.askFreshCode = () => {
+    steps.push("code");
+    return Promise.resolve("123456");
+  };
+  connection.logOff = () => Promise.resolve(steps.push("log-off"));
+  connection.probeSession = () => Promise.resolve(steps.push("probe"));
+  swapFetch(t, (url) => {
+    steps.push(url.replace("/api/security/", ""));
+    return reply === null
+      ? Promise.reject(new TypeError("no network"))
+      : Promise.resolve(Response.json(reply.body ?? {}, { status: reply.status ?? 200, headers: reply.headers ?? {} }));
+  });
+  scope.securityOpen = true;
+  scope.stateRead = true;
+  return { scope, connection, steps };
+}
+
+const LOGIN_ON = { policy: "session", requireLogin: true, totpEnrolled: true, passwordSet: false };
+const LOGIN_OFF = { policy: "localhost", requireLogin: false, totpEnrolled: true, passwordSet: false };
+
+test("removing the app says who can open Ralphy after it, before the code is asked", async (t) => {
+  const remedy = "To open it again, run “ralphy daemon setup”, then “ralphy daemon restart”, on the computer that runs Ralphy.";
+  const rows = [
+    // (case, security, the browser loses access, the question, what follows)
+    ["locked out", LOGIN_ON, true, `The login turns off, and no browser can open Ralphy. ${remedy}`, []],
+    ["login on", LOGIN_ON, false, "The login turns off. Anyone who uses this computer can open Ralphy.", ["probe"]],
+    ["login off", LOGIN_OFF, false, "To turn the login on later, you must add an app again.", ["probe"]],
+  ];
+  for (const [name, security, locksOut, question, after] of rows) {
+    const { scope, connection, steps } = actingDialog(t, security, {});
+    scope.appRemovalLocksOut = locksOut;
+    await scope.revokeTotp();
+    assert.deepEqual(steps, [question, "code", "totp/revoke", ...after], name);
+    assert.equal(connection.security.totpEnrolled, false, name);
+    assert.equal(scope.stateRead, !locksOut, `${name}: a browser with no access shows no control`);
+    const now = locksOut ? `This browser has no access to Ralphy now. ${remedy}` : "";
+    assert.equal(scope.stateError, now, name);
+  }
+  const no = actingDialog(t, LOGIN_ON, {}, false);
+  await no.scope.revokeTotp();
+  assert.equal(no.steps.length, 1, "a no asks no code and sends nothing");
+  assert.equal(no.connection.security.totpEnrolled, true);
+});
+
+test("a changed or removed password goes to the login page only where there is a login", async (t) => {
+  for (const [act, passwordSet] of [["savePassword", true], ["clearPassword", false]]) {
+    for (const [security, open, after] of [
+      [LOGIN_ON, false, ["log-off", "probe"]],
+      [LOGIN_OFF, true, []],
+    ]) {
+      const { scope, connection, steps } = actingDialog(t, security, { body: { password_set: passwordSet } });
+      connection.securityChanged({ passwordSet: true });
+      assert.equal(scope.passwordEndsLogins(), !open, "the warning shows only with a login");
+      scope.openPassword();
+      Object.assign(scope.securityForm, { passwordCurrent: "old", passwordDraft: "new", passwordConfirm: "new" });
+      await scope[act]();
+      assert.deepEqual(steps, ["password", ...after], act);
+      assert.equal(connection.security.passwordSet, passwordSet, act);
+      assert.equal(scope.securityOpen, open, act);
+      assert.equal(scope.securityForm.passwordOpen, false, act);
+    }
+  }
+});
+
+test("a change that gets no answer says so and changes nothing", async (t) => {
+  for (const act of ["revokeTotp", "savePassword", "clearPassword", "remintToken"]) {
+    const { scope, connection, steps } = actingDialog(t, { ...LOGIN_ON, passwordSet: true }, null);
+    Object.assign(scope.securityForm, { passwordCurrent: "old", passwordDraft: "new", passwordConfirm: "new" });
+    await scope[act]();
+    assert.equal(scope.securityForm.stepUpError, "The daemon did not answer. Try again.", act);
+    assert.ok(!steps.includes("log-off"), act);
+    const { totpEnrolled, passwordSet } = connection.security;
+    assert.deepEqual([totpEnrolled, passwordSet, scope.securityOpen], [true, true, true], act);
+  }
+});
+
+test("the setup says Wrong code only when the daemon refused the code", async (t) => {
+  const rows = [
+    [{ body: { confirmed: false } }, "Wrong code. Enter the current code from your authenticator app."],
+    [{ status: 500 }, "The daemon refused (500)."],
+    [{ status: 401 }, "The daemon refused (401)."],
+    [{ status: 429, headers: { "Retry-After": "17" } }, "Too many attempts — wait 17 s and try again."],
+  ];
+  for (const [reply, said] of rows) {
+    const { scope, connection } = actingDialog(t, { ...LOGIN_OFF, totpEnrolled: false }, reply);
+    scope.securityForm.confirmCode = "123456";
+    await scope.confirmTotp();
+    assert.equal(scope.securityForm.totpError, said);
+    assert.equal(connection.security.totpEnrolled, false);
+  }
 });
