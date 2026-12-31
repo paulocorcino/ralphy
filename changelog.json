@@ -1,6 +1,84 @@
 {
   "releases": [
     {
+      "version": "v0.1.0-rc.53",
+      "date": "2026-12-31",
+      "announce": true,
+      "entries": [
+        {
+          "id": "events-token-one-server",
+          "kind": "security",
+          "text": "A saved events token goes only to its own server: a new server in Settings → Events sink removes the token first."
+        },
+        {
+          "id": "claude-console-limits",
+          "kind": "feature",
+          "text": "Set the context limit and the subagent model of the Claude consoles of a project, in Settings.",
+          "headline": "📉 **Context limit** — set how long a Claude conversation may grow, per project"
+        },
+        {
+          "id": "settings-new-options",
+          "kind": "feature",
+          "text": "Settings has models and effort for Copilot and Antigravity, a limit for agents with no progress, and what a new worktree gets."
+        },
+        {
+          "id": "1639",
+          "kind": "fix",
+          "text": "Ralphy in WSL opens its secrets by itself when Windows did not answer at its start."
+        },
+        {
+          "id": "console-end-refused",
+          "kind": "fix",
+          "text": "A console that could not be ended stays as it is and says so, when you switch its worktree or start a new conversation."
+        },
+        {
+          "id": "effort-order",
+          "kind": "fix",
+          "text": "In a run, the effort set for Copilot or Antigravity now wins over the effort set for Claude."
+        },
+        {
+          "id": "host-key-file-message",
+          "kind": "fix",
+          "text": "Add a host works on a computer with several accounts before its setup is done, and names a wrong key file path."
+        },
+        {
+          "id": "mac-disk-name",
+          "kind": "fix",
+          "text": "The load summary of a Mac names its disk `Disk`; the Resources tab shows the full path."
+        },
+        {
+          "id": "meter-after-host-update",
+          "kind": "fix",
+          "text": "The CPU and memory of a host appear after an update of that host, with no need to close the page."
+        },
+        {
+          "id": "project-stays-clean",
+          "kind": "fix",
+          "text": "Starting Ralphy adds no `.ralphy` folder to a project's changes, and the first setup step keeps the name you type."
+        },
+        {
+          "id": "security-settings-warn-first",
+          "kind": "fix",
+          "text": "The Security dialog warns before a change that ends logins or blocks every browser, and shows an error when a read or a change fails."
+        },
+        {
+          "id": "settings-page-truth",
+          "kind": "fix",
+          "text": "Every field in Settings shows the value a project really uses, and goes back to it when a change is refused."
+        },
+        {
+          "id": "settings-safe-writes",
+          "kind": "fix",
+          "text": "Two settings changed at the same time are both saved, and a stop during a save no longer damages the settings file."
+        },
+        {
+          "id": "vault-send-now-peer",
+          "kind": "fix",
+          "text": "Send now for a vault on another host no longer shows a failure after the copy is sent, and the right password clears the ask for it."
+        }
+      ]
+    },
+    {
       "version": "v0.1.0-rc.52",
       "date": "2026-12-31",
       "announce": true,
