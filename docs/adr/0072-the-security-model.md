@@ -33,7 +33,7 @@ Amended 2026-12-10: D12, a dated exception to the single-version rule for the `a
 
 Amended 2026-12-10: the trust zone of a peer daemon: it reaches the vault verbs of the operator only with a relay grant (ADR-0092 D10a).
 
-Amended 2026-12-31 (proposed): D1, a changed `events.url` never takes the saved token with it (ADR-0019 §10).
+Amended 2026-12-31: D1, a changed `events.url` never takes the saved token with it (ADR-0019 §10).
 
 ## Context
 

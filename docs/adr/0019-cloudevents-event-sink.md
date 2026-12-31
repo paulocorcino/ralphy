@@ -4,7 +4,7 @@ Status: accepted (design interview 2026-07-03; implemented).
 
 Amended by ADR-0109 (proposed): the events tokens leave `events.toml` for one sealed file of the store.
 
-Amended 2026-12-31 (proposed): §10, a saved token goes only to the server it was saved for.
+Amended 2026-12-31: §10, a saved token goes only to the server it was saved for.
 
 _Amended by ADR-0024 (2026-07-06): the ring/worker/Layer/handle this ADR describes
 as mirroring the Telegram notifier (ADR-0007) is now a single shared
@@ -207,7 +207,7 @@ The human-readable queue scope phrase the empty-queue notice needs (`labels
 onto `RunEvent::QueueBuilt.scope`, deliberately NOT mapped into the
 `dev.ralphy.queue.built` envelope. The wire format is unchanged.
 
-### 10. Amendment (2026-12-31, proposed): a saved token belongs to one server
+### 10. Amendment (2026-12-31): a saved token belongs to one server
 
 **The problem.** The ADE can change `events.url`, and the token of the repo
 stays. So a person with an ADE session, but not the token, can enter the
