@@ -1,7 +1,9 @@
 # Configuration reference
 
 Every knob Ralphy persists, what it defaults to, and where it lives. This page
-is the complete map of `ralphy config`; the design rationale is in
+is the complete map of `ralphy config`, and `ralphy config --help` lists the
+same keys. The settings of the daemon, such as its port, are in
+[daemon.md](./daemon.md#the-port-and-the-address). The design rationale is in
 [ADR-0010](./adr/0010-settings-and-opencode-model-default.md) (settings store),
 [ADR-0011](./adr/0011-verify-gate-before-close.md) (verify gate),
 [ADR-0015](./adr/0015-deterministic-protocol-gate.md) (`require_verify_gate`),
@@ -52,17 +54,22 @@ git top level). Setting any repo key also ensures `.ralphy/` is gitignored.
 
 ## Agent-agnostic keys
 
-These apply to every agent (`--agent claude`/`codex`/`opencode`).
+These apply to every agent.
 
 | Key | Flag | Values | Default | Meaning |
 | --- | --- | --- | --- | --- |
 | `base_branch` | `--base-branch` | any git ref | `origin/main` | The base the run branch is cut from (`new` mode). |
 | `branch_mode` | `--branch-mode` | `new` \| `current` | `new` | `new` cuts a fresh `afk/run-<stamp>` branch; `current` commits onto the branch you're on. Both require a clean tree. |
-| `remote_control` | `--remote-control` / `--no-remote-control` | `true` \| `false` | `false` | Opt into Claude mobile Remote Control (follow/intervene). Codex/OpenCode ignore it. |
+| `remote_control` | `--remote-control` / `--no-remote-control` | `true` \| `false` | `false` | Opt into Claude mobile Remote Control (follow/intervene). The other agents ignore it. |
 | `queue.assignee` | `--assignee` / `--no-assignee` | a GitHub login, or `@me` | none (no filter) | Build the queue only from issues this login is assigned to. `@me` = the authenticated user. `--only-issue`/`--issues` ignore it. |
 | `queue.trust_all_comments` | — | `true` \| `false` | `false` | Feed every issue comment to the agent, whoever wrote it. Off, only comments by the repo's owners, members and collaborators reach the planner and the `## Blocked by` gate — on a public repo a labelled issue is otherwise a prompt anyone with a GitHub account can append to. Dropped comments are named in the run log. |
 | `verify.command` | — | one command line | none | The fallback verify gate, used only when a plan has **no** `## Verify` section. Tokenized into argv and run directly (no shell). See [Verify gate](#the-verify-gate). |
 | `verify.require_verify_gate` | — | `true` \| `false` | `false` | When `true`, an issue that resolves to **no gate at all** is parked as `ready-for-human` and left open instead of closing on the agent's self-report. |
+| `files.encoding` | — | an encoding name, such as `shift_jis` | `windows-1252` | How the ADE reads and saves a file that is not UTF-8 or UTF-16. A name that is not known gives the default. |
+| `files.upload_max_mb` | — | 1 to 1024 | `25` | The largest file the ADE may upload, in MB. A larger number counts as 1024. |
+| `idle_minutes` | `--idle-minutes` | non-negative integer (file only) | `20`, or `45` for an interactive Claude session | How many minutes an agent may show no progress before a run stops it. `0` turns this off. |
+| `verify.timeout_minutes` | — | non-negative integer (file only) | `90` | How many minutes the verify gate may take. `0` counts as not set. |
+| `worktree.allow_outside` | — | `true` \| `false` | `false` | Let an agent make a worktree outside the project folder. |
 | `runs.keep` | — | non-negative integer | `50` | How many run folders under `.ralphy/runs/` a run keeps. At the start of `ralphy run`, older folders are deleted. **`0` keeps every folder.** A folder renamed so its name is not a plain date-time stamp is never deleted. |
 | `worktree.copy` | — (file only) | a list of gitignored paths | `[]` | Copied from the primary tree into each new worktree (`ralphy worktree add`, the picker). Files or directories; warn-only. See [daemon.md → Worktrees](./daemon.md#worktrees). |
 | `worktree.share` | — (file only) | a list of gitignored directories | `[]` | Linked (junction on Windows, symlink elsewhere) into each new worktree — the mode for `node_modules`. Never falls back to a copy; warn-only. |
@@ -77,8 +84,8 @@ ralphy config set verify.command "cargo test"
 ralphy config set verify.require_verify_gate true
 ```
 
-The two `worktree.*` keys are lists, which `config set` does not take — edit
-the file:
+`config set` does not take the keys marked "file only". `worktree.copy` and
+`worktree.share` are lists. Edit the file:
 
 ```json
 { "worktree": { "copy": [".env", ".vscode/"], "share": ["node_modules", "target"] } }
@@ -94,21 +101,26 @@ box, leaving the hardcoded run default in place.
 | Key | Flag | Values | Default | Meaning |
 | --- | --- | --- | --- | --- |
 | `claude.plan_model` | `--plan-model` | `opus` \| `sonnet` \| … | `opus` | Model the planner uses. |
-| `claude.plan_effort` | `--plan-effort` | `low` \| `medium` \| `high` \| … | `medium` | Reasoning effort while planning. |
+| `claude.plan_effort` | `--plan-effort` | `low` \| `medium` \| `high` \| `xhigh` \| `max` | none (Claude chooses) | Reasoning effort while planning. |
 | `claude.default_exec_model` | `--default-exec-model` | `sonnet` \| `opus` | `sonnet` | Execution model used **only when the plan emits no `## Execution model` judgment** (complexity routing). An explicit `--exec-model` or the plan's own judgment overrides it. |
-| `claude.exec_effort` | `--exec-effort` | `low` \| `medium` \| `high` \| … | `medium` | Reasoning effort while executing. |
-| `claude.max_minutes_per_issue` | `--max-minutes-per-issue` | non-negative integer | `60` (finite backstop) | Per-issue wall-clock cap in minutes. **`0` disables the cap** — the issue is then bounded only by `--deadline-hours`. |
+| `claude.exec_effort` | `--exec-effort` | `low` \| `medium` \| `high` \| `xhigh` \| `max` | none (`high` for a plan judged `opus-high`, else Claude chooses) | Reasoning effort while executing. |
+| `claude.max_minutes_per_issue` | `--max-minutes-per-issue` | non-negative integer | `0` (no cap) | Wall-clock cap in minutes, for every agent. With **`0`** the issue is bounded only by `--deadline-hours`. |
+| `claude.console_name` | none | `true`, `false` | `false` | Start Claude in an ADE console with the console name as its session name. |
+| `claude.console_classic_screen` | none | `true`, `false` | `false` | Start Claude in an ADE console in its classic view, so the conversation stays in the console's text. |
+| `claude.console_context_limit` | none | 100000 to 1000000 | none (Claude chooses) | How many tokens the conversation of a Claude console may hold before Claude makes it shorter. |
+| `claude.console_subagent_model` | none | `haiku`, `sonnet`, `opus`, `fable` | none (Claude chooses) | The model of the subagents in a Claude console. Claude can still ask for another one. |
+| `claude.console_subagent_model_force` | none | `true`, `false` | `false` | Run every subagent of a Claude console on that model. |
 | `claude.run_without_guard_proof_i_understand_the_risk` | none | `true`, `false` | `false` | **Danger.** A Claude session must prove that its hooks run before it gets the prompt; without the proof it is refused. `true` lets such a session go on, with every hook still written, and each such session writes a `hooks_unproven_allowed` warning to the run. Local only: `ralphy config set` on this machine; the daemon refuses to set it. |
 
 ```powershell
 ralphy config set claude.default_exec_model opus
 ralphy config set claude.plan_effort high
 ralphy config set claude.max_minutes_per_issue 90   # opt into a 90-min cap
-ralphy config set claude.max_minutes_per_issue 0    # explicit opt-out: unbounded
+ralphy config set claude.max_minutes_per_issue 0    # no cap, as when it is not set
 ```
 
 > The per-issue model choice is resolved as: explicit `--exec-model` > the plan's
-> `## Execution model: sonnet|opus` judgment > `claude.default_exec_model`. This
+> `## Execution model: sonnet|opus|opus-high` judgment > `claude.default_exec_model`. This
 > is why `default_exec_model` only bites when the planner declined to route.
 
 ## OpenCode model default (`opencode.*`)

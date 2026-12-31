@@ -23,8 +23,8 @@ A settings row, from `wb-settings-dialog.part.html`:
 ```html
 <div class="set-row">
   <div class="set-main">
-    <label class="set-label" x-text="it.label"></label>
-    <select class="set-input" @change="saveSetting(it.key, $event.target.value)">
+    <label class="set-label" :for="fieldId(it)" x-text="it.label"></label>
+    <select class="set-input" :id="fieldId(it)" @change="changeSetting(it, $event.target)">
       …
     </select>
   </div>
@@ -38,6 +38,13 @@ A form field, from `wb-hosts-dialog.part.html`:
 <input type="text" id="host-user" class="host-input" :value="addHost.user"
        :readonly="!!addHost.alias" …>
 ```
+
+A value that the page never receives has no field: `<output class="set-state">`
+says "Set" or "Not set" in its place.
+
+A list starts with "Default (…)", which removes the setting. A stored value
+that is not in the list shows as itself, at the end. After a refusal the field
+shows the stored value again.
 
 ## Spacing
 
@@ -72,7 +79,7 @@ Measured in Chromium on 2026-11-14. Padding 5.6px 8px, 28px high, for every name
 ## Files
 
 - `styles/08-modals.css`: `.set-row`, `.set-main`, `.set-label`,
-  `.set-input`, `.set-help`
+  `.set-input`, `.set-state`, `.set-help`
 - `styles/03-runs.css`: `.host-input`, `.host-field`, `.host-grid`
 - `wb-settings-dialog.part.html`, `wb-security-dialog.part.html`,
   `wb-release-dialogs.part.html`, `wb-hosts-dialog.part.html`,

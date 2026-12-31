@@ -31,6 +31,29 @@ host whose WSL side reaches loopback under mirrored networking. The listener
 speaks plain HTTP: anything beyond loopback belongs behind a front that
 encrypts — a dev tunnel, ngrok, or the tailnet (docs/adr/0032 §4).
 
+## The port and the address
+
+The daemon listens on `127.0.0.1` and on the port that `ralphy daemon install`
+stored: 7257, or another free one. Both are the `bind` and `port` keys of
+`daemon.toml` in the daemon store (`~/.ralphy`). On a computer that several
+people use, `install` stores the address `0.0.0.0` and requires a login. The
+ADE Settings do not have these keys. To change them, edit the file on that
+computer and restart the daemon:
+
+```toml
+bind = "127.0.0.1"
+port = 7300
+```
+
+```sh
+ralphy daemon restart
+```
+
+A flag wins over the file for one start: `ralphy daemon --bind 127.0.0.1 --port 7300`.
+A restart keeps the flags of the daemon that runs, so stop that daemon and start
+it without them to use the file again. An address other than loopback opens the
+daemon to the network, and needs an access token.
+
 ## Restart
 
 ```sh
