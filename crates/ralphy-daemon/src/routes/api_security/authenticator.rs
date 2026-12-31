@@ -6,11 +6,11 @@ use axum::response::{IntoResponse, Response};
 use axum::Json;
 
 use super::{
-    apply_auth_change, confirm_totp_at, enroll_totp_at, revoke_totp_at, store_with_fresh_code,
-    PUBLIC_NAME_NEEDS_LOGIN,
+    apply_auth_change, confirm_totp_at, enroll_totp_at, revoke_totp_at, step_up, store_unavailable,
+    store_with_fresh_code,
 };
+use crate::auth;
 use crate::routes::now_unix;
-use crate::{auth, totp};
 
 /// `POST /api/security/totp/enroll`: mint-once the seed and return the one-time
 /// `otpauth://` URI + `newly_minted`.
@@ -81,12 +81,12 @@ pub(crate) fn security_totp_revoke_route(
     state: &auth::AuthState,
     Form(form): Form<RevokeForm>,
 ) -> Response {
-    let dir = match store_with_fresh_code(state, form.code.as_deref()) {
+    let dir = match auth::store_dir() {
         Ok(dir) => dir,
-        Err(refused) => return *refused,
+        Err(e) => return store_unavailable(&e),
     };
-    if auth::has_public_name_in(&dir) && totp::seed_path_in(&dir).exists() {
-        return (StatusCode::CONFLICT, PUBLIC_NAME_NEEDS_LOGIN).into_response();
+    if let Err(refused) = step_up::may_remove_app(state, &dir, form.code.as_deref()) {
+        return *refused;
     }
     match revoke_totp_at(&dir) {
         Ok(()) => {

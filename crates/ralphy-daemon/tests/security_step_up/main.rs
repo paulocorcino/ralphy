@@ -163,6 +163,7 @@ async fn posture_downgrades_cost_a_fresh_factor_once_one_is_armed() {
 
     a_new_app_over_a_live_one_costs_a_code_of_the_live_one().await;
     state::the_state_says_when_removing_the_app_shuts_the_browser_out().await;
+    state::a_public_name_refuses_before_it_takes_the_code().await;
 
     std::env::remove_var("RALPHY_DAEMON_DIR");
 }

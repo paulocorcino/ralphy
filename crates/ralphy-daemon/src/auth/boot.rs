@@ -21,6 +21,7 @@ use crate::sealed::{self, SealedError};
 use crate::{epoch, password, totp};
 
 mod login_off;
+pub(crate) use login_off::LoginKeeper;
 
 /// The bound address the credential-free constructors report. Tests build a
 /// router without a listener, so there is no real address to name; the default

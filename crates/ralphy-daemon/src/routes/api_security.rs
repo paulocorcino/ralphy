@@ -43,6 +43,7 @@ pub(crate) async fn security_state_route(
     };
     let mut reply = security_state_at(&dir);
     reply.app_removal_locks_out = state.app_removal_locks_out(&dir);
+    reply.login_kept_by = state.login_kept_by(&dir);
     if matches!(state.policy(), auth::AuthPolicy::Localhost) {
         reply.neighbor_warning = !search.list().await.is_empty();
         if watch.noticed(reply.neighbor_warning) {
@@ -185,7 +186,8 @@ pub(crate) struct RequireLoginForm {
 /// the gate engages/lifts IMMEDIATELY, and live sessions are invalidated (turning
 /// the gate on logs the browser off; turning it off re-issues cleanly). Turning
 /// it OFF costs a fresh code — that is the gate itself being lowered; turning it
-/// on stays free.
+/// on stays free. While something else keeps the login on, OFF is a `409` that
+/// spends no code and ends no login.
 pub(crate) fn security_require_login_route(
     state: &auth::AuthState,
     Form(form): Form<RequireLoginForm>,
@@ -267,8 +269,7 @@ fn store_with_fresh_code(
     code: Option<&str>,
 ) -> Result<PathBuf, Box<Response>> {
     let dir = auth::store_dir().map_err(|e| Box::new(store_unavailable(&e)))?;
-    step_up::require_fresh_totp(state, &dir, code, now_unix())
-        .map_err(|refused| Box::new(refused.into_response()))?;
+    step_up::with_fresh_totp(state, &dir, code)?;
     Ok(dir)
 }
 
