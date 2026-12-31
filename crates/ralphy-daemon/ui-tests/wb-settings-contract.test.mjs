@@ -81,7 +81,7 @@ async function sentBy({ s, config, sent }, it) {
 test("the contract fixture is what the page shows and sends, and the page shows what comes back", async () => {
   const dialog = await openDialog();
   const page = {};
-  const sections = WB_SETTINGS.filter((sec) => dialog.s.savedScope(sec) === "project");
+  const sections = WB_SETTINGS.filter((sec) => sec.scope === "project");
   for (const it of sections.flatMap((sec) => sec.items)) {
     // oxlint-disable-next-line no-await-in-loop -- one dialog, one item at a time
     page[it.key] = { default: it.default === "" ? null : it.default, sends: await sentBy(dialog, it) };
@@ -91,8 +91,7 @@ test("the contract fixture is what the page shows and sends, and the page shows 
 
 // A save goes to the open project or to this browser: nothing saves a key of the daemon.
 test("a section saved in the daemon has a body of its own and no items", () => {
-  const { scope: s } = loadComponent("wbSettingsDialog");
-  const sections = WB_SETTINGS.filter((sec) => s.savedScope(sec) === "daemon");
+  const sections = WB_SETTINGS.filter((sec) => sec.scope === "daemon");
   assert.ok(sections.length > 0);
   assert.deepEqual(sections.flatMap((sec) => sec.items.map((it) => it.key)), []);
 });

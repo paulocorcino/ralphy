@@ -33,6 +33,8 @@ Amended 2026-12-10: D12, a dated exception to the single-version rule for the `a
 
 Amended 2026-12-10: the trust zone of a peer daemon: it reaches the vault verbs of the operator only with a relay grant (ADR-0092 D10a).
 
+Amended 2026-12-31: D1, a changed `events.url` never takes the saved token with it (ADR-0019 §10).
+
 ## Context
 
 Ralphy runs AI agents with shell access on the operator's machine, serves an
@@ -103,7 +105,10 @@ console. It makes the change a deliberate gesture instead of one click. A
 setting that lowers the posture costs a fresh factor when one is armed.
 `queue.trust_all_comments` is local-only. `remote_control` is not: it opens
 the run to the operator's own Claude account, which is inside the operator
-zone. `events.url` is not: the token that goes with it is. The docs tell
+zone. `events.url` is not: the token that goes with it is. A saved token
+is never sent to another server than the one it was saved for (ADR-0019
+§10), so a changed URL sends the data of the next runs to the new address,
+but not the token. The docs tell
 the operator when to use the stronger posture: `require-login` on any
 machine that is not single-user, and a TLS front for any network reach.
 

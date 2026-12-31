@@ -299,6 +299,12 @@ async fn git_verbs_run_on_the_peer(
             serde_json::json!({ "repo": peer_ref, "message": "peer commit" }),
             "changes commit --message=peer commit",
         ),
+        (
+            26,
+            "config.set",
+            serde_json::json!({ "repo": peer_ref, "key": "events.url", "value": "http://b/" }),
+            "config set -- events.url http://b/",
+        ),
     ] {
         let message = child_echo(local_port, id, verb, payload).await;
         let message = message.as_str();

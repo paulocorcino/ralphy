@@ -73,8 +73,6 @@ export type Section = {
   title: string;
   icon: string;
   scope: Scope;
-  // The values of a section of the daemon group that each project has for itself.
-  perProject?: boolean;
   blurb: string;
   items: Item[];
 };
@@ -163,8 +161,7 @@ export const WB_SETTINGS: Section[] = [
     id: "events",
     title: "Events sink",
     icon: "bi-broadcast",
-    scope: "daemon",
-    perProject: true,
+    scope: "project",
     blurb: "Send run activity as CloudEvents to an external endpoint.",
     items: [
       {
@@ -186,8 +183,8 @@ export const WB_SETTINGS: Section[] = [
         // (dispatch.rs LOCAL_ONLY_KEYS) and would refuse the save.
         readonly: true,
         help:
-          "Sent as ‘Authorization: Bearer …’ with every event. Read-only here. Set it in a " +
-          "terminal on the host: ralphy config set events.token '…'",
+          "Sent as ‘Authorization: Bearer …’ with every event, only to the server of the address " +
+          "above. Read-only here.",
       },
     ],
   },

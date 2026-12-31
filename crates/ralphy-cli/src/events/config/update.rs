@@ -14,31 +14,31 @@ impl EventsStore {
     /// holds the lock file beside it, so two writers lose no change. Lock
     /// order: this lock first, then the lock of the sealed files, which the
     /// save takes.
-    pub(crate) fn update(change: impl FnOnce(&mut EventsStore)) -> Result<()> {
-        Self::update_when(|store| {
-            change(store);
-            true
-        })
+    /// An error of `change` saves nothing.
+    pub(crate) fn update<T>(change: impl FnOnce(&mut EventsStore) -> Result<T>) -> Result<T> {
+        Self::update_with(lock_beside, |store| Ok((change(store)?, true)))
     }
 
     /// [`EventsStore::update`], which saves only when `change` returns `true`.
     pub(crate) fn update_when(change: impl FnOnce(&mut EventsStore) -> bool) -> Result<()> {
-        Self::update_with(lock_beside, change)
+        Self::update_with(lock_beside, |store| Ok(((), change(store))))
     }
 
-    fn update_with(
+    /// `change` gives its answer, and whether to save.
+    fn update_with<T>(
         lock: impl FnOnce(&Path) -> Result<File>,
-        change: impl FnOnce(&mut EventsStore) -> bool,
-    ) -> Result<()> {
+        change: impl FnOnce(&mut EventsStore) -> Result<(T, bool)>,
+    ) -> Result<T> {
         let path = Self::config_path()?;
         let folder = path.parent().context("the events store has a folder")?;
         owner_only::create_owner_only_dir(folder)?;
         let _held = lock(&path)?;
         let mut store = Self::load()?;
-        if change(&mut store) {
+        let (answer, saves) = change(&mut store)?;
+        if saves {
             store.save()?;
         }
-        Ok(())
+        Ok(answer)
     }
 }
 
@@ -56,13 +56,13 @@ mod tests {
         std::env::set_var(DIR_ENV, dir.path());
         let wait_for_the_other_writer = |path: &Path| {
             let mut other = EventsStore::default();
-            other.set_url("o/other", "http://other/hook");
+            other.set_url("o/other", "http://other/hook")?;
             other.save()?;
             lock_beside(path)
         };
         let updated = EventsStore::update_with(wait_for_the_other_writer, |store| {
-            store.set_url("o/r", "http://a/hook");
-            true
+            store.set_url("o/r", "http://a/hook")?;
+            Ok(((), true))
         });
         let stored = EventsStore::load();
         std::env::remove_var(DIR_ENV);
@@ -83,7 +83,7 @@ mod tests {
         std::env::set_var(DIR_ENV, dir.path());
         let file = dir.path().join("events.toml");
         let skipped = EventsStore::update_when(|_| false).map(|()| file.exists());
-        let saved = EventsStore::update(|_| {}).map(|()| file.exists());
+        let saved = EventsStore::update(|_| Ok(())).map(|()| file.exists());
         std::env::remove_var(DIR_ENV);
         assert!(!skipped.expect("the refused change"), "nothing to save");
         assert!(saved.expect("the update"));

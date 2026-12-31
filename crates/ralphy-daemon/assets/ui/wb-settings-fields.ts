@@ -1,7 +1,7 @@
 // What a field of the Settings dialog shows and sends: the choices of a list, the value of a
 // control, and the values `config.get` answered.
 import { WB_SETTINGS } from "./wb-settings.ts";
-import type { Item, Scope, Section } from "./wb-settings.ts";
+import type { Item, Scope } from "./wb-settings.ts";
 
 /** The choice of a list that removes the key. */
 const UNSET = "unset";
@@ -9,11 +9,6 @@ const UNSET = "unset";
 export type Control = HTMLInputElement | HTMLSelectElement;
 /** One choice of a list. */
 export type Choice = { value: string; label: string };
-
-/** Where the values of a section are saved; `scope` alone is its place in the list. */
-export function savedScope(sec: Section): Scope {
-  return sec.perProject === true ? "project" : sec.scope;
-}
 
 /** The value a field shows while nothing is stored. */
 export function emptyValue(it: Item): unknown {
@@ -33,7 +28,7 @@ export function emptyValues(): Record<string, unknown> {
 
 /** The keys of one store: this browser's, or the open project's. */
 export function keysSavedIn(scope: Scope): Set<string> {
-  const sections = WB_SETTINGS.filter((sec) => savedScope(sec) === scope);
+  const sections = WB_SETTINGS.filter((sec) => sec.scope === scope);
   return new Set(sections.flatMap((sec) => sec.items.map((it) => it.key)));
 }
 

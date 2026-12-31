@@ -297,7 +297,7 @@ fn a_new_clone_never_takes_the_key_of_a_renamed_project() {
     register_or_migrate(&registry_path, &renamed).unwrap();
     std::fs::write(usage.join("o-s.jsonl"), "{\"project\":\"o/s\"}\n").unwrap();
     let mut events = EventsStore::load().unwrap();
-    events.set_url("o/s", "https://example.test/hook");
+    events.set_url("o/s", "https://example.test/hook").unwrap();
     events.save().unwrap();
     let before = std::fs::read_to_string(&registry_path).unwrap();
     add_origin(clone_dir.path(), "https://github.com/o/r.git");

@@ -279,8 +279,8 @@ Stored in the **global** `~/.ralphy/events.toml`, not `settings.json`. See
 
 | Key | Values | Default | Meaning |
 | --- | --- | --- | --- |
-| `events.url` | an HTTPS endpoint | none (sink off) | Where CloudEvents are POSTed. Absent → no events emitted. |
-| `events.token` | a bearer token | none | Sent as `Authorization: Bearer <token>` when set. `config get` masks it; the `RALPHY_EVENTS_TOKEN` env var overrides the stored token for a single run. |
+| `events.url` | an `http` or `https` address | none (sink off) | Where CloudEvents are POSTed. Absent → no events emitted. Another scheme, host or port removes the saved token; so does `config unset events.url`. |
+| `events.token` | a bearer token | none | Sent as `Authorization: Bearer <token>` when set, only to the server it was saved for. Save `events.url` first. `config get` masks it; the `RALPHY_EVENTS_TOKEN` env var overrides the stored token for a single run. |
 
 ```powershell
 ralphy config set events.url https://example.com/hook

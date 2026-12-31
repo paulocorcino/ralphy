@@ -195,10 +195,16 @@
       "reason": "The fixed name of this panel in most products. Readers know the phrase as a whole (#426)."
     },
     {
-      "file": "wb-settings.ts",
-      "text": "Sent as ‘Authorization: Bearer …’ with every event. Read-only here. Set it in a terminal on the host: ralphy config set events.token '…'",
+      "file": "wb-settings-events.ts",
+      "text": "ralphy config set events.token <token>",
       "rule": "banned:ralphy",
-      "reason": "The text ends with a command the operator types. Code keeps its case."
+      "reason": "A command the operator types at a terminal. Code keeps its case."
+    },
+    {
+      "file": "wb-settings-events.ts",
+      "text": "ralphy config set events.token <token>",
+      "rule": "casing:first",
+      "reason": "A command the operator types at a terminal. Code keeps its case."
     },
     {
       "file": "wb-settings.ts",

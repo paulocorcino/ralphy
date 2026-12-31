@@ -12,6 +12,7 @@ use std::time::Duration;
 
 use anyhow::Result;
 use serde_json::Value;
+use ureq::config::RedirectAuthHeaders;
 
 /// The structured content type every event is `POSTed` as (`CloudEvents` 1.0).
 const CONTENT_TYPE: &str = "application/cloudevents+json";
@@ -56,6 +57,9 @@ impl UreqEventTransport {
             // ureq 3 reads HTTPS_PROXY and friends by default; Ralphy never has
             // (#443).
             .proxy(None)
+            // A redirect names another server, and the token belongs to this one
+            // (ADR-0019 §10 E6).
+            .redirect_auth_headers(RedirectAuthHeaders::Never)
             .build()
             .into();
         Self {
@@ -101,6 +105,9 @@ pub(crate) fn classify_status(code: u16) -> PostOutcome {
 
 #[cfg(test)]
 mod tests {
+    use std::io::{BufRead as _, BufReader, Write as _};
+    use std::net::TcpListener;
+
     use super::*;
 
     /// ureq 3 reads a proxy from the environment when an agent is built; Ralphy
@@ -122,6 +129,36 @@ mod tests {
         }
         assert!(default_uses_it, "ureq no longer reads ALL_PROXY");
         assert!(!ours_uses_it, "the agent picked up ALL_PROXY");
+    }
+
+    /// Answers one request with `reply`, and gives its head.
+    fn answer_once(listener: &TcpListener, reply: &str) -> String {
+        let (mut stream, _) = listener.accept().unwrap();
+        let head: Vec<String> = BufReader::new(&stream)
+            .lines()
+            .map(Result::unwrap)
+            .take_while(|line| !line.is_empty())
+            .collect();
+        stream.write_all(reply.as_bytes()).unwrap();
+        head.join("\n").to_ascii_lowercase()
+    }
+
+    #[test]
+    fn a_redirect_does_not_take_the_token_to_its_target() {
+        let sink = TcpListener::bind("127.0.0.1:0").unwrap();
+        let target = TcpListener::bind("127.0.0.1:0").unwrap();
+        let end = "Content-Length: 0\r\nConnection: close\r\n\r\n";
+        let to = target.local_addr().unwrap();
+        let moved = format!("HTTP/1.1 302 Found\r\nLocation: http://{to}/\r\n{end}");
+        let url = format!("http://{}/hook", sink.local_addr().unwrap());
+        let post = std::thread::spawn(move || {
+            UreqEventTransport::new(url, Some("sekret".into())).post(&Value::Null)
+        });
+        let first = answer_once(&sink, &moved);
+        let second = answer_once(&target, &format!("HTTP/1.1 200 OK\r\n{end}"));
+        post.join().unwrap().unwrap();
+        assert!(first.contains("authorization: bearer sekret"), "{first}");
+        assert!(!second.contains("authorization"), "{second}");
     }
 
     #[test]

@@ -59,13 +59,13 @@
               <section x-show="settingsSection === sec.id">
                 <div class="settings-h2row">
                   <h2 class="settings-h2" x-text="sec.title"></h2>
-                  <span class="scope-chip" :class="savedScope(sec)"
+                  <span class="scope-chip" :class="sec.scope"
                         x-text="scopeLabel(sec)"></span>
                 </div>
                 <p class="settings-blurb" x-text="sec.blurb"></p>
                 <p class="settings-noproject" x-show="needsProject(sec)">
                   <i class="bi bi-info-circle"></i> Open a project to edit its settings.
-                  <span x-show="sec.scope === 'project'">They are saved in
+                  <span x-show="savedInFile(sec)">They are saved in
                   <code>&lt;repo&gt;/.ralphy/settings.json</code>.</span>
                 </p>
                 <template x-for="it in sec.items" :key="it.key">
@@ -101,6 +101,13 @@
                       </template>
                     </div>
                     <p class="set-help" x-text="it.help"></p>
+                  </div>
+                </template>
+                <template x-if="sec.id === 'events'">
+                  <div class="events-notes" x-show="projectRead()">
+                    <template x-for="note in eventsNotes()" :key="note">
+                      <p class="sec-note" x-text="note"></p>
+                    </template>
                   </div>
                 </template>
                 <template x-if="sec.id === 'desk-history'">

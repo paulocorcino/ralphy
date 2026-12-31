@@ -27,8 +27,6 @@ pub(crate) use resolve::{
 #[cfg(test)]
 use view::config_json;
 pub(crate) use view::get;
-#[cfg(test)]
-use write::cleartext_remote_host;
 pub(crate) use write::{set, unset};
 
 #[derive(Args)]
@@ -141,7 +139,8 @@ const SUPPORTED_KEYS: &[&str] = &[
 const SUPPORTED_KEYS_NOTE: &str = "\
 (events.url and events.token set where run events are sent. They are saved for \
 each repo in ~/.ralphy (the URL in events.toml, the token in events.tokens), \
-not in settings.json. \
+not in settings.json. A saved token goes only to the server it was saved for: \
+save events.url first, and save the token again after you change the server. \
 verify.command is the command that checks an issue's work when the plan has no \
 checks. verify.require_verify_gate=true leaves an unchecked issue open for a \
 person instead of closing it. \

@@ -176,6 +176,7 @@ import "./wb-settings-dialog.test.mjs";
 import "./wb-settings.test.mjs";
 import "./wb-settings-contract.test.mjs";
 import "./wb-settings-values.test.mjs";
+import "./wb-settings-events.test.mjs";
 import "./wb-spend.test.mjs";
 import "./wb-split.test.mjs";
 import "./wb-client-view.test.mjs";
