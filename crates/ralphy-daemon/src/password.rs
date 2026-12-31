@@ -68,8 +68,15 @@ impl Hash {
         }
     }
 
-    /// Whether `pw` reproduces the stored derived key (constant-time compare).
+    /// Whether `pw` is the password. Every page and command removes the spaces around a
+    /// password before it is stored, so `pw` is also tried without them.
     pub fn verify(&self, pw: &str) -> bool {
+        let trimmed = pw.trim();
+        self.matches(pw) || (trimmed != pw && self.matches(trimmed))
+    }
+
+    /// Whether `pw` reproduces the stored derived key (constant-time compare).
+    fn matches(&self, pw: &str) -> bool {
         let got = derive(pw, &self.salt, self.iterations);
         auth::ct_eq(&got, &self.dk)
     }
@@ -180,6 +187,23 @@ mod tests {
         let h = Hash::hash_password("hunter2");
         assert!(h.verify("hunter2"), "the right password verifies");
         assert!(!h.verify("wrong"), "a wrong password does not");
+    }
+
+    /// The pages store " pw " as "pw", and the login sends it as typed.
+    #[test]
+    fn the_spaces_around_a_password_do_not_lock_it_out() {
+        let stored = |pw: &str| Hash {
+            salt: [7; SALT_LEN],
+            iterations: 1,
+            dk: derive(pw, &[7; SALT_LEN], 1),
+        };
+        for (kept, typed, opens) in [
+            ("two words", " two words ", true),
+            (" two words ", " two words ", true),
+            ("two words", "twowords", false),
+        ] {
+            assert_eq!(stored(kept).verify(typed), opens, "{kept:?} {typed:?}");
+        }
     }
 
     #[test]

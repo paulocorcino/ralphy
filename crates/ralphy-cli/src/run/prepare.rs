@@ -166,7 +166,7 @@ fn section<T: serde::de::DeserializeOwned + Default>(settings: &Settings, name: 
 }
 
 /// The branch mode: the flag, else `branch_mode` in the settings, else `new`.
-pub(super) fn resolve_branch_mode(args: &RunArgs, settings: &Settings) -> BranchMode {
+pub(crate) fn resolve_branch_mode(args: &RunArgs, settings: &Settings) -> BranchMode {
     args.branch_mode
         .map(BranchMode::from)
         .or_else(|| {
@@ -188,7 +188,7 @@ pub(super) fn branch_mode_word(mode: BranchMode) -> &'static str {
 
 /// The Claude settings of this run: each knob from its flag, else its setting,
 /// else its default.
-pub(super) fn resolve_claude(
+pub(crate) fn resolve_claude(
     args: &RunArgs,
     claude: &ralphy_agent_claude::ClaudeSettings,
     settings: &Settings,

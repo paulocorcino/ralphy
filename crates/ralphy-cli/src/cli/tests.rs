@@ -43,8 +43,8 @@ fn run_effort_flags_parse_the_core_lexicon() {
 }
 
 /// Copilot's per-phase models and efforts ride the SHARED `run` flags
-/// (`--plan-model`/`--exec-model`, `--plan-effort`/`--exec-effort`, merged at
-/// `build_agent`) and `copilot.*` settings; `run` has no Copilot-only flag
+/// (`--plan-model`/`--exec-model`, `--plan-effort`/`--exec-effort`, resolved in
+/// `resolve_copilot`) and `copilot.*` settings; `run` has no Copilot-only flag
 /// (ADR-0044 D6).
 #[test]
 fn copilot_rides_the_shared_run_flags() {

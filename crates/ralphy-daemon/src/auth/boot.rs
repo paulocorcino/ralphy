@@ -20,6 +20,9 @@ use crate::cookie::{CookieNames, LoginId};
 use crate::sealed::{self, SealedError};
 use crate::{epoch, password, totp};
 
+mod login_off;
+pub(crate) use login_off::LoginKeeper;
+
 /// The bound address the credential-free constructors report. Tests build a
 /// router without a listener, so there is no real address to name; the default
 /// port keeps [`AuthState::same_origin`] honest for anything that does send an
@@ -158,15 +161,7 @@ impl AuthState {
             );
         }
         self.reload_revoked()?;
-        let next = policy::compute_policy_with(
-            self.bind_ip,
-            credentials,
-            require,
-            policy::Shared {
-                epoch: self.epoch.clone(),
-                revoked: self.revoked.clone(),
-            },
-        )?;
+        let next = policy::compute_policy_with(self.bind_ip, credentials, require, self.shared())?;
         self.put_policy(next, lacks_seed);
         let Loosened {
             remote_images,
@@ -179,6 +174,13 @@ impl AuthState {
         self.token.waits.store(waits, Ordering::Relaxed);
         self.token.changed.send_replace(());
         Ok(())
+    }
+
+    fn shared(&self) -> policy::Shared {
+        policy::Shared {
+            epoch: self.epoch.clone(),
+            revoked: self.revoked.clone(),
+        }
     }
 
     /// Puts `next` in use. A policy with no seed is open behind the setup gate only, so the gate

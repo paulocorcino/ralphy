@@ -51,6 +51,36 @@ fn a_seed_that_does_not_open_keeps_the_login() {
     }
 }
 
+/// The page asks before a change what follows it. A store that does not read counts as the
+/// answer that warns: the browser is shut out, and the login stays on.
+#[test]
+fn the_login_off_is_told_before_the_change() {
+    use LoginKeeper::{AccessToken, PublicName};
+    // (bind, token required, public name, password does not open, shut out, kept by)
+    for (bind, token, named, sealed, shut_out, kept_by) in [
+        (LOOPBACK, false, false, false, false, None),
+        (LOOPBACK, true, false, false, true, Some(AccessToken)),
+        (LOOPBACK, false, true, false, false, Some(PublicName)),
+        (LOOPBACK, false, false, true, false, None),
+        (NETWORK, false, false, false, true, Some(AccessToken)),
+        (NETWORK, false, false, true, true, Some(AccessToken)),
+    ] {
+        let store = store(true, token);
+        let dir = store.path();
+        if named {
+            let names = ["ralphy.example.com".to_owned()];
+            crate::listen::store_public_names(&dir.join("daemon.toml"), &names).unwrap();
+        }
+        if sealed {
+            std::fs::write(password::password_path_in(dir), SEALED).unwrap();
+        }
+        let state = state_for(bind, 7257, &[]);
+        let row = format!("{bind} token={token} named={named} sealed={sealed}");
+        assert_eq!(state.app_removal_locks_out(dir), shut_out, "{row}");
+        assert_eq!(state.login_kept_by(dir), kept_by, "{row}");
+    }
+}
+
 /// A seed deleted under a running daemon does not open the login (#1521).
 #[test]
 fn a_seed_that_is_gone_keeps_the_login() {

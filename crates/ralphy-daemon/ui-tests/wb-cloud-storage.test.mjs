@@ -116,7 +116,7 @@ test("the vault space switch turns sending on", async (t) => {
     body: JSON.stringify({ vaults: true }),
   });
   assert.equal(s.vaultSpace(), true);
-  assert.match(s.spaceNote(), /encrypted vault file and the folder name\. It sends a vault one minute/u);
+  assert.match(s.spaceNote(), /encrypted before .* folder name, the git address and the name of this daemon\./u);
 });
 
 // pin: the markup reads only names its component can see —

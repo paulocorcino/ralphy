@@ -3,7 +3,7 @@
 // wb-settings-dialog.test.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { assembledPage, withoutComments } from "./harness.mjs";
+import { assembledPage, loadComponent, withoutComments } from "./harness.mjs";
 import { WB_SETTINGS } from "../assets/ui/wb-settings.ts";
 
 // pin: a password field renders only while its own modal is open —
@@ -55,7 +55,10 @@ test("the read-every-comment toggle is read-only and rendered disabled", () => {
   const html = withoutComments(assembledPage("index.html"));
   const toggle = html.match(/<template x-if="it\.type === 'toggle'">\s*<input[^>]*>/u);
   assert.ok(toggle, "the toggle template is gone");
-  assert.match(toggle[0], /:disabled="it\.readonly === true"/u);
+  assert.match(toggle[0], /:disabled="fieldDisabled\(sec, it\)"/u);
+  const { scope } = loadComponent("wbSettingsDialog");
+  assert.equal(scope.fieldDisabled({ scope: "client" }, item), true);
+  assert.equal(scope.fieldDisabled({ scope: "client" }, { ...item, readonly: false }), false);
 });
 
 // The daemon lets a browser set the console workflow key, so the Antigravity

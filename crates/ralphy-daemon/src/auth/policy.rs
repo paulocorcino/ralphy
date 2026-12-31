@@ -78,6 +78,15 @@ impl AuthPolicy {
         }
     }
 
+    /// Whether a browser has a way in: no login, or a login page. A browser cannot send the
+    /// token that a bearer policy asks for.
+    pub(crate) fn admits_a_browser(&self) -> bool {
+        match self {
+            AuthPolicy::Localhost | AuthPolicy::Session(_) => true,
+            AuthPolicy::Bearer(_) | AuthPolicy::Closed => false,
+        }
+    }
+
     /// Whether the `Authorization` header authorizes this request. Localhost
     /// always passes; Bearer requires `Bearer <token>` matching the exact token
     /// via a constant-time compare (no timing side-channel on the secret).

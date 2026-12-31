@@ -29,6 +29,11 @@ pub(crate) struct SecurityState {
     pub(crate) remote_images: bool,
     /// The persisted `daemon-web-content` flag (ADR-0089).
     pub(crate) web_content: bool,
+    /// Removing the authenticator app leaves every browser without access. Only the live auth
+    /// state knows it, so the route fills it in.
+    pub(crate) app_removal_locks_out: bool,
+    /// What keeps the login on when the required login is off. The route fills it in too.
+    pub(crate) login_kept_by: Option<auth::LoginKeeper>,
     /// An open daemon (no login) shares its host with a neighbor.
     pub(crate) neighbor_warning: bool,
     /// The factors that are set and do not open, each with its reason.
@@ -61,6 +66,8 @@ pub(crate) fn security_state_at(dir: &Path) -> SecurityState {
         require_login: auth::require_login_enabled_in(dir),
         remote_images: auth::remote_images_enabled_in(dir),
         web_content: auth::web_content_enabled_in(dir),
+        app_removal_locks_out: false,
+        login_kept_by: None,
         neighbor_warning: false,
         unusable,
         protection_level: KEPT.level_in(dir).map(ProtectionLevel::wire),
@@ -107,10 +114,6 @@ pub(crate) fn confirm_totp_at(dir: &Path, code: &str, now: u64) -> Result<bool> 
     Ok(confirmed)
 }
 
-/// Why the login of a daemon with a public name cannot be removed (ADR-0032 V2).
-pub(crate) const PUBLIC_NAME_NEEDS_LOGIN: &str = "this daemon has a public name, so the login \
-     stays on. To remove the name, run `ralphy daemon install --no-allowed-host` on its computer";
-
 /// Revoke enrolment: delete the live seed, any in-flight pending seed, and the
 /// anti-replay last-step marker, so an abandoned enrolment leaves nothing behind
 /// (ADR-0032 amendment §C/§D). Removing a live seed turns the required login off first: a login
@@ -121,7 +124,7 @@ pub(crate) fn revoke_totp_at(dir: &Path) -> Result<()> {
         .try_exists()
         .with_context(|| format!("checking {}", seed.display()))?;
     if armed && auth::has_public_name_in(dir) {
-        anyhow::bail!(PUBLIC_NAME_NEEDS_LOGIN);
+        anyhow::bail!(auth::LoginKeeper::PublicName.reason());
     }
     let login = armed && auth::require_login_enabled_in(dir);
     if login {
@@ -188,7 +191,7 @@ pub(crate) fn require_login_at(dir: &Path, enable: bool) -> Result<()> {
         // a loopback bind may never have minted one.
         auth::ensure_token_at(&auth::token_path_in(dir))?;
     } else if auth::has_public_name_in(dir) {
-        anyhow::bail!(PUBLIC_NAME_NEEDS_LOGIN);
+        anyhow::bail!(auth::LoginKeeper::PublicName.reason());
     }
     auth::set_require_login_in(dir, enable)
 }

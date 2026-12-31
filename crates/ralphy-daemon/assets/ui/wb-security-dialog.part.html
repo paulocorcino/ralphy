@@ -1,5 +1,5 @@
     <div class="security-dialog" x-data="wbSecurityDialog" @workbench:security-open.window="openSecurity()"
-         @workbench:log-off.window="securityOpen = false">
+         @workbench:log-off.window="closeSecurity()">
     <div class="modal-scrim" x-cloak x-bind="$store.modals.scrim('securityOpen', () => closeSecurity())">
       <div class="modal security-modal" role="dialog" aria-modal="true" aria-label="Security settings">
         <div class="modal-head">
@@ -26,7 +26,13 @@
           <p class="sec-note sec-error" x-show="securityForm.stepUpError"
              x-text="securityForm.stepUpError"></p>
 
-          <section class="sec-card sec-login">
+          <p class="sec-note" x-show="stateLoading()">Loading the security settings…</p>
+          <div class="sec-card" x-show="stateError" x-cloak>
+            <p class="sec-note sec-error" role="alert" x-text="stateError"></p>
+            <button class="btn" type="button" @click="readState()">Try again</button>
+          </div>
+
+          <section class="sec-card sec-login" x-show="stateRead">
             <div class="sec-card-head">
               <span class="sec-card-title"><i class="bi bi-door-closed"></i> Login</span>
             </div>
@@ -58,13 +64,13 @@
                    x-text="securityForm.totpError"></p>
               </div>
             </div>
-            <div class="sec-login-items" x-show="loginItemsShown()">
+            <div class="sec-login-items" x-show="appShown()">
               <div class="sec-row">
                 <i class="bi bi-phone"></i>
                 <span class="sec-row-text"><span class="sec-row-title">Authenticator app</span></span>
                 <button class="btn danger" @click="revokeTotp()" aria-label="Remove the authenticator app">Remove</button>
               </div>
-              <div class="sec-row">
+              <div class="sec-row" x-show="passwordShown()">
                 <i class="bi bi-key"></i>
                 <span class="sec-row-text">
                   <span class="sec-row-title">Password (optional)</span>
@@ -73,7 +79,8 @@
                 <button class="btn" x-show="!securityForm.passwordOpen" @click="openPassword()"
                         x-text="passwordActionText()"></button>
               </div>
-              <div class="sec-actions" x-show="securityForm.passwordOpen">
+              <div class="sec-actions" x-show="passwordFieldsShown()">
+                <p class="sec-note" x-show="passwordEndsLogins()">Every browser must log in again, this one too.</p>
                 <template x-if="securityOpen">
                   <input class="set-input" type="password" placeholder="Current password" autocomplete="current-password"
                          x-show="$store.connection.security.passwordSet" x-model="securityForm.passwordCurrent" />
@@ -93,13 +100,13 @@
                 <button class="btn" @click="closePassword()">Cancel</button>
               </div>
               <p class="sec-note sec-error"
-                 x-show="securityForm.passwordConfirm && securityForm.passwordDraft !== securityForm.passwordConfirm">
+                 x-show="passwordsDiffer()">
                 The passwords do not match.
               </p>
             </div>
           </section>
 
-          <section class="sec-card">
+          <section class="sec-card" x-show="stateRead">
             <div class="sec-card-head">
               <span class="sec-card-title"><i class="bi bi-globe2"></i> Content from other websites</span>
             </div>
@@ -135,7 +142,7 @@
             <p class="sec-note sec-error" x-show="securityForm.webContentError" x-text="securityForm.webContentError"></p>
           </section>
 
-          <details class="sec-advanced">
+          <details class="sec-advanced" x-show="stateRead">
             <summary>Advanced</summary>
             <div class="sec-card-head">
               <span class="sec-card-title">Access token</span>
@@ -144,6 +151,10 @@
             <div class="sec-actions">
               <button class="btn" @click="remintToken()">Replace token…</button>
             </div>
+            <p class="sec-note" role="status" x-show="securityForm.tokenReplaced">
+              The token was replaced. To see the new one, run “ralphy daemon describe --with-token” on the
+              computer that runs Ralphy.
+            </p>
           </details>
         </div>
         <div class="modal-foot">

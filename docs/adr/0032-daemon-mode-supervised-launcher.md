@@ -625,6 +625,12 @@ gate and the first-time set stay free — bootstrap is not a downgrade.
 Amended 2026-12-26: **confirming a new TOTP seed over a live one** demands a
 code of the live one too, in the field `current`. It replaces the factor, so it
 costs what removing it costs.
+Amended 2026-12-31: **a change that something else undoes is refused with 409,
+before the code**. On a network bind, or with `require-token`, an armed seed
+keeps the login on when Require login is off, so "off" would only end every
+login. The refusal spends no code and ends no login. The state says it first,
+as `login_kept_by`. Checked by `the_login_off_is_told_before_the_change` and by
+`crates/ralphy-daemon/tests/security_step_up/`.
 
 Revoke is on the list because on a gated loopback bind it IS the gate: it
 turns Require login off (§A). The recovery path for a lost authenticator is
@@ -1145,12 +1151,12 @@ daemon` in the foreground wins over the stored names and does not change.
 
 **V2. A daemon with a public name always requires a login.** The daemon
 computes it from the store (`require_login_enabled_in`), so no route, file or
-restart can separate the two. While a name is stored, the routes that turn
-the login off or remove the authenticator answer 409. Replacing the
-authenticator stays possible. Until the first-run setup arms the login, the
-setup gate holds (ADR-0102 D6): the domain serves only the page that asks for
-the setup code. Removing the name leaves the login on, because the proxy may
-still forward.
+restart can separate the two. While a name is stored, the routes that turn the
+login off or remove the authenticator answer 409, before they take a code.
+Replacing the authenticator stays possible. Until the first-run setup arms the
+login, the setup gate holds (ADR-0102 D6): the domain serves only the page
+that asks for the setup code. Removing the name leaves the login on, because
+the proxy may still forward.
 
 **V3. `daemon install` changes nothing that would lock the operator out.** It
 refuses a public name when the setup is done and no authenticator is set up,

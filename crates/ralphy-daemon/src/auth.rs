@@ -34,7 +34,7 @@ mod session;
 mod throttle;
 mod token;
 
-pub(crate) use boot::token_at_boot;
+pub(crate) use boot::{token_at_boot, LoginKeeper};
 pub(crate) use host::host_name;
 use host::{allowed_host_set, declared_host_set, host_eq, origin_host};
 pub(crate) use host::{normalize_declared, Front};

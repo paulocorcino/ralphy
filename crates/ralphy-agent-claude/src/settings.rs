@@ -53,14 +53,15 @@ pub struct ClaudeSettings {
     /// Planning model default (`--plan-model`). `None` → hardcoded `opus`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plan_model: Option<String>,
-    /// Planning effort default (`--plan-effort`). `None` → hardcoded `medium`.
+    /// Planning effort default (`--plan-effort`). `None` → no `--effort` is passed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plan_effort: Option<String>,
     /// Execution model used when the plan emits no complexity judgment
     /// (`--default-exec-model`). `None` → hardcoded `sonnet`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub default_exec_model: Option<String>,
-    /// Execution effort default (`--exec-effort`). `None` → hardcoded `medium`.
+    /// Execution effort default (`--exec-effort`). `None` → `high` for a plan judged
+    /// `opus-high`, else no `--effort` is passed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exec_effort: Option<String>,
     /// Per-issue wall-clock budget in minutes (`--max-minutes-per-issue`): an

@@ -13,16 +13,34 @@
    `main.ts` registers it as `wbSecurityDialog` (ADR-0075 D5).
    --------------------------------------------------------------------------- */
 import { component } from "./wb-alpine.ts";
-import { apiFetch } from "./wb-api.ts";
-import { wbQr } from "./wb-qr.ts";
+import {
+  cancelAppSetup,
+  confirmApp,
+  enrollApp,
+  forgetSetup,
+  removeApp,
+  NO_ANSWER,
+  stepUpRefusal,
+} from "./wb-security-app.ts";
 import {
   afterRequireLogin,
-  loginForced,
+  appShown,
   loginNote,
   loginOn,
   loginShown,
+  passwordEndsLogins,
   postRequireLogin,
 } from "./wb-security-login.ts";
+import {
+  canSavePassword,
+  notePasswordRefusal,
+  passwordBody,
+  removePassword,
+  savePassword,
+} from "./wb-security-password.ts";
+import { hiddenStateText, readSecurityState } from "./wb-security-state.ts";
+import type { LoginKeeper } from "./wb-security-state.ts";
+import { replaceToken } from "./wb-security-token.ts";
 
 /** The change of a toggle: the checkbox, which the handler puts back in sync. */
 type CheckboxChange = { target: HTMLInputElement | null };
@@ -35,6 +53,8 @@ function syncCheckbox(ev: CheckboxChange | undefined, checked: boolean) {
 export function securityDialog() {
   // Hands the step-up code back to the action that asked; out of Alpine's data.
   let stepUpResolve: ((code: string | null) => void) | null = null;
+  // The number of the newest state read. Each close drops the open read too.
+  let reads = 0;
   // Every `shell()` member this component's code or markup reads or calls.
   // `loadComponent` in ui-tests/harness.mjs fails on any other name, and the
   // type check fails on a name the code reads.
@@ -68,6 +88,9 @@ export function securityDialog() {
       // Why each switch that loosens a policy did not change, shown under it.
       remoteImagesError: "",
       webContentError: "",
+      // The token was replaced and no login ended with it, so the dialog says
+      // where the new one is.
+      tokenReplaced: false,
     },
     // The step-up prompt (ADR-0032 amendment E): lowering the auth posture —
     // rotating the token, lifting the login gate, revoking TOTP — costs a
@@ -75,37 +98,59 @@ export function securityDialog() {
     // three; `label` says which.
     stepUp: { open: false, code: "", label: "" },
 
-    async openSecurity() {
+    // The daemon answered a read since the dialog opened. Until then, and after
+    // a failed read, no control shows. ADR-0070 D3 keeps an old value, marked as
+    // not current; this dialog does not, because it changes protections, and a
+    // choice made on an old value is worse than no choice.
+    stateRead: false,
+    // Why the controls are not there.
+    stateError: "",
+    // The daemon says that removing the authenticator app leaves every browser
+    // without access.
+    appRemovalLocksOut: false,
+    // No browser can open Ralphy: the way back shows until a read succeeds.
+    lockedOut: false,
+    // What keeps the login on, so that "Off" cannot turn it off.
+    loginKeptBy: null as LoginKeeper,
+
+    openSecurity() {
+      // A request of an earlier opening can have ended after its close.
+      this.forgetForm();
       this.securityOpen = true;
-      // The REAL daemon auth state (GET /api/security/state).
-      try {
-        const r = await apiFetch("GET /api/security/state");
-        if (r.ok) {
-          const s = await r.json();
-          this.$store.connection.securityChanged({
-            tokenSet: s.token_set,
-            passwordSet: s.password_set,
-            totpEnrolled: s.totp_enrolled,
-            requireLogin: s.require_login,
-            remoteImages: s.remote_images,
-            webContent: s.web_content,
-          });
-        }
-      } catch {}
+      this.hideState("");
+      return this.readState();
+    },
+    // The REAL daemon auth state. The newest read wins.
+    readState() {
+      reads += 1;
+      const mine = reads;
+      return readSecurityState(this, () => mine !== reads);
+    },
+    hideState(why: string) {
+      this.stateRead = false;
+      this.stateError = hiddenStateText(this.lockedOut, why);
+    },
+    stateLoading() {
+      return !this.stateRead && this.stateError === "";
     },
     closeSecurity() {
       this.securityOpen = false;
-      // Drop the one-time secret when leaving.
-      this.securityForm.secret = "";
-      this.securityForm.otpauthUri = "";
-      this.securityForm.qrHtml = "";
-      // The pending seed survives server-side (mint-once).
-      this.securityForm.pendingEnroll = false;
-      this.securityForm.confirmCode = "";
-      this.securityForm.totpError = "";
+      reads += 1;
+      this.hideState("");
+      this.forgetForm();
+    },
+    // Drop what was typed, the one-time secret, the code prompt and every
+    // message. The pending seed survives server-side (mint-once).
+    forgetForm() {
+      forgetSetup(this.securityForm);
       this.closePassword();
-      this.securityForm.stepUpError = "";
-      this.securityForm.requireLoginError = "";
+      Object.assign(this.securityForm, {
+        stepUpError: "",
+        requireLoginError: "",
+        remoteImagesError: "",
+        webContentError: "",
+        tokenReplaced: false,
+      });
       this.cancelStepUp();
     },
 
@@ -116,8 +161,10 @@ export function securityDialog() {
     },
     // Ask the operator for the current 6-digit code before `label`. Resolves
     // to the code, to `""` when no seed is armed (nothing to ask), or to
-    // `null` when they cancel.
+    // `null` when they cancel. A question that was answered after the dialog
+    // closed opens no prompt: the next person would see it.
     askFreshCode(label: string) {
+      if (!this.securityOpen) return Promise.resolve(null);
       if (!this.stepUpNeeded()) return Promise.resolve("");
       this.cancelStepUp();
       this.securityForm.stepUpError = "";
@@ -151,129 +198,39 @@ export function securityDialog() {
     },
     // Turn a step-up refusal into the line under the card. `Retry-After` is
     // the throttle (amendment §D) — the same brake the login has.
-    noteStepUpRefusal(r: Response) {
+    async noteStepUpRefusal(r: Response) {
+      if (await this.lostAccess(r)) return;
       this.securityForm.stepUpError = stepUpRefusal(r);
     },
-
-    async enrollTotp() {
-      // A PENDING seed (mint-once); NOT armed until `confirmTotp()` proves
-      // possession.
-      this.securityForm.requireLoginError = "";
-      try {
-        const r = await apiFetch("POST /api/security/totp/enroll");
-        if (!r.ok) {
-          this.securityForm.requireLoginError = `The daemon refused (${r.status}).`;
-          return;
-        }
-        const { uri } = await r.json();
-        this.securityForm.pendingEnroll = true;
-        this.securityForm.totpError = "";
-        this.securityForm.confirmCode = "";
-        this.securityForm.otpauthUri = uri;
-        this.securityForm.secret = (uri.split("secret=")[1] ?? "").split("&")[0] ?? "";
-        this.securityForm.qrHtml = wbQr(uri);
-      } catch {
-        this.securityForm.requireLoginError = "Cannot reach the daemon. Try again.";
-      }
+    // A 401 is a wrong code, or a login that ended in another browser. A 409
+    // says that this dialog shows an old fact. The state read tells: true when
+    // it took the controls away.
+    async lostAccess(r: Response) {
+      if (r.status !== 401 && r.status !== 409) return false;
+      await this.readState();
+      return !this.stateRead;
     },
 
-    async confirmTotp() {
-      // Verifies against the pending seed and arms it (ADR-0032 §C).
-      const code = this.securityForm.confirmCode.trim();
-      if (code.length !== 6) return;
-      try {
-        const r = await apiFetch("POST /api/security/totp/confirm", {
-          headers: { "Content-Type": "application/x-www-form-urlencoded" },
-          body: "code=" + encodeURIComponent(code),
-        });
-        const ok = r.ok && (await r.json()).confirmed;
-        if (ok) {
-          this.$store.connection.securityChanged({ totpEnrolled: true });
-          this.securityForm.pendingEnroll = false;
-          this.securityForm.secret = "";
-          this.securityForm.otpauthUri = "";
-          this.securityForm.qrHtml = "";
-          this.securityForm.confirmCode = "";
-          this.securityForm.totpError = "";
-          // The person asked for the login: the app was only the way to it.
-          if (!this.$store.connection.security.requireLogin) await this.toggleRequireLogin();
-        } else {
-          this.securityForm.totpError =
-            "Wrong code. Enter the current code from your authenticator app.";
-        }
-      } catch {
-        this.securityForm.totpError = "Cannot reach the daemon. Try again.";
-      }
+    // The authenticator app (wb-security-app.ts).
+    enrollTotp() {
+      return enrollApp(this);
+    },
+    confirmTotp() {
+      return confirmApp(this);
+    },
+    cancelEnroll() {
+      return cancelAppSetup(this);
+    },
+    revokeTotp() {
+      return removeApp(this);
     },
 
-    async cancelEnroll() {
-      // Abandon an in-flight enrolment: drop the pending seed server-side too.
-      // A pending seed never gated anything, so no code is asked (the route
-      // only demands one for a LIVE seed).
-      try {
-        await fetch("/api/security/totp/revoke", {
-          method: "POST",
-          headers: { "Content-Type": "application/x-www-form-urlencoded" },
-          body: "",
-        });
-      } catch {}
-      this.securityForm.pendingEnroll = false;
-      this.securityForm.secret = "";
-      this.securityForm.otpauthUri = "";
-      this.securityForm.qrHtml = "";
-      this.securityForm.confirmCode = "";
-      this.securityForm.totpError = "";
-    },
-
-    async revokeTotp() {
-      // POST /api/security/totp/revoke deletes the live AND pending seeds. With
-      // a live seed armed it costs a fresh code (step-up): on a gated loopback
-      // bind this is the whole gate going away.
-      const code = await this.askFreshCode("revoke two-factor");
-      if (code === null) return;
-      try {
-        const r = await fetch("/api/security/totp/revoke", {
-          method: "POST",
-          headers: { "Content-Type": "application/x-www-form-urlencoded" },
-          body: this.stepUpBody({}, code),
-        });
-        if (!r.ok) {
-          this.noteStepUpRefusal(r);
-          return;
-        }
-      } catch {
-        return;
-      }
-      this.$store.connection.securityChanged({ totpEnrolled: false });
-      this.securityForm.pendingEnroll = false;
-      this.securityForm.secret = "";
-      this.securityForm.otpauthUri = "";
-      this.securityForm.qrHtml = "";
-      this.securityForm.confirmCode = "";
-      this.securityForm.totpError = "";
-      // The daemon turned the required login off with the seed.
-      this.$store.connection.securityChanged({ requireLogin: false });
-      await this.$store.connection.probeSession();
-    },
-
-    // The `/api/security/password` body: the new password (empty = remove)
-    // and, once one is enrolled, the current one — the step-up the daemon
-    // demands before it changes or removes the factor. `password` is ALWAYS
-    // present: an absent field is a 400, never a clear.
+    // The password (wb-security-password.ts).
     passwordBody(pw: string) {
-      const p = new URLSearchParams({ password: pw });
-      if (this.$store.connection.security.passwordSet) {
-        p.set("current", this.securityForm.passwordCurrent);
-      }
-      return p.toString();
+      return passwordBody(this, pw);
     },
-    // A matching confirmation is required before the value ever leaves the field.
     canSavePassword() {
-      const form = this.securityForm;
-      const passwordSet = this.$store.connection.security.passwordSet;
-      const needsCurrent = passwordSet && form.passwordCurrent === "";
-      const confirmed = form.passwordDraft === form.passwordConfirm;
-      return form.passwordDraft.trim() !== "" && confirmed && !needsCurrent;
+      return canSavePassword(this);
     },
     passwordActionText() {
       return this.$store.connection.security.passwordSet ? "Change" : "Add password";
@@ -287,89 +244,21 @@ export function securityDialog() {
       this.securityForm.passwordDraft = "";
       this.securityForm.passwordConfirm = "";
     },
-    async savePassword() {
-      if (!this.canSavePassword()) return;
-      const pw = this.securityForm.passwordDraft.trim();
-      this.securityForm.stepUpError = "";
-      try {
-        const r = await apiFetch("POST /api/security/password", {
-          headers: { "Content-Type": "application/x-www-form-urlencoded" },
-          body: this.passwordBody(pw),
-        });
-        if (!r.ok) {
-          this.notePasswordRefusal(r);
-          return;
-        }
-        this.$store.connection.securityChanged({ passwordSet: (await r.json()).password_set });
-      } catch {
-        return;
-      } finally {
-        this.securityForm.passwordCurrent = "";
-      }
-      this.closePassword();
+    savePassword() {
+      return savePassword(this);
     },
-    async clearPassword() {
-      if (this.$store.connection.security.passwordSet && !this.securityForm.passwordCurrent) return;
-      this.securityForm.stepUpError = "";
-      try {
-        const r = await fetch("/api/security/password", {
-          method: "POST",
-          headers: { "Content-Type": "application/x-www-form-urlencoded" },
-          body: this.passwordBody(""),
-        });
-        if (!r.ok) {
-          this.notePasswordRefusal(r);
-          return;
-        }
-      } catch {
-        return;
-      } finally {
-        this.securityForm.passwordCurrent = "";
-      }
-      this.$store.connection.securityChanged({ passwordSet: false });
-      this.closePassword();
+    clearPassword() {
+      return removePassword(this);
     },
     notePasswordRefusal(r: Response) {
-      if (r.status === 401) {
-        this.securityForm.stepUpError = "Current password rejected.";
-      } else {
-        this.noteStepUpRefusal(r);
-      }
+      return notePasswordRefusal(this, r);
     },
-    async remintToken() {
-      // Rotates the token AND bumps the session epoch (ADR-0032 amendment §B):
-      // every cookie, this browser's included, is invalidated IMMEDIATELY.
-      // Costs a fresh code once TOTP is armed (step-up): the session must not
-      // be able to rotate the key it rides on.
-      const sure = await this.$store.modals.askConfirm({
-        title: "Replace the access token?",
-        message: "The old token stops working. Every browser that logged in must log in again.",
-        confirmLabel: "Replace token",
-        danger: true,
-      });
-      if (!sure) return;
-      const code = await this.askFreshCode("replace the access token");
-      if (code === null) return;
-      try {
-        const r = await fetch("/api/security/token/remint", {
-          method: "POST",
-          headers: { "Content-Type": "application/x-www-form-urlencoded" },
-          body: this.stepUpBody({}, code),
-        });
-        if (!r.ok) {
-          this.noteStepUpRefusal(r);
-          return;
-        }
-      } catch {
-        return;
-      }
-      if (this.$store.connection.security.policy === "session") {
-        void this.$store.connection.logOff();
-      }
+    remintToken() {
+      return replaceToken(this);
     },
 
     loginNote() {
-      return loginNote(this.$store.connection.security);
+      return loginNote(this.$store.connection.security, this.loginKeptBy);
     },
     loginPressed(on: boolean) {
       return loginShown(this.$store.connection.security, this.securityForm.pendingEnroll) === on;
@@ -377,12 +266,25 @@ export function securityDialog() {
     loginSegClass(on: boolean) {
       return this.loginPressed(on) ? "on" : "";
     },
-    // The app and the password belong to a login that is on.
-    loginItemsShown() {
+    appShown() {
+      return appShown(this.$store.connection.security, this.securityForm.pendingEnroll);
+    },
+    // The password belongs to a login that is on.
+    passwordShown() {
       return loginOn(this.$store.connection.security) && !this.securityForm.pendingEnroll;
     },
+    passwordFieldsShown() {
+      return this.passwordShown() && this.securityForm.passwordOpen;
+    },
+    passwordEndsLogins() {
+      return passwordEndsLogins(this.$store.connection.security);
+    },
+    passwordsDiffer() {
+      const { passwordConfirm, passwordDraft } = this.securityForm;
+      return passwordConfirm !== "" && passwordDraft !== passwordConfirm;
+    },
     loginOffLocked() {
-      return loginForced(this.$store.connection.security);
+      return this.loginKeptBy !== null;
     },
     // A segment of the Login card. "On" with no app starts its setup, and
     // `confirmTotp` then turns the login on; "Off" during the setup leaves it.
@@ -435,16 +337,21 @@ export function securityDialog() {
             body: this.stepUpBody({ enable: String(want) }, code),
           });
           ok = r.ok;
-          if (!ok) this.securityForm[error] = stepUpRefusal(r);
-          if (!ok) this.noteStepUpRefusal(r);
+          if (!ok) await this.noteLoosenRefusal(r, error);
         } catch {
-          this.securityForm[error] = "The daemon did not answer. Try again.";
+          this.securityForm[error] = NO_ANSWER;
         }
       }
       if (ok) this.$store.connection.securityChanged({ [flag]: want });
       // `:checked` won't re-sync when the bound value did not change.
       if (ev?.target) ev.target.checked = this.$store.connection.security[flag];
       return ok;
+    },
+
+    async noteLoosenRefusal(r: Response, error: LoosenError) {
+      if (await this.lostAccess(r)) return;
+      this.securityForm[error] = stepUpRefusal(r);
+      this.securityForm.stepUpError = stepUpRefusal(r);
     },
 
     async toggleRemoteImages(ev?: CheckboxChange) {
@@ -475,21 +382,6 @@ const LOOSENINGS: Record<Loosening, { route: string; act: string; error: LoosenE
     error: "webContentError",
   },
 };
-
-// The words for a step-up refusal. `Retry-After` is the throttle (amendment
-// §D), the same brake the login has.
-function stepUpRefusal(r: Response): string {
-  if (r.status === 429) {
-    const wait = (r.headers.get("Retry-After") ?? "") || "a few";
-    return `Too many attempts — wait ${wait} s and try again.`;
-  }
-  if (r.status === 401) {
-    return "Code rejected. Enter the current code from your authenticator app.";
-  }
-  // A daemon with a public name keeps its login (ADR-0032 amendment of 2026-12-26, V2).
-  if (r.status === 409) return "Ralphy has a public name, so the login stays on.";
-  return `The daemon refused (${r.status}).`;
-}
 
 // `openFlag` is the path of the open flag that the dialog gives to `scrim()`.
 // Code outside the component asks the modal stack with it (`modalOpen`), and

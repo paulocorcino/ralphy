@@ -28,11 +28,13 @@ async function withDialog(run) {
   window.WBDaemon = {
     observe: (verb, payload) => {
       calls.push({ verb, payload });
-      return Promise.resolve({ status: "ok" });
+      return Promise.resolve({ status: "ok", config: {} });
     },
   };
-  // A repo must be open or the fold skips the daemon entirely.
+  // A repo must be open and read, or no project setting is written.
   shell.$store.projects.setOpen("owner/repo");
+  await state.readSettings();
+  calls.length = 0;
   return await run(state, calls);
 }
 
@@ -43,7 +45,7 @@ test("turning a toggle off SETS false — it does not unset the key", async () =
       verb: "config.set",
       payload: { repo: "owner/repo", key: "claude.console_name", value: "false" },
     });
-    // The optimistic local edit is what the checkbox re-renders off, and
+    // The saved value is what the checkbox re-renders off, and
     // `:checked="settings[key] === true"` needs a real boolean to read false.
     assert.equal(s.settings["claude.console_name"], false);
 
@@ -214,8 +216,11 @@ test("the dialog names the open project, and a section's component shows only fo
   s.settingsOpen = true;
   assert.equal(s.sectionShown("devices", "devices"), true);
   assert.equal(s.sectionShown("telegram", "devices"), false);
-  assert.equal(s.readonlyHint({ readonly: true }) !== "", true);
-  assert.equal(s.tristateLabel("unset"), "Default (not set)");
+  assert.equal(s.fieldHint({ scope: "project" }, { readonly: true }), "Read-only. See the note below.");
+  assert.equal(s.fieldId({ key: "claude.plan_model" }), "set-claude-plan_model");
+  assert.equal(s.daemonGroupLabel(), "Daemon");
+  shell.$store.connection.identityName = "anvil";
+  assert.equal(s.daemonGroupLabel(), "Daemon · anvil");
 });
 
 test("every schema key is seeded, so config.get can merge over it", () => {
@@ -262,12 +267,11 @@ test("a settings read copies the project's values, but not the masked token, a n
   shell.$store.projects.setOpen("o/r");
   // The value of the project that was open before this one.
   state.settings["claude.plan_model"] = "sonnet";
-  const token = state.settings["events.token"];
   state.readSettings();
   for (let i = 0; i < 5; i++) await new Promise((r) => { setImmediate(r); });
   assert.equal(state.settings["events.url"], "https://e.example");
-  assert.equal(state.settings["claude.plan_model"], "opus", "a null shows the default");
-  assert.equal(state.settings["events.token"], token, "the mask is never copied");
+  assert.equal(state.settings["claude.plan_model"], "unset", "a null shows the default");
+  assert.equal(state.settings["events.token"], "Set", "the mask is never copied");
   assert.equal("no.such.key" in state.settings, false);
   assert.equal(state.settingsError, "");
 });
@@ -328,7 +332,7 @@ test("log off closes the dialog with the workbench:log-off event", async () => {
   assert.equal(state.settingsOpen, false);
 });
 
-test("the open dialog reads its settings again on workbench:panels-reread, and a closed one does not", () => {
+test("the open dialog reads its settings again when the page or the project changes, and a closed one does not", () => {
   const sent = [];
   const loaded = loadShell({ window: { dispatchEvent: (e) => sent.push(e) } });
   const { scope: state } = loadComponent("wbSettingsDialog", { from: loaded });
@@ -339,12 +343,14 @@ test("the open dialog reads its settings again on workbench:panels-reread, and a
 
   const reads = [];
   state.readSettings = () => reads.push("settings");
-  state.settingsOpen = false;
-  evalIn(state, handlerOf("workbench:panels-reread"));
-  assert.deepEqual(reads, [], "a closed dialog reads nothing");
-  state.settingsOpen = true;
-  evalIn(state, handlerOf("workbench:panels-reread"));
-  assert.deepEqual(reads, ["settings"]);
+  for (const event of ["workbench:panels-reread", "workbench:project-changed"]) {
+    state.settingsOpen = false;
+    evalIn(state, handlerOf(event));
+    assert.deepEqual(reads, [], `${event}: a closed dialog reads nothing`);
+    state.settingsOpen = true;
+    evalIn(state, handlerOf(event));
+    assert.deepEqual(reads.splice(0), ["settings"], event);
+  }
 });
 
 // The Daemon section says how the secrets of this daemon are kept only when nothing protects
@@ -373,18 +379,20 @@ test("the protection line shows only when nothing protects", async (t) => {
 // The Runs panel shows `flash`, and it is behind this dialog: a refusal goes to the toast.
 test("a value the daemon refuses is said in a toast, and an empty one goes back to the default", async () => {
   const { scope: state, shell, window } = loadComponent("wbSettingsDialog");
-  const calls = [];
+  let calls = [];
   window.WBDaemon.observe = (verb, args) => {
     calls.push([verb, args.key]);
-    return Promise.resolve(verb === "config.set" ? { status: "error", message: "too small" } : { status: "ok" });
+    return Promise.resolve(verb === "config.set" ? { status: "error", message: "too small" } : { status: "ok", config: {} });
   };
   shell.$store.projects.setOpen("o/r");
+  await state.readSettings();
+  calls = [];
   const said = [];
   shell.$store.modals.toast = (m) => said.push(m);
   await state.saveSetting("claude.console_context_limit", "5000");
   await state.saveSetting("claude.console_context_limit", "");
   assert.deepEqual(said, ["Could not change the setting: too small."]);
-  assert.deepEqual(calls, [
+  assert.deepEqual(calls.filter(([verb]) => verb !== "config.get"), [
     ["config.set", "claude.console_context_limit"],
     ["config.unset", "claude.console_context_limit"],
   ]);

@@ -43,7 +43,7 @@ export const POLL_MS = 5000;
 export function stateText(connection: CloudConnection) {
   switch (connection.state) {
     case "disconnected":
-      return "Your vaults are only on this machine.";
+      return "This daemon sends no copy of your vaults to Google Drive.";
     case "waiting":
       return `The code expires at ${clockTime(connection.expires_at)}.`;
     case "code-expired":
@@ -151,8 +151,9 @@ export function cloudStorage() {
     },
     spaceNote() {
       return (
-        "Ralphy sends the encrypted vault file and the folder name. " +
-        "It sends a vault one minute after it changes."
+        "Each vault is encrypted before it is sent. Google can see the folder name, " +
+        "the git address and the name of this daemon. " +
+        "Ralphy sends a vault one minute after it changes."
       );
     },
     isConnected() {

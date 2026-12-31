@@ -4,11 +4,11 @@
 use std::path::PathBuf;
 
 use anyhow::Result;
-use ralphy_core::{git, github, run_queue, Agent, GhTracker, QueueConfig, WallClock, Workspace};
+use ralphy_core::{git, github, run_queue, GhTracker, QueueConfig, WallClock, Workspace};
 use tracing::info;
 
 use crate::cli::{CliAgent, RunArgs};
-use crate::{config, events, runlock, split_agent, telegram, ui};
+use crate::{config, events, runlock, telegram, ui};
 
 mod derived;
 mod lifecycle;
@@ -25,18 +25,18 @@ use lifecycle::{
     finalize_run, finish_border, install_observability, start_delivery, Observability,
 };
 use prepare::{
-    branch_mode_word, defer_to_live_run, load_settings, resolve_branch_mode, resolve_claude,
-    run_title, snapshot_ctx, verify_fallback, verify_timeout, warn_on_lock, AdapterSettings,
+    branch_mode_word, defer_to_live_run, load_settings, run_title, snapshot_ctx, verify_fallback,
+    verify_timeout, warn_on_lock, AdapterSettings,
 };
 
 use derived::prune_old_run_folders;
-pub(crate) use prepare::{local_rfc3339_now, run_stamp};
+pub(crate) use prepare::{local_rfc3339_now, resolve_branch_mode, resolve_claude, run_stamp};
 use queue_built::emit_queue_built;
 use report::{empty_queue_scope, render_final_panel};
 pub(crate) use wiring::strip_secret_tokens_from_env;
 use wiring::{
     build_agent, build_run_queue, operating_branch, preflight_agents, resolve_plan_agent,
-    ResolvedEffort,
+    run_agent, RunEffort,
 };
 
 /// The agent, model and effort of the end-of-run consolidation: an agy run
@@ -229,7 +229,7 @@ fn run_locked(args: &RunArgs, boot: Boot<'_>) -> Result<()> {
     let base_branch = config::resolve_str(
         args.base_branch.clone(),
         settings.base_branch.clone(),
-        "origin/main",
+        config::DEFAULT_BASE_BRANCH,
     );
     let branch_mode = resolve_branch_mode(args, &settings);
     // Constant from the first event (ADR-0019 amendment #96).
@@ -237,10 +237,7 @@ fn run_locked(args: &RunArgs, boot: Boot<'_>) -> Result<()> {
 
     // Above `start_delivery`: a `?` below the worker start would skip `shutdown()` and let
     // the snapshot worker re-publish after `_snapshot_guard` removed the document.
-    let resolved_effort = ResolvedEffort {
-        plan: config::resolve_effort(args.plan_effort, adapters.claude.plan_effort.clone(), None)?,
-        exec: config::resolve_effort(args.exec_effort, adapters.claude.exec_effort.clone(), None)?,
-    };
+    let effort = RunEffort::from_run(args, &adapters.claude)?;
 
     // Events before this point (`queue built`) wait in the rings and drain on start.
     let snapshot_ctx = snapshot_ctx(boot.runid, obs, &operating_branch, ws);
@@ -292,7 +289,7 @@ fn run_locked(args: &RunArgs, boot: Boot<'_>) -> Result<()> {
         verify_fallback: verify_fallback(&settings),
         verify_timeout: verify_timeout(&settings),
         // ADR-0015: a `Done` with no verify gate is parked for a human, not closed.
-        require_verify_gate: settings.verify.require_verify_gate.unwrap_or(false),
+        require_verify_gate: config::resolve_switch(settings.verify.require_verify_gate),
         // Named once at the adapter layer; the core gets it as data (ADR-0002 amendment, #79).
         done_signal: ralphy_adapter_support::DONE_SENTINEL.to_owned(),
         environment: ralphy_core::EnvironmentProbe::Host,
@@ -305,7 +302,7 @@ fn run_locked(args: &RunArgs, boot: Boot<'_>) -> Result<()> {
         run_dir: boot.run_dir,
         settings: &settings,
         adapters,
-        resolved_effort,
+        effort,
         queue,
         cfg,
     };
@@ -321,7 +318,7 @@ struct Work<'a> {
     run_dir: PathBuf,
     settings: &'a ralphy_core::Settings,
     adapters: AdapterSettings,
-    resolved_effort: ResolvedEffort,
+    effort: RunEffort,
     queue: Vec<ralphy_core::Issue>,
     cfg: QueueConfig,
 }
@@ -347,57 +344,38 @@ fn work_the_queue(args: &RunArgs, work: &Work<'_>, workers: Workers) -> Result<(
         .map(|h| std::time::Instant::now() + std::time::Duration::from_secs_f64(h * 3600.0));
     let resolved_claude = resolve_claude(args, &adapters.claude, settings);
     let (plan_flag, exec_flag) = (&args.plan_model, &args.exec_model);
-    let resolved_copilot =
-        wiring::resolve_copilot(plan_flag.clone(), exec_flag.clone(), &adapters.copilot);
+    let resolved_copilot = wiring::resolve_copilot(
+        plan_flag.clone(),
+        exec_flag.clone(),
+        work.effort,
+        &adapters.copilot,
+    );
     let resolved_cursor =
         wiring::resolve_cursor(plan_flag.clone(), exec_flag.clone(), &adapters.cursor);
     let resolved_antigravity = wiring::resolve_antigravity(
         plan_flag.clone(),
         exec_flag.clone(),
-        work.resolved_effort,
+        work.effort,
         &adapters.antigravity,
     );
     // Stays an `Option`: absent means each execution path uses the default its progress
     // signal supports (docs/adr/0038); `Some(0)` opts out.
     let idle_minutes = args.idle_minutes.or(settings.idle_minutes);
-    let resolved_effort = work.resolved_effort;
-    let persisted_opencode_model = adapters.opencode.model.clone();
-    // Boxed as `&dyn Agent` (docs/adr/0004). When `--plan-agent` equals `--agent` the executor
-    // goes to the core unwrapped; otherwise a `SplitAgent` routes plan to the planner and
-    // execute to the executor (docs/adr/0009).
-    let executor = build_agent(
-        args.agent,
-        args,
-        work.run_dir.clone(),
-        run_deadline,
-        persisted_opencode_model.clone(),
-        &resolved_claude,
-        resolved_effort,
-        &resolved_copilot,
-        &resolved_cursor,
-        &resolved_antigravity,
-        idle_minutes,
-    );
-    let agent: Box<dyn Agent> = if work.plan_agent == args.agent {
-        executor
-    } else {
-        Box::new(split_agent::SplitAgent {
-            planner: build_agent(
-                work.plan_agent,
-                args,
-                work.run_dir.clone(),
-                run_deadline,
-                persisted_opencode_model,
-                &resolved_claude,
-                resolved_effort,
-                &resolved_copilot,
-                &resolved_cursor,
-                &resolved_antigravity,
-                idle_minutes,
-            ),
-            executor,
-        })
-    };
+    let agent = run_agent(work.plan_agent, args.agent, |which| {
+        build_agent(
+            which,
+            args,
+            work.run_dir.clone(),
+            run_deadline,
+            adapters.opencode.model.clone(),
+            &resolved_claude,
+            work.effort,
+            &resolved_copilot,
+            &resolved_cursor,
+            &resolved_antigravity,
+            idle_minutes,
+        )
+    });
 
     // The same deadline gates starting the next issue (between-issue clock).
     let clock = WallClock {
@@ -406,7 +384,7 @@ fn work_the_queue(args: &RunArgs, work: &Work<'_>, workers: Workers) -> Result<(
     // Drops non-collaborator comments unless the operator opted out (security audit
     // 2026-09-21, F8).
     let tracker = GhTracker::new(cfg.repo_root.clone())
-        .with_comment_trust(settings.queue.trust_all_comments.unwrap_or(false));
+        .with_comment_trust(config::resolve_switch(settings.queue.trust_all_comments));
 
     let result = run_queue(cfg, &work.queue, agent.as_ref(), &tracker, &clock);
 
