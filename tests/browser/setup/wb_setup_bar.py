@@ -5,9 +5,9 @@ A scratch daemon runs over its own `RALPHY_DAEMON_DIR`, on a port of 7258-7266
 that does not answer when the script starts, with its first-run setup pending.
 Two pages of a throwaway browser profile open the ADE with no setup cookie and
 no code. Each opens the setup page at step 1. The first page
-posts the dismiss that the account menu posts. Continue on the second page then
-ends in the ADE, and a reload of the first page shows no setup page, no bar and
-no Finish setup item. When the bar shows is tested in `wb-setup-bar.test.mjs`.
+posts the dismiss that the account menu posts. Both pages then show the ADE with
+no action there, and so does the first page after a reload: no setup page, no
+bar and no Finish setup item. When the bar shows is tested in `wb-setup-bar.test.mjs`.
 
 The setup code is a secret: the script never reads, prints or sends it. The
 daemon is stopped through its own handle, never by name.
@@ -54,7 +54,7 @@ def ade_only(page):
         return False
     page.locator(".avatar-btn").click()
     page.wait_for_selector(".account-menu", state="visible", timeout=WAIT_MS)
-    return not page.locator(ITEM).is_visible()
+    return not page.locator(ITEM).is_visible() and not page.locator(BAR).is_visible()
 
 
 def bar_check(pw, base, store, daemon):
@@ -67,9 +67,9 @@ def bar_check(pw, base, store, daemon):
         first.screenshot(path=os.path.join(SHOTS, "wb_setup_bar.png"))
         status = first.evaluate("async () => (await fetch('/api/setup/dismiss', { method: 'POST' })).status")
         check("a page dismisses the setup", status == 200, f"answered {status}")
-        second.locator(f"{PAGE} button[type=submit]").click()
-        check("Continue on the other page ends in the ADE", ade_only(second))
-        first.reload()
+        check("the dismiss closes the setup on every page", ade_only(first) and ade_only(second))
+        with first.expect_response(lambda r: r.url.endswith("/api/setup/status")):
+            first.reload()
         check("a reload shows the ADE with no setup", ade_only(first))
     finally:
         browser.close()

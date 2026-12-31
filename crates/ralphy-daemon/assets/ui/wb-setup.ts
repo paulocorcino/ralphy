@@ -9,7 +9,6 @@
    pending, and from `workbench:setup-open`. With no code, the daemon gives
    the setup cookie to a page its bind policy admits; on the setup gate it
    refuses, and the page asks for the setup code.
-
    After step 4 the daemon finishes the setup and the page opens the ADE.
 
    On the setup gate (ADR-0102 D6, D7) step 2 arms the login, and the page
@@ -104,21 +103,22 @@ export function wbSetup() {
     busy: false,
 
     init() {
-      window.addEventListener("workbench:setup-open", () => {
-        void this.openSetup();
-      });
-      window.addEventListener("workbench:auth-read", () => {
-        void this.askOnGate();
-      });
-      window.addEventListener("workbench:logged-in", () => {
-        void this.resumeAfterLogin();
-      });
+      window.addEventListener("workbench:setup-open", () => void this.openSetup());
+      window.addEventListener("workbench:auth-read", () => void this.askOnGate());
+      window.addEventListener("workbench:logged-in", () => void this.resumeAfterLogin());
+      window.addEventListener("workbench:setup-reread", () => void this.closeWhenDone());
       return this.start();
     },
 
     /** Open the setup when the setup gate holds: the daemon serves nothing else. */
     async askOnGate() {
       if (this.view === CLOSED && (await gateHolds())) await this.openSetup();
+    },
+
+    /** Close when another page ended the setup; not while this page ends it. */
+    async closeWhenDone() {
+      const waits = () => this.pageShown() && !this.busy && !this.ended;
+      if (waits() && (await readSetupStatus())?.pending === false && waits()) this.close();
     },
 
     /** After the login step 2 armed, record step 2; the post trades the code again. */
@@ -238,6 +238,7 @@ export function wbSetup() {
         const r = await apiFetch("GET /api/identity");
         if (!r.ok) return;
         const id = await r.json();
+        if (this.view === "step") return;
         this.name = id.name;
         this.avatar = Math.max(0, SETUP_AVATARS.indexOf(id.avatar));
       } catch {

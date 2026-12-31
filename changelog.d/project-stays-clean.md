@@ -1,4 +1,4 @@
 ---
 kind: fix
 ---
-Opening a project adds no `.ralphy` folder to its changes, and the first setup step keeps the name you type.
+Starting Ralphy adds no `.ralphy` folder to a project's changes, and the first setup step keeps the name you type.

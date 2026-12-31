@@ -162,6 +162,30 @@ test("a trade of the code and a close ask the setup status to be read again", as
   assert.deepEqual(events, ["workbench:setup-reread"]);
 });
 
+test("a setup page closes when another page ended the setup", async (t) => {
+  const { data } = page(t, {
+    hash: `#setup=${CODE}`,
+    answers: { "GET /api/setup/status": [[200, PENDING], [200, { ...PENDING, pending: false }]] },
+  });
+  await data.init();
+  await data.closeWhenDone();
+  assert.equal(data.pageShown(), true, "the setup is still pending");
+  data.busy = true;
+  await data.closeWhenDone();
+  assert.equal(data.pageShown(), true, "this page is ending the setup");
+  data.busy = false;
+  await data.closeWhenDone();
+  assert.equal(data.pageShown(), false);
+});
+
+test("a second read of the identity keeps the name typed in step 1", async (t) => {
+  const { data } = page(t, { hash: `#setup=${CODE}` });
+  await data.init();
+  data.name = "kiln";
+  await data.readIdentity();
+  assert.equal(data.name, "kiln");
+});
+
 test("a 401 from a setup route trades the code again", async (t) => {
   const { data, sent } = page(t, {
     hash: `#setup=${CODE}`,

@@ -3,8 +3,8 @@
 One Playwright pass over a REAL daemon on a SCRATCH `RALPHY_DAEMON_DIR`, on a
 port this script finds free. A test build has no Google client, so the
 `/api/cloud-storage` routes are answered by `page.route` with the shapes of
-the shared replies in `ui-tests/fixtures/api-cloud-storage*.json`. Nothing
-reaches Google.
+the shared replies in `ui-tests/fixtures/api-cloud-storage*.json`, except
+`/targets`, which the daemon answers. Nothing reaches Google.
 
 The section shows "Restore a cloud copy…"; the list shows the copy with its
 origin host and newest date; Choose shows its versions and the project as
