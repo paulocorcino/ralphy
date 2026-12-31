@@ -231,6 +231,8 @@ seven-rung extensions (`none`/`minimal`/`max`, ADR-0044 D6). The clamp
 logic and the `clamp_lives_only_in_the_copilot_adapter` guard are unchanged —
 only the composition-root wiring merges the resolved word ahead of the
 persisted keys.
+Since 2026-12-31 only the flags come first: `copilot.*_effort` wins over
+`claude.*_effort` (ADR-0044, amendment of that date).
 
 ## D6 — No complexity routing in v1
 

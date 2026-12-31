@@ -13,8 +13,7 @@ use ralphy_agent_opencode::OpenCodeAgent;
 use ralphy_core::Agent;
 
 use super::{
-    antigravity, effort_strings, ResolvedAntigravity, ResolvedClaude, ResolvedCopilot,
-    ResolvedCursor, ResolvedEffort,
+    antigravity, ResolvedAntigravity, ResolvedClaude, ResolvedCopilot, ResolvedCursor, RunEffort,
 };
 use crate::cli::{CliAgent, RunArgs};
 use crate::{config, non_empty, split_agent};
@@ -48,7 +47,7 @@ pub(crate) fn build_agent(
     run_deadline: Option<Instant>,
     persisted_opencode_model: Option<String>,
     claude: &ResolvedClaude,
-    effort: ResolvedEffort,
+    effort: RunEffort,
     copilot: &ResolvedCopilot,
     cursor: &ResolvedCursor,
     antigravity: &ResolvedAntigravity,
@@ -69,7 +68,7 @@ pub(crate) fn build_agent(
                 .with_idle_minutes(idle_minutes),
         ),
         CliAgent::Codex => Box::new(codex_agent(args, effort, run_dir, &budget)),
-        CliAgent::Copilot => Box::new(copilot_agent(copilot, effort, run_dir, &budget)),
+        CliAgent::Copilot => Box::new(copilot_agent(copilot, run_dir, &budget)),
         CliAgent::Cursor => Box::new(cursor_agent(cursor, run_dir, &budget)),
         CliAgent::Kimi => Box::new(kimi_agent(args, effort, run_dir, &budget)),
         CliAgent::OpenCode => Box::new(opencode_agent(
@@ -99,10 +98,10 @@ struct Budget {
 fn claude_agent(
     args: &RunArgs,
     claude: &ResolvedClaude,
-    effort: ResolvedEffort,
+    effort: RunEffort,
     run_dir: PathBuf,
 ) -> ClaudeAgent {
-    let (plan_effort, exec_effort) = effort_strings(effort);
+    let (plan_effort, exec_effort) = effort.without_own_key();
     ClaudeAgent::new(non_empty(claude.plan_model.clone()), plan_effort, run_dir)
         .with_exec_config(
             exec_model_flag(args),
@@ -116,13 +115,8 @@ fn claude_agent(
         .with_guard_proof_waiver(claude.run_without_guard_proof)
 }
 
-fn codex_agent(
-    args: &RunArgs,
-    effort: ResolvedEffort,
-    run_dir: PathBuf,
-    budget: &Budget,
-) -> CodexAgent {
-    let (plan_effort, exec_effort) = effort_strings(effort);
+fn codex_agent(args: &RunArgs, effort: RunEffort, run_dir: PathBuf, budget: &Budget) -> CodexAgent {
+    let (plan_effort, exec_effort) = effort.without_own_key();
     CodexAgent::new(exec_model_flag(args), run_dir)
         .with_plan_effort(plan_effort)
         .with_exec_effort(exec_effort)
@@ -131,17 +125,11 @@ fn codex_agent(
         .with_idle_minutes(budget.idle_minutes)
 }
 
-fn copilot_agent(
-    copilot: &ResolvedCopilot,
-    effort: ResolvedEffort,
-    run_dir: PathBuf,
-    budget: &Budget,
-) -> CopilotAgent {
-    let (plan_effort, exec_effort) = effort_strings(effort);
+fn copilot_agent(copilot: &ResolvedCopilot, run_dir: PathBuf, budget: &Budget) -> CopilotAgent {
     CopilotAgent::new(copilot.exec_model.clone(), run_dir)
         .with_plan_model(copilot.plan_model.clone())
-        .with_plan_effort(plan_effort.or_else(|| copilot.plan_effort.clone()))
-        .with_exec_effort(exec_effort.or_else(|| copilot.exec_effort.clone()))
+        .with_plan_effort(copilot.plan_effort.clone())
+        .with_exec_effort(copilot.exec_effort.clone())
         .with_allow_builtin_mcps(copilot.allow_builtin_mcps)
         .with_run_deadline(budget.run_deadline)
         .with_max_minutes_per_issue(budget.max_minutes_per_issue)
@@ -157,13 +145,8 @@ fn cursor_agent(cursor: &ResolvedCursor, run_dir: PathBuf, budget: &Budget) -> C
         .with_idle_minutes(budget.idle_minutes)
 }
 
-fn kimi_agent(
-    args: &RunArgs,
-    effort: ResolvedEffort,
-    run_dir: PathBuf,
-    budget: &Budget,
-) -> KimiAgent {
-    let (plan_effort, exec_effort) = effort_strings(effort);
+fn kimi_agent(args: &RunArgs, effort: RunEffort, run_dir: PathBuf, budget: &Budget) -> KimiAgent {
+    let (plan_effort, exec_effort) = effort.without_own_key();
     KimiAgent::new(exec_model_flag(args), run_dir)
         .with_plan_effort(plan_effort)
         .with_exec_effort(exec_effort)
@@ -175,11 +158,11 @@ fn kimi_agent(
 fn opencode_agent(
     args: &RunArgs,
     persisted_model: Option<String>,
-    effort: ResolvedEffort,
+    effort: RunEffort,
     run_dir: PathBuf,
     budget: &Budget,
 ) -> OpenCodeAgent {
-    let (plan_effort, exec_effort) = effort_strings(effort);
+    let (plan_effort, exec_effort) = effort.without_own_key();
     let model = config::resolve_opencode_model(args.exec_model.clone(), persisted_model);
     OpenCodeAgent::new(model, run_dir)
         .with_variant(non_empty(args.exec_variant.clone().unwrap_or_default()))

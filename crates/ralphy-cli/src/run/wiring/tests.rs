@@ -167,27 +167,32 @@ fn resolve_copilot_models_per_phase() {
         ),
     ];
     for (case, plan, exec, settings, want_plan, want_exec) in rows {
-        let resolved = resolve_copilot(plan.map(str::to_owned), exec.map(str::to_owned), settings);
+        let resolved = resolve_copilot(
+            plan.map(str::to_owned),
+            exec.map(str::to_owned),
+            no_effort(),
+            settings,
+        );
         assert_eq!(resolved.plan_model.as_deref(), want_plan, "{case}: plan");
         assert_eq!(resolved.exec_model.as_deref(), want_exec, "{case}: exec");
     }
 }
-/// `resolve_copilot` still populates effort from settings only; flags merge
-/// at `build_agent`. Model flags must not leak into the effort fields.
+/// Model flags must not leak into the effort fields.
 #[test]
-fn resolve_copilot_effort_comes_from_settings_only() {
+fn a_copilot_model_flag_is_not_an_effort() {
     let persisted = ralphy_agent_copilot::CopilotSettings {
         plan_effort: Some("high".into()),
         exec_effort: Some("low".into()),
         ..Default::default()
     };
-    let resolved = resolve_copilot(Some("p".into()), Some("e".into()), &persisted);
+    let resolved = resolve_copilot(Some("p".into()), Some("e".into()), no_effort(), &persisted);
     assert_eq!(resolved.plan_effort, Some("high".into()));
     assert_eq!(resolved.exec_effort, Some("low".into()));
 
     let bare = resolve_copilot(
         Some("p".into()),
         Some("e".into()),
+        no_effort(),
         &ralphy_agent_copilot::CopilotSettings::default(),
     );
     assert_eq!(bare.plan_effort, None, "a model flag is not an effort");
@@ -200,6 +205,7 @@ fn resolve_copilot_allow_builtin_mcps_comes_from_settings_only() {
     let bare = resolve_copilot(
         Some("p".into()),
         Some("e".into()),
+        no_effort(),
         &ralphy_agent_copilot::CopilotSettings::default(),
     );
     assert!(!bare.allow_builtin_mcps, "the hatch defaults off");
@@ -208,7 +214,7 @@ fn resolve_copilot_allow_builtin_mcps_comes_from_settings_only() {
         allow_builtin_mcp_servers_i_understand_the_risk: true,
         ..Default::default()
     };
-    assert!(resolve_copilot(None, None, &persisted).allow_builtin_mcps);
+    assert!(resolve_copilot(None, None, no_effort(), &persisted).allow_builtin_mcps);
 }
 /// ADR-0042 has NO persisted Cursor model keys: `--model` is mandatory on this
 /// vendor (D4), so there is no "unset" state to persist — the phase flags are
@@ -258,6 +264,10 @@ fn strip_secret_tokens_from_env_removes_both() {
     strip_secret_tokens_from_env();
     assert!(std::env::var(events::config::TOKEN_ENV).is_err());
     assert!(std::env::var(telegram::config::TOKEN_ENV).is_err());
+}
+
+fn no_effort() -> RunEffort {
+    RunEffort::from_run(&run_args(&[]), &Default::default()).expect("no effort is set")
 }
 
 pub(super) fn run_args(extra: &[&str]) -> RunArgs {

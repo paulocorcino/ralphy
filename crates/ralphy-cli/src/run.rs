@@ -36,7 +36,7 @@ use report::{empty_queue_scope, render_final_panel};
 pub(crate) use wiring::strip_secret_tokens_from_env;
 use wiring::{
     build_agent, build_run_queue, operating_branch, preflight_agents, resolve_plan_agent,
-    run_agent, ResolvedEffort,
+    run_agent, RunEffort,
 };
 
 /// The agent, model and effort of the end-of-run consolidation: an agy run
@@ -237,7 +237,7 @@ fn run_locked(args: &RunArgs, boot: Boot<'_>) -> Result<()> {
 
     // Above `start_delivery`: a `?` below the worker start would skip `shutdown()` and let
     // the snapshot worker re-publish after `_snapshot_guard` removed the document.
-    let resolved_effort = ResolvedEffort::from_run(args, &adapters.claude)?;
+    let effort = RunEffort::from_run(args, &adapters.claude)?;
 
     // Events before this point (`queue built`) wait in the rings and drain on start.
     let snapshot_ctx = snapshot_ctx(boot.runid, obs, &operating_branch, ws);
@@ -302,7 +302,7 @@ fn run_locked(args: &RunArgs, boot: Boot<'_>) -> Result<()> {
         run_dir: boot.run_dir,
         settings: &settings,
         adapters,
-        resolved_effort,
+        effort,
         queue,
         cfg,
     };
@@ -318,7 +318,7 @@ struct Work<'a> {
     run_dir: PathBuf,
     settings: &'a ralphy_core::Settings,
     adapters: AdapterSettings,
-    resolved_effort: ResolvedEffort,
+    effort: RunEffort,
     queue: Vec<ralphy_core::Issue>,
     cfg: QueueConfig,
 }
@@ -344,14 +344,18 @@ fn work_the_queue(args: &RunArgs, work: &Work<'_>, workers: Workers) -> Result<(
         .map(|h| std::time::Instant::now() + std::time::Duration::from_secs_f64(h * 3600.0));
     let resolved_claude = resolve_claude(args, &adapters.claude, settings);
     let (plan_flag, exec_flag) = (&args.plan_model, &args.exec_model);
-    let resolved_copilot =
-        wiring::resolve_copilot(plan_flag.clone(), exec_flag.clone(), &adapters.copilot);
+    let resolved_copilot = wiring::resolve_copilot(
+        plan_flag.clone(),
+        exec_flag.clone(),
+        work.effort,
+        &adapters.copilot,
+    );
     let resolved_cursor =
         wiring::resolve_cursor(plan_flag.clone(), exec_flag.clone(), &adapters.cursor);
     let resolved_antigravity = wiring::resolve_antigravity(
         plan_flag.clone(),
         exec_flag.clone(),
-        work.resolved_effort,
+        work.effort,
         &adapters.antigravity,
     );
     // Stays an `Option`: absent means each execution path uses the default its progress
@@ -365,7 +369,7 @@ fn work_the_queue(args: &RunArgs, work: &Work<'_>, workers: Workers) -> Result<(
             run_deadline,
             adapters.opencode.model.clone(),
             &resolved_claude,
-            work.resolved_effort,
+            work.effort,
             &resolved_copilot,
             &resolved_cursor,
             &resolved_antigravity,

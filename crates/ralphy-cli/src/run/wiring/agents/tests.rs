@@ -30,14 +30,14 @@ fn budget() -> Budget {
 #[test]
 fn every_adapter_gets_the_effort_of_each_phase() {
     let args = run_args(&["--plan-effort", "high", "--exec-effort", "low"]);
-    let effort = ResolvedEffort::from_run(&args, &ClaudeSettings::default()).unwrap();
-    let copilot = resolve_copilot(None, None, &CopilotSettings::default());
+    let effort = RunEffort::from_run(&args, &ClaudeSettings::default()).unwrap();
+    let copilot = resolve_copilot(None, None, effort, &CopilotSettings::default());
     let agy = resolve_antigravity(None, None, effort, &AntigravitySettings::default());
     let dir = || PathBuf::from("run");
     let built = [
         format!("{:?}", claude_agent(&args, &claude(), effort, dir())),
         format!("{:?}", codex_agent(&args, effort, dir(), &budget())),
-        format!("{:?}", copilot_agent(&copilot, effort, dir(), &budget())),
+        format!("{:?}", copilot_agent(&copilot, dir(), &budget())),
         format!("{:?}", kimi_agent(&args, effort, dir(), &budget())),
         format!(
             "{:?}",
@@ -51,6 +51,55 @@ fn every_adapter_gets_the_effort_of_each_phase() {
             r#"exec_effort: Some("low")"#,
         ] {
             assert!(shown.contains(field), "{field} missing: {shown}");
+        }
+    }
+}
+
+/// Copilot and Antigravity use their own effort before Claude's; the flag wins
+/// over both. The other phase agent of a split run still gets Claude's.
+#[test]
+fn an_own_effort_key_wins_over_the_claude_key() {
+    let shared = ClaudeSettings {
+        plan_effort: Some("medium".into()),
+        exec_effort: Some("low".into()),
+        ..Default::default()
+    };
+    let copilot = CopilotSettings {
+        exec_effort: Some("high".into()),
+        ..Default::default()
+    };
+    let agy = AntigravitySettings {
+        exec_effort: Some("high".into()),
+        ..Default::default()
+    };
+    let shown = |flags: &[&str]| {
+        let args = run_args(flags);
+        let effort = RunEffort::from_run(&args, &shared).unwrap();
+        let copilot = resolve_copilot(None, None, effort, &copilot);
+        let agy = resolve_antigravity(None, None, effort, &agy);
+        let dir = || PathBuf::from("run");
+        [
+            format!("{:?}", copilot_agent(&copilot, dir(), &budget())),
+            format!("{:?}", antigravity::agent(&agy, &claude(), dir(), None, 20)),
+            format!("{:?}", codex_agent(&args, effort, dir(), &budget())),
+        ]
+    };
+    // (flags, the execute effort of Copilot, Antigravity and Codex)
+    let rows: [(&[&str], [&str; 3]); 2] = [
+        (&[], ["high", "high", "low"]),
+        (&["--exec-effort", "xhigh"], ["xhigh"; 3]),
+    ];
+    for (flags, want) in rows {
+        for (agent, exec) in shown(flags).iter().zip(want) {
+            for field in [
+                r#"plan_effort: Some("medium")"#.to_owned(),
+                format!(r#"exec_effort: Some("{exec}")"#),
+            ] {
+                assert!(
+                    agent.contains(&field),
+                    "{flags:?}: {field} missing: {agent}"
+                );
+            }
         }
     }
 }
@@ -95,7 +144,7 @@ fn build_agent_builds_every_agent_the_cli_accepts() {
         let name = agent.cli_name();
         let args = run_args(&["--agent", name]);
         assert_eq!(args.agent, *agent, "{name}");
-        let none = ResolvedEffort::from_run(&args, &ClaudeSettings::default()).unwrap();
+        let none = RunEffort::from_run(&args, &ClaudeSettings::default()).unwrap();
         let built = build_agent(
             *agent,
             &args,
@@ -104,7 +153,7 @@ fn build_agent_builds_every_agent_the_cli_accepts() {
             None,
             &claude(),
             none,
-            &resolve_copilot(None, None, &CopilotSettings::default()),
+            &resolve_copilot(None, None, none, &CopilotSettings::default()),
             &resolve_cursor(None, None, &CursorSettings::default()),
             &resolve_antigravity(None, None, none, &AntigravitySettings::default()),
             Some(0),

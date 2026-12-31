@@ -7,7 +7,7 @@ use std::time::Instant;
 
 use ralphy_agent_antigravity::{AntigravityAgent, AntigravitySettings};
 
-use super::{effort_strings, ResolvedClaude, ResolvedEffort};
+use super::{ResolvedClaude, RunEffort};
 use crate::config;
 
 /// The Antigravity models and efforts of a run, resolved once so the executor
@@ -39,20 +39,23 @@ impl ResolvedAntigravity {
     }
 }
 
-/// Resolve each phase: its flag, then `antigravity.*` in the settings. The
-/// effort flags are the run's resolved `--plan-effort` and `--exec-effort`.
+/// Resolve each phase: a model from its flag, then `antigravity.*` in the
+/// settings; an effort in the order of [`config::resolve_effort`].
 pub(crate) fn resolve_antigravity(
     plan_flag: Option<String>,
     exec_flag: Option<String>,
-    effort: ResolvedEffort,
+    effort: RunEffort,
     persisted: &AntigravitySettings,
 ) -> ResolvedAntigravity {
-    let (plan_effort, exec_effort) = effort_strings(effort);
+    let (plan_effort, exec_effort) = effort.for_agent(
+        persisted.plan_effort.as_deref(),
+        persisted.exec_effort.as_deref(),
+    );
     ResolvedAntigravity {
         plan_model: config::resolve_optional_model(plan_flag, persisted.plan_model.clone()),
         exec_model: config::resolve_optional_model(exec_flag, persisted.exec_model.clone()),
-        plan_effort: plan_effort.or_else(|| persisted.plan_effort.clone()),
-        exec_effort: exec_effort.or_else(|| persisted.exec_effort.clone()),
+        plan_effort,
+        exec_effort,
         run_without_guard_proof: persisted.run_without_guard_proof_i_understand_the_risk,
     }
 }
@@ -90,31 +93,20 @@ pub(crate) fn boxed(
 
 #[cfg(test)]
 mod tests {
-    use ralphy_core::Effort;
-
+    use super::super::tests::run_args;
     use super::*;
 
-    fn none() -> ResolvedEffort {
-        ResolvedEffort {
-            plan: None,
-            exec: None,
-        }
+    fn effort(flags: &[&str]) -> RunEffort {
+        RunEffort::from_run(&run_args(flags), &Default::default()).unwrap()
     }
 
     /// `build_agent`'s arm is this builder; `--agent antigravity` reaching the
     /// arm is `build_agent_builds_every_agent_the_cli_accepts`.
     #[test]
     fn build_agent_builds_antigravity_with_both_phase_models() {
-        use clap::Parser;
-        let words = ["ralphy", "run", "--agent", "antigravity"];
-        let models = ["--plan-model", "plan-id", "--exec-model", "exec-id"];
-        let cli = crate::cli::Cli::try_parse_from(words.into_iter().chain(models))
-            .expect("the run arguments parse");
-        let crate::cli::Command::Run(args) = cli.command else {
-            panic!("not a run command");
-        };
+        let args = run_args(&["--plan-model", "plan-id", "--exec-model", "exec-id"]);
         let saved = AntigravitySettings::default();
-        let resolved = resolve_antigravity(args.plan_model, args.exec_model, none(), &saved);
+        let resolved = resolve_antigravity(args.plan_model, args.exec_model, effort(&[]), &saved);
         let claude = ResolvedClaude {
             plan_model: String::new(),
             default_exec_model: String::new(),
@@ -143,10 +135,7 @@ mod tests {
             run_without_guard_proof_i_understand_the_risk: true,
             console_agent_workflow_i_understand_the_risk: false,
         };
-        let flags = ResolvedEffort {
-            plan: Some(Effort::High),
-            exec: None,
-        };
+        let flags = effort(&["--plan-effort", "high"]);
         let r = resolve_antigravity(Some("flag-plan".into()), None, flags, &saved);
         assert_eq!(r.plan_model.as_deref(), Some("flag-plan"));
         assert_eq!(r.exec_model.as_deref(), Some("saved-exec"));
@@ -154,7 +143,7 @@ mod tests {
         assert_eq!(r.exec_effort.as_deref(), Some("low"));
         assert!(r.run_without_guard_proof);
 
-        let bare = resolve_antigravity(None, None, none(), &AntigravitySettings::default());
+        let bare = resolve_antigravity(None, None, effort(&[]), &AntigravitySettings::default());
         assert_eq!(bare.plan_model, None);
         assert_eq!(bare.exec_model, None);
         assert!(!bare.run_without_guard_proof, "the waiver defaults off");

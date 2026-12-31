@@ -80,7 +80,9 @@ pub(crate) struct RunArgs {
     #[arg(long)]
     pub(crate) plan_model: Option<String>,
 
-    /// Reasoning effort for the plan. The same values work for every agent.
+    /// Reasoning effort for the plan. When unset, Ralphy uses the
+    /// `plan_effort` of the agent in settings.json, then `claude.plan_effort`.
+    /// No effect on Cursor, Kimi and `OpenCode`.
     #[arg(long)]
     pub(crate) plan_effort: Option<Effort>,
 
@@ -97,7 +99,9 @@ pub(crate) struct RunArgs {
     #[arg(long)]
     pub(crate) exec_variant: Option<String>,
 
-    /// Reasoning effort for the work. The same values work for every agent.
+    /// Reasoning effort for the work. When unset, Ralphy uses the
+    /// `exec_effort` of the agent in settings.json, then `claude.exec_effort`.
+    /// No effect on Cursor, Kimi and `OpenCode`.
     #[arg(long)]
     pub(crate) exec_effort: Option<Effort>,
 

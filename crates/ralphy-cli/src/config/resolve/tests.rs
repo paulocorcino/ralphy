@@ -90,22 +90,46 @@ fn resolve_str_precedence() {
     }
 }
 
+/// Flag, then the agent's own key, then `claude.*_effort`, then nothing. An own
+/// value that is only Copilot's passes, and an empty one is unset.
 #[test]
-fn resolve_effort_applies_precedence_and_validates_raw_settings() {
-    assert_eq!(
-        resolve_effort(Some(Effort::High), Some("low".into()), Some(Effort::Medium)).unwrap(),
-        Some(Effort::High)
+fn resolve_effort_prefers_the_flag_then_the_own_key_then_the_shared_one() {
+    let (high, low) = (Some(Effort::High), Some(Effort::Low));
+    // (case, flag, own, shared, expected)
+    type Row<'a> = (
+        &'a str,
+        Option<Effort>,
+        Option<&'a str>,
+        Option<Effort>,
+        Option<&'a str>,
     );
-    assert_eq!(
-        resolve_effort(None, Some("low".into()), Some(Effort::Medium)).unwrap(),
-        Some(Effort::Low)
-    );
-    assert_eq!(
-        resolve_effort(None, None, Some(Effort::Medium)).unwrap(),
-        Some(Effort::Medium)
-    );
-    assert_eq!(resolve_effort(None, None, None).unwrap(), None);
-    assert!(resolve_effort(None, Some("extreme".into()), None).is_err());
+    let rows: [Row<'_>; 6] = [
+        ("the flag wins", high, Some("medium"), low, Some("high")),
+        ("own over shared", None, Some("high"), low, Some("high")),
+        (
+            "a Copilot level",
+            None,
+            Some("minimal"),
+            low,
+            Some("minimal"),
+        ),
+        ("an empty own value", None, Some(""), low, Some("low")),
+        ("shared only", None, None, low, Some("low")),
+        ("nothing set", None, None, None, None),
+    ];
+    for (case, flag, own, shared, want) in rows {
+        assert_eq!(resolve_effort(flag, own, shared).as_deref(), want, "{case}");
+    }
+}
+
+#[test]
+fn a_wrong_shared_effort_is_an_error_that_names_its_key() {
+    let read = |value| parse_shared_effort("claude.exec_effort", value);
+    assert_eq!(read(Some("low")).unwrap(), Some(Effort::Low));
+    assert_eq!(read(Some("")).unwrap(), None);
+    let error = read(Some("extreme")).unwrap_err().to_string();
+    assert!(error.contains("claude.exec_effort"), "{error}");
+    assert!(error.contains("extreme"), "{error}");
 }
 
 #[test]

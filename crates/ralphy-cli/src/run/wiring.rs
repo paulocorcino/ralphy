@@ -16,8 +16,7 @@ mod logging;
 
 pub(crate) use agents::{build_agent, run_agent};
 pub(crate) use antigravity::{resolve_antigravity, ResolvedAntigravity};
-use effort::effort_strings;
-pub(crate) use effort::ResolvedEffort;
+pub(crate) use effort::RunEffort;
 pub(crate) use logging::{init_tracing, ConsoleOpts};
 
 use crate::cli::{CliAgent, RunArgs};
@@ -44,10 +43,9 @@ pub(crate) struct ResolvedClaude {
 pub(crate) struct ResolvedCopilot {
     pub(crate) plan_model: Option<String>,
     pub(crate) exec_model: Option<String>,
-    /// The per-phase reasoning-effort REQUESTS (ADR-0041 D5a). Populated from
-    /// persisted `copilot.*_effort` (seven-rung extensions for ADR-0044 D6);
-    /// `build_agent` merges these under the resolved `--plan-effort`/
-    /// `--exec-effort` words. The adapter clamps whatever arrives per model.
+    /// The per-phase reasoning-effort REQUESTS, in the order of
+    /// [`config::resolve_effort`]. The adapter clamps whatever arrives per
+    /// model (ADR-0041 D5a).
     pub(crate) plan_effort: Option<String>,
     pub(crate) exec_effort: Option<String>,
     /// D7's escape hatch (ADR-0041), persisted-only — a per-run flag would make
@@ -55,20 +53,25 @@ pub(crate) struct ResolvedCopilot {
     pub(crate) allow_builtin_mcps: bool,
 }
 
-/// Resolve the two Copilot per-phase model overrides (ADR-0041 D4). Each phase
+/// Resolve the Copilot model and effort of each phase (ADR-0041 D4). Each model
 /// resolves independently through [`config::resolve_optional_model`]: the
 /// phase's own flag, then the persisted `copilot.plan_model`/`copilot.exec_model`,
 /// then `None` (omit `--model`, the account's own default).
 pub(crate) fn resolve_copilot(
     plan_flag: Option<String>,
     exec_flag: Option<String>,
+    effort: RunEffort,
     persisted: &ralphy_agent_copilot::CopilotSettings,
 ) -> ResolvedCopilot {
+    let (plan_effort, exec_effort) = effort.for_agent(
+        persisted.plan_effort.as_deref(),
+        persisted.exec_effort.as_deref(),
+    );
     ResolvedCopilot {
         plan_model: config::resolve_optional_model(plan_flag, persisted.plan_model.clone()),
         exec_model: config::resolve_optional_model(exec_flag, persisted.exec_model.clone()),
-        plan_effort: persisted.plan_effort.clone(),
-        exec_effort: persisted.exec_effort.clone(),
+        plan_effort,
+        exec_effort,
         allow_builtin_mcps: persisted.allow_builtin_mcp_servers_i_understand_the_risk,
     }
 }
