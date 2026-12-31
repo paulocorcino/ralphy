@@ -19,6 +19,8 @@ use serde_json::Map;
 
 use crate::Workspace;
 
+mod write;
+
 /// The per-repo verify-gate default (ADR-0011). `command` is the fallback verify
 /// command used when a plan's `## Verify` section is absent or empty — a single
 /// command line, tokenized into argv (no shell). `None` leaves the gate
@@ -195,13 +197,14 @@ impl Settings {
     }
 
     /// Write settings to `<repo>/.ralphy/settings.json`, creating the
-    /// `.ralphy/` directory if needed.
+    /// `.ralphy/` directory if needed. To change a stored key, call
+    /// [`Settings::update`], which loses no change of another writer.
     pub fn save(&self, ws: &Workspace) -> Result<()> {
         let dir = ws.ralphy_dir();
         fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
         let path = ws.settings_path();
         let text = serde_json::to_string_pretty(self).context("serializing settings")?;
-        fs::write(&path, text).with_context(|| format!("writing {}", path.display()))
+        write::write_whole(&path, text.as_bytes())
     }
 
     /// Deserialize one agent's settings section — a top-level key in the

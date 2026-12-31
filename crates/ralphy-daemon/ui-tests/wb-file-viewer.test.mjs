@@ -388,7 +388,7 @@ test("a find asked for while its pane was hidden runs when the pane is shown", a
 // that matches the policy — `https:` is opt-in, plain `http:` is never admitted.
 test("remoteImageNotice names what was refused, where from, and why", () => {
   const { remoteImageNotice } = bareViewer();
-  const https = "Turn on Remote images in Security settings, then reload the page.";
+  const https = "Turn on “Images” in Security settings, then reload the page.";
   // [case, source, alt, expected notice fields]
   const rows = [
     [

@@ -202,10 +202,10 @@ fn every_settable_key_the_panel_offers_is_a_key_the_cli_accepts() {
             checked += 1;
         }
     }
-    // The daemon-scope sections carry keys the CLI never sees (`daemon.*`,
-    // `telegram.*`), so they are not cross-checked above — but a LOCAL-ONLY
-    // key offered there (`events.token`, audit F12) must still be declared
-    // `readonly`, wherever it sits.
+    // Events stands in the daemon group, so its project keys are not
+    // cross-checked above (the CLI's contract test does that) — but a
+    // LOCAL-ONLY key offered there (`events.token`, audit F12) must still be
+    // declared `readonly`, wherever it sits.
     for key in dispatch::LOCAL_ONLY_KEYS {
         let Some(at) = schema.find(&format!("key: \"{key}\"")) else {
             continue;
@@ -224,13 +224,27 @@ fn every_settable_key_the_panel_offers_is_a_key_the_cli_accepts() {
     // The declaration is worth nothing if the markup ignores it: an
     // `it.readonly` the input never reads is a field that still takes an
     // edit and still comes back refused.
-    // One binding per control a readonly key can use: text, password, toggle.
+    // One binding per control of the schema: select, text, toggle, number. A
+    // secret has no control.
     assert_eq!(
         INDEX_HTML
-            .matches(r#":disabled="it.readonly === true""#)
+            .matches(r#":disabled="fieldDisabled(sec, it)""#)
             .count(),
-        3,
-        "index.html must disable the text, password and toggle control a readonly item declares"
+        4,
+        "index.html must disable each control that a readonly item can declare"
+    );
+    // A click on a label, and a screen reader, reach the control by its `for`.
+    let labels: Vec<&str> = include_str!("../../assets/ui/wb-settings-dialog.part.html")
+        .split(r#"<label class="set-label""#)
+        .skip(1)
+        .map(|rest| rest.split_once('>').expect("unterminated label").0)
+        .collect();
+    assert!(
+        !labels.is_empty()
+            && labels
+                .iter()
+                .all(|attributes| attributes.contains("for=\"")),
+        "each settings label must name its control with `for`: {labels:?}"
     );
     // Non-vacuous: a scan that stopped recognizing the schema's shape would
     // otherwise pass by checking nothing at all.

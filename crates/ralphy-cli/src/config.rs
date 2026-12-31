@@ -2,9 +2,9 @@
 //! `.ralphy/settings.json`, whose keys are [`SUPPORTED_KEYS`].
 //!
 //! A run knob resolves as: the per-run flag, then `settings.json`, then a
-//! hardcoded default ([`resolve`]). The two Copilot effort keys have no flag
-//! (#227), and the adapter clamps their level per model (#233). Cursor has no
-//! model key: `--model` is mandatory on that vendor, so it has no unset state.
+//! hardcoded default ([`resolve`]). An effort reads the agent's own key, then
+//! `claude.*_effort`, and Copilot clamps its level per model (#233). Cursor has
+//! no model key: `--model` is mandatory on that vendor, so it has no unset state.
 
 use std::path::PathBuf;
 
@@ -20,8 +20,9 @@ mod view;
 mod write;
 
 pub(crate) use resolve::{
-    parse_branch_mode, resolve_assignee, resolve_effort, resolve_opencode_model,
-    resolve_optional_model, resolve_remote_control, resolve_str, resolve_u64,
+    parse_branch_mode, parse_shared_effort, resolve_assignee, resolve_effort,
+    resolve_opencode_model, resolve_optional_model, resolve_remote_control, resolve_str,
+    resolve_switch, resolve_u64, DEFAULT_BASE_BRANCH,
 };
 #[cfg(test)]
 use view::config_json;
@@ -31,6 +32,7 @@ use write::cleartext_remote_host;
 pub(crate) use write::{set, unset};
 
 #[derive(Args)]
+#[command(after_long_help = supported_keys_help())]
 pub(crate) struct ConfigArgs {
     /// Any folder inside the repo.
     #[arg(long, default_value = ".")]
@@ -46,8 +48,7 @@ pub(crate) enum ConfigCommand {
     Set {
         /// The key to set, such as `base_branch`, `verify.command` (the command
         /// that checks an issue's work when the plan has no checks) or
-        /// `claude.plan_model`. A key that is not known fails with the list of
-        /// every key.
+        /// `claude.plan_model`. `ralphy config --help` lists every key.
         // verify.command: ADR-0011.
         key: String,
         /// The value to save.
@@ -131,9 +132,8 @@ const SUPPORTED_KEYS: &[&str] = &[
     "antigravity.console_agent_workflow_i_understand_the_risk",
 ];
 
-/// The trailing parenthetical the key list carries in `--help`-style docs and the
-/// unknown-key error. Kept beside the registry so `supported_keys_help()` is the
-/// one place the two are joined.
+/// What the keys mean, after their list in `ralphy config --help`. Kept beside the
+/// registry so `supported_keys_help()` is the one place the two are joined.
 ///
 /// The decisions behind the keys: events ADR-0019, verify gate ADR-0011 and
 /// ADR-0015, files.encoding ADR-0036, the Copilot MCP key ADR-0041 D7, the
@@ -153,8 +153,11 @@ files.encoding is the encoding the ADE uses for a file that is not UTF-8 \
 or UTF-16, for example windows-1252 (the default) or shift_jis. \
 files.upload_max_mb is the largest file the ADE may upload, in MB \
 (default 25, at most 1024). \
-The model, effort and time defaults apply only to Claude today; OpenCode's model \
-is opencode.model. \
+The claude model defaults apply only to Claude; OpenCode's model is \
+opencode.model. claude.plan_effort and claude.exec_effort set the effort of each \
+phase for Claude, and for an agent with no effort of its own. Cursor, Kimi and \
+OpenCode ignore the effort; Antigravity uses it only with a model id that has no \
+effort in its name. \
 copilot.plan_model, copilot.exec_model, copilot.plan_effort and \
 copilot.exec_effort set Copilot's model and effort for each phase. \
 copilot.allow_builtin_mcp_servers_i_understand_the_risk=true gives Copilot back \
@@ -189,12 +192,12 @@ Antigravity console of the ADE switch branches, push and write pull requests. \
 A run never allows it. It is set per repo in the ADE Settings or here.)";
 
 /// Human-readable list of every supported `config` key, derived from
-/// [`SUPPORTED_KEYS`] so it never drifts from the validated set. Reused in the
-/// unknown-key error and the help notes.
+/// [`SUPPORTED_KEYS`] so it never drifts from the validated set: the end of
+/// `ralphy config --help`.
 fn supported_keys_help() -> String {
     format!(
-        "supported keys: {} {SUPPORTED_KEYS_NOTE}",
-        SUPPORTED_KEYS.join(", ")
+        "Keys:\n  {}\n\n{SUPPORTED_KEYS_NOTE}",
+        SUPPORTED_KEYS.join("\n  ")
     )
 }
 
@@ -202,7 +205,7 @@ fn require_known_key(key: &str) -> Result<()> {
     if SUPPORTED_KEYS.contains(&key) {
         Ok(())
     } else {
-        bail!("unknown config key '{key}'; {}", supported_keys_help())
+        bail!("unknown config key '{key}' — run `ralphy config --help` to see every key")
     }
 }
 
@@ -221,6 +224,8 @@ pub(crate) fn claude_guard_proof_waiver(repo: &std::path::Path) -> bool {
     }
 }
 
+#[cfg(test)]
+mod contract_tests;
 #[cfg(test)]
 mod set_tests;
 #[cfg(test)]

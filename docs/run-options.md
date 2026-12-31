@@ -63,7 +63,7 @@ A run keeps the last 50 run folders under `.ralphy/runs/` and deletes the older 
 | Flag | What it does |
 | --- | --- |
 | `--plan-model <m>` / `--exec-model <m>` | Force the planning / execution model (defaults come from the agent or `settings.json`). |
-| `--plan-effort <e>` / `--exec-effort <e>` | Vendor-neutral reasoning effort. |
+| `--plan-effort <e>` / `--exec-effort <e>` | Reasoning effort of the planning / execution phase: `low`, `medium`, `high`, `xhigh` or `max`. No effect on Cursor, Kimi and OpenCode; Antigravity uses it only with a model id that has no effort in its name. See [the order](configuration.md#claude-run-defaults-claude). |
 | `--exec-variant <v>` | OpenCode effort passthrough (`opencode run --variant`). |
 | `--default-exec-model <m>` | Execution model used when the plan emits no complexity judgment. |
 

@@ -82,8 +82,24 @@ fn config_keys_round_trip_through_set_and_unset() {
 
     let (ws, dir) = tmp_ws("unknown-key");
     let err = set(&ws, "bad.key", "x").unwrap_err();
-    assert!(err.to_string().contains("unknown config key"), "{err}");
+    assert_eq!(
+        err.to_string(),
+        "unknown config key 'bad.key' — run `ralphy config --help` to see every key"
+    );
     remove_scratch(&dir);
+}
+
+/// The help that the refusal of an unknown key names lists every key.
+#[test]
+fn the_long_help_of_config_lists_every_key() {
+    use clap::CommandFactory as _;
+    let mut cli = crate::cli::Cli::command();
+    let config = cli.find_subcommand_mut("config").expect("a config command");
+    let help = config.render_long_help().to_string();
+    let lines: Vec<&str> = help.lines().map(str::trim).collect();
+    for key in SUPPORTED_KEYS {
+        assert!(lines.contains(key), "{key} has no line in the help");
+    }
 }
 
 #[test]
@@ -326,8 +342,15 @@ fn events_keys_write_global_store_not_settings_json() {
     std::env::set_var("RALPHY_EVENTS_DIR", &store_dir);
 
     // `set events.url` writes the global store and never `.ralphy/settings.json`.
+    // Each command takes the lock of the store, so two at one time lose no key.
+    let saw_lock = |command: &str| {
+        let lock = store_dir.join("events.toml.lock");
+        fs::remove_file(lock).expect(command);
+    };
     set(&ws, "events.url", "http://x/hook").unwrap();
+    saw_lock("set events.url");
     set(&ws, "events.token", "sekret").unwrap();
+    saw_lock("set events.token");
     assert!(
         !ws.settings_path().exists(),
         "events keys must not create settings.json"
@@ -346,6 +369,7 @@ fn events_keys_write_global_store_not_settings_json() {
 
     // `unset` clears the field in the store; settings.json still never appears.
     unset(&ws, "events.token").unwrap();
+    saw_lock("unset events.token");
     let store = crate::events::config::EventsStore::load().unwrap();
     assert!(store.entry(&slug).unwrap().token.is_none());
     assert!(!ws.settings_path().exists());

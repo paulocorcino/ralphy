@@ -1,7 +1,8 @@
     <div class="settings-dialog" x-data="wbSettingsDialog" @workbench:settings-open.window="openSettings()"
          @workbench:log-off.window="settingsOpen = false"
          @workbench:settings-section.window="settingsSection = $event.detail.section"
-         @workbench:panels-reread.window="settingsOpen && readSettings()">
+         @workbench:panels-reread.window="settingsOpen && readSettings()"
+         @workbench:project-changed.window="settingsOpen && readSettings()">
     <div class="modal-scrim" x-cloak x-bind="$store.modals.scrim('settingsOpen', () => closeSettings())">
       <div class="modal settings-modal" role="dialog" aria-modal="true" aria-label="Settings">
         <div class="modal-head">
@@ -23,7 +24,7 @@
                 <i class="bi" :class="sec.icon"></i><span x-text="sec.title"></span>
               </button>
             </template>
-            <div class="settings-navgroup"><i class="bi bi-hdd-network"></i> Daemon · this machine</div>
+            <div class="settings-navgroup"><i class="bi bi-hdd-network"></i> <span x-text="daemonGroupLabel()"></span></div>
             <template x-for="sec in SETTINGS.filter((s) => s.scope === 'daemon')" :key="sec.id">
               <button
                 class="settings-navitem"
@@ -50,56 +51,53 @@
             </template>
           </nav>
           <div class="settings-content">
-            <p class="side-error" x-show="settingsError" x-text="settingsError"></p>
+            <div class="sec-actions settings-unread" x-show="settingsError">
+              <p class="side-error" x-text="settingsError"></p>
+              <button class="btn" @click="readSettings()">Try again</button>
+            </div>
             <template x-for="sec in SETTINGS" :key="sec.id">
               <section x-show="settingsSection === sec.id">
                 <div class="settings-h2row">
                   <h2 class="settings-h2" x-text="sec.title"></h2>
-                  <span class="scope-chip" :class="sec.scope"
+                  <span class="scope-chip" :class="savedScope(sec)"
                         x-text="scopeLabel(sec)"></span>
                 </div>
                 <p class="settings-blurb" x-text="sec.blurb"></p>
-                <p class="settings-noproject" x-show="sec.scope === 'project' && !$store.projects.openSlug">
-                  <i class="bi bi-info-circle"></i> Open a project to edit its settings. They are saved in
-                  <code>&lt;repo&gt;/.ralphy/settings.json</code>.
+                <p class="settings-noproject" x-show="needsProject(sec)">
+                  <i class="bi bi-info-circle"></i> Open a project to edit its settings.
+                  <span x-show="sec.scope === 'project'">They are saved in
+                  <code>&lt;repo&gt;/.ralphy/settings.json</code>.</span>
                 </p>
                 <template x-for="it in sec.items" :key="it.key">
                   <div class="set-row" x-show="sec.scope !== 'project' || $store.projects.openSlug">
                     <div class="set-main">
-                      <label class="set-label" x-text="it.label"></label>
+                      <label class="set-label" :for="fieldId(it)" x-text="it.label"></label>
                       <template x-if="it.type === 'select'">
-                        <select class="set-input" @change="saveSetting(it.key, $event.target.value)">
-                          <template x-for="o in it.options" :key="o">
-                            <option :value="o" :selected="settings[it.key] === o" x-text="tristateLabel(o)"></option>
-                          </template>
-                        </select>
-                      </template>
-                      <template x-if="it.type === 'tristate'">
-                        <select class="set-input" @change="saveSetting(it.key, $event.target.value)">
-                          <template x-for="o in TRISTATE" :key="o">
-                            <option :value="o" :selected="settings[it.key] === o" x-text="tristateLabel(o)"></option>
+                        <select class="set-input" :id="fieldId(it)" :disabled="fieldDisabled(sec, it)"
+                                :title="fieldHint(sec, it)" @change="changeSetting(it, $event.target)">
+                          <template x-for="o in fieldChoices(it)" :key="o.value">
+                            <option :value="o.value" :selected="fieldChoice(it, $el)" x-text="o.label"></option>
                           </template>
                         </select>
                       </template>
                       <template x-if="it.type === 'text'">
-                        <input class="set-input" type="text" :placeholder="it.placeholder || ''"
-                               :disabled="it.readonly === true" :title="readonlyHint(it)"
-                               :value="settings[it.key]" @change="saveSetting(it.key, $event.target.value)" />
+                        <input class="set-input" type="text" :id="fieldId(it)" :placeholder="it.placeholder || ''"
+                               :disabled="fieldDisabled(sec, it)" :title="fieldHint(sec, it)"
+                               :value="fieldValue(it, $el)" @change="changeSetting(it, $event.target)" />
                       </template>
-                      <template x-if="settingsOpen && it.type === 'password'">
-                        <input class="set-input" type="password" :placeholder="it.placeholder || '••••••••'"
-                               :disabled="it.readonly === true" :title="readonlyHint(it)"
-                               :value="settings[it.key]" @change="saveSetting(it.key, $event.target.value)" />
+                      <template x-if="it.type === 'secret'">
+                        <output class="set-state" :id="fieldId(it)" :title="fieldHint(sec, it)" x-text="settings[it.key]"></output>
                       </template>
                       <template x-if="it.type === 'toggle'">
-                        <input class="set-check" type="checkbox"
-                               :disabled="it.readonly === true" :title="readonlyHint(it)"
-                               :checked="settings[it.key] === true"
-                               @change="saveSetting(it.key, $event.target.checked)" />
+                        <input class="set-check" type="checkbox" :id="fieldId(it)"
+                               :disabled="fieldDisabled(sec, it)" :title="fieldHint(sec, it)"
+                               :checked="fieldOn(it, $el)" @change="changeSetting(it, $event.target)" />
                       </template>
                       <template x-if="it.type === 'number'">
-                        <input class="set-input set-num" type="number" :min="it.min" :max="it.max"
-                               :value="settings[it.key]" @change="saveSetting(it.key, $event.target.value)" />
+                        <input class="set-input set-num" type="number" :id="fieldId(it)" :min="it.min" :max="it.max"
+                               :disabled="fieldDisabled(sec, it)" :title="fieldHint(sec, it)"
+                               :value="fieldValue(it, $el)" @change="changeSetting(it, $event.target)"
+                               @blur="refuseUnreadable(it, $el)" />
                       </template>
                     </div>
                     <p class="set-help" x-text="it.help"></p>

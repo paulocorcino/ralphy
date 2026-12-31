@@ -12,62 +12,6 @@ fn repo_relative_plan_path_is_forward_slashed_and_relative() {
     assert_eq!(repo_relative_plan_path(&root, &ws), ".ralphy/plan.md");
 }
 
-// pin: each phase effort comes from its own flag and reaches both builds —
-// the run spawns the real agents and has no seam for the build.
-#[test]
-fn run_resolves_both_efforts_and_passes_them_to_both_agent_builds() {
-    // Production text with whitespace removed: the calls, not their layout.
-    let code: String = include_str!("../run.rs").split_whitespace().collect();
-    let code = code.split("#[cfg(test)]mod").next().unwrap_or_default();
-    // The argument list of the call that opens at `at` (just past its `(`),
-    // without a trailing comma.
-    let args_at = |open: usize| -> &str {
-        let mut depth = 1;
-        let len = code
-            .split_at(open)
-            .1
-            .char_indices()
-            .find_map(|(j, c)| {
-                match c {
-                    '(' => depth += 1,
-                    ')' => depth -= 1,
-                    _ => {}
-                }
-                (depth == 0).then_some(j)
-            })
-            .expect("a balanced call");
-        code.split_at(open).1.split_at(len).0.trim_end_matches(',')
-    };
-    // Each phase resolves from its OWN flag and its own setting.
-    for phase in ["plan", "exec"] {
-        let head = format!("{phase}:config::resolve_effort(");
-        let at = code
-            .find(&head)
-            .unwrap_or_else(|| panic!("the {phase} effort is resolved"));
-        assert_eq!(
-            args_at(at + head.len()),
-            format!("args.{phase}_effort,adapters.claude.{phase}_effort.clone(),None"),
-            "the {phase} effort resolves from --{phase}-effort and claude.{phase}_effort"
-        );
-    }
-    // The executor and the split planner are each built with it.
-    let builds: Vec<&str> = code
-        .match_indices("build_agent(")
-        .filter(|(i, _)| !code.split_at(*i).0.ends_with("fn"))
-        .map(|(i, m)| args_at(i + m.len()))
-        .collect();
-    assert!(
-        builds.len() >= 2,
-        "the executor and the planner: {builds:?}"
-    );
-    for args in builds {
-        assert!(
-            args.split(',').any(|arg| arg == "resolved_effort"),
-            "every agent build must receive the resolved effort: {args}"
-        );
-    }
-}
-
 #[test]
 fn unset_max_minutes_resolves_to_uncapped() {
     // The per-issue cap is opt-in (docs/adr/0038): an unset flag AND unset

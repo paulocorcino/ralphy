@@ -8,9 +8,12 @@
 //! never mutate the process-global env (the `RALPHY_*_DIR` env-race trap).
 
 use std::ffi::OsString;
+use std::fs::File;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use anyhow::{Context, Result};
+use ralphy_proc_util::shared_file::{lock_beside_within, LOCK_LIMIT};
 use serde::{Deserialize, Serialize};
 use ulid::Ulid;
 
@@ -199,6 +202,22 @@ pub fn default_name(host: &str, user: Option<&str>, taken: &[String]) -> Option<
 /// The keys of `daemon.toml` that [`Identity`] owns; [`save_to`] keeps every other key.
 const IDENTITY_KEYS: [&str; 3] = ["id", "name", "avatar"];
 
+/// Holds the lock of the `daemon.toml` at `path` from the read to the write
+/// of a change, against the threads of the daemon and the commands that write
+/// the same file. It is not reentrant: the writers here and in `listen` take
+/// it once each.
+pub(crate) fn lock_table(path: &Path) -> Result<File> {
+    if let Some(parent) = path.parent() {
+        crate::owner_only::create_owner_only_dir(parent)?;
+    }
+    let limit = if cfg!(test) {
+        Duration::from_millis(200)
+    } else {
+        LOCK_LIMIT
+    };
+    lock_beside_within(path, limit)
+}
+
 /// The `daemon.toml` at `path` as a table, or `Ok(None)` when it does not exist.
 pub(crate) fn load_table(path: &Path) -> Result<Option<toml::Table>> {
     match std::fs::read_to_string(path) {
@@ -230,9 +249,12 @@ pub fn load_from(path: &Path) -> Result<Option<Identity>> {
 /// Write `id` to `path` owner-only, creating the parent directory. The keys of
 /// the file that `id` does not own, such as `port`, are kept.
 pub fn save_to(id: &Identity, path: &Path) -> Result<()> {
-    if let Some(parent) = path.parent() {
-        crate::owner_only::create_owner_only_dir(parent)?;
-    }
+    let _held = lock_table(path)?;
+    write_locked(id, path)
+}
+
+/// [`save_to`] for a caller that holds the lock of [`lock_table`].
+fn write_locked(id: &Identity, path: &Path) -> Result<()> {
     let mut text = toml::to_string_pretty(id).context("serializing daemon identity")?;
     let mut others = load_table(path)?.unwrap_or_default();
     others.retain(|key, _| !IDENTITY_KEYS.contains(&key));
@@ -247,12 +269,30 @@ pub fn save_to(id: &Identity, path: &Path) -> Result<()> {
 /// `name`/`avatar` are overwritten; the result is saved and returned. A rename
 /// or avatar change never re-mints the `id`.
 pub fn baptize(path: &Path, name: String, avatar: String) -> Result<Identity> {
-    let id = match load_from(path)? {
-        Some(existing) => existing.id,
-        None => Ulid::new(),
-    };
-    let identity = Identity { id, name, avatar };
-    save_to(&identity, path)?;
+    baptize_with(path, lock_table, |stored| Identity {
+        id: stored.map_or_else(Ulid::new, |stored| stored.id),
+        name,
+        avatar,
+    })
+}
+
+/// [`baptize`] for a daemon with no identity: a stored one is kept whole.
+pub(crate) fn baptize_new(path: &Path, name: String, avatar: String) -> Result<Identity> {
+    baptize_with(path, lock_table, |stored| {
+        let id = Ulid::new();
+        stored.unwrap_or(Identity { id, name, avatar })
+    })
+}
+
+/// Save the identity that `make` gives for the stored one, read once `lock` is held.
+fn baptize_with(
+    path: &Path,
+    lock: impl FnOnce(&Path) -> Result<File>,
+    make: impl FnOnce(Option<Identity>) -> Identity,
+) -> Result<Identity> {
+    let _held = lock(path)?;
+    let identity = make(load_from(path)?);
+    write_locked(&identity, path)?;
     Ok(identity)
 }
 
@@ -278,193 +318,4 @@ pub fn load_current() -> Result<Option<Identity>> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn mint_once_id_is_stable() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("daemon.toml");
-        let first = baptize(&path, "anvil".into(), "🐙".into()).unwrap();
-        let second = baptize(&path, "renamed".into(), "🐺".into()).unwrap();
-        assert_eq!(first.id, second.id, "id must survive a re-baptism");
-        assert_eq!(second.name, "renamed");
-        assert_eq!(second.avatar, "🐺");
-    }
-
-    #[test]
-    fn validate_name_table() {
-        let longest = "a".repeat(NAME_MAX);
-        let too_long = "a".repeat(NAME_MAX + 1);
-        let rows: [(&str, std::result::Result<&str, NameError>); 13] = [
-            ("run", Err(NameError::Reserved("run".into()))),
-            ("queue", Err(NameError::Reserved("queue".into()))),
-            ("forge", Err(NameError::Reserved("forge".into()))),
-            ("anvil", Ok("anvil")),
-            ("  Anvil ", Ok("anvil")),
-            ("", Err(NameError::Empty)),
-            ("has space", Err(NameError::InvalidChars)),
-            ("paulo-wsl", Ok("paulo-wsl")),
-            ("-anvil", Err(NameError::Hyphens)),
-            ("anvil-", Err(NameError::Hyphens)),
-            ("an--vil", Err(NameError::Hyphens)),
-            (&longest, Ok(&longest)),
-            (&too_long, Err(NameError::TooLong)),
-        ];
-        for (raw, want) in rows {
-            let want = want.map(str::to_owned);
-            assert_eq!(validate_name(raw), want, "{raw:?}");
-        }
-    }
-
-    #[test]
-    fn suggest_name_strips_domain() {
-        assert_eq!(suggest_name("MyBox.example.com"), "mybox");
-        assert_eq!(suggest_name("run"), "ralphy", "reserved stem falls back");
-        assert_eq!(suggest_name("...."), "ralphy", "empty stem falls back");
-        assert_eq!(
-            suggest_name("-My--Box-.lan"),
-            "my-box",
-            "hyphens are tidied"
-        );
-        let long = suggest_name(&"b".repeat(NAME_MAX + 9));
-        assert_eq!(long, "b".repeat(NAME_MAX), "a long host is cut");
-    }
-
-    type Row<'a> = (
-        &'a str,
-        &'a str,
-        Option<&'a str>,
-        &'a [String],
-        Option<&'a str>,
-    );
-
-    #[test]
-    fn default_name_table() {
-        let taken = vec!["vps-ralphy1".to_owned(), "VPS-ralphy1-2".to_owned()];
-        let host = "h".repeat(20);
-        let user = "u".repeat(20);
-        let cut = format!("{host}-{}", "u".repeat(NAME_MAX - 21));
-        let cut_2 = format!("{host}-{}-2", "u".repeat(NAME_MAX - 23));
-        let taken_cut = vec![cut.clone()];
-        let rows: [Row<'_>; 9] = [
-            (
-                "joined",
-                "vps.example.com",
-                Some("Ralphy1"),
-                &[],
-                Some("vps-ralphy1"),
-            ),
-            ("no user", "vps", None, &[], Some("vps")),
-            ("empty user", "vps", Some(""), &[], Some("vps")),
-            (
-                "taken",
-                "vps",
-                Some("ralphy1"),
-                &taken,
-                Some("vps-ralphy1-3"),
-            ),
-            ("reserved", "run", None, &[], Some("run-2")),
-            ("empty host", "", Some("ralphy1"), &[], None),
-            ("dots host", "...", Some("ralphy1"), &[], None),
-            ("long", &host, Some(&user), &[], Some(&cut)),
-            ("long taken", &host, Some(&user), &taken_cut, Some(&cut_2)),
-        ];
-        for (name, host, user, taken, want) in rows {
-            let want = want.map(str::to_owned);
-            assert_eq!(default_name(host, user, taken), want, "{name}");
-        }
-    }
-
-    #[test]
-    fn avatar_by_number_is_one_indexed() {
-        assert_eq!(avatar_by_number(1), Some(AVATARS[0]));
-        assert_eq!(avatar_by_number(0), None);
-        assert_eq!(avatar_by_number(AVATARS.len() + 1), None);
-        assert_eq!(
-            avatar_by_number(AVATARS.len()),
-            Some(AVATARS[AVATARS.len() - 1])
-        );
-    }
-
-    #[test]
-    fn identity_round_trips_to_disk() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("nested").join("daemon.toml");
-        let original = baptize(&path, "anvil".into(), "🐙".into()).unwrap();
-        let loaded = load_from(&path).unwrap().expect("just saved");
-        assert_eq!(original, loaded);
-    }
-
-    /// A `daemon.toml` as a baptized daemon has it on disk. The id is kept for
-    /// life and names the daemon in the fleet, so a ulid update that changes how
-    /// it parses or prints fails here instead of renaming a peer (#443). The
-    /// u128 comes from a Crockford base32 decode in Python, not from the crate.
-    #[test]
-    fn a_daemon_toml_written_by_an_earlier_build_still_loads() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("daemon.toml");
-        let stored = "id = \"01ARZ3NDEKTSV4RRFFQ69G5FAV\"\nname = \"anvil\"\navatar = \"🐙\"\n";
-        std::fs::write(&path, stored).unwrap();
-
-        let loaded = load_from(&path).unwrap().expect("a stored identity");
-        assert_eq!(
-            loaded.id.0,
-            1_777_027_686_520_646_174_104_517_696_511_196_507
-        );
-        assert_eq!(loaded.id.timestamp_ms(), 1_469_922_850_259);
-        assert_eq!(loaded.id.to_string(), "01ARZ3NDEKTSV4RRFFQ69G5FAV");
-
-        let again = baptize(&path, "anvil".into(), "🐙".into()).unwrap();
-        assert_eq!(again.id, loaded.id, "a re-baptism keeps the stored id");
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), stored);
-    }
-
-    #[test]
-    fn baptize_keeps_the_stored_port() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("daemon.toml");
-        std::fs::write(
-            &path,
-            "port = 7261
-",
-        )
-        .unwrap();
-        baptize(&path, "anvil".into(), "🐙".into()).unwrap();
-        let table = load_table(&path).unwrap().expect("a saved file");
-        assert_eq!(
-            table.get("port").and_then(toml::Value::as_integer),
-            Some(7261)
-        );
-    }
-
-    #[test]
-    fn a_daemon_toml_with_only_a_port_has_no_identity() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("daemon.toml");
-        std::fs::write(
-            &path,
-            "port = 7261
-",
-        )
-        .unwrap();
-        assert_eq!(load_from(&path).unwrap(), None);
-    }
-
-    #[test]
-    fn load_from_missing_is_none() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("absent.toml");
-        assert_eq!(load_from(&path).unwrap(), None);
-    }
-
-    #[test]
-    fn daemon_toml_path_under_global_store() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = daemon_toml_path_for(None, Some(dir.path().into())).unwrap();
-        assert_eq!(path, dir.path().join(".ralphy").join("daemon.toml"));
-        let over = daemon_toml_path_for(Some("d".into()), Some(dir.path().into())).unwrap();
-        assert_eq!(over, Path::new("d").join("daemon.toml"));
-        assert!(daemon_toml_path_for(None, None).is_err());
-    }
-}
+mod tests;
