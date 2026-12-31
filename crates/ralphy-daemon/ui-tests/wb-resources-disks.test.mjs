@@ -60,3 +60,17 @@ test("a disk with no volume listed shows its size, and one with no size an unkno
   assert.deepEqual([older.cell.value, older.cell.why], ["—", "No volume of this disk is known"], "never 0.0 GB");
   assert.equal(older.row, "25 % busy");
 });
+
+test("a disk of a Mac shows its path, no busy share, and what it reads and writes", () => {
+  const { frames } = readingsOf([volume("/System/Volumes/Data", 128, ["Disk 0"])]);
+  const at = (read, write) => ({
+    ...frames[0],
+    disks: [{ ...disk, busy: null, read, write, unknown: { busy: "not_supported" } }],
+  });
+  const readings = { frames: [at(30, 20), at(null, 5), at(100, 100)], history: null };
+  const row = deviceRows(readings).find((r) => r.key === "disk:Disk 0");
+  assert.deepEqual([row.label, row.detail, row.why], ["Disk /System/Volumes/Data", "384.0 of 512.0 GB", ""]);
+  assert.deepEqual(row.data[1], [25, null, 100]);
+  const busy = stats("disk:Disk 0", readings)[0];
+  assert.deepEqual([busy.value, busy.why], ["—", "Not given by this system"], "the detail keeps the reason");
+});

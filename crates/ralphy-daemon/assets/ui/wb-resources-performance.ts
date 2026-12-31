@@ -183,7 +183,7 @@ export function spaceOf(v: DetailVolume): { used: number; total: number } | null
   return v.free === null || v.total === null ? null : { used: v.total - v.free, total: v.total };
 }
 
-// " · 384.0 of 512.0 GB", with the name of each volume when the disk has more than
+// "384.0 of 512.0 GB", with the name of each volume when the disk has more than
 // one; the size of the disk when no volume of it is known.
 function spaceText(disk: DetailDisk, volumes: DetailVolume[]): string {
   const known = volumes.flatMap((v) => {
@@ -193,17 +193,29 @@ function spaceText(disk: DetailDisk, volumes: DetailVolume[]): string {
       ? []
       : [`${name}${gigabytes(space.used)} of ${gigabytes(space.total)} GB`];
   });
-  if (known.length > 0) return ` · ${known.join(", ")}`;
-  return disk.size == null ? "" : ` · ${gigabytes(disk.size)} GB`;
+  if (known.length > 0) return known.join(", ");
+  return disk.size == null ? "" : `${gigabytes(disk.size)} GB`;
 }
 
 // The busy share of each frame, a gap where not known.
 const busySeries = (frames: DetailFrame[], name: string) =>
   frames.map((f) => diskOf(f, name)?.busy ?? null);
 
-// The received rate of each frame as a share of the highest, for a 0 to 100 sparkline.
-function relativeSeries(frames: DetailFrame[], name: string): (number | null)[] {
-  const values = frames.map((f) => interfaceOf(f, name)?.received ?? null);
+// The received rate of each frame, a gap where not known.
+const receivedSeries = (frames: DetailFrame[], name: string) =>
+  frames.map((f) => interfaceOf(f, name)?.received ?? null);
+
+// The bytes read and written in each frame, a gap where not known.
+const readWriteSeries = (frames: DetailFrame[], name: string) =>
+  frames.map((f) => {
+    const disk = diskOf(f, name);
+    return disk == null || disk.read === null || disk.write === null
+      ? null
+      : disk.read + disk.write;
+  });
+
+// Each value as a share of the highest, for a 0 to 100 sparkline.
+function relative(values: (number | null)[]): (number | null)[] {
   const top = Math.max(1, ...values.map((v) => v ?? 0));
   return values.map((v) => (v === null ? null : (v / top) * 100));
 }
@@ -211,16 +223,21 @@ function relativeSeries(frames: DetailFrame[], name: string): (number | null)[] 
 const times = (frames: DetailFrame[]) => frames.map((f) => (f.at ?? 0) / 1000);
 
 function diskRow(frame: DetailFrame, disk: DetailDisk, frames: DetailFrame[]): DeviceRow {
-  const busy = disk.busy === null ? DASH : `${Math.round(disk.busy)} %`;
+  // macOS gives no busy time: the row then shows how much the disk reads and writes.
+  const hasBusy = disk.unknown.busy !== "not_supported";
+  const busy = hasBusy ? `${busyText(disk.busy)} busy` : "";
   const { title, model } = diskNames(frame, disk.name);
+  const recent = hasBusy
+    ? busySeries(frames, disk.name)
+    : relative(readWriteSeries(frames, disk.name));
   return {
     key: `disk:${disk.name}`,
     label: title,
     value: model,
-    detail: `${busy} busy${spaceText(disk, volumesOf(frame, disk))}`,
-    why: disk.busy === null ? reasonText(disk.unknown.busy) : "",
-    spark: GOLD,
-    data: [times(frames), busySeries(frames, disk.name)],
+    detail: [busy, spaceText(disk, volumesOf(frame, disk))].filter(Boolean).join(" · "),
+    why: hasBusy && disk.busy === null ? reasonText(disk.unknown.busy) : "",
+    spark: hasBusy ? GOLD : BLUE,
+    data: [times(frames), recent],
   };
 }
 
@@ -233,7 +250,7 @@ function interfaceRow(i: DetailInterface, frames: DetailFrame[]): DeviceRow {
     detail: addressText(i),
     why: unknown === undefined ? "" : reasonText(unknown),
     spark: BLUE,
-    data: [times(frames), relativeSeries(frames, i.name)],
+    data: [times(frames), relative(receivedSeries(frames, i.name))],
   };
 }
 

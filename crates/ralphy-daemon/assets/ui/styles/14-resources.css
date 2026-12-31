@@ -121,8 +121,13 @@
   height: 0.9rem;
   color: var(--text-muted);
 }
+/* A long name of a disk stops after two lines; the title of its row has the path. */
 .machine-summary-label {
+  display: -webkit-box;
+  overflow: hidden;
   overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 .machine-summary-bar {
   display: flex;
@@ -246,6 +251,7 @@
 }
 .resources-item-name {
   color: var(--text-strong);
+  overflow-wrap: anywhere;
 }
 .resources-item-value,
 .resources-item-detail {

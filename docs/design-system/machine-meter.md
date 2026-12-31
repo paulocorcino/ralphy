@@ -100,6 +100,12 @@ known is `—`, followed by why: `Memory — · Not allowed by the system`.
 - Network has no bar: the sum of every interface, as
   `↑ 4.0 KB/s · ↓ 8.0 KB/s` (sent, then received). A disk is `Disk C:`
   with its full % on the bar and `128.0 GB free` under it.
+- The summary gives a disk of a Mac a short name: `Disk`, or `Startup disk`
+  when the Mac has other disks, and `Disk Backup` for `/Volumes/Backup`. A name
+  stops after two lines. The path is the title of the row, and the Resources
+  tab shows it in full.
+- In the Resources tab, a disk with no busy time (macOS) shows no `busy`, and
+  its small chart shows what it reads and writes.
 - Up to three disks show, in the order of the daemon. With more, the three
   fullest show, and under them a button `.machine-summary-more` with no box,
   in `--console-text`: `+5 disks`. It shows every disk in the same place, and

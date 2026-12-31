@@ -51,7 +51,7 @@ export type SummaryRow = {
   reserved?: string;
   /** `is-warn` or `is-high` when the promised memory is near its limit. */
   reservedLevel?: BarLevel;
-  /** The title of the row: a GPU's name, why the value is not known, or "". */
+  /** The title of the row: a GPU's name, the path of a disk, why the value is not known, or "". */
   title: string;
   /** `is-text` for a row with no bar. */
   cls?: string;
@@ -201,20 +201,31 @@ function fullestVolumes(volumes: DetailVolume[]): DetailVolume[] {
   return volumes.filter((v) => kept.has(v));
 }
 
-function volumeRow(v: DetailVolume): SummaryRow {
-  const head = { key: `disk:${v.mount}`, icon: ICONS.disk, label: `Disk ${v.mount}` } as const;
+/** Where macOS mounts the user's part of the startup disk, and the folder of its other disks. */
+const MAC_DATA = "/System/Volumes/Data";
+const MAC_VOLUMES = "/Volumes/";
+
+// The short name of a disk. The Resources tab shows its path.
+function diskLabel(mount: string, isOnly: boolean): string {
+  if (mount === MAC_DATA) return isOnly ? "Disk" : "Startup disk";
+  return `Disk ${mount.startsWith(MAC_VOLUMES) ? mount.slice(MAC_VOLUMES.length) : mount}`;
+}
+
+function volumeRow(v: DetailVolume, isOnly: boolean): SummaryRow {
+  const label = diskLabel(v.mount, isOnly);
+  const head = { key: `disk:${v.mount}`, icon: ICONS.disk, label } as const;
   const percent = volumePercent(v);
   if (percent === null || v.free === null) {
     return unknownRow(head, reasonText(v.unknown.free ?? v.unknown.total));
   }
-  return knownRow(head, percent, `${gigabytesText(v.free)} free`);
+  return { ...knownRow(head, percent, `${gigabytesText(v.free)} free`), title: v.mount };
 }
 
 // The rows of the disks, or none before the first read.
 function diskRows(frame: DetailFrame, allDisks: boolean): SummaryRow[] {
   const volumes = frame.volumes ?? [];
   const shown = allDisks ? volumes : fullestVolumes(volumes);
-  if (shown.length > 0) return shown.map((v) => volumeRow(v));
+  if (shown.length > 0) return shown.map((v) => volumeRow(v, volumes.length === 1));
   const why = frame.unknown?.volumes;
   const head = { key: "disk", icon: ICONS.disk, label: "Disk" } as const;
   return why === undefined ? [] : [unknownRow(head, reasonText(why))];
