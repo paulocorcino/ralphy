@@ -437,8 +437,8 @@ second process that opens the store key beyond the daemon, the CLI and
 - On WSL, D4a moves a peer to item 3 when a Ralphy for Windows appears.
   From then on, a WSL daemon that starts while interop is off, `/mnt/c` is
   down, or Ralphy for Windows is gone cannot open its secrets until that is
-  fixed and the WSL daemon starts again: a process asks once, and keeps the
-  failure. The WSL daemon already depends on `/mnt/c` for its descriptor, and
+  fixed. The daemon asks again by itself (amendment of 2026-12-31 below); any
+  other process asks once, and keeps the failure. The WSL daemon already depends on `/mnt/c` for its descriptor, and
   a running daemon keeps its store key in memory, so only a start during
   such a failure is hit.
 - Some changes on Windows close a store of item 3 for good: a new installation
@@ -719,6 +719,61 @@ the confirmation there is no way back, as before.
 record and no result, finds each secret as it was, and asks the daemon again and
 again while the late sealing runs. The replacement of the peer key waits for the
 next time a tunnel comes up.
+
+## Amendment 2026-12-31: a WSL daemon asks Windows again (D4 item 3, D5)
+
+**Measured** on 2026-12-31 (WSL 3.0.5.0, kernel 6.18.58.1, Ubuntu 22.04,
+issue #1639). WSL starts a Windows program through an interop socket in
+`/run/WSL`. A session of a terminal has its own, named in `WSL_INTEROP`. A
+systemd service has no such variable, so its programs use the socket of
+init. That socket stopped to answer: each call failed after about 10 s with
+`accept4 failed 110`, while three sockets of older sessions worked each
+time. The daemon started twice with every secret closed, and kept the
+failure. With `WSL_INTEROP` set to a socket that worked, the next start
+opened them. Why the socket of init stopped is not known.
+
+**Another socket.** When the question to **open** a store key gets no answer,
+the same question goes through at most three other sockets, the one of the
+oldest process first. The store key passes through that socket, so one counts
+only when all of this is true: `/run/WSL` is a folder of root that no other
+account writes, the entry is a socket and not a link, root owns it, its name
+is `<pid>_interop`, and that process runs. All the attempts share the 30 s of
+one question. Making a key asks once: that start has another mechanism. The
+other Windows programs that Ralphy starts from WSL keep the socket they have.
+
+**Asked again.** When the store key did not open because Ralphy on Windows
+did not start or gave no answer, the daemon asks again after 30 s, then with
+longer waits, at most 10 minutes. When the key opens, it runs the first
+sealing again, computes the login policy, and announces its token, with no
+restart. A refusal of the Windows account, a damaged key and a missing key
+are answers: they are not asked again. A command of the CLI asks once.
+
+**A daemon that needs a login secret.** D5 ends the start of a daemon whose
+login policy needs a secret that does not open: read as absent, it would open
+the login. For a failure that can pass, that start now goes on with a
+**closed** policy: no cookie, no token and no login gives access, also not
+from 127.0.0.1, and every request gets `503` with one fixed page. A `401` would
+tell another daemon that its token was refused. The consoles come back, and
+the normal policy takes its place when the key opens. Before, `systemd`
+started the daemon again, and stopped after five fast failures. A start whose
+first failure is another one still ends. When the key opens and the policy
+cannot be computed for another reason, it stays closed, the log says why, and
+it is computed again after the same waits, so a repair needs no restart.
+
+**Limits.** While the policy is closed, the events that the agents of the
+consoles send to the daemon are refused too, so their state is not known
+until the key opens. After an update, a closed daemon does not count as a
+good start, so the update goes back when the key does not open in time.
+
+**Compliance.** `a_key_opens_through_another_socket_of_wsl`,
+`a_key_that_got_no_answer_is_asked_again`
+(`crates/ralphy-daemon/src/sealed/mechanism/windows_binary/tests.rs`),
+`only_a_live_socket_of_the_owner_is_another_way` (`interop.rs` next to it),
+`a_required_login_is_closed_until_windows_answers`,
+`a_refused_key_still_ends_the_start`
+(`crates/ralphy-daemon/src/serve/open_again/tests.rs`) and
+`a_closed_policy_serves_nothing` (`crates/ralphy-daemon/src/routes/guard.rs`).
+A real service in WSL is checked by hand.
 
 ## Compliance
 
