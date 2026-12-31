@@ -240,7 +240,10 @@ fn every_settable_key_the_panel_offers_is_a_key_the_cli_accepts() {
         .map(|rest| rest.split_once('>').expect("unterminated label").0)
         .collect();
     assert!(
-        !labels.is_empty() && labels.iter().all(|attributes| attributes.contains("for=\"")),
+        !labels.is_empty()
+            && labels
+                .iter()
+                .all(|attributes| attributes.contains("for=\"")),
         "each settings label must name its control with `for`: {labels:?}"
     );
     // Non-vacuous: a scan that stopped recognizing the schema's shape would
