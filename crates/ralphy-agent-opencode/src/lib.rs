@@ -267,6 +267,8 @@ impl std::fmt::Debug for OpenCodeAgent {
         f.debug_struct("OpenCodeAgent")
             .field("model", &self.model)
             .field("variant", &self.variant)
+            .field("plan_effort", &self.plan_effort)
+            .field("exec_effort", &self.exec_effort)
             .field("run_dir", &self.run_dir)
             .field("budget", &self.budget)
             .finish_non_exhaustive()

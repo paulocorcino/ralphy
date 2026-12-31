@@ -5,26 +5,22 @@
 //! lives in [`super::report`]); none of it owns lifecycle ordering — the orchestrator
 //! keeps the ordering-sensitive side effects in `run_cmd`.
 
-use std::path::PathBuf;
-
 use anyhow::Result;
-use ralphy_agent_claude::ClaudeAgent;
-use ralphy_agent_codex::CodexAgent;
-use ralphy_agent_copilot::CopilotAgent;
-use ralphy_agent_cursor::CursorAgent;
-use ralphy_agent_kimi::KimiAgent;
-use ralphy_agent_opencode::OpenCodeAgent;
-use ralphy_core::{github, Agent, BranchMode, Effort};
+use ralphy_core::{github, BranchMode};
 use tracing::warn;
 
+mod agents;
 mod antigravity;
+mod effort;
 mod logging;
 
+pub(crate) use agents::{build_agent, run_agent};
 pub(crate) use antigravity::{resolve_antigravity, ResolvedAntigravity};
+use effort::effort_strings;
+pub(crate) use effort::ResolvedEffort;
 pub(crate) use logging::{init_tracing, ConsoleOpts};
 
 use crate::cli::{CliAgent, RunArgs};
-use crate::non_empty;
 use crate::{config, events, telegram};
 
 /// The Claude-only run knobs resolved once (flag > settings.json >
@@ -39,24 +35,6 @@ pub(crate) struct ResolvedClaude {
     /// a per-run flag would make a session without the hook proof a
     /// one-keystroke decision.
     pub(crate) run_without_guard_proof: bool,
-}
-
-/// Vendor-neutral effort resolved independently for planning and execution.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct ResolvedEffort {
-    pub(crate) plan: Option<Effort>,
-    pub(crate) exec: Option<Effort>,
-}
-
-/// Translate resolved Effort into the string form adapters store on
-/// `with_plan_effort` / `with_exec_effort`. Vendor-neutral (ADR-0044 D5): every
-/// adapter receives the word so a documented discard site is real, not "never
-/// received".
-fn effort_strings(effort: ResolvedEffort) -> (Option<String>, Option<String>) {
-    (
-        effort.plan.map(|value| value.to_string()),
-        effort.exec.map(|value| value.to_string()),
-    )
 }
 
 /// The two Copilot per-phase model overrides resolved once (flag, then
@@ -122,24 +100,6 @@ pub(crate) fn resolve_cursor(
         exec_model: config::resolve_optional_model(exec_flag, None),
         allow_indexing: persisted.allow_codebase_indexing_i_understand_the_risk,
     }
-}
-
-/// The Cursor agent of a run, with the run's budgets.
-fn cursor_agent(
-    cursor: &ResolvedCursor,
-    claude: &ResolvedClaude,
-    run_dir: PathBuf,
-    run_deadline: Option<std::time::Instant>,
-    headless_idle: u64,
-) -> Box<dyn Agent> {
-    Box::new(
-        CursorAgent::new(cursor.exec_model.clone(), run_dir)
-            .with_plan_model(cursor.plan_model.clone())
-            .with_allow_indexing(cursor.allow_indexing)
-            .with_run_deadline(run_deadline)
-            .with_max_minutes_per_issue(claude.max_minutes_per_issue)
-            .with_idle_minutes(headless_idle),
-    )
 }
 
 /// Build the run's issue queue and the explicitly-named ("forced") issue set. Two
@@ -230,117 +190,6 @@ fn order_by_dependency(
                 "could not list open issues for dependency ordering; using in-queue edges only"
             );
             ralphy_core::blocked::sort_queue(queue)
-        }
-    }
-}
-
-/// Build a fully-configured adapter for one `CliAgent`, boxed as `&dyn Agent`.
-/// Centralizes the per-vendor construction the composition root needs once for
-/// the executor and (only in a split run) once for the planner — so `--plan-agent`
-/// can wire two adapters without duplicating the match. The `String`/`Option`
-/// config values are cloned per call so the same `RunArgs` can back both builds.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "it takes the resolved settings of each vendor adapter"
-)]
-pub(crate) fn build_agent(
-    which: CliAgent,
-    args: &RunArgs,
-    run_dir: PathBuf,
-    run_deadline: Option<std::time::Instant>,
-    persisted_opencode_model: Option<String>,
-    claude: &ResolvedClaude,
-    effort: ResolvedEffort,
-    copilot: &ResolvedCopilot,
-    cursor: &ResolvedCursor,
-    antigravity: &ResolvedAntigravity,
-    idle_minutes: Option<u64>,
-) -> Box<dyn Agent> {
-    // The headless adapters drive one child shape, so they resolve the idle
-    // window here; the Claude adapter picks per execution path (its interactive
-    // session has a coarser progress signal) and so keeps the `Option`.
-    let headless_idle = idle_minutes.unwrap_or(ralphy_core::DEFAULT_IDLE_MINUTES);
-    match which {
-        CliAgent::Claude => {
-            let (plan_effort, exec_effort) = effort_strings(effort);
-            Box::new(
-                ClaudeAgent::new(non_empty(claude.plan_model.clone()), plan_effort, run_dir)
-                    .with_exec_config(
-                        non_empty(args.exec_model.clone().unwrap_or_default()),
-                        exec_effort,
-                        claude.default_exec_model.clone(),
-                        claude.max_minutes_per_issue,
-                        claude.remote_control,
-                        args.headless_exec,
-                        args.max_exec_calls,
-                    )
-                    .with_run_deadline(run_deadline)
-                    .with_idle_minutes(idle_minutes)
-                    .with_guard_proof_waiver(claude.run_without_guard_proof),
-            )
-        }
-        CliAgent::Codex => {
-            let (plan_effort, exec_effort) = effort_strings(effort);
-            Box::new(
-                CodexAgent::new(
-                    non_empty(args.exec_model.clone().unwrap_or_default()),
-                    run_dir,
-                )
-                .with_plan_effort(plan_effort)
-                .with_exec_effort(exec_effort)
-                .with_run_deadline(run_deadline)
-                .with_max_minutes_per_issue(claude.max_minutes_per_issue)
-                .with_idle_minutes(headless_idle),
-            )
-        }
-        CliAgent::Copilot => {
-            let (plan_effort, exec_effort) = effort_strings(effort);
-            Box::new(
-                CopilotAgent::new(copilot.exec_model.clone(), run_dir)
-                    .with_plan_model(copilot.plan_model.clone())
-                    .with_plan_effort(plan_effort.or_else(|| copilot.plan_effort.clone()))
-                    .with_exec_effort(exec_effort.or_else(|| copilot.exec_effort.clone()))
-                    .with_allow_builtin_mcps(copilot.allow_builtin_mcps)
-                    .with_run_deadline(run_deadline)
-                    .with_max_minutes_per_issue(claude.max_minutes_per_issue)
-                    .with_idle_minutes(headless_idle),
-            )
-        }
-        CliAgent::Cursor => cursor_agent(cursor, claude, run_dir, run_deadline, headless_idle),
-        CliAgent::Kimi => {
-            let (plan_effort, exec_effort) = effort_strings(effort);
-            Box::new(
-                KimiAgent::new(
-                    non_empty(args.exec_model.clone().unwrap_or_default()),
-                    run_dir,
-                )
-                .with_plan_effort(plan_effort)
-                .with_exec_effort(exec_effort)
-                .with_run_deadline(run_deadline)
-                .with_max_minutes_per_issue(claude.max_minutes_per_issue)
-                .with_idle_minutes(headless_idle),
-            )
-        }
-        CliAgent::OpenCode => {
-            let (plan_effort, exec_effort) = effort_strings(effort);
-            Box::new(
-                OpenCodeAgent::new(
-                    config::resolve_opencode_model(
-                        args.exec_model.clone(),
-                        persisted_opencode_model,
-                    ),
-                    run_dir,
-                )
-                .with_variant(non_empty(args.exec_variant.clone().unwrap_or_default()))
-                .with_plan_effort(plan_effort)
-                .with_exec_effort(exec_effort)
-                .with_run_deadline(run_deadline)
-                .with_max_minutes_per_issue(claude.max_minutes_per_issue)
-                .with_idle_minutes(headless_idle),
-            )
-        }
-        CliAgent::Antigravity => {
-            antigravity::boxed(antigravity, claude, run_dir, run_deadline, headless_idle)
         }
     }
 }
