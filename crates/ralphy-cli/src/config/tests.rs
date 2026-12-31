@@ -254,6 +254,7 @@ fn config_json_masks_events_token() {
     let store_dir = dir.join("store");
     std::env::set_var("RALPHY_EVENTS_DIR", &store_dir);
 
+    set(&ws, "events.url", "https://sink.example/hook").unwrap();
     set(&ws, "events.token", "supersecrettoken").unwrap();
     let v = config_json(&ws).unwrap();
     let tok = v["events.token"].as_str().expect("masked token string");
@@ -263,6 +264,31 @@ fn config_json_masks_events_token() {
         crate::telegram::config::masked_token("supersecrettoken"),
         "the JSON carries the masked form"
     );
+
+    std::env::remove_var("RALPHY_EVENTS_DIR");
+    remove_scratch(&dir);
+}
+
+#[test]
+fn a_new_server_and_an_unset_url_remove_the_events_token() {
+    let _g = crate::events::config::ENV_LOCK.lock().unwrap();
+    let (ws, dir) = tmp_ws("events-token");
+    std::env::set_var("RALPHY_EVENTS_DIR", dir.join("store"));
+    let token = || config_json(&ws).unwrap()["events.token"].clone();
+
+    set(&ws, "events.token", "supersecrettoken").unwrap_err();
+    for change in ["https://b.example/hook", ""] {
+        set(&ws, "events.url", "https://a.example/hook").unwrap();
+        set(&ws, "events.token", "supersecrettoken").unwrap();
+        set(&ws, "events.url", "not an address").unwrap_err();
+        assert!(token().is_string(), "a refused address changes nothing");
+        if change.is_empty() {
+            unset(&ws, "events.url").unwrap();
+        } else {
+            set(&ws, "events.url", change).unwrap();
+        }
+        assert!(token().is_null(), "{change:?} removes the token");
+    }
 
     std::env::remove_var("RALPHY_EVENTS_DIR");
     remove_scratch(&dir);
@@ -301,6 +327,7 @@ fn every_registry_key_is_handled_by_all_subcommands() {
             "claude.console_subagent_model" => "sonnet",
             "runs.keep" => "50",
             "files.upload_max_mb" => "25",
+            "events.url" => "https://sink.example/hook",
             // Validated against effort vocabularies, so `x` is refused.
             "claude.plan_effort"
             | "claude.exec_effort"
@@ -376,32 +403,4 @@ fn events_keys_write_global_store_not_settings_json() {
 
     std::env::remove_var("RALPHY_EVENTS_DIR");
     remove_scratch(&dir);
-}
-
-/// The cleartext-sink warning (audit F14) fires for exactly one shape: an
-/// `http://` URL whose host is not loopback. `https://` and a loopback
-/// `http://` say nothing; a non-URL is left to the sink's own validation.
-#[test]
-fn cleartext_remote_host_names_only_a_plain_http_remote() {
-    assert_eq!(
-        cleartext_remote_host("http://sink.example/hook"),
-        Some("sink.example")
-    );
-    assert_eq!(
-        cleartext_remote_host("http://10.0.0.7:8080/hook"),
-        Some("10.0.0.7")
-    );
-    assert_eq!(
-        cleartext_remote_host("http://user:pw@sink.example/x"),
-        Some("sink.example")
-    );
-    assert_eq!(
-        cleartext_remote_host("http://[2001:db8::1]:9/x"),
-        Some("2001:db8::1")
-    );
-    assert_eq!(cleartext_remote_host("https://sink.example/hook"), None);
-    assert_eq!(cleartext_remote_host("http://localhost:7257/hook"), None);
-    assert_eq!(cleartext_remote_host("http://127.0.0.1/hook"), None);
-    assert_eq!(cleartext_remote_host("http://[::1]:9/hook"), None);
-    assert_eq!(cleartext_remote_host("not a url"), None);
 }

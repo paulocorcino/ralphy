@@ -1,17 +1,18 @@
 //! `ralphy config set` and `config unset`: write one key to
 //! `.ralphy/settings.json`, or to the global events store for `events.*`.
 
+mod events;
+
 use anyhow::{anyhow, bail, Context, Result};
 use ralphy_agent_antigravity::AntigravitySettings;
 use ralphy_agent_claude::ClaudeSettings;
 use ralphy_agent_copilot::CopilotSettings;
 use ralphy_agent_cursor::CursorSettings;
 use ralphy_agent_opencode::OpenCodeSettings;
-use ralphy_core::{git, gitignore, Effort, Settings, Workspace};
+use ralphy_core::{gitignore, Effort, Settings, Workspace};
 use ralphy_proc_util::claude_console::{CONTEXT_LIMIT, SUBAGENT_MODELS};
 
 use super::{parse_branch_mode, require_known_key};
-use crate::events::config::EventsStore;
 
 /// Load-mutate-store the Claude section of the settings. The section is opaque
 /// JSON to the core; a malformed section is a hard error here (unlike run-time
@@ -86,40 +87,11 @@ pub(crate) fn set(ws: &Workspace, key: &str, value: &str) -> Result<()> {
     // (`~/.ralphy/events.toml`), keyed by slug — never in `.ralphy/settings.json`
     // (ADR-0019). Route them there and return before the settings path.
     if key == "events.url" || key == "events.token" {
-        return set_events_key(ws, key, value);
+        return events::set(ws, key, value);
     }
     Settings::update(ws, |s| set_core_key(s, key, value))?;
     gitignore::ensure_ralphy_ignored(ws.repo_root())?;
     outln!("{key} = {value}");
-    Ok(())
-}
-
-/// Save `events.url` or `events.token` in the global store for this repo.
-fn set_events_key(ws: &Workspace, key: &str, value: &str) -> Result<()> {
-    let slug = git::project_slug(ws.repo_root());
-    match key {
-        "events.url" => {
-            if let Some(host) = cleartext_remote_host(value) {
-                // Warn, never refuse: the daemon is TLS-aware, not
-                // TLS-enforcing (ADR-0032 amendment, audit F6/F14) — an
-                // `http://` sink on a LAN is the operator's call, and this
-                // line is what makes it an informed one.
-                outln!(
-                    "warning: events.url is plain http — the events bearer will travel \
-                     in cleartext to {host}"
-                );
-            }
-            EventsStore::update(|store| store.set_url(&slug, value))?;
-        }
-        "events.token" => EventsStore::update(|store| store.set_token(&slug, value))?,
-        _ => unreachable!(),
-    }
-    // Never echo the secret token back to stdout — mask it like `config get`.
-    if key == "events.token" {
-        outln!("{key} = {}", crate::telegram::config::masked_token(value));
-    } else {
-        outln!("{key} = {value}");
-    }
     Ok(())
 }
 
@@ -391,12 +363,7 @@ pub(crate) fn unset(ws: &Workspace, key: &str) -> Result<()> {
     require_known_key(key)?;
     // The events sink knobs are cleared in the global store, not settings.json.
     if key == "events.url" || key == "events.token" {
-        let slug = git::project_slug(ws.repo_root());
-        // The field name is the key's suffix (`url` / `token`).
-        let field = key.split_at("events.".len()).1;
-        EventsStore::update(|store| store.clear(&slug, field))?;
-        outln!("{key}: unset");
-        return Ok(());
+        return events::unset(ws, key);
     }
     Settings::update(ws, |s| unset_key(s, key))?;
     outln!("{key}: unset");
@@ -464,25 +431,4 @@ fn unset_key(s: &mut Settings, key: &str) -> Result<()> {
         _ => unreachable!(),
     }
     Ok(())
-}
-
-/// The host of an `http://` URL that is not loopback — the one shape of
-/// `events.url` under which the bearer travels in cleartext. `None` for
-/// `https://`, for a loopback host (`localhost`, `127.*`, `[::1]`), or for
-/// anything that is not a URL (the sink's own validation owns that). Pure
-/// string work: no `url` crate for one scheme check.
-pub(super) fn cleartext_remote_host(url: &str) -> Option<&str> {
-    let rest = url.trim().strip_prefix("http://")?;
-    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
-    let host = authority.rsplit('@').next().unwrap_or(authority);
-    let host = if let Some(v6) = host.strip_prefix('[') {
-        v6.split(']').next().unwrap_or(v6)
-    } else {
-        host.split(':').next().unwrap_or(host)
-    };
-    let loopback = host.eq_ignore_ascii_case("localhost")
-        || host.starts_with("127.")
-        || host == "::1"
-        || host.is_empty();
-    (!loopback).then_some(host)
 }

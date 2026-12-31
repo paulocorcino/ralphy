@@ -254,6 +254,13 @@ machine to run it.
   (project, branch, issue titles, plans, the email of git) goes to the new
   server. ADR-0072 D1 accepts this.
 - A peer with an older version. It keeps the old behavior until it is updated.
+  The page says so when the token is still there after the change.
+- An older version on the same computer, and a hand edit of `events.toml`. The
+  store does not record the server of a token, so they can leave an old token
+  with a new URL.
+- An operator who saves the token again after another person changed the URL.
+  `config set events.token` names the server that will get it, so the operator
+  can see the change.
 - A person who opens a console from the ADE. They act as the operator and can
   read what the operator can read (ADR-0072 D1).
 - `RALPHY_EVENTS_TOKEN`, when it is set in the environment of the daemon: it
@@ -290,10 +297,10 @@ machine to run it.
 
 ## Compliance
 
-This section covers §10. None of these checks exists yet: they come with the
-code.
+This section covers §10.
 
-- E1, E2, E3, E4: tests of `config set` and `config unset` in `ralphy-cli`.
+- E1, E2, E3, E4: tests of the store and of `config set` and `config unset` in
+  `ralphy-cli`.
 - E5: a test in which the save of the store fails.
 - E6: a test with a local server that answers with a redirect.
 - E7: a test of a peer that gets a new URL from the main daemon.

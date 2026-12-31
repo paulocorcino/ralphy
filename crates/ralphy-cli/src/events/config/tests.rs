@@ -7,7 +7,8 @@ fn the_saved_store_is_owner_only() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("ralphy").join("events.toml");
     let mut store = EventsStore::default();
-    store.set_token("o/r", "secret");
+    store.set_url("o/r", "http://a/hook").unwrap();
+    store.set_token("o/r", "secret").unwrap();
     store.save_to(&path).unwrap();
     assert!(ralphy_daemon::owner_only::is_owner_only(&path).unwrap());
     let tokens = Secret::EventsTokens.path_in(path.parent().unwrap());
@@ -43,8 +44,8 @@ fn round_trips_slug_entry_and_env_override_wins() {
 
     // Set url + token for a slug, save, reload, and read the entry back.
     let mut store = EventsStore::load().unwrap();
-    store.set_url("o/r", "http://example/hook");
-    store.set_token("o/r", "sekret");
+    store.set_url("o/r", "http://example/hook").unwrap();
+    store.set_token("o/r", "sekret").unwrap();
     store.save().unwrap();
 
     let back = EventsStore::load().unwrap();
@@ -160,7 +161,7 @@ fn a_parse_error_quotes_no_token() {
 fn rekey_moves_entry_and_keeps_an_existing_target() {
     // Pure: no env, no disk.
     let mut store = EventsStore::default();
-    store.set_url("path-abc", "http://example/hook");
+    store.set_url("path-abc", "http://example/hook").unwrap();
     assert!(store.rekey("path-abc", "o/r"));
     assert!(store.entry("path-abc").is_none());
     assert_eq!(
@@ -174,12 +175,135 @@ fn rekey_moves_entry_and_keeps_an_existing_target() {
     assert!(!store.rekey("o/r", "o/r"), "same key moves nothing");
 
     let mut both = EventsStore::default();
-    both.set_url("path-abc", "http://old");
-    both.set_url("o/r", "http://kept");
+    both.set_url("path-abc", "http://old").unwrap();
+    both.set_token("path-abc", "of-old").unwrap();
+    both.set_url("o/r", "http://kept").unwrap();
     assert!(both.rekey("path-abc", "o/r"));
     assert_eq!(both.repos.len(), 1);
+    let kept = both.entry("o/r").unwrap();
+    assert_eq!(kept.url.as_deref(), Some("http://kept"));
     assert_eq!(
-        both.entry("o/r").unwrap().url.as_deref(),
-        Some("http://kept")
+        kept.token, None,
+        "the token of the other URL is not joined to it"
     );
+}
+
+/// Saves `url` for `o/r` over a store with a token for `http://a`, as two runs
+/// of the CLI would, and gives the sink of the next run.
+fn sink_after(url: &str) -> Sink {
+    EventsStore::update(|store| {
+        store.clear("o/r", "url");
+        store.set_url("o/r", "http://a/hook")?;
+        store.set_token("o/r", "sekret")?;
+        Ok(())
+    })
+    .unwrap();
+    EventsStore::update(|store| store.set_url("o/r", url)).unwrap();
+    sink_of("o/r").unwrap().unwrap()
+}
+
+#[test]
+fn a_saved_token_never_goes_to_another_server() {
+    in_store(|_| {
+        let same = sink_after("http://A:80/other?x=1");
+        assert_eq!(
+            same.token.as_deref(),
+            Some("sekret"),
+            "only the path changed"
+        );
+        for url in ["http://b/hook", "https://a/hook", "http://a:81/hook"] {
+            let sink = sink_after(url);
+            assert_eq!((sink.url.as_str(), sink.token), (url, None));
+        }
+    });
+}
+
+#[test]
+fn an_unset_url_takes_the_token_with_it() {
+    in_store(|_| {
+        sink_after("http://a/hook");
+        EventsStore::update(|store| {
+            store.clear("o/r", "url");
+            Ok(())
+        })
+        .unwrap();
+        assert!(EventsStore::load().unwrap().repos.is_empty());
+    });
+}
+
+#[test]
+fn a_token_needs_a_url_first() {
+    in_store(|dir| {
+        let saved = EventsStore::update(|store| store.set_token("o/r", "sekret"));
+        let error = saved.unwrap_err().to_string();
+        assert!(error.contains("ralphy config set events.url"), "{error}");
+        assert!(!dir.join("events.toml").exists(), "nothing is saved");
+
+        // An older version saved this one with no URL.
+        std::fs::write(dir.join("events.toml"), OLD).unwrap();
+        EventsStore::update(|store| store.set_token("o/s", "new")).unwrap_err();
+        let removed = EventsStore::update(|store| store.set_url("o/s", "http://b/hook"));
+        assert!(removed.unwrap(), "the token of no server is removed");
+        assert_eq!(sink_of("o/s").unwrap().unwrap().token, None);
+    });
+}
+
+#[test]
+fn a_url_that_is_refused_changes_nothing() {
+    in_store(|_| {
+        let before = sink_after("http://a/hook");
+        EventsStore::update(|store| store.set_url("o/r", "evil")).unwrap_err();
+        assert_eq!(sink_of("o/r").unwrap(), Some(before));
+    });
+}
+
+/// The token goes before the URL is written, so a save that stops between the
+/// two files never leaves the old token with the new URL.
+#[test]
+fn a_save_that_stops_half_way_keeps_the_token_from_the_new_server() {
+    in_store(|dir| {
+        sink_after("http://a/hook");
+        let file = dir.join("events.toml");
+        let mut store = EventsStore::load().unwrap();
+        store.set_url("o/r", "http://b/hook").unwrap();
+        // A folder in the place of the settings: the write of the URL fails.
+        let kept = std::fs::read_to_string(&file).unwrap();
+        std::fs::remove_file(&file).unwrap();
+        std::fs::create_dir(&file).unwrap();
+        store.save().unwrap_err();
+        std::fs::remove_dir(&file).unwrap();
+        std::fs::write(&file, kept).unwrap();
+        let sink = sink_of("o/r").unwrap().unwrap();
+        assert_eq!((sink.url.as_str(), sink.token), ("http://a/hook", None));
+    });
+}
+
+#[test]
+fn the_token_of_the_environment_follows_a_changed_url() {
+    in_store(|_| {
+        std::env::set_var(TOKEN_ENV, "from-env");
+        let sink = sink_after("http://b/hook");
+        assert_eq!(sink.token.as_deref(), Some("from-env"));
+    });
+}
+
+#[test]
+fn a_save_between_the_two_reads_never_pairs_a_token_with_another_url() {
+    in_store(|_| {
+        sink_after("http://a/hook");
+        let mut saves = 0;
+        let sink = sink_with("o/r", |store, path, settings| {
+            if saves == 0 {
+                EventsStore::update(|store| {
+                    store.set_url("o/r", "http://b/hook")?;
+                    store.set_token("o/r", "of-b")
+                })?;
+            }
+            saves += 1;
+            store.join_tokens(path, settings)
+        });
+        let sink = sink.unwrap().unwrap();
+        assert_eq!(sink.url, "http://b/hook");
+        assert_eq!(sink.token.as_deref(), Some("of-b"));
+    });
 }

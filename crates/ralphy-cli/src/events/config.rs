@@ -12,12 +12,15 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use anyhow::{anyhow, Context, Result};
+use anyhow::{anyhow, bail, Context, Result};
 use ralphy_daemon::sealed::{Secret, Taken, TokenInSettings};
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
+mod server;
 mod update;
+
+pub(crate) use server::Server;
 
 /// Environment variable that overrides the stored per-repo token for a run.
 pub(crate) const TOKEN_ENV: &str = "RALPHY_EVENTS_TOKEN";
@@ -99,6 +102,14 @@ impl std::fmt::Debug for Sink {
 /// The sink of the repo `slug`; `None` when it has no URL. The token of the
 /// environment wins, and the stored ones then stay closed.
 pub(crate) fn sink_of(slug: &str) -> Result<Option<Sink>> {
+    sink_with(slug, EventsStore::join_tokens)
+}
+
+/// [`sink_of`], with `join` to open the tokens.
+fn sink_with(
+    slug: &str,
+    mut join: impl FnMut(&mut EventsStore, &Path, &str) -> Result<()>,
+) -> Result<Option<Sink>> {
     let (path, settings) = EventsStore::read_settings()?;
     let mut store = EventsStore::parse_file(&path, &settings)?;
     let Some(url) = store.entry(slug).and_then(|entry| entry.url.clone()) else {
@@ -106,7 +117,11 @@ pub(crate) fn sink_of(slug: &str) -> Result<Option<Sink>> {
     };
     let given = effective_token(None);
     if given.is_none() {
-        store.join_tokens(&path, &settings)?;
+        join(&mut store, &path, &settings)?;
+        // A save between the two reads: the token can be of another URL.
+        if EventsStore::read_settings()?.1 != settings {
+            return sink_with(slug, join);
+        }
     }
     let stored = store.entry(slug).and_then(|entry| entry.token.clone());
     let token = given.or(stored);
@@ -205,7 +220,7 @@ impl EventsStore {
         let read = |json: &str| serde_json::from_str::<Tokens>(json).ok();
         let tokens = tokens_in_settings().open(folder, settings, read)?;
         for (slug, token) in tokens.unwrap_or_default() {
-            self.set_token(&slug, &token);
+            self.repos.entry(slug).or_default().token = Some(token);
         }
         Ok(())
     }
@@ -250,22 +265,39 @@ impl EventsStore {
         self.repos.get(slug)
     }
 
-    /// Set the endpoint URL for `slug`, creating the entry if absent.
-    pub(crate) fn set_url(&mut self, slug: &str, url: &str) {
-        self.repos.entry(slug.to_owned()).or_default().url = Some(url.to_owned());
+    /// Set the endpoint URL for `slug`, creating the entry if absent. The saved
+    /// token goes when it was saved for another server, or for none (ADR-0019
+    /// §10 E1, E3). `true` when a token was removed.
+    pub(crate) fn set_url(&mut self, slug: &str, url: &str) -> Result<bool> {
+        let server = Server::of(url)?;
+        let entry = self.repos.entry(slug.to_owned()).or_default();
+        let before = entry.url.as_deref().and_then(|url| Server::of(url).ok());
+        entry.url = Some(url.to_owned());
+        Ok(before != Some(server) && entry.token.take().is_some())
     }
 
-    /// Set the bearer token for `slug`, creating the entry if absent.
-    pub(crate) fn set_token(&mut self, slug: &str, token: &str) {
-        self.repos.entry(slug.to_owned()).or_default().token = Some(token.to_owned());
+    /// Set the bearer token for `slug`, which needs a URL first: the token
+    /// belongs to the server of that URL, the one returned (ADR-0019 §10 E3).
+    pub(crate) fn set_token(&mut self, slug: &str, token: &str) -> Result<Server> {
+        let entry = self.repos.get_mut(slug);
+        let Some((entry, url)) = entry.and_then(|e| e.url.clone().map(|url| (e, url))) else {
+            bail!(
+                "events.token needs an address first: run `ralphy config set events.url <url>`, \
+                 then save the token"
+            );
+        };
+        let server = Server::of(&url)?;
+        entry.token = Some(token.to_owned());
+        Ok(server)
     }
 
     /// Clear one field (`"url"` or `"token"`) of `slug`'s entry, dropping the entry
-    /// entirely once both fields are empty so no vacant stanza lingers.
+    /// entirely once both fields are empty so no vacant stanza lingers. The token
+    /// goes with its URL (ADR-0019 §10 E2).
     pub(crate) fn clear(&mut self, slug: &str, field: &str) {
         if let Some(e) = self.repos.get_mut(slug) {
             match field {
-                "url" => e.url = None,
+                "url" => (e.url, e.token) = (None, None),
                 "token" => e.token = None,
                 _ => {}
             }

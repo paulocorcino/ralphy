@@ -35,6 +35,12 @@ unsealed, readable by its owner only. See the
 [configuration reference](./configuration.md#events-sink-keys-events) for how
 these keys sit alongside the rest.
 
+The saved token goes only to the server it was saved for. When you save an
+`events.url` with another scheme, host or port, Ralphy removes the token, and
+so does `config unset events.url`. Another path keeps it. Save the address
+first, then the token. Ralphy never sends the token to the target of a
+redirect.
+
 With no `events.url` set, no events are emitted and the run behaves exactly as
 before — the sink is purely additive.
 
