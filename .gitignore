@@ -43,6 +43,9 @@ docs/plans/logs/
 .cursor/
 docs/_retirement
 
+# The OAuth client of Google Drive, a real secret (docs/BUILDING.md).
+/gdrive-client.json
+
 # Editor settings and PR drafts of a local session.
 .vscode/
 .claude/pr/
