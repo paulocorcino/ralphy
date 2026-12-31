@@ -104,6 +104,42 @@ fn a_save_refuses_a_read_only_file() {
     assert!(refused.to_string().ends_with("is read-only"), "{refused}");
 }
 
+/// Make `link` point at `target`; `false` when this machine gives no right to.
+fn linked(target: &str, link: &Path) -> bool {
+    #[cfg(unix)]
+    let made = std::os::unix::fs::symlink(target, link);
+    #[cfg(windows)]
+    let made = std::os::windows::fs::symlink_file(target, link);
+    if let Err(e) = &made {
+        eprintln!("skipped: no symbolic link here: {e}");
+    }
+    made.is_ok()
+}
+
+/// A new computer with linked dotfiles: the links are there, the file is not.
+/// The lock is beside the file, for all the links that lead to it.
+#[test]
+fn an_update_makes_the_file_at_the_end_of_the_links() {
+    let (ws, dir) = workspace();
+    let real = dir.path().join("dotfiles").join("shared.json");
+    fs::create_dir_all(dir.path().join("dotfiles")).expect("the folder of the target");
+    fs::create_dir_all(ws.ralphy_dir()).expect("the folder");
+    let sep = std::path::MAIN_SEPARATOR;
+    let second = dir.path().join("second.json");
+    if !linked(&format!("..{sep}second.json"), &ws.settings_path())
+        || !linked(&format!("dotfiles{sep}shared.json"), &second)
+    {
+        return;
+    }
+    set_base(&ws).expect("the first update");
+    let text = fs::read_to_string(&real).expect("the target");
+    assert!(text.contains("dev"), "{text}");
+    set_base(&ws).expect("an update of the file that is there");
+    assert!(ws.settings_path().is_symlink() && second.is_symlink());
+    assert_eq!(names(&ws), ["settings.json"], "no lock beside the link");
+    assert!(real.with_extension("json.lock").exists());
+}
+
 #[cfg(unix)]
 #[test]
 fn a_save_keeps_the_link_and_the_mode() {

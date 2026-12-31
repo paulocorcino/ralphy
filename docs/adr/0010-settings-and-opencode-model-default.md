@@ -66,9 +66,13 @@ discovery (the listing is a passthrough to `opencode models`).
 
 - `settings.json` is written whole: a new file in the same folder, then a
   rename over the old one. A reader sees the old text or the new text. A link
-  stays and its target is replaced; the Unix mode is kept; a read-only file is
-  refused.
+  stays and its target is replaced, or made when it does not exist yet; the
+  Unix mode is kept; a read-only file is refused.
 - `config set` and `config unset` hold an exclusive lock on
   `.ralphy/settings.json.lock` from the read to the write, for 3 s of waiting at
-  most. The system ends the lock of a process that dies.
+  most. The system ends the lock of a process that dies. When `settings.json`
+  is a link, the lock file is beside its target, so two checkouts that share
+  one file share one lock.
+- On a file system with no locks, the command logs a warning and writes with no
+  lock. A lock that another process holds is still an error after the wait.
 - An edit by hand takes no lock.
