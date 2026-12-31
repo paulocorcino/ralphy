@@ -180,9 +180,10 @@ export function wbSetup() {
         this.gate = true;
         this.security.login = "code";
       }
+      // Before the step shows: a late reply would replace a typed name.
+      await this.readIdentity();
       this.view = "step";
       this.error = "";
-      await this.readIdentity();
       await this.goTo(firstOpenStep(state, gate));
     },
 

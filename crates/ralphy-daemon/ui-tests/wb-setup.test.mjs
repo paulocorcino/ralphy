@@ -138,6 +138,19 @@ test("the setup code is posted once", async (t) => {
   assert.equal(data.avatar, 2);
 });
 
+test("step 1 shows only once the daemon's name is known", async (t) => {
+  const { data } = page(t, { hash: `#setup=${CODE}` });
+  const send = globalThis.fetch;
+  const shownAtRead = [];
+  globalThis.fetch = (url, init) => {
+    if (url === "/api/identity") shownAtRead.push(data.stepShown());
+    return send(url, init);
+  };
+  await data.init();
+  assert.deepEqual(shownAtRead, [false], "a name typed before the reply would be lost");
+  assert.equal(data.stepShown(), true);
+});
+
 test("a trade of the code and a close ask the setup status to be read again", async (t) => {
   const { data } = page(t, { hash: `#setup=${CODE}` });
   const events = [];
