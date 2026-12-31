@@ -9,8 +9,10 @@
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use anyhow::{Context, Result};
+use ralphy_proc_util::shared_file::{lock_beside_within, LOCK_LIMIT};
 use serde::{Deserialize, Serialize};
 use ulid::Ulid;
 
@@ -199,6 +201,22 @@ pub fn default_name(host: &str, user: Option<&str>, taken: &[String]) -> Option<
 /// The keys of `daemon.toml` that [`Identity`] owns; [`save_to`] keeps every other key.
 const IDENTITY_KEYS: [&str; 3] = ["id", "name", "avatar"];
 
+/// Holds the lock of the `daemon.toml` at `path` from the read to the write
+/// of a change, against the threads of the daemon and the commands that write
+/// the same file. It is not reentrant: the writers here and in `listen` take
+/// it once each.
+pub(crate) fn lock_table(path: &Path) -> Result<std::fs::File> {
+    if let Some(parent) = path.parent() {
+        crate::owner_only::create_owner_only_dir(parent)?;
+    }
+    let limit = if cfg!(test) {
+        Duration::from_millis(200)
+    } else {
+        LOCK_LIMIT
+    };
+    lock_beside_within(path, limit)
+}
+
 /// The `daemon.toml` at `path` as a table, or `Ok(None)` when it does not exist.
 pub(crate) fn load_table(path: &Path) -> Result<Option<toml::Table>> {
     match std::fs::read_to_string(path) {
@@ -230,9 +248,12 @@ pub fn load_from(path: &Path) -> Result<Option<Identity>> {
 /// Write `id` to `path` owner-only, creating the parent directory. The keys of
 /// the file that `id` does not own, such as `port`, are kept.
 pub fn save_to(id: &Identity, path: &Path) -> Result<()> {
-    if let Some(parent) = path.parent() {
-        crate::owner_only::create_owner_only_dir(parent)?;
-    }
+    let _held = lock_table(path)?;
+    write_locked(id, path)
+}
+
+/// [`save_to`] for a caller that holds the lock of [`lock_table`].
+fn write_locked(id: &Identity, path: &Path) -> Result<()> {
     let mut text = toml::to_string_pretty(id).context("serializing daemon identity")?;
     let mut others = load_table(path)?.unwrap_or_default();
     others.retain(|key, _| !IDENTITY_KEYS.contains(&key));
@@ -247,12 +268,13 @@ pub fn save_to(id: &Identity, path: &Path) -> Result<()> {
 /// `name`/`avatar` are overwritten; the result is saved and returned. A rename
 /// or avatar change never re-mints the `id`.
 pub fn baptize(path: &Path, name: String, avatar: String) -> Result<Identity> {
+    let _held = lock_table(path)?;
     let id = match load_from(path)? {
         Some(existing) => existing.id,
         None => Ulid::new(),
     };
     let identity = Identity { id, name, avatar };
-    save_to(&identity, path)?;
+    write_locked(&identity, path)?;
     Ok(identity)
 }
 

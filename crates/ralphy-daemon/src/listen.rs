@@ -103,12 +103,22 @@ fn public_name(raw: &str) -> Result<String> {
     Ok(name)
 }
 
+/// Store `value` as the `key` of the `daemon.toml` at `path`, owner-only.
+/// Every other key of the file stays as it is.
 pub(crate) fn store_key(path: &Path, key: &str, value: toml::Value) -> Result<()> {
+    change_key(path, key, |_| value)
+}
+
+/// [`store_key`] with the value that `change` makes from the stored one.
+pub(crate) fn change_key(
+    path: &Path,
+    key: &str,
+    change: impl FnOnce(Option<toml::Value>) -> toml::Value,
+) -> Result<()> {
+    let _held = crate::identity::lock_table(path)?;
     let mut table = crate::identity::load_table(path)?.unwrap_or_default();
+    let value = change(table.remove(key));
     table.insert(key.to_owned(), value);
-    if let Some(parent) = path.parent() {
-        crate::owner_only::create_owner_only_dir(parent)?;
-    }
     let text = toml::to_string_pretty(&table).context("serializing daemon.toml")?;
     crate::owner_only::write_owner_only(path, text.as_bytes())
 }
@@ -126,6 +136,41 @@ mod tests {
         store_port(&path, 7261).unwrap();
         assert_eq!(stored_port(&path).unwrap(), Some(7261));
         assert_eq!(identity::load_from(&path).unwrap(), Some(before));
+    }
+
+    /// Each writer of `daemon.toml` waits for the one that holds the lock, so
+    /// none replaces the file with one that it read before.
+    #[test]
+    fn every_writer_of_the_file_takes_its_lock() {
+        type Write = fn(&Path) -> Result<()>;
+        let writers: [(&str, Write); 4] = [
+            ("store_port", |path| store_port(path, 7261)),
+            ("console settings", |path| {
+                let store = path.parent().expect("the store");
+                crate::console_settings::store(store, [("survey", toml::Value::Boolean(true))])
+            }),
+            ("baptize", |path| {
+                identity::baptize(path, "anvil".into(), "🐙".into()).map(drop)
+            }),
+            ("save_to", |path| {
+                let id = identity::load_from(path)?.context("an identity")?;
+                identity::save_to(&id, path)
+            }),
+        ];
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("daemon.toml");
+        identity::baptize(&path, "forge".into(), "🐙".into()).unwrap();
+        for (name, write) in writers {
+            let before = std::fs::read_to_string(&path).unwrap();
+            let held = identity::lock_table(&path).unwrap();
+            assert!(write(&path).is_err(), "{name} waits for the lock");
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), before, "{name}");
+            drop(held);
+            write(&path).unwrap();
+        }
+        let saved = identity::load_table(&path).unwrap().unwrap();
+        let keys: Vec<&str> = saved.keys().map(String::as_str).collect();
+        assert_eq!(keys, ["avatar", "consoles", "id", "name", "port"]);
     }
 
     #[test]
