@@ -201,11 +201,11 @@ async fn a_key_file_with_no_full_path_is_named(port: u16) {
         serde_json::json!({"destination": "svrapp", "identity": "~/.ssh/id_ed25519"}),
     )
     .await;
-    assert_eq!(frames.len(), 1, "{frames:?}");
-    assert_eq!(
-        frames[0]["failure"]["code"], "host-key-file-not-full-path",
-        "{frames:?}"
-    );
+    let codes: Vec<_> = frames
+        .iter()
+        .map(|f| f.pointer("/failure/code")?.as_str())
+        .collect();
+    assert_eq!(codes, [Some("host-key-file-not-full-path")], "{frames:?}");
 }
 
 /// (b2) The reply of a Mutate and of a Query with no JSON line.
