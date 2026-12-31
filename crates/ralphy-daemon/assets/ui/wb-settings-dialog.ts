@@ -18,6 +18,14 @@ import { apiFetch } from "./wb-api.ts";
 import { WBDeskHistory } from "./wb-desk-history.ts";
 import { WBFail } from "./wb-fail.ts";
 import { WBNotify, notifyTestText } from "./wb-notify.ts";
+import {
+  EVENTS_TOKEN,
+  EVENTS_URL,
+  eventsNotes,
+  losesToken,
+  tokenQuestion,
+  tokenStayed,
+} from "./wb-settings-events.ts";
 import { WB_SETTINGS } from "./wb-settings.ts";
 import type { Item, Section } from "./wb-settings.ts";
 import {
@@ -30,7 +38,6 @@ import {
   listChoices,
   onShown,
   removesKey,
-  savedScope,
   showInControl,
   valueShown,
 } from "./wb-settings-fields.ts";
@@ -136,7 +143,7 @@ export function settingsDialog() {
       return this.projectOpen() ? "" : "Open a project to edit its settings";
     },
     scopeLabel(sec: Section) {
-      const scope = savedScope(sec);
+      const scope = sec.scope;
       if (scope === "client") return "This browser only";
       if (scope === "daemon") return "Daemon · all projects";
       return this.projectScopeLabel();
@@ -145,9 +152,12 @@ export function settingsDialog() {
       const name = this.$store.connection.identityName;
       return name === "" ? "Daemon" : `Daemon · ${name}`;
     },
-    savedScope,
+    // The events of a project are saved in the store of its daemon.
+    savedInFile(sec: Section) {
+      return sec.scope === "project" && sec.id !== "events";
+    },
     needsProject(sec: Section) {
-      return savedScope(sec) === "project" && !this.projectOpen();
+      return sec.scope === "project" && !this.projectOpen();
     },
     fieldId(it: Item) {
       return `set-${it.key.replaceAll(".", "-")}`;
@@ -158,7 +168,7 @@ export function settingsDialog() {
     // A project's field takes no edit until the project's own values are on the screen.
     fieldDisabled(sec: Section, it: Item) {
       if (it.readonly === true) return true;
-      if (savedScope(sec) === "project" && !this.projectRead()) return true;
+      if (sec.scope === "project" && !this.projectRead()) return true;
       // One that is on already can still be turned off.
       if (it.needs === undefined || this.settings[it.key] === true) return false;
       return removesKey(this.settings[it.needs]);
@@ -368,12 +378,32 @@ export function settingsDialog() {
       const sent = controlValue(el);
       const edit = { key: it.key, value: sent as unknown };
       edits.set(el, edit);
-      await this.saveSetting(it.key, sent);
+      if (await this.maySave(it.key, sent)) await this.saveSetting(it.key, sent);
       if (edits.get(el) !== edit) return;
       edit.value = this.settings[it.key];
       if (controlValue(el) !== sent || isUnreadable(el)) return;
       edits.delete(el);
       showInControl(el, edit.value);
+    },
+    // The computer that runs the open project, and sends its events.
+    projectMachine() {
+      const env = this.$store.projects.envOf(this.$store.projects.openSlug ?? "");
+      return env || this.$store.connection.identityName || "the computer of this daemon";
+    },
+    eventsNotes() {
+      return eventsNotes(this.settings[EVENTS_URL], this.projectMachine());
+    },
+    // Asks before a save that removes the events token. A project opened meanwhile is not
+    // the one that was asked about.
+    async maySave(key: string, value: unknown) {
+      if (key !== EVENTS_URL) return true;
+      // The token can be saved in a terminal while the page is open.
+      await this.readSettings();
+      const { settings } = this;
+      if (!losesToken(settings[key], value, settings[EVENTS_TOKEN])) return true;
+      const slug = this.$store.projects.openSlug;
+      const ok = await this.$store.modals.askConfirm(tokenQuestion(value, this.projectMachine()));
+      return ok && this.$store.projects.openSlug === slug;
     },
     // Text that is no number is not sent. Its `value` is "", so an empty field gets no change
     // event for it: the field also asks here when it is left.
@@ -382,6 +412,18 @@ export function settingsDialog() {
       this.$store.modals.toast("Enter a number.");
       const edit = edits.get(el);
       showInControl(el, edit === undefined ? this.settings[it.key] : edit.value);
+    },
+    async showSaved(key: string, value: unknown) {
+      const { settings } = this;
+      const token = settings[EVENTS_TOKEN];
+      const removed = key === EVENTS_URL && losesToken(settings[key], value, token);
+      settings[key] = removesKey(value) ? emptyValues()[key] : value;
+      if (!removed) return;
+      settings[EVENTS_TOKEN] = "Not set";
+      const slug = this.$store.projects.openSlug;
+      await this.readSettings();
+      if (this.$store.projects.openSlug !== slug || settings[EVENTS_TOKEN] !== "Set") return;
+      this.$store.modals.toast(tokenStayed(this.projectMachine()));
     },
     async saveSetting(key: string, value: unknown) {
       // A client-scoped key is this browser's preference: view store, never
@@ -410,9 +452,7 @@ export function settingsDialog() {
         if (this.$store.projects.openSlug === slug) await this.readSettings();
         return;
       }
-      if (this.$store.projects.openSlug === slug) {
-        this.settings[key] = removesKey(value) ? emptyValues()[key] : value;
-      }
+      if (this.$store.projects.openSlug === slug) await this.showSaved(key, value);
       window.WB.emit("setting-change", { project: slug, key, value });
     },
   });
