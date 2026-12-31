@@ -1,4 +1,4 @@
-"""A Restart keeps its window while the peer is down and a sibling sleeps (#904).
+"""A Restart while the peer is down, then the wake of a sleeping sibling (#904).
 
 Two REAL daemons on scratch stores: the main one serves the page, and a peer
 hosts the project and runs `session_test_child` as each console. The desk is
@@ -9,16 +9,17 @@ Steps:
   1  load the page: the 8 windows attach to their sessions
   2  wait until a covered sibling sleeps (the dormancy timer, about 15 s)
   3  stop the peer daemon, and wait until the fleet calls it unreachable
-  4  Restart the maximized window and confirm
+  4  Restart the maximized window and confirm: the peer cannot end its console
+  5  restore the maximized window, which uncovers and wakes the siblings
 
 Claims (one PASS/FAIL line each):
   - a covered sibling is dormant before the Restart
-  - 8 windows remain
-  - restarted window is the peer placeholder
+  - a toast says that the console could not be ended
+  - the window is the same one, with its console
+  - a sleeping sibling wakes in step 5, and 8 windows remain
   - 0 pageerror
 
-Before the fix, step 4 woke the sleeping sibling, its peer-down strip threw,
-and the restarted window was never built: 7 windows remained.
+Before #904, the wake of a sleeping sibling drew a peer-down strip that threw.
 
 Scratch stores only. Every process is stopped by its own handle, NEVER by name
 (`ralphy.exe` doubles as the orchestrator on this host).
@@ -52,6 +53,7 @@ PEER_ID = "01ARZ3NDEKTSV4RRFFQ69G5FAZ"
 PEER_NAME = "wsl-fake"
 PEER_ENV = "WSL: Fake-22.04"
 TOKEN = "restart-peer-down-token"
+SAID = "Could not end the console. Try again."
 # The peer protocol of the daemon under test: a descriptor with another
 # version is refused before the handshake.
 PROTOCOL = int(
@@ -222,9 +224,10 @@ def target_state(page):
           return {{
             total: document.querySelectorAll('.session-window').length,
             present: !!w,
-            fresh: !!w && w !== window.__old,
+            same: !!w && w === window.__old,
             placeholder: !!w && w.classList.contains('placeholder'),
-            text: (w && w.querySelector('.session-offline')?.textContent?.trim()) || '',
+            dormant: document.querySelectorAll('.session-window.dormant').length,
+            toast: document.querySelector('.wb-toast-text')?.textContent ?? '',
           }};
         }}"""
     )
@@ -253,10 +256,6 @@ def run(page, peer):
         timeout=60000,
     )
     page.evaluate("() => { const ws = document.getElementById('workspace'); ws.scrollLeft = 0; ws.scrollTop = 2830; }")
-    # The names the page knows the peer by, read while it is reachable.
-    page.wait_for_function(f"() => {PEER}?.state === 'reachable'", timeout=30000)
-    names = page.evaluate(f"() => {{ const p = {PEER}; return [p.name, p.environment].filter(Boolean); }}")
-
     # The maximized window covers its siblings, and a covered window sleeps
     # when its dormancy timer runs out. The page has no switch to sleep a
     # window now, so the check waits for the timer.
@@ -273,20 +272,19 @@ def run(page, peer):
     page.wait_for_function(f"() => {PEER}?.state !== 'reachable'", timeout=60000)
 
     restart_target(page)
-    deadline = time.time() + 30
+    try:
+        page.wait_for_function("(t) => document.querySelector('.wb-toast-text')?.textContent === t", arg=SAID, timeout=30000)
+    except Exception as e:  # the claim below reports it
+        print("  no toast:", str(e).splitlines()[0], flush=True)
     state = target_state(page)
-    while time.time() < deadline and not (state["fresh"] and state["placeholder"]):
-        page.wait_for_timeout(500)
-        state = target_state(page)
-    # The siblings' strips and the placeholder's redraws land after the build.
+    check("a toast says that the console could not be ended", state["toast"] == SAID, f"state={state}")
+    check("the window is the same one, with its console", state["same"] and not state["placeholder"], f"state={state}")
+
+    page.evaluate(f"() => {FIND}.querySelector('.session-max').click()")
+    # The siblings wake and draw their strips after the restore.
     page.wait_for_timeout(3000)
     state = target_state(page)
-    check("8 windows remain", state["total"] == 8, f"windows={state['total']}")
-    check(
-        "restarted window is the peer placeholder",
-        state["fresh"] and state["placeholder"] and any(n in state["text"] for n in names),
-        f"names={names} state={state}",
-    )
+    check("a sleeping sibling wakes, and 8 windows remain", state["dormant"] < dormant and state["total"] == 8, f"state={state}")
     check("0 pageerror", not thrown, f"got={thrown}")
 
 
@@ -318,7 +316,7 @@ def main():
             shutil.rmtree(path, ignore_errors=True)
 
     # The count floor: an early exit must not report success on a few checks.
-    ok = all(results) and len(results) == 4
+    ok = all(results) and len(results) == 5
     print(f"\n{sum(results)}/{len(results)} checks passed", flush=True)
     sys.exit(0 if ok else 1)
 

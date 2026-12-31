@@ -13,6 +13,8 @@ import { WBProject } from "./wb-project.ts";
 import { WBSessionRoute } from "./wb-session-route.ts";
 import { WBWindowState } from "./wb-window-state.ts";
 import { askWorktree } from "./wb-console-worktree.ts";
+import { endSession } from "./wb-console-close.ts";
+import type { Toast } from "./wb-console-close.ts";
 import type { ConfirmOptions } from "./wb-console-title.ts";
 import type { Listing } from "./wb-project.ts";
 import type { ConsoleWin, DeskWindowFields, Presentation } from "./wb-types.d.ts";
@@ -73,6 +75,8 @@ export type CheckoutDeps = {
   agentStateTitle: (state: string, detail?: string) => string;
   // The console's own confirmation dialog.
   askConfirm: (opts: ConfirmOptions) => Promise<unknown>;
+  // Says that a console could not be ended.
+  toast: Toast;
   // Writes the window's fields to the desk.
   setWin: (win: ConsoleWin, fields: DeskWindowFields) => void;
   // Draws a window's title again.
@@ -110,19 +114,16 @@ function addRefusal(reply: ReplyOf<"worktree.add">) {
   return WBFail.failed(reply, "Could not create the worktree: the daemon gave no reason.");
 }
 
-// End this window's session on the daemon if it is still running, then `go`.
+// End this window's session on the daemon if it is still running, and answer
+// whether the window may start another. After a failed end it may not: the
+// daemon keeps one session per record, so the launch would join the old one.
 // A DORMANT console still holds its session and must still close it.
-function endLiveThen(win: ConsoleWin, go: () => void) {
+function endLive(win: ConsoleWin, toast: Toast): Promise<boolean> {
   const id = sessionIdOf(win);
-  const live = id != null && !win.classList.contains("ended") && !watchingOf(win);
-  if (live) {
-    win._ending = true;
-    fetch(WBSessionRoute.closeUrl(id, win._deskRepo, win._term?.daemonId ?? win._deskDaemonId), {
-      method: "POST",
-    }).then(go, go);
-  } else {
-    go();
+  if (id == null || win.classList.contains("ended") || watchingOf(win)) {
+    return Promise.resolve(true);
   }
+  return endSession(win, id, toast);
 }
 
 function checkoutGlyph(row: CheckoutRow) {
@@ -167,6 +168,7 @@ export function createCheckoutSwitcher(deps: CheckoutDeps) {
     lastSessions,
     agentStateTitle,
     askConfirm,
+    toast,
     setWin,
     renderTitle,
   } = deps;
@@ -371,24 +373,28 @@ export function createCheckoutSwitcher(deps: CheckoutDeps) {
       confirmLabel: "Restart",
     });
     if (ok !== true) return;
-    moveTo(win, checkout);
+    await moveTo(win, checkout);
   }
   // The record is written with the choice BEFORE anything is requested, so a
   // daemon that dies mid-launch still leaves the intent behind. A LIVE session
   // is ended on the daemon first (`/api/sessions/close`): `relaunchIn` was
   // built for an ended child, and moving a running one left the old session
   // alive with no window (measured 2026-09-16). A watcher holds no baton and
-  // must not kill the child another operator drives; it just relaunches.
-  function moveTo(win: ConsoleWin, checkout: string | null) {
+  // must not kill the child another operator drives; it just relaunches. A
+  // session that could not be ended stays where it is, and so does the record.
+  async function moveTo(win: ConsoleWin, checkout: string | null) {
     const from = win._deskCheckout ?? null;
     win._deskCheckout = checkout;
     setWin(win, { checkout: checkout ?? null });
-    endLiveThen(win, () => {
-      const relaunchIn = win._relaunchIn;
-      if (typeof relaunchIn !== "function") return;
-      relaunchIn(checkout);
-      WB.emit("console-switch-checkout", { repo: win._deskRepo, from, to: checkout });
-    });
+    if (!(await endLive(win, toast))) {
+      win._deskCheckout = from;
+      setWin(win, { checkout: from });
+      return;
+    }
+    const relaunchIn = win._relaunchIn;
+    if (typeof relaunchIn !== "function") return;
+    relaunchIn(checkout);
+    WB.emit("console-switch-checkout", { repo: win._deskRepo, from, to: checkout });
   }
 
   // `+ new worktree…` from a console's switcher: ask, `worktree.add`, tell the
@@ -427,7 +433,7 @@ export function createCheckoutSwitcher(deps: CheckoutDeps) {
         continue;
       }
       announceWorktree(repo, name, reply);
-      moveTo(win, name);
+      await moveTo(win, name);
       return;
     }
   }
@@ -439,6 +445,6 @@ export function createCheckoutSwitcher(deps: CheckoutDeps) {
     closeCheckoutMenu,
     checkoutMenu,
     openCheckoutMenu,
-    endLiveThen,
+    endLive: (win: ConsoleWin) => endLive(win, toast),
   };
 }

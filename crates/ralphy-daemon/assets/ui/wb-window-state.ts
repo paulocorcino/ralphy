@@ -141,6 +141,12 @@ export const WBWindowState = (function () {
     return win._dormantWatch === true;
   }
 
+  // The daemon that runs this window's session: the live terminal's, else the
+  // one the window last heard of.
+  function daemonOf(win: ConsoleWin) {
+    return win._term?.daemonId ?? win._deskDaemonId;
+  }
+
   // Which worktree this WINDOW's console lives in (ADR-0063). The daemon's
   // announcement is the truth about where a console RUNS, so it beats what the
   // caller asked for, which beats what the desk recorded. An explicit switch
@@ -156,5 +162,5 @@ export const WBWindowState = (function () {
     return win._sessionCheckout ?? asked ?? win._deskCheckout ?? null;
   }
 
-  return { FIELDS, initWindow, sessionIdOf, watchingOf, windowCheckout };
+  return { FIELDS, initWindow, sessionIdOf, watchingOf, daemonOf, windowCheckout };
 })();

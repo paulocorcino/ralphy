@@ -5,6 +5,7 @@
    The operator reads Sleep, not Deactivate (#1490): a shorter, common word.
    --------------------------------------------------------------------------- */
 import { WBSessionRoute } from "./wb-session-route.ts";
+import { whileEnding } from "./wb-console-close.ts";
 import { WBWindowState } from "./wb-window-state.ts";
 import type { ConfirmOptions } from "./wb-console-title.ts";
 import type { MenuItem } from "./wb-shell-types.d.ts";
@@ -84,7 +85,7 @@ export type DeactivateDeps = {
 // Ask the daemon of `win` to deactivate its session `id`. A refusal says why
 // in the console and answers `false`.
 async function deactivateOnDaemon(win: ConsoleWin, id: number): Promise<boolean> {
-  const daemon = win._term?.daemonId ?? win._deskDaemonId;
+  const daemon = WBWindowState.daemonOf(win);
   try {
     const url = WBSessionRoute.deactivateUrl(id, win._deskRepo, daemon);
     const response = await fetch(url, { method: "POST" });
@@ -107,7 +108,5 @@ export async function deactivateWin(
   if (asks(offer) && (await deps.askConfirm(question(offer.ask ?? []))) !== true) return;
   const id = WBWindowState.sessionIdOf(win);
   if (id == null) return;
-  win._ending = true;
-  if (await deactivateOnDaemon(win, id)) deps.rest();
-  else win._ending = false;
+  if (await whileEnding(win, () => deactivateOnDaemon(win, id))) deps.rest();
 }

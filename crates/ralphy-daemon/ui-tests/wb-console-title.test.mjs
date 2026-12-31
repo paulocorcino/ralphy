@@ -85,6 +85,7 @@ function fakeDeps(more = {}) {
     desk: () => [],
     lastSessions: () => [],
     askConfirm: () => Promise.resolve(true),
+    toast() {},
     projectNameOf: (ref) => ref.split("/").pop(),
     projectTitleOf: (ref) => ref,
     setWin: (win, fields) => writes.push({ win, fields }),
@@ -278,4 +279,18 @@ test("start new asks first, then relaunches the agent with a new conversation", 
   assert.equal(asked[0].title, "Start a new conversation?");
   assert.equal(asked[0].confirmLabel, "New conversation");
   assert.deepEqual(relaunched, [[undefined, true]]);
+});
+
+test("start new leaves a console it could not end as it is, and says so", async (t) => {
+  t.mock.method(globalThis, "fetch", () => Promise.resolve({ status: 502 }));
+  const said = [];
+  const { deps } = fakeDeps({ toast: (note) => said.push(note.text) });
+  const relaunched = [];
+  const win = fakeWindow({
+    _term: { sessionId: 7, daemonId: null, watching: false },
+    _relaunchIn: (...args) => relaunched.push(args),
+  });
+  await createTitle(deps).restartWin(win);
+  assert.deepEqual(relaunched, []);
+  assert.deepEqual(said, ["Could not end the console. Try again."]);
 });

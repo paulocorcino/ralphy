@@ -72,8 +72,7 @@ export function createConsole(
   const OPTS = opts;
   const deskSink = OPTS.deskSink ?? WBDeskSink.daemon();
   const viewStore = OPTS.viewStore ?? WBView;
-  // The confirm, the notice and the toast are the door's (`wb-messages.ts`);
-  // a page that passes no door gets one with no shell.
+  // The door's (`wb-messages.ts`); a page that passes none gets one with no shell.
   const messages = OPTS.messages ?? createMessages(window, document);
   const { askConfirm, toast } = messages;
   // The z stack and the gestures are the document's (`wb-stage-stack.ts`),
@@ -147,6 +146,7 @@ export function createConsole(
     desk: () => currentDesk(),
     lastSessions,
     askConfirm,
+    toast: (note) => void toast(note),
     projectNameOf,
     projectTitleOf,
     setWin,

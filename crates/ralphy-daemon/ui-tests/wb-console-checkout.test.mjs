@@ -91,6 +91,7 @@ function openPrompt({ branchList, adds, live = false }) {
   };
   const relaunched = [];
   const writes = [];
+  const said = [];
   const switcher = createCheckoutSwitcher({
     window,
     document,
@@ -100,6 +101,7 @@ function openPrompt({ branchList, adds, live = false }) {
     agentStateTitle: (state) => state,
     askConfirm: () => Promise.resolve(true),
     setWin: (win, fields) => writes.push(fields),
+    toast: (note) => said.push(note.text),
     renderTitle() {},
   });
   const win = {
@@ -113,7 +115,7 @@ function openPrompt({ branchList, adds, live = false }) {
   switcher.openCheckoutMenu(win, document.createElement("button"));
   const menu = win.children.find((k) => k.className === "session-checkout-menu");
   menu.children.find((k) => k.className === "session-checkout-item create").fire("click");
-  return { all, calls, emitted, relaunched, writes };
+  return { all, calls, emitted, relaunched, writes, said, win };
 }
 
 // Every task the prompt needs to build itself has run.
@@ -172,6 +174,51 @@ test("a worktree.add the daemon never answers asks the prompt again, with the er
   assert.deepEqual(t.relaunched, ["feat-x"]);
   assert.deepEqual(t.writes, [{ checkout: "feat-x" }]);
   assert.deepEqual(requests, ["/api/sessions/close?id=7&repo=o%2Fr&daemon=local-host"]);
+});
+
+// The console ran in the primary tree and was asked to move to `feat-x`.
+async function movedTo(ctx, answer, dress = () => {}) {
+  const requests = [];
+  ctx.mock.method(globalThis, "fetch", (url) => { requests.push(url); return answer(); });
+  const t = openPrompt({ branchList: ok, live: true, adds: [{ status: "ok", message: "made" }] });
+  dress(t.win);
+  await settle();
+  const prompt = promptFields(t.all);
+  prompt.name.value = "feat-x";
+  prompt.create.fire("click");
+  await settle();
+  return { ...t, requests };
+}
+
+test("a console that could not be ended stays in its tree, and says so", async (ctx) => {
+  for (const answer of [
+    () => Promise.resolve({ status: 502 }),
+    () => Promise.reject(new TypeError("Failed to fetch")),
+  ]) {
+    const t = await movedTo(ctx, answer);
+    assert.equal(t.requests.length, 1);
+    assert.deepEqual(t.relaunched, [], "nothing is started");
+    assert.deepEqual(t.writes, [{ checkout: "feat-x" }, { checkout: null }], "the record goes back");
+    assert.equal(t.win._deskCheckout, null);
+    assert.equal(t.win._ending, false, "a later end is the console's own");
+    assert.deepEqual(t.said, ["Could not end the console. Try again."]);
+    assert.deepEqual(t.emitted.map(([type]) => type), ["worktree-created"]);
+  }
+});
+
+test("a console whose session is already gone moves", async (ctx) => {
+  const t = await movedTo(ctx, () => Promise.resolve({ status: 404 }));
+  assert.deepEqual([t.relaunched, t.said], [["feat-x"], []]);
+});
+
+test("a watcher and an ended console move without closing a session", async (ctx) => {
+  for (const dress of [
+    (win) => { win._term.watching = true; },
+    (win) => win.classList.add("ended"),
+  ]) {
+    const t = await movedTo(ctx, () => Promise.resolve({ status: 200 }), dress);
+    assert.deepEqual([t.requests, t.relaunched], [[], ["feat-x"]]);
+  }
 });
 
 test("a worktree created from a console is listed by one read", async () => {
