@@ -125,19 +125,43 @@ pub(super) fn require_current_password(
     }
 }
 
-/// The login is lifted with a fresh code, and never while the daemon has a public name.
+/// The login is lifted with a fresh code, and never while something else keeps it on. That is
+/// asked first, so a change that cannot happen spends no code.
 pub(super) fn may_lift_login(
     state: &auth::AuthState,
     dir: &Path,
     code: Option<&str>,
 ) -> Result<(), Box<Response>> {
-    require_fresh_totp(state, dir, code, now_unix())
-        .map_err(|refused| Box::new(refused.into_response()))?;
-    if auth::has_public_name_in(dir) {
-        let refused = (StatusCode::CONFLICT, super::PUBLIC_NAME_NEEDS_LOGIN);
-        return Err(Box::new(refused.into_response()));
+    if let Some(keeper) = state.login_kept_by(dir) {
+        return Err(Box::new(login_stays(keeper)));
     }
-    Ok(())
+    with_fresh_totp(state, dir, code)
+}
+
+/// The app is removed with a fresh code, and never while the daemon has a public name (ADR-0032
+/// V2). A pending app is dropped with neither.
+pub(super) fn may_remove_app(
+    state: &auth::AuthState,
+    dir: &Path,
+    code: Option<&str>,
+) -> Result<(), Box<Response>> {
+    if auth::has_public_name_in(dir) && totp::seed_path_in(dir).exists() {
+        return Err(Box::new(login_stays(auth::LoginKeeper::PublicName)));
+    }
+    with_fresh_totp(state, dir, code)
+}
+
+fn login_stays(keeper: auth::LoginKeeper) -> Response {
+    (StatusCode::CONFLICT, keeper.reason()).into_response()
+}
+
+pub(super) fn with_fresh_totp(
+    state: &auth::AuthState,
+    dir: &Path,
+    code: Option<&str>,
+) -> Result<(), Box<Response>> {
+    require_fresh_totp(state, dir, code, now_unix())
+        .map_err(|refused| Box::new(refused.into_response()))
 }
 
 #[cfg(test)]

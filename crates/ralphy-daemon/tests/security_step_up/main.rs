@@ -5,7 +5,8 @@
 //! `/api/security/password` demands the current one and a body with no
 //! `password` field never clears it. With nothing armed every one of them stays
 //! frictionless (bootstrap). A new authenticator app over a live one costs a
-//! code of the live one. Drives the `Router` in-process via `oneshot`, like
+//! code of the live one, and the state says when the removal shuts the browser
+//! out. Drives the `Router` in-process via `oneshot`, like
 //! `tests/security_routes.rs`.
 //!
 //! SOLE env-setter in its file: `RALPHY_DAEMON_DIR` is process-global, so this
@@ -28,9 +29,12 @@ use axum::http::{header, Request, StatusCode};
 use hmac::{Hmac, Mac};
 use http_body_util::BodyExt;
 use ralphy_daemon::auth::AuthState;
+use ralphy_daemon::epoch::SessionEpoch;
 use ralphy_daemon::router;
 use sha1::Sha1;
 use tower::ServiceExt;
+
+mod state;
 
 /// The RFC 6238 test-vector seed, armed directly (a confirmed enrolment).
 const SEED: &[u8] = b"12345678901234567890";
@@ -61,6 +65,13 @@ async fn body_string(resp: axum::response::Response) -> String {
         .expect("read the response body")
         .to_bytes();
     String::from_utf8_lossy(&bytes).into_owned()
+}
+
+fn get(path: &str) -> Request<Body> {
+    Request::builder()
+        .uri(path)
+        .body(Body::empty())
+        .expect("build the request")
 }
 
 fn post_form(path: &str, body: String) -> Request<Body> {
@@ -151,6 +162,8 @@ async fn posture_downgrades_cost_a_fresh_factor_once_one_is_armed() {
     failures_lock_the_step_up_out(&state, &dir).await;
 
     a_new_app_over_a_live_one_costs_a_code_of_the_live_one().await;
+    state::the_state_says_when_removing_the_app_shuts_the_browser_out().await;
+    state::a_public_name_refuses_before_it_takes_the_code().await;
 
     std::env::remove_var("RALPHY_DAEMON_DIR");
 }

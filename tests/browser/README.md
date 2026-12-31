@@ -37,8 +37,8 @@ UI module in `crates/ralphy-daemon/assets/ui/` where one exists.
 | `projects/` | the Projects list | `wb-project.ts` |
 | `release/` | the release badge and What's new | `wb-release.ts` |
 | `runs/` | the Runs panel | `wb-runs.ts` |
-| `security/` | security headers, the CSP, the audit log of devices | `wb-device.ts`, `wb-devices.ts` |
 | `settings/` | the Settings dialog: edits during a save, refusals, lost answers | `wb-settings-dialog.ts` |
+| `security/` | security headers, the CSP, the audit log of devices, the Security dialog | `wb-device.ts`, `wb-devices.ts`, `wb-security-dialog.ts` |
 | `setup/` | the first-run setup page: the setup link and its steps | `wb-setup.ts` |
 | `spend/` | the Spend tab | `wb-spend.ts` |
 | `workbench/` | rules for the whole page: shown facts, icons, modals, cost | `app.ts`, `wb-wire.ts`, `wb-icon.ts` |

@@ -151,8 +151,9 @@ export function cloudStorage() {
     },
     spaceNote() {
       return (
-        "Ralphy sends the encrypted vault file and the folder name. " +
-        "It sends a vault one minute after it changes."
+        "Each vault is encrypted before it is sent. Google can see the folder name, " +
+        "the git address and the name of this daemon. " +
+        "Ralphy sends a vault one minute after it changes."
       );
     },
     isConnected() {

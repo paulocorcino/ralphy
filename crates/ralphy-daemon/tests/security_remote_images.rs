@@ -2,7 +2,7 @@
 //! `img-src` has no `https:`; turning it on costs a fresh code once a TOTP seed
 //! is armed, and the NEXT response carries the permissive policy; turning it
 //! off is free and the policy is strict again. Drives the `Router` in-process
-//! via `oneshot`, like `tests/security_step_up.rs`.
+//! via `oneshot`, like `tests/security_step_up/`.
 //!
 //! SOLE env-setter in its file: `RALPHY_DAEMON_DIR` is process-global, so this
 //! env-setting test must be alone in its file (no intra-process race).

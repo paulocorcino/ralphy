@@ -197,6 +197,7 @@ import "./wb-hosts-progress.test.mjs";
 import "./wb-hosts-version.test.mjs";
 import "./wb-host-updates-store.test.mjs";
 import "./wb-security-login.test.mjs";
+import "./wb-security-state.test.mjs";
 import "./wb-settings-save.test.mjs";
 import "./wb-console-checkout.test.mjs";
 import "./wb-console-press.test.mjs";
