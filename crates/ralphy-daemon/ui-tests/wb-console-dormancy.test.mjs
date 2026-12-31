@@ -156,3 +156,61 @@ test("a page resume routes the placeholder revival and the desk flush by trigger
     assert.deepEqual(flushes, flushed, `${name}: desk flushes`);
   }
 });
+
+// A covered console that sleeps, whose session is `id`.
+function asleep(id) {
+  const body = { replaceWith: (fresh) => { win.body = fresh; } };
+  const win = {
+    body,
+    _visible: true,
+    _covered: true,
+    _dormant: true,
+    _dormantSession: id,
+    _dormantTimer: null,
+    _term: null,
+    _termWiring: {},
+    classList: fakeClassList("dormant"),
+    querySelector: () => win.body,
+  };
+  return win;
+}
+
+// The cover goes from every console at once, so one that throws while it wakes
+// must not keep the next ones asleep (#904, #925).
+test("a console that throws while it wakes stays asleep, and the next one wakes", (t) => {
+  const logged = t.mock.method(console, "error", () => {});
+  const p = page();
+  const first = asleep(7);
+  const second = asleep(8);
+  let broken = true;
+  const d = createDormancy({
+    window: p.window,
+    document: { ...p.document, createElement: () => ({ replaceWith() {} }) },
+    wins: new Set([first, second]),
+    stack: { setFocusHook() {} },
+    sync: { hasPending: () => false },
+    applyKeyBar() {},
+    budget: () => ({ scheduleGpu() {} }),
+    fillsViewport: () => false,
+    isFull: () => false,
+    windowShown: () => true,
+    attachTerminal: (_body, opts) => {
+      if (opts.id === 7 && broken) throw new Error("no terminal");
+      return { sessionId: opts.id };
+    },
+    scheduleDeskFlush() {},
+    revivePlaceholders: async () => {},
+  });
+  const halfBuilt = first.body;
+  assert.doesNotThrow(() => d.refreshCover());
+  assert.equal(second._term?.sessionId, 8, "the next console wakes");
+  assert.deepEqual(
+    [first._dormant, first.classList.contains("dormant"), first._dormantSession, first._term],
+    [true, true, 7, null],
+  );
+  assert.notEqual(first.body, halfBuilt, "the next wake builds in a new body");
+  assert.equal(logged.mock.callCount(), 1);
+  broken = false;
+  d.applyDormancy(first);
+  assert.equal(first._term?.sessionId, 7, "it wakes at the next ask");
+});

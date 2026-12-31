@@ -324,10 +324,7 @@ export function createSpawn(deps: SpawnDeps) {
         // A watcher's × closes this window only: the console still runs, and
         // its record stays on the desk.
         if (!watching) forgetRecord(win._deskId);
-        win.remove();
-        budget.untrackDormancy(win);
-        wins.delete(win);
-        applyExtent();
+        takeOffStage({ wins, budget, applyExtent }, win, "console close");
         WB.emit("console-close", { repo: orNull(repo), agent: label });
         changed();
       };
