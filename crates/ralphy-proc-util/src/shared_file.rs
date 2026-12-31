@@ -44,10 +44,12 @@ pub fn lock_beside_within(path: &Path, limit: Duration) -> Result<File> {
 fn open_lock(lock: &Path) -> std::io::Result<File> {
     let mut options = OpenOptions::new();
     options.write(true).create(true).truncate(false);
-    options.open(lock).or_else(|e| match e.kind() {
-        ErrorKind::PermissionDenied => File::open(lock).map_err(|_| e),
-        _ => Err(e),
-    })
+    match options.open(lock) {
+        Err(refused) if refused.kind() == ErrorKind::PermissionDenied => {
+            File::open(lock).or(Err(refused))
+        }
+        opened => opened,
+    }
 }
 
 /// `locked`, where a file system that has no locks counts as held: a writer of

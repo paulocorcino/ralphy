@@ -37,7 +37,8 @@ impl Settings {
 
 /// Write `bytes` to a new file in the same folder, then rename it over `path`,
 /// so a reader never sees a part of them. A link stays: its target is
-/// replaced, or made when it does not exist. A read-only file is refused, and the Unix mode is kept.
+/// replaced, or made when it does not exist. A read-only file is refused, and
+/// the Unix mode is kept.
 pub(super) fn write_whole(path: &Path, bytes: &[u8]) -> Result<()> {
     let target = target_of(path)?;
     let mut next = target.clone().into_os_string();
