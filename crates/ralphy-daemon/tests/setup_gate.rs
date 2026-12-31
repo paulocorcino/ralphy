@@ -229,21 +229,24 @@ async fn the_setup_gate_serves_only_the_code_page_and_the_setup_code_route() {
     }
 }
 
-/// An update on a host whose setup did not end asks for the version (ADR-0056 §13).
+/// A peer has the token, so it needs no setup; the setup itself still needs the code.
 #[tokio::test]
-async fn the_setup_gate_gives_the_version_for_the_token_only() {
+async fn the_setup_gate_serves_a_peer_that_has_the_token() {
     let daemon = Daemon::new(true);
     let token = auth::load_token_from(&auth::token_path_in(daemon.store.path()));
     let token = token.expect("read the token").expect("a token");
-    let get = async |path: &str, token: &str| {
-        let req = Request::get(path).header(header::AUTHORIZATION, format!("Bearer {token}"));
+    let ask = async |method: &str, path: &str, token: &str| {
+        let req = Request::builder().method(method).uri(path);
+        let req = req.header(header::AUTHORIZATION, format!("Bearer {token}"));
         let req = req.body(Body::empty()).expect("a request");
         let sent = daemon.app.clone().oneshot(req).await;
-        sent.expect("the router answers").status()
+        sent.expect("the router answers").status().as_u16()
     };
-    assert_eq!(get("/api/about", &token).await, StatusCode::OK);
-    assert_eq!(get("/api/about", "x").await, StatusCode::UNAUTHORIZED);
-    assert_eq!(get("/api/repos", &token).await, StatusCode::UNAUTHORIZED);
+    for path in ["/api/about", "/api/peer/hello", "/api/repos"] {
+        assert_eq!(ask("GET", path, &token).await, 200, "{path}");
+        assert_eq!(ask("GET", path, "x").await, 401, "{path}");
+    }
+    assert_eq!(ask("POST", "/api/setup/dismiss", &token).await, 401);
 }
 
 #[tokio::test]

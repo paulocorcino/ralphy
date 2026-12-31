@@ -1,8 +1,9 @@
 //! The setup gate (ADR-0102 D6, D7). While the require-login marker is on, no
 //! TOTP seed is armed and the first-run setup is pending, the daemon serves the
 //! page, `GET /api/session` and the setup code trade; with a setup cookie, also
-//! the setup routes and the Security routes that arm the login. What it serves
-//! skips the bind policy: on the gate the setup code is the credential. The gate
+//! the setup routes and the Security routes that arm the login. A request with the
+//! access token, such as one of a peer, passes to all but the setup. What the gate
+//! serves skips the bind policy: the code or the token is the credential. The gate
 //! ends when the seed is armed or the login is off, not when the setup is done.
 
 use std::path::{Path, PathBuf};
@@ -18,9 +19,6 @@ use crate::wording::{failure_reply, DaemonFailure};
 
 /// Requests the gate serves with no setup cookie, beside the page shell.
 const OPEN: &[(&str, &str)] = &[("GET", "/api/session"), ("POST", "/api/setup/code")];
-
-/// The request that an update sends, with the access token, to see that the new daemon works.
-const VERSION: (&str, &str) = ("GET", "/api/about");
 
 /// Requests the gate serves with a setup cookie. The dismiss is not here: on
 /// the gate the setup cannot be ended before the login is armed.
@@ -55,7 +53,8 @@ pub(crate) fn holds(auth: &AuthState, store: &Path) -> bool {
 /// What the gate does with a request while it holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Verdict {
-    /// Served with no bind policy: the setup code or its cookie is the credential.
+    /// Served with no bind policy: the setup code, its cookie or the access token is the
+    /// credential.
     Admit,
     /// Refused.
     Refuse,
@@ -91,7 +90,7 @@ impl SetupGate {
         let asked = (req.method().as_str(), req.uri().path());
         let admitted = is_page_shell(asked)
             || OPEN.contains(&asked)
-            || (asked == VERSION && carries_the_token(auth, req))
+            || (!is_setup(asked.1) && carries_the_token(auth, req))
             || (WITH_SETUP_COOKIE.contains(&asked) && self.cookie_valid(auth, req));
         Some(if admitted {
             Verdict::Admit
@@ -112,6 +111,11 @@ impl SetupGate {
             now_unix(),
         )
     }
+}
+
+/// Whether `path` is a route of the setup, which only the setup code opens.
+fn is_setup(path: &str) -> bool {
+    path == "/api/setup" || path.starts_with("/api/setup/")
 }
 
 /// Whether `req` has the access token. The policy of a loopback bind asks for none here, so the
