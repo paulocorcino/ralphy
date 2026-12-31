@@ -94,7 +94,6 @@ fn resolve_str_precedence() {
 /// value that is only Copilot's passes, and an empty one is unset.
 #[test]
 fn resolve_effort_prefers_the_flag_then_the_own_key_then_the_shared_one() {
-    let (high, low) = (Some(Effort::High), Some(Effort::Low));
     // (case, flag, own, shared, expected)
     type Row<'a> = (
         &'a str,
@@ -103,6 +102,7 @@ fn resolve_effort_prefers_the_flag_then_the_own_key_then_the_shared_one() {
         Option<Effort>,
         Option<&'a str>,
     );
+    let (high, low) = (Some(Effort::High), Some(Effort::Low));
     let rows: [Row<'_>; 6] = [
         ("the flag wins", high, Some("medium"), low, Some("high")),
         ("own over shared", None, Some("high"), low, Some("high")),

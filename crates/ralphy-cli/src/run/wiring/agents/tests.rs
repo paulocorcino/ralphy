@@ -110,28 +110,26 @@ fn an_own_effort_key_wins_over_the_claude_key() {
 fn a_run_builds_the_executor_and_a_different_planner() {
     let args = run_args(&[]);
     let budget = budget();
-    let built = std::cell::RefCell::new(Vec::new());
+    let asked = std::cell::RefCell::new(Vec::new());
     let build = |which: CliAgent| -> Box<dyn Agent> {
-        built.borrow_mut().push(which);
-        let cursor = resolve_cursor(None, None, &CursorSettings::default());
-        match which {
-            CliAgent::Cursor => Box::new(cursor_agent(&cursor, PathBuf::from("run"), &budget)),
-            _ => Box::new(CodexAgent::new(
-                exec_model_flag(&args),
-                PathBuf::from("run"),
-            )),
+        asked.borrow_mut().push(which);
+        let dir = PathBuf::from("run");
+        if which == CliAgent::Cursor {
+            let cursor = resolve_cursor(None, None, &CursorSettings::default());
+            return Box::new(cursor_agent(&cursor, dir, &budget));
         }
+        Box::new(CodexAgent::new(exec_model_flag(&args), dir))
     };
     assert_eq!(
         run_agent(CliAgent::Codex, CliAgent::Codex, build).name(),
         "codex"
     );
-    assert_eq!(built.take(), [CliAgent::Codex]);
+    assert_eq!(asked.take(), [CliAgent::Codex]);
     assert_eq!(
         run_agent(CliAgent::Cursor, CliAgent::Codex, build).name(),
         "codex"
     );
-    assert_eq!(built.take(), [CliAgent::Codex, CliAgent::Cursor]);
+    assert_eq!(asked.take(), [CliAgent::Codex, CliAgent::Cursor]);
 }
 
 /// `--agent <name>` must reach that vendor's REAL adapter, not fall through to

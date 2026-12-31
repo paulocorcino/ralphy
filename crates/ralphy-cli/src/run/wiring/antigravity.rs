@@ -97,7 +97,11 @@ mod tests {
     use super::*;
 
     fn effort(flags: &[&str]) -> RunEffort {
-        RunEffort::from_run(&run_args(flags), &Default::default()).unwrap()
+        RunEffort::from_run(
+            &run_args(flags),
+            &ralphy_agent_claude::ClaudeSettings::default(),
+        )
+        .unwrap()
     }
 
     /// `build_agent`'s arm is this builder; `--agent antigravity` reaching the

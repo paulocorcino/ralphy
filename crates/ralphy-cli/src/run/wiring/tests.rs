@@ -267,7 +267,8 @@ fn strip_secret_tokens_from_env_removes_both() {
 }
 
 fn no_effort() -> RunEffort {
-    RunEffort::from_run(&run_args(&[]), &Default::default()).expect("no effort is set")
+    let claude = ralphy_agent_claude::ClaudeSettings::default();
+    RunEffort::from_run(&run_args(&[]), &claude).expect("no effort is set")
 }
 
 pub(super) fn run_args(extra: &[&str]) -> RunArgs {

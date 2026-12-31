@@ -25,13 +25,13 @@ pub(crate) fn run_agent(
     executor: CliAgent,
     build: impl Fn(CliAgent) -> Box<dyn Agent>,
 ) -> Box<dyn Agent> {
-    let built = build(executor);
+    let executing = build(executor);
     if planner == executor {
-        return built;
+        return executing;
     }
     Box::new(split_agent::SplitAgent {
         planner: build(planner),
-        executor: built,
+        executor: executing,
     })
 }
 
