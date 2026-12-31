@@ -31,6 +31,7 @@ use write::cleartext_remote_host;
 pub(crate) use write::{set, unset};
 
 #[derive(Args)]
+#[command(after_long_help = supported_keys_help())]
 pub(crate) struct ConfigArgs {
     /// Any folder inside the repo.
     #[arg(long, default_value = ".")]
@@ -46,8 +47,7 @@ pub(crate) enum ConfigCommand {
     Set {
         /// The key to set, such as `base_branch`, `verify.command` (the command
         /// that checks an issue's work when the plan has no checks) or
-        /// `claude.plan_model`. A key that is not known fails with the list of
-        /// every key.
+        /// `claude.plan_model`. `ralphy config --help` lists every key.
         // verify.command: ADR-0011.
         key: String,
         /// The value to save.
@@ -131,9 +131,8 @@ const SUPPORTED_KEYS: &[&str] = &[
     "antigravity.console_agent_workflow_i_understand_the_risk",
 ];
 
-/// The trailing parenthetical the key list carries in `--help`-style docs and the
-/// unknown-key error. Kept beside the registry so `supported_keys_help()` is the
-/// one place the two are joined.
+/// What the keys mean, after their list in `ralphy config --help`. Kept beside the
+/// registry so `supported_keys_help()` is the one place the two are joined.
 ///
 /// The decisions behind the keys: events ADR-0019, verify gate ADR-0011 and
 /// ADR-0015, files.encoding ADR-0036, the Copilot MCP key ADR-0041 D7, the
@@ -189,12 +188,12 @@ Antigravity console of the ADE switch branches, push and write pull requests. \
 A run never allows it. It is set per repo in the ADE Settings or here.)";
 
 /// Human-readable list of every supported `config` key, derived from
-/// [`SUPPORTED_KEYS`] so it never drifts from the validated set. Reused in the
-/// unknown-key error and the help notes.
+/// [`SUPPORTED_KEYS`] so it never drifts from the validated set: the end of
+/// `ralphy config --help`.
 fn supported_keys_help() -> String {
     format!(
-        "supported keys: {} {SUPPORTED_KEYS_NOTE}",
-        SUPPORTED_KEYS.join(", ")
+        "Keys:\n  {}\n\n{SUPPORTED_KEYS_NOTE}",
+        SUPPORTED_KEYS.join("\n  ")
     )
 }
 
@@ -202,7 +201,7 @@ fn require_known_key(key: &str) -> Result<()> {
     if SUPPORTED_KEYS.contains(&key) {
         Ok(())
     } else {
-        bail!("unknown config key '{key}'; {}", supported_keys_help())
+        bail!("unknown config key '{key}' — run `ralphy config --help` to see every key")
     }
 }
 
