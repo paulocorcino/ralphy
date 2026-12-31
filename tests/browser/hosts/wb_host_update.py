@@ -15,7 +15,8 @@ Scenario 6  Cancel removes what was sent, and the button is back
 Scenario 7  Update all with a second host: one question, and a host that needs an answer of
             its own is skipped with the reason. This computer is not on the list: a build from
             source has nothing to take
-Scenario 8  the end of an update goes away after 15 s, and a reload does not bring it back
+Scenario 8  the end of an update goes away after 5 s, or when the dialog closes, and a reload does not
+            bring it back
 Scenario 9  at phone width no part of the row is outside the dialog
 
 Needs `cargo build -p ralphy-cli --bin ralphy` first (the UI is embedded).
@@ -162,13 +163,23 @@ def scenarios(page):
     shot(page, "all-skipped")
 
     left = f"() => [...document.querySelectorAll('{PANEL}')].every(p => p.getClientRects().length === 0)"
-    page.wait_for_timeout(10000)
-    hosts.check("the end stays long enough to read", not page.evaluate(left))
-    page.wait_for_function(left, timeout=8000)
+    page.wait_for_timeout(3000)
+    hosts.check("the end stays for a moment", not page.evaluate(left))
+    page.wait_for_function(left, timeout=4000)
     open_hosts(page)
     page.wait_for_timeout(1000)
     hosts.check("the end goes away, also after a reload", page.evaluate(left))
     shot(page, "end-gone")
+    page.click(".host-all .btn:text-is('Update all')")
+    page.click(".host-all .btn.accent")
+    # An end that comes after the dialog closed waits for the next open: both hosts end first.
+    page.wait_for_function("() => Alpine.store('hostUpdates').job.active", timeout=5000)
+    page.wait_for_function("() => !Alpine.store('hostUpdates').job.active", timeout=15000)
+    hosts.check("the new end is on the screen", not page.evaluate(left))
+    page.click("[role=dialog][aria-label=Hosts] .modal-x")
+    page.click(".side-add-host")
+    page.wait_for_selector(".host-list .host-row", state="visible", timeout=10000)
+    hosts.check("closing the dialog ends it for good", page.evaluate(left))
 
     page.set_viewport_size({"width": 390, "height": 844})
     outside = page.evaluate(
