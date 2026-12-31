@@ -178,12 +178,22 @@ pub(super) fn created_branch(tree: &Tree) -> Option<&str> {
 }
 
 /// Drop the record entries of the trees git no longer lists, so a tree made
-/// later at the same path does not inherit their origins (D5, D7).
+/// later at the same path does not inherit their origins (D5, D7). With none to
+/// drop it writes no file: the daemon collects in every registered project, and
+/// one that does not ignore `.ralphy/` would show a change nobody made.
 pub(super) fn forget_removed(start: &Path) -> Result<()> {
     let entries = entries(start)?;
     let primary = Path::new(primary_of(&entries)?);
+    let listed = paths(&entries);
+    if record::load(primary)
+        .trees
+        .keys()
+        .all(|tree| listed.contains(tree))
+    {
+        return Ok(());
+    }
     record::update(primary, |record| {
-        record::drop_unlisted(record, &paths(&entries));
+        record::drop_unlisted(record, &listed);
         Ok(())
     })
 }

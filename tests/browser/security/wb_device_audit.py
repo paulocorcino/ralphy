@@ -31,6 +31,9 @@ import urllib.request
 
 from playwright.sync_api import sync_playwright
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import first_page  # noqa: E402
+
 sys.stdout.reconfigure(encoding="utf-8")
 
 PORT = 7477
@@ -81,6 +84,7 @@ def launch(daemon_dir, empty):
         RALPHY_KIMI_DIR=empty,
         RALPHY_KIMI_CODE_DIR=empty,
     )
+    first_page.name_daemon(EXE, env)
     return subprocess.Popen(
         [EXE, "daemon", "--port", str(PORT)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
     )

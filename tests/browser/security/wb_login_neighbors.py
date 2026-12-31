@@ -85,7 +85,7 @@ def check_page(pw, a_port, b_port):
         item.click()
         page.wait_for_url(f"http://127.0.0.1:{b_port}/", timeout=15000)
         page.wait_for_selector(".login-gate .login-card", state="visible", timeout=30000)
-        mark = page.locator(".login-mark").inner_text()
+        mark = page.locator(".login-gate .login-mark").inner_text()
         assert B_AVATAR in mark, f"the login on B shows {mark!r}"
     finally:
         browser.close()

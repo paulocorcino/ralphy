@@ -61,11 +61,11 @@ def code_page_only(page):
 
 def arm_factors(page, password):
     """Step 2: a password and the authenticator app. Returns the TOTP helper."""
-    page.locator(f"{PAGE} input[placeholder='New password']").fill(password)
+    page.locator(f"{PAGE} input[placeholder='Password']").fill(password)
     page.locator(f"{PAGE} input[placeholder='Same password again']").fill(password)
-    skip = page.locator(f"{PAGE} button", has_text="Skip the authenticator app")
-    skips = sum(1 for i in range(skip.count()) if skip.nth(i).is_visible())
-    check("the authenticator app has no skip on the gate", skips == 0, f"{skips} shown")
+    no_login = page.locator(f"{PAGE} input[name=setup-login][value=none]").is_visible()
+    skip = page.locator(f"{PAGE} .setup-actions button", has_text="Skip").is_visible()
+    check("the login cannot be skipped on the gate", not no_login and not skip, f"No login={no_login} Skip={skip}")
     with page.expect_response(lambda r: r.url.endswith("/api/security/totp/enroll")) as info:
         page.locator(f"{PAGE} button", has_text="Show the QR code").click()
     totp = Totp(info.value.json()["uri"])

@@ -34,6 +34,9 @@ from playwright.sync_api import sync_playwright
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import wb_desk_double_launch as base  # noqa: E402
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import first_page  # noqa: E402
+
 sys.stdout.reconfigure(encoding="utf-8")
 
 SHOT = "desk-history-2026-10-04.png"
@@ -89,6 +92,7 @@ def main():
     base.build()
     daemon_dir = tempfile.mkdtemp(prefix="wbhistory_reg_")
     slug = base.register_fixture(daemon_dir, base.make_fixture_repo())
+    first_page.name_daemon(base.EXE, base.daemon_env(daemon_dir))
     proc = subprocess.Popen(
         [base.EXE, "daemon", "--port", str(base.PORT)],
         env=base.daemon_env(daemon_dir),

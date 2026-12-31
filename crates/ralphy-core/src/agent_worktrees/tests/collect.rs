@@ -50,6 +50,17 @@ fn collect_removes_a_finished_tree_and_its_merged_branch() {
     assert!(!Path::new(&path).exists(), "the folder is gone");
     assert!(!listed(&root).contains(&path), "git no longer lists it");
     assert!(!branch_exists(&root, "agent-x"), "the branch is gone");
+    let recorded = record::load(&root).trees;
+    assert!(recorded.is_empty(), "its origins are gone: {recorded:?}");
+}
+
+#[test]
+fn a_collection_with_nothing_to_drop_writes_nothing_in_the_project() {
+    let (_dir, root) = repo();
+
+    collect(&root, Mode::Apply).expect("collect");
+
+    assert!(!root.join(".ralphy").exists(), "the project has no change");
 }
 
 #[test]

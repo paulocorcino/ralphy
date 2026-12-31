@@ -147,7 +147,7 @@ class PeerStub(http.server.BaseHTTPRequestHandler):
                 200,
                 [
                     {
-                        "slug": SHARED_SLUG,
+                        "id": SHARED_SLUG,
                         "path": PEER_PATH,
                         "reachable": True,
                         "branch": "main",

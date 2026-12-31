@@ -5,8 +5,8 @@ A scratch daemon runs over its own `RALPHY_DAEMON_DIR`, on a port of
 7258-7266 that does not answer when the script starts. Its first start names
 it and writes the setup code to `<store>/setup-code`. The script builds the
 setup link from that file and opens it in Chromium. It checks that step 1
-shows the suggested name, then types `kiln` and presses Continue, and that
-`GET /api/identity` answers `kiln` from the same daemon process.
+shows the suggested name, then types `kiln` and presses Continue, that step 2
+shows, and that `GET /api/identity` answers `kiln` from the same daemon process.
 
 The setup code is a secret: the script never prints it, nor the link, nor an
 error text that could hold the link. The daemon's output holds the link, so it
@@ -124,7 +124,7 @@ def step1(pw, base, store, daemon):
         page.screenshot(path=os.path.join(SHOTS, "wb_setup_step1.png"))
         field.fill("kiln")
         page.locator(".setup-page button[type=submit]").click()
-        page.wait_for_selector(".setup-page", state="hidden", timeout=15000)
+        page.locator(".setup-page .setup-steps-text", has_text="Step 2 of 4").wait_for(timeout=15000)
         renamed = identity(base)["name"]
         same = daemon.poll() is None
         if renamed == "kiln" and same:
