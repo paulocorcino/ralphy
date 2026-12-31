@@ -220,6 +220,11 @@
       "cause": "the access token cannot add, change or update a host",
       "note": "A host verb came with the daemon token. Only a browser session of the ADE may use one."
     },
+    "host-key-file-not-full-path": {
+      "cause": "the key file needs a full path on the computer that runs Ralphy",
+      "remedy": "For example: {example}.",
+      "note": "A host verb came with a key file that is not an absolute path on the system of the daemon, such as ~/.ssh/key, or a Linux path sent to Windows. No command was started."
+    },
     "host-update-bad-target": {
       "cause": "this computer cannot update that host",
       "remedy": "Only a host that was added over SSH can be updated.",
