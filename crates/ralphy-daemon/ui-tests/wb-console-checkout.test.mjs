@@ -139,9 +139,19 @@ function promptFields(all) {
 
 const ok = { status: "ok", branches: { branches: ["main", "dev"], current: "dev" } };
 
+// Records each request of the console. The stall report of a read that an earlier test left
+// open can come at any time, and is not one of them.
+function recordFetch(ctx, requests, answer) {
+  ctx.mock.method(globalThis, "fetch", (url) => {
+    if (url === "/api/device/stall") return Promise.resolve({ status: 204 });
+    requests.push(url);
+    return answer();
+  });
+}
+
 test("a worktree.add the daemon never answers asks the prompt again, with the error, then moves the console", async (ctx) => {
   const requests = [];
-  ctx.mock.method(globalThis, "fetch", (url) => { requests.push(url); return Promise.resolve({ status: 200 }); });
+  recordFetch(ctx, requests, () => Promise.resolve({ status: 200 }));
   const t = openPrompt({ branchList: ok, live: true, adds: [new Error("socket closed"), { status: "ok", message: "made" }] });
   await settle();
   let prompt = promptFields(t.all);
@@ -179,7 +189,7 @@ test("a worktree.add the daemon never answers asks the prompt again, with the er
 // The console ran in the primary tree and was asked to move to `feat-x`.
 async function movedTo(ctx, answer, dress = () => {}) {
   const requests = [];
-  ctx.mock.method(globalThis, "fetch", (url) => { requests.push(url); return answer(); });
+  recordFetch(ctx, requests, answer);
   const t = openPrompt({ branchList: ok, live: true, adds: [{ status: "ok", message: "made" }] });
   dress(t.win);
   await settle();
