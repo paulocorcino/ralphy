@@ -738,6 +738,9 @@
 .set-input {
   min-width: 220px;
 }
+textarea.set-input {
+  resize: vertical;
+}
 .text-field:focus,
 .host-input:focus,
 .set-input:focus {

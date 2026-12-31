@@ -27,6 +27,7 @@
         • queue/branch/verify . crates/ralphy-core/src/settings.rs
         • claude.* ............ crates/ralphy-agent-claude/src/settings.rs
         • opencode.model ...... crates/ralphy-agent-opencode/src/lib.rs
+        • copilot.*, antigravity.*  src/settings.rs of the crate of each agent
         • events.* ............ crates/ralphy-cli/src/events/config.rs
         • telegram ............ crates/ralphy-cli/src/telegram/config.rs
 
@@ -47,13 +48,14 @@ import { GIT_SECTIONS } from "./wb-settings-worktree.ts";
 /** The three stores a setting can live in; see the paragraph above. */
 export type Scope = "daemon" | "project" | "client";
 /**
- * One control of a section. `select` is a list, `toggle` a check box, and `secret` a value the
- * page never receives: it says only whether one is set.
+ * One control of a section. `select` is a list of choices, `lines` a list of names with one on
+ * each line, `toggle` a check box, and `secret` a value the page never receives: it says only
+ * whether one is set.
  */
 export type Item = {
   key: string;
   label: string;
-  type: "text" | "number" | "select" | "toggle" | "secret";
+  type: "text" | "number" | "select" | "lines" | "toggle" | "secret";
   help: string;
   // The value in use when nothing is set; "" when Ralphy has none.
   default: string | number | boolean;
@@ -237,7 +239,7 @@ export const WB_SETTINGS: Section[] = [
     title: "Queue",
     icon: "bi-list-check",
     scope: "project",
-    blurb: "Which issues a run works on, and which comments it reads.",
+    blurb: "Which issues a run works on, what it reads, and when it stops an agent.",
     items: [
       {
         key: "queue.assignee",
@@ -263,6 +265,16 @@ export const WB_SETTINGS: Section[] = [
           "owners, members and collaborators are read. When on, anyone can add text to the " +
           "prompt of a labelled issue on a public repository. Read-only here. Change it in a " +
           "terminal: ralphy config set queue.trust_all_comments true",
+      },
+      {
+        key: "idle_minutes",
+        label: "Minutes with no progress",
+        type: "number",
+        default: "",
+        min: 0,
+        help:
+          "A run stops an agent that shows no progress for this long. Empty: 20 minutes, or 45 " +
+          "for Claude in a terminal session. Use 0 to turn this off.",
       },
     ],
   },

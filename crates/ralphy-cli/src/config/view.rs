@@ -36,19 +36,13 @@ fn print_claude(claude: ClaudeSettings) {
     print_str("claude.plan_effort", claude.plan_effort);
     print_str("claude.default_exec_model", claude.default_exec_model);
     print_str("claude.exec_effort", claude.exec_effort);
-    match claude.max_minutes_per_issue {
-        Some(n) => outln!("claude.max_minutes_per_issue = {n}"),
-        None => outln!("claude.max_minutes_per_issue: not set"),
-    }
+    print_number("claude.max_minutes_per_issue", claude.max_minutes_per_issue);
     outln!("claude.console_name = {}", claude.console_name);
     outln!(
         "claude.console_classic_screen = {}",
         claude.console_classic_screen
     );
-    match claude.console_context_limit {
-        Some(n) => outln!("claude.console_context_limit = {n}"),
-        None => outln!("claude.console_context_limit: not set"),
-    }
+    print_number("claude.console_context_limit", claude.console_context_limit);
     print_str(
         "claude.console_subagent_model",
         claude.console_subagent_model,
@@ -85,21 +79,19 @@ pub(crate) fn get(ws: &Workspace, json: bool) -> Result<()> {
         Some(b) => outln!("verify.require_verify_gate = {b}"),
         None => outln!("verify.require_verify_gate: not set"),
     }
+    print_number("verify.timeout_minutes", s.verify.timeout_minutes);
+    print_number("idle_minutes", s.idle_minutes);
     print_str("base_branch", s.base_branch);
     print_str("branch_mode", s.branch_mode);
     print_str("files.encoding", s.files.encoding);
-    match s.files.upload_max_mb {
-        Some(n) => outln!("files.upload_max_mb = {n}"),
-        None => outln!("files.upload_max_mb: not set"),
-    }
-    match s.runs.keep {
-        Some(n) => outln!("runs.keep = {n}"),
-        None => outln!("runs.keep: not set"),
-    }
+    print_number("files.upload_max_mb", s.files.upload_max_mb);
+    print_number("runs.keep", s.runs.keep);
     match s.worktree.allow_outside {
         Some(b) => outln!("worktree.allow_outside = {b}"),
         None => outln!("worktree.allow_outside: not set"),
     }
+    print_str("worktree.copy", Some(s.worktree.copy.join(", ")));
+    print_str("worktree.share", Some(s.worktree.share.join(", ")));
     match s.remote_control {
         Some(b) => outln!("remote_control = {b}"),
         None => outln!("remote_control: not set"),
@@ -167,10 +159,14 @@ pub(super) fn config_json(ws: &Workspace) -> Result<serde_json::Value> {
         "queue.trust_all_comments": s.queue.trust_all_comments,
         "verify.command": s.verify.command,
         "verify.require_verify_gate": s.verify.require_verify_gate,
+        "verify.timeout_minutes": s.verify.timeout_minutes,
+        "idle_minutes": s.idle_minutes,
         "files.encoding": s.files.encoding,
         "files.upload_max_mb": s.files.upload_max_mb,
         "runs.keep": s.runs.keep,
         "worktree.allow_outside": s.worktree.allow_outside,
+        "worktree.copy": names_json(s.worktree.copy),
+        "worktree.share": names_json(s.worktree.share),
         "events.url": events.url,
         "events.token": events.token,
         "claude.plan_model": claude.plan_model,
@@ -202,6 +198,16 @@ pub(super) fn config_json(ws: &Workspace) -> Result<serde_json::Value> {
         "antigravity.console_agent_workflow_i_understand_the_risk":
             agy.console_agent_workflow_i_understand_the_risk,
     }))
+}
+
+/// The JSON of a list; an empty one is a setting that is not set.
+fn names_json(names: Vec<String>) -> Option<Vec<String>> {
+    (!names.is_empty()).then_some(names)
+}
+
+/// Print one `key = value` / `key: not set` line for an optional number.
+fn print_number(key: &str, value: Option<u64>) {
+    print_str(key, value.map(|n| n.to_string()));
 }
 
 /// Print one `key = value` / `key: not set` line for an optional string knob,

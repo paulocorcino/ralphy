@@ -118,12 +118,91 @@ export const AGENT_SECTIONS: Section[] = [
     ],
   },
   {
+    id: "copilot",
+    title: "Copilot",
+    icon: "bi-robot",
+    scope: "project",
+    blurb: "Model and effort for the Copilot adapter.",
+    items: [
+      {
+        key: "copilot.plan_model",
+        label: "Planning model",
+        type: "text",
+        placeholder: "Leave empty for the default",
+        default: "",
+        help: "The model that writes the plan, by the name that Copilot has for it.",
+      },
+      {
+        key: "copilot.plan_effort",
+        label: "Planning effort",
+        type: "select",
+        options: EFFORTS,
+        default: "",
+        help: "Reasoning effort for the planner. Not set: the effort of Claude.",
+      },
+      {
+        key: "copilot.exec_model",
+        label: "Execution model",
+        type: "text",
+        placeholder: "Leave empty for the default",
+        default: "",
+        help: "The model that executes the plan.",
+      },
+      {
+        key: "copilot.exec_effort",
+        label: "Execution effort",
+        type: "select",
+        options: EFFORTS,
+        default: "",
+        help: "Reasoning effort for the executor. Not set: the effort of Claude.",
+      },
+    ],
+  },
+  {
     id: "antigravity",
     title: "Antigravity",
     icon: "bi-robot",
     scope: "project",
-    blurb: "Settings for the Antigravity adapter.",
+    blurb: "Model and effort for the Antigravity adapter.",
     items: [
+      {
+        key: "antigravity.plan_model",
+        label: "Planning model",
+        type: "text",
+        placeholder: "Leave empty for the default",
+        default: "",
+        help:
+          "The model that writes the plan. To see the names, run in a terminal: " +
+          "ralphy models --agent antigravity",
+      },
+      {
+        key: "antigravity.plan_effort",
+        label: "Planning effort",
+        type: "select",
+        options: EFFORTS,
+        default: "",
+        help:
+          "Used only with a model above whose name has no effort in it. " +
+          "Not set: the effort of Claude.",
+      },
+      {
+        key: "antigravity.exec_model",
+        label: "Execution model",
+        type: "text",
+        placeholder: "Leave empty for the default",
+        default: "",
+        help: "The model that executes the plan.",
+      },
+      {
+        key: "antigravity.exec_effort",
+        label: "Execution effort",
+        type: "select",
+        options: EFFORTS,
+        default: "",
+        help:
+          "Used only with a model above whose name has no effort in it. " +
+          "Not set: the effort of Claude.",
+      },
       {
         key: "antigravity.console_agent_workflow_i_understand_the_risk",
         label: "Let the agent push in consoles",

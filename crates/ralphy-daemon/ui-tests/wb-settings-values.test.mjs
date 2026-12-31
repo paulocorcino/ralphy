@@ -251,3 +251,18 @@ test("the events section belongs to the open project, and takes no edit without 
   const closed = await openDialog({ "events.token": "(the secrets are closed)" });
   assert.equal(closed.s.settings["events.token"], "Could not be read");
 });
+
+test("a list of names shows one on each line, and a name with a comma is not sent", async () => {
+  const sent = [];
+  const { s, said } = await openDialog({ "worktree.copy": [".env", "a,b"] }, (verb, payload) => {
+    sent.push([verb, payload.value]);
+    return { status: "ok" };
+  });
+  assert.equal(s.settings["worktree.copy"], ".env\na,b");
+  const el = { type: "textarea", value: ".env\na,b\nc" };
+  await s.changeSetting(itemOf("worktree.copy"), el);
+  assert.deepEqual([sent, el.value], [[], ".env\na,b"]);
+  assert.deepEqual(said, ["Put one name on each line. For a name with a comma, edit .ralphy/settings.json."]);
+  await s.changeSetting(itemOf("worktree.copy"), { type: "textarea", value: " \n" });
+  assert.equal(sent[0][0], "config.unset", "no name removes the setting");
+});

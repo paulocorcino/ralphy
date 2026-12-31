@@ -70,7 +70,7 @@ pub struct QueueSettings {
 /// amended, ADR-0058 §4): `worktree.copy` lists gitignored paths to COPY
 /// (`.env`, `.vscode/`), `worktree.share` lists gitignored directories to
 /// LINK (`node_modules`, `target`). Both warn-only, both relative to the
-/// repository root, both edited in the file — arrays have no `config set`.
+/// repository root. `config set` takes the names separated by commas.
 #[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
 pub struct WorktreeSettings {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

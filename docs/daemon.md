@@ -247,8 +247,9 @@ and, nested under `.ralphy/worktrees/<name>`, cross `MAX_PATH` without
 On Linux and macOS the link is also written to the repository's
 `info/exclude` when the worktree would not otherwise ignore it (git ignores
 `node_modules/` for a directory, not for a symlink), so the new tree stays
-clean. These keys are edited in the file; `ralphy config set` takes no
-arrays.
+clean. Settings → Worktrees changes both lists, and so does
+`ralphy config set worktree.copy ".env,.vscode/"`. A name that has a comma is
+edited in the file.
 
 A share is a link to the primary's directory, and what is done **through**
 it is done to the primary: `ralphy worktree remove` unlinks every share

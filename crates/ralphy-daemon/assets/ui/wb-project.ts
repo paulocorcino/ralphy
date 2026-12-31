@@ -281,7 +281,7 @@ function takenProblem(listing: Pick<Listing, "worktrees"> | null | undefined, na
 // What the create row's tooltip and the per-branch action say about
 // gitignored files: one sentence, here so the two cannot drift.
 const CARRY_OVER_NOTE =
-  "Ignored files are copied only when worktree.copy or worktree.share in settings.json names them.";
+  "A new worktree gets only the ignored files that the settings of the project name.";
 
 // The branch chip's text under a selected checkout (#406, ADR-0063 §4):
 // the WORKTREE's branch when the `worktree.list` entry is known (`HEAD`

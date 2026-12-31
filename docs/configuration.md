@@ -67,12 +67,12 @@ These apply to every agent.
 | `verify.require_verify_gate` | — | `true` \| `false` | `false` | When `true`, an issue that resolves to **no gate at all** is parked as `ready-for-human` and left open instead of closing on the agent's self-report. |
 | `files.encoding` | — | an encoding name, such as `shift_jis` | `windows-1252` | How the ADE reads and saves a file that is not UTF-8 or UTF-16. A name that is not known gives the default. |
 | `files.upload_max_mb` | — | 1 to 1024 | `25` | The largest file the ADE may upload, in MB. A larger number counts as 1024. |
-| `idle_minutes` | `--idle-minutes` | non-negative integer (file only) | `20`, or `45` for an interactive Claude session | How many minutes an agent may show no progress before a run stops it. `0` turns this off. |
-| `verify.timeout_minutes` | — | non-negative integer (file only) | `90` | How many minutes the verify gate may take. `0` counts as not set. |
+| `idle_minutes` | `--idle-minutes` | non-negative integer | `20`, or `45` for an interactive Claude session | How many minutes an agent may show no progress before a run stops it. `0` turns this off. |
+| `verify.timeout_minutes` | — | whole number, at least 1 | `90` | How many minutes the verify gate may take. |
 | `worktree.allow_outside` | — | `true` \| `false` | `false` | Let an agent make a worktree outside the project folder. |
 | `runs.keep` | — | non-negative integer | `50` | How many run folders under `.ralphy/runs/` a run keeps. At the start of `ralphy run`, older folders are deleted. **`0` keeps every folder.** A folder renamed so its name is not a plain date-time stamp is never deleted. |
-| `worktree.copy` | — (file only) | a list of gitignored paths | `[]` | Copied from the primary tree into each new worktree (`ralphy worktree add`, the picker). Files or directories; warn-only. See [daemon.md → Worktrees](./daemon.md#worktrees). |
-| `worktree.share` | — (file only) | a list of gitignored directories | `[]` | Linked (junction on Windows, symlink elsewhere) into each new worktree — the mode for `node_modules`. Never falls back to a copy; warn-only. |
+| `worktree.copy` | — | a list of gitignored paths, separated by commas | `[]` | Copied from the primary tree into each new worktree (`ralphy worktree add`, the picker). Files or directories; warn-only. See [daemon.md → Worktrees](./daemon.md#worktrees). |
+| `worktree.share` | — | a list of gitignored directories, separated by commas | `[]` | Linked (junction on Windows, symlink elsewhere) into each new worktree — the mode for `node_modules`. Never falls back to a copy; warn-only. |
 
 ```powershell
 ralphy config set base_branch origin/develop
@@ -82,10 +82,11 @@ ralphy config set queue.assignee @me
 ralphy config set queue.trust_all_comments true   # private repo, everyone is a collaborator
 ralphy config set verify.command "cargo test"
 ralphy config set verify.require_verify_gate true
+ralphy config set worktree.copy ".env,.vscode/"   # replaces the whole list
 ```
 
-`config set` does not take the keys marked "file only". `worktree.copy` and
-`worktree.share` are lists. Edit the file:
+`config set` separates the names of a list with commas. For a name that has a
+comma, edit the file:
 
 ```json
 { "worktree": { "copy": [".env", ".vscode/"], "share": ["node_modules", "target"] } }

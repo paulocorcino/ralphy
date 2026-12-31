@@ -198,3 +198,34 @@ fn set_refuses_a_guard_proof_waiver_that_is_not_a_bool() {
         format!("{WAIVER} must be 'true' or 'false', got 'maybe'")
     );
 }
+
+/// The file keeps a list of names, not the text that was typed.
+#[test]
+fn a_list_is_stored_as_its_names() {
+    let (ws, _dir) = workspace();
+    set(&ws, "worktree.copy", " .env, ,.vscode/ ,").unwrap();
+    let copy = |ws: &Workspace| Settings::load(ws).unwrap().worktree.copy;
+    assert_eq!(copy(&ws), [".env", ".vscode/"]);
+
+    set(&ws, "worktree.copy", " , ").unwrap_err();
+    assert_eq!(
+        copy(&ws),
+        [".env", ".vscode/"],
+        "a list with no name changes nothing"
+    );
+}
+
+/// A gate with no time would fail every issue; an idle limit of 0 is "off".
+#[test]
+fn the_gate_needs_a_minute_and_the_idle_limit_does_not() {
+    let (ws, _dir) = workspace();
+    for bad in ["0", "-1", "abc"] {
+        let error = set(&ws, "verify.timeout_minutes", bad).unwrap_err();
+        assert!(error.to_string().contains("at least 1"), "{bad}: {error}");
+    }
+    set(&ws, "idle_minutes", "0").unwrap();
+    set(&ws, "idle_minutes", "soon").unwrap_err();
+    let stored = Settings::load(&ws).unwrap();
+    assert_eq!(stored.verify.timeout_minutes, None);
+    assert_eq!(stored.idle_minutes, Some(0));
+}

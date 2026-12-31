@@ -33,12 +33,13 @@ import {
   controlValue,
   copyProjectConfig,
   emptyValues,
-  isUnreadable,
   keysSavedIn,
   listChoices,
   onShown,
   removesKey,
+  sentValue,
   showInControl,
+  unsendable,
   valueShown,
 } from "./wb-settings-fields.ts";
 import type { Choice, Control, Edits } from "./wb-settings-fields.ts";
@@ -84,7 +85,7 @@ async function writeProjectSetting(slug: string, key: string, value: unknown): P
     const reply = await window.WBDaemon.observe(removesKey(value) ? "config.unset" : "config.set", {
       repo: slug,
       key,
-      value: String(value),
+      value: sentValue(value),
     });
     if (!WBFail.isError(reply)) return "";
     return WBFail.failed(reply, "Could not change the setting: the daemon gave no reason.");
@@ -371,7 +372,7 @@ export function settingsDialog() {
     // one, or the old one after a refusal. An edit made in the meantime stays: its own
     // change event saves it.
     async changeSetting(it: Item, el: Control) {
-      if (isUnreadable(el)) {
+      if (unsendable(el) !== "") {
         this.refuseUnreadable(it, el);
         return;
       }
@@ -381,7 +382,7 @@ export function settingsDialog() {
       if (await this.maySave(it.key, sent)) await this.saveSetting(it.key, sent);
       if (edits.get(el) !== edit) return;
       edit.value = this.settings[it.key];
-      if (controlValue(el) !== sent || isUnreadable(el)) return;
+      if (controlValue(el) !== sent || unsendable(el) !== "") return;
       edits.delete(el);
       showInControl(el, edit.value);
     },
@@ -408,8 +409,9 @@ export function settingsDialog() {
     // Text that is no number is not sent. Its `value` is "", so an empty field gets no change
     // event for it: the field also asks here when it is left.
     refuseUnreadable(it: Item, el: Control) {
-      if (!isUnreadable(el)) return;
-      this.$store.modals.toast("Enter a number.");
+      const why = unsendable(el);
+      if (why === "") return;
+      this.$store.modals.toast(why);
       const edit = edits.get(el);
       showInControl(el, edit === undefined ? this.settings[it.key] : edit.value);
     },
