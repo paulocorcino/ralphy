@@ -53,7 +53,7 @@
   The OAuth client file downloaded from Google Cloud ("TVs and Limited Input
   devices"). Both builds embed its client id and secret, so the daemon can
   connect Google Drive. The values pass in the environment of the build only,
-  never on a command line or in the log. Default: .ralphy/gdrive-client.json
+  never on a command line or in the log. Default: gdrive-client.json
   in the source folder, when it exists. With no file, the build has no Google
   Drive, as a build from source always had.
 .PARAMETER Yes
@@ -461,7 +461,7 @@ if (-not $Worker) {
     if (-not $wsl) { $argv += '-SkipWsl' }
     if ($wslReason) { $argv += @('-WslNotUpdated', "`"$wslReason`"") }
     if ($ScrollProbe) { $argv += '-ScrollProbe' }
-    $client = if ($GDriveClient) { $GDriveClient } else { Join-Path $Repo '.ralphy\gdrive-client.json' }
+    $client = if ($GDriveClient) { $GDriveClient } else { Join-Path $Repo 'gdrive-client.json' }
     if (Test-Path -LiteralPath $client) {
         $argv += @('-GDriveClient', "`"$((Resolve-Path -LiteralPath $client).Path)`"")
     } elseif ($GDriveClient) {
