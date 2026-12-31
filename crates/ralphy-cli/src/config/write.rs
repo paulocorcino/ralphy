@@ -8,6 +8,7 @@ use ralphy_agent_copilot::CopilotSettings;
 use ralphy_agent_cursor::CursorSettings;
 use ralphy_agent_opencode::OpenCodeSettings;
 use ralphy_core::{git, gitignore, Effort, Settings, Workspace};
+use ralphy_proc_util::claude_console::{CONTEXT_LIMIT, SUBAGENT_MODELS};
 
 use super::{parse_branch_mode, require_known_key};
 
@@ -46,6 +47,33 @@ fn with_cursor(s: &mut Settings, f: impl FnOnce(&mut CursorSettings)) -> Result<
     let mut c: CursorSettings = s.agent_settings(CursorSettings::SECTION)?;
     f(&mut c);
     s.set_agent_settings(CursorSettings::SECTION, &c)
+}
+
+/// A context limit the daemon passes on, in tokens.
+fn parse_context_limit(key: &str, value: &str) -> Result<u64> {
+    value
+        .parse::<u64>()
+        .ok()
+        .filter(|n| CONTEXT_LIMIT.contains(n))
+        .ok_or_else(|| {
+            // The range comes first: a toast shows only the start of a long line.
+            anyhow!(
+                "use {} to {} tokens for {key}, not '{value}'",
+                CONTEXT_LIMIT.start(),
+                CONTEXT_LIMIT.end()
+            )
+        })
+}
+
+/// A subagent model the daemon passes on.
+fn parse_subagent_model(key: &str, value: &str) -> Result<String> {
+    if !SUBAGENT_MODELS.contains(&value) {
+        bail!(
+            "{key} must be one of {}, got '{value}'",
+            SUBAGENT_MODELS.join(", ")
+        );
+    }
+    Ok(value.to_owned())
 }
 
 pub(crate) fn set(ws: &Workspace, key: &str, value: &str) -> Result<()> {
@@ -193,6 +221,20 @@ fn set_agent_key(s: &mut Settings, key: &str, value: &str) -> Result<()> {
                 .parse::<bool>()
                 .with_context(|| format!("{key} must be 'true' or 'false', got '{value}'"))?;
             with_claude(s, |c| c.console_classic_screen = b)?;
+        }
+        "claude.console_context_limit" => {
+            let n = parse_context_limit(key, value)?;
+            with_claude(s, |c| c.console_context_limit = Some(n))?;
+        }
+        "claude.console_subagent_model" => {
+            let model = parse_subagent_model(key, value)?;
+            with_claude(s, |c| c.console_subagent_model = Some(model))?;
+        }
+        "claude.console_subagent_model_force" => {
+            let b = value
+                .parse::<bool>()
+                .with_context(|| format!("{key} must be 'true' or 'false', got '{value}'"))?;
+            with_claude(s, |c| c.console_subagent_model_force = b)?;
         }
         // The escape of the hook proof (ADR-0072 D6): local-only, the daemon
         // refuses to set it.
@@ -382,6 +424,13 @@ pub(crate) fn unset(ws: &Workspace, key: &str) -> Result<()> {
         "claude.console_name" => with_claude(&mut s, |c| c.console_name = false)?,
         "claude.console_classic_screen" => {
             with_claude(&mut s, |c| c.console_classic_screen = false)?;
+        }
+        "claude.console_context_limit" => with_claude(&mut s, |c| c.console_context_limit = None)?,
+        "claude.console_subagent_model" => {
+            with_claude(&mut s, |c| c.console_subagent_model = None)?;
+        }
+        "claude.console_subagent_model_force" => {
+            with_claude(&mut s, |c| c.console_subagent_model_force = false)?;
         }
         "claude.run_without_guard_proof_i_understand_the_risk" => with_claude(&mut s, |c| {
             c.run_without_guard_proof_i_understand_the_risk = false;

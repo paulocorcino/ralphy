@@ -95,7 +95,7 @@ test("the notification switch is saved in this browser, and a refusal turns it o
   };
   const flashed = [];
   const { scope: s, window } = loadComponent("wbSettingsDialog", {
-    magics: { $store: { modals: { flash: (m) => flashed.push(m) }, projects: { openSlug: null } } },
+    magics: { $store: { modals: { toast: (m) => flashed.push(m) }, projects: { openSlug: null } } },
   });
   const calls = [];
   window.WBDaemon = { observe: (verb) => Promise.resolve(calls.push(verb)) };
@@ -139,7 +139,7 @@ test("the test notification is shown with the switch off, and a block says why",
     }
   };
   const { scope: s, window } = loadComponent("wbSettingsDialog", {
-    magics: { $store: { modals: { flash: () => {} }, projects: { openSlug: null } } },
+    magics: { $store: { modals: { toast: () => {} }, projects: { openSlug: null } } },
   });
   window.isSecureContext = true;
   assert.equal(s.notifyTestNote, "");
@@ -245,7 +245,7 @@ test("a failed settings read says so, and a project setting is not written", asy
   };
   window.WBView.read = () => ({});
   shell.$store.projects.setOpen("o/r");
-  shell.$store.modals.flash = () => {};
+  shell.$store.modals.toast = () => {};
   state.openSettings();
   for (let i = 0; i < 5; i++) await new Promise((r) => { setImmediate(r); });
   assert.equal(state.settingsError, "Could not read the settings: settings.json is not JSON.");
@@ -260,12 +260,13 @@ test("a settings read copies the project's values, but not the masked token, a n
     config: { "events.url": "https://e.example", "claude.plan_model": null, "events.token": "****", "no.such.key": 1 },
   });
   shell.$store.projects.setOpen("o/r");
-  const planModel = state.settings["claude.plan_model"];
+  // The value of the project that was open before this one.
+  state.settings["claude.plan_model"] = "sonnet";
   const token = state.settings["events.token"];
   state.readSettings();
   for (let i = 0; i < 5; i++) await new Promise((r) => { setImmediate(r); });
   assert.equal(state.settings["events.url"], "https://e.example");
-  assert.equal(state.settings["claude.plan_model"], planModel, "a null keeps the field");
+  assert.equal(state.settings["claude.plan_model"], "opus", "a null shows the default");
   assert.equal(state.settings["events.token"], token, "the mask is never copied");
   assert.equal("no.such.key" in state.settings, false);
   assert.equal(state.settingsError, "");
@@ -367,4 +368,24 @@ test("the protection line shows only when nothing protects", async (t) => {
   await state.readProtection();
   assert.equal(state.protectionLine, "", "a daemon that does not answer: no claim");
   assert.match(partMarkup(PART), /x-show="protectionLine !== ''"[\s\S]*x-text="protectionLine"/u);
+});
+
+// The Runs panel shows `flash`, and it is behind this dialog: a refusal goes to the toast.
+test("a value the daemon refuses is said in a toast, and an empty one goes back to the default", async () => {
+  const { scope: state, shell, window } = loadComponent("wbSettingsDialog");
+  const calls = [];
+  window.WBDaemon.observe = (verb, args) => {
+    calls.push([verb, args.key]);
+    return Promise.resolve(verb === "config.set" ? { status: "error", message: "too small" } : { status: "ok" });
+  };
+  shell.$store.projects.setOpen("o/r");
+  const said = [];
+  shell.$store.modals.toast = (m) => said.push(m);
+  await state.saveSetting("claude.console_context_limit", "5000");
+  await state.saveSetting("claude.console_context_limit", "");
+  assert.deepEqual(said, ["Could not change the setting: too small."]);
+  assert.deepEqual(calls, [
+    ["config.set", "claude.console_context_limit"],
+    ["config.unset", "claude.console_context_limit"],
+  ]);
 });

@@ -45,6 +45,10 @@ fn base_hooks(settings: &mut serde_json::Value) -> &mut serde_json::Map<String, 
 /// field is `None` out of the box, leaving the hardcoded run defaults in place;
 /// resolution precedence stays per-run flag > settings.json > hardcoded default.
 #[derive(Debug, Default, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each flag is its own key of settings.json; they are not the states of one thing"
+)]
 pub struct ClaudeSettings {
     /// Planning model default (`--plan-model`). `None` → hardcoded `opus`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -97,6 +101,20 @@ pub struct ClaudeSettings {
     /// pins the key against this schema.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub console_classic_screen: bool,
+    /// The context limit of a workbench-opened Claude console, in tokens: the
+    /// size at which Claude Code compacts, less its own buffer. `None` → Claude
+    /// Code chooses. A run does not read it: runs have auto-compaction off.
+    // ADR-0113: read by the daemon's launch path, as `console_name` is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub console_context_limit: Option<u64>,
+    /// The model of the subagents of a workbench-opened Claude console, when
+    /// nothing else names one. `None` → Claude Code chooses.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub console_subagent_model: Option<String>,
+    /// Opt-in: every subagent runs on `console_subagent_model`, also when the
+    /// agent asks for another model. Does nothing without a model.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub console_subagent_model_force: bool,
     /// Local-only opt-in: a session whose hooks did not prove they run goes
     /// on instead of being refused, with one warning event per session. It
     /// removes only the refusal: every hook is still written. Set only with

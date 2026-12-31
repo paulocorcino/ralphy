@@ -12,6 +12,7 @@ const OPENCODE_STANDALONE: &str = "--standalone";
 
 mod antigravity;
 mod claude;
+mod claude_limits;
 mod console;
 mod kimi;
 mod naming;
@@ -458,14 +459,18 @@ pub fn cursor_indexing_allowed(repo_root: &Path) -> bool {
 /// A `bool` opt-in of `section` in `<repo_root>/.ralphy/settings.json`.
 /// Every failure path yields `false`.
 fn section_opt_in(repo_root: &Path, section: &str, key: &str) -> bool {
-    let path = repo_root.join(".ralphy").join("settings.json");
-    let Ok(text) = std::fs::read_to_string(path) else {
-        return false;
-    };
-    serde_json::from_str::<serde_json::Value>(&text)
-        .ok()
-        .and_then(|v| v.get(section)?.get(key)?.as_bool())
+    settings_section(repo_root, section)
+        .and_then(|section| section.get(key)?.as_bool())
         .unwrap_or(false)
+}
+
+/// One agent's section of `<repo_root>/.ralphy/settings.json`, or `None` when
+/// the file or the section cannot be read.
+fn settings_section(repo_root: &Path, section: &str) -> Option<serde_json::Value> {
+    let path = repo_root.join(".ralphy").join("settings.json");
+    let text = std::fs::read_to_string(path).ok()?;
+    let mut settings = serde_json::from_str::<serde_json::Value>(&text).ok()?;
+    settings.get_mut(section).map(serde_json::Value::take)
 }
 
 #[cfg(test)]

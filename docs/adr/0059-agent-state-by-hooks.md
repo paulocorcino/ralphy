@@ -455,3 +455,9 @@ the operator sees that in the console.
 
 Rejected: starting the clock at the first Enter. The answer to the trust
 question is an Enter too.
+
+## Amendment (2026-12-31): the console settings file may hold the limits of the repo
+
+The file of §5 holds the hooks, and an `env` block when the operator set a limit for the consoles of
+the repo ([ADR-0113](./0113-the-daemon-passes-the-console-limits-in-the-vendors-form.md)). With no
+limit set, it holds the hooks and nothing else.
