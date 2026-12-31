@@ -7,12 +7,23 @@ use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::process::Child;
 use std::time::{Duration, Instant};
 
-use anyhow::{anyhow, Context as _};
+use anyhow::{anyhow, bail, Context as _};
 use ralphy_daemon::peer::askpass::{serve_peer_key, spawn_waited, KeyRefused};
 use ralphy_daemon::peer::tunnel::{ssh_program, tunnel_argv, tunnel_command};
 use ralphy_daemon::peer::{PeerDescriptor, TunnelSpec};
+use ralphy_daemon::wording::DaemonFailure;
+use ralphy_wording::FailureSet as _;
 
 use super::ssh::open_peer_key;
+
+/// The host's daemon serves only its setup, so it refuses a correct access token too.
+#[derive(Debug, thiserror::Error)]
+#[error(
+    "the first setup of Ralphy on this host is not finished, so its daemon refuses every other \
+     computer: sign in to the host with SSH, run `ralphy daemon setup` there, then add the host \
+     again"
+)]
+pub(crate) struct SetupPending;
 
 /// How long `ssh` has to sign in and open its local end.
 const OPEN_TIMEOUT: Duration = Duration::from_secs(20);
@@ -21,8 +32,8 @@ const POLL: Duration = Duration::from_millis(100);
 /// The `daemon_id` that answers through a tunnel with `spec`, or why nothing
 /// did. The tunnel uses a free local port of its own, so it never meets the
 /// tunnel the daemon may already hold for this host.
-pub(crate) fn probe(spec: &TunnelSpec, token: Option<&str>) -> Result<String, String> {
-    try_tunnel(spec, token, HELLO).map_err(|e| format!("{e:#}"))
+pub(crate) fn probe(spec: &TunnelSpec, token: Option<&str>) -> anyhow::Result<String> {
+    try_tunnel(spec, token, HELLO)
 }
 
 /// The version of the daemon that answers through a tunnel to the paired `host`.
@@ -65,8 +76,8 @@ fn try_tunnel(
     // The line `ssh` printed names the refusal; the local socket error that
     // came with it says only that the connection was closed.
     answer.map_err(|why| match said {
-        Some(said) => anyhow!("ssh said: {said}"),
-        None => anyhow!(why),
+        Some(said) if !why.is::<SetupPending>() => anyhow!("ssh said: {said}"),
+        _ => why,
     })
 }
 
@@ -77,7 +88,7 @@ fn open_and_ask(
     env: &[(String, String)],
     at: (u16, Option<&str>),
     question: Question,
-) -> anyhow::Result<(Result<String, String>, Option<String>)> {
+) -> anyhow::Result<(anyhow::Result<String>, Option<String>)> {
     let mut cmd = tunnel_command(argv)?;
     let (mut child, _session) = spawn_waited(&mut cmd, env).context("could not start ssh")?;
     let answer = ask_through(&mut child, at, question);
@@ -96,21 +107,18 @@ fn ask_through(
     child: &mut Child,
     (port, token): (u16, Option<&str>),
     (route, field): Question,
-) -> Result<String, String> {
+) -> anyhow::Result<String> {
     let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
     let deadline = Instant::now() + OPEN_TIMEOUT;
     loop {
         if let Ok(Some(status)) = child.try_wait() {
-            return Err(format!("ssh ended before the tunnel opened ({status})"));
+            bail!("ssh ended before the tunnel opened ({status})");
         }
         if TcpStream::connect_timeout(&addr, POLL).is_ok() {
             break;
         }
         if Instant::now() >= deadline {
-            return Err(format!(
-                "the tunnel did not open within {}s",
-                OPEN_TIMEOUT.as_secs()
-            ));
+            bail!("the tunnel did not open within {}s", OPEN_TIMEOUT.as_secs());
         }
         std::thread::sleep(POLL);
     }
@@ -124,24 +132,31 @@ fn ask_through(
     if let Some(token) = token.filter(|t| !t.is_empty()) {
         req = req.header("Authorization", &format!("Bearer {token}"));
     }
-    let mut resp = req
-        .call()
-        .map_err(|e| format!("nothing answered through the tunnel: {e}"))?;
+    let mut resp = req.call().context("nothing answered through the tunnel")?;
     let status = resp.status().as_u16();
     if status == 401 {
-        return Err("a daemon answers there, but it refused this account's access token".into());
+        return Err(refusal(resp.body_mut().read_json().ok().as_ref()));
     }
     if status != 200 {
-        return Err(format!("the daemon answered {status}"));
+        bail!("the daemon answered {status}");
     }
     let body: serde_json::Value = resp
         .body_mut()
         .read_json()
-        .map_err(|e| format!("the daemon's answer is not JSON: {e}"))?;
+        .context("the daemon's answer is not JSON")?;
     body.get(field)
         .and_then(serde_json::Value::as_str)
         .map(str::to_owned)
-        .ok_or_else(|| format!("the daemon's answer has no {field}"))
+        .ok_or_else(|| anyhow!("the daemon's answer has no {field}"))
+}
+
+/// Why a daemon answered 401 with `body`, which is `None` when it is not JSON.
+fn refusal(body: Option<&serde_json::Value>) -> anyhow::Error {
+    let code = body.and_then(|b| b.pointer("/failure/code")?.as_str());
+    if code == Some(DaemonFailure::SetupCodeRequired.code()) {
+        return SetupPending.into();
+    }
+    anyhow!("a daemon answers there, but it refused this account's access token")
 }
 
 /// End the probe's `ssh` and return the last line it wrote.
@@ -162,4 +177,21 @@ fn end(mut child: Child) -> Option<String> {
         .map(str::trim)
         .rfind(|l| !l.is_empty())
         .map(str::to_owned)
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn only_the_setup_refusal_names_the_setup() {
+        let pending = json!({ "failure": { "code": "setup-code-required" } });
+        assert!(refusal(Some(&pending)).is::<SetupPending>());
+        let other = json!({ "failure": { "code": "vault-closed" } });
+        for body in [Some(&other), None] {
+            assert!(!refusal(body).is::<SetupPending>(), "{body:?}");
+        }
+    }
 }

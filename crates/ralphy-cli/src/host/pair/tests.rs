@@ -119,7 +119,7 @@ pub(super) fn linux_host(probe: &str, first: &DaemonDescription) -> FakeHost {
     clippy::unnecessary_wraps,
     reason = "it stands in for a `Probe`, whose type returns a `Result`"
 )]
-pub(super) fn as_the_host(_: &TunnelSpec, _: Option<&str>) -> std::result::Result<String, String> {
+pub(super) fn as_the_host(_: &TunnelSpec, _: Option<&str>) -> Result<String> {
     Ok(HOST_ID.to_owned())
 }
 
