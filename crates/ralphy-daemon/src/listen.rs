@@ -3,6 +3,7 @@
 //! amendment of 2026-11-30), and the public names of its proxy, stored as
 //! `allowed_hosts` (amendment of 2026-12-26).
 
+use std::fs::File;
 use std::net::{IpAddr, Ipv4Addr};
 use std::path::Path;
 
@@ -115,7 +116,16 @@ pub(crate) fn change_key(
     key: &str,
     change: impl FnOnce(Option<toml::Value>) -> toml::Value,
 ) -> Result<()> {
-    let _held = crate::identity::lock_table(path)?;
+    change_key_with(path, crate::identity::lock_table, key, change)
+}
+
+fn change_key_with(
+    path: &Path,
+    lock: impl FnOnce(&Path) -> Result<File>,
+    key: &str,
+    change: impl FnOnce(Option<toml::Value>) -> toml::Value,
+) -> Result<()> {
+    let _held = lock(path)?;
     let mut table = crate::identity::load_table(path)?.unwrap_or_default();
     let value = change(table.remove(key));
     table.insert(key.to_owned(), value);
@@ -138,8 +148,24 @@ mod tests {
         assert_eq!(identity::load_from(&path).unwrap(), Some(before));
     }
 
-    /// Each writer of `daemon.toml` waits for the one that holds the lock, so
-    /// none replaces the file with one that it read before.
+    /// The file is read once the lock is held, so the key that the writer
+    /// before this one saved is kept.
+    #[test]
+    fn a_changed_key_keeps_what_the_writer_before_it_saved() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("daemon.toml");
+        let wait_for_the_other_writer = |path: &Path| {
+            store_bind(path, "0.0.0.0".parse()?)?;
+            identity::lock_table(path)
+        };
+        let port = |_| toml::Value::Integer(7261);
+        change_key_with(&path, wait_for_the_other_writer, "port", port).unwrap();
+        assert_eq!(stored_port(&path).unwrap(), Some(7261));
+        let bind = stored_bind(&path).unwrap();
+        assert_eq!(bind, Some("0.0.0.0".parse().unwrap()));
+    }
+
+    /// Each writer of `daemon.toml` waits for the one that holds the lock.
     #[test]
     fn every_writer_of_the_file_takes_its_lock() {
         type Write = fn(&Path) -> Result<()>;
@@ -166,11 +192,7 @@ mod tests {
             assert!(write(&path).is_err(), "{name} waits for the lock");
             assert_eq!(std::fs::read_to_string(&path).unwrap(), before, "{name}");
             drop(held);
-            write(&path).unwrap();
         }
-        let saved = identity::load_table(&path).unwrap().unwrap();
-        let keys: Vec<&str> = saved.keys().map(String::as_str).collect();
-        assert_eq!(keys, ["avatar", "consoles", "id", "name", "port"]);
     }
 
     #[test]

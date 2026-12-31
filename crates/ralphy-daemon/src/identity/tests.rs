@@ -11,6 +11,35 @@ fn mint_once_id_is_stable() {
     assert_eq!(second.avatar, "🐺");
 }
 
+/// The id is read once the lock is held, so the identity that another writer
+/// saved just before is not minted again.
+#[test]
+fn a_baptism_keeps_what_the_writer_before_it_saved() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("daemon.toml");
+    let mut other = None;
+    let wait_for_the_other_writer = |path: &Path| {
+        other = Some(baptize(path, "forge".into(), "🐙".into())?);
+        lock_table(path)
+    };
+    let kept = baptize_with(&path, wait_for_the_other_writer, |stored| {
+        stored.expect("the identity of the other writer")
+    });
+    assert_eq!(kept.unwrap(), other.unwrap());
+}
+
+/// The first start of a daemon does not replace the name that the owner gave
+/// at the same time.
+#[test]
+fn a_new_baptism_keeps_a_stored_identity() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("daemon.toml");
+    let given = baptize(&path, "forge".into(), "🐙".into()).unwrap();
+    let after = baptize_new(&path, "anvil".into(), "🐺".into()).unwrap();
+    assert_eq!(after, given);
+    assert_eq!(load_from(&path).unwrap(), Some(given));
+}
+
 #[test]
 fn validate_name_table() {
     let longest = "a".repeat(NAME_MAX);

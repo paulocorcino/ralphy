@@ -8,6 +8,7 @@
 //! never mutate the process-global env (the `RALPHY_*_DIR` env-race trap).
 
 use std::ffi::OsString;
+use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -205,7 +206,7 @@ const IDENTITY_KEYS: [&str; 3] = ["id", "name", "avatar"];
 /// of a change, against the threads of the daemon and the commands that write
 /// the same file. It is not reentrant: the writers here and in `listen` take
 /// it once each.
-pub(crate) fn lock_table(path: &Path) -> Result<std::fs::File> {
+pub(crate) fn lock_table(path: &Path) -> Result<File> {
     if let Some(parent) = path.parent() {
         crate::owner_only::create_owner_only_dir(parent)?;
     }
@@ -268,12 +269,29 @@ fn write_locked(id: &Identity, path: &Path) -> Result<()> {
 /// `name`/`avatar` are overwritten; the result is saved and returned. A rename
 /// or avatar change never re-mints the `id`.
 pub fn baptize(path: &Path, name: String, avatar: String) -> Result<Identity> {
-    let _held = lock_table(path)?;
-    let id = match load_from(path)? {
-        Some(existing) => existing.id,
-        None => Ulid::new(),
-    };
-    let identity = Identity { id, name, avatar };
+    baptize_with(path, lock_table, |stored| Identity {
+        id: stored.map_or_else(Ulid::new, |stored| stored.id),
+        name,
+        avatar,
+    })
+}
+
+/// [`baptize`] for a daemon with no identity: a stored one is kept whole.
+pub(crate) fn baptize_new(path: &Path, name: String, avatar: String) -> Result<Identity> {
+    baptize_with(path, lock_table, |stored| {
+        let id = Ulid::new();
+        stored.unwrap_or(Identity { id, name, avatar })
+    })
+}
+
+/// Save the identity that `make` gives for the stored one, read once `lock` is held.
+fn baptize_with(
+    path: &Path,
+    lock: impl FnOnce(&Path) -> Result<File>,
+    make: impl FnOnce(Option<Identity>) -> Identity,
+) -> Result<Identity> {
+    let _held = lock(path)?;
+    let identity = make(load_from(path)?);
     write_locked(&identity, path)?;
     Ok(identity)
 }

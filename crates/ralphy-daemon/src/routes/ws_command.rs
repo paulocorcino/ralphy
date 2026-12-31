@@ -41,6 +41,7 @@ use crate::vault::GRANT_HEADER;
 use crate::{dispatch, fleet, peer, protocol, registry, session};
 
 /// What serving a command needs: the stores, this daemon and its consoles.
+#[derive(Clone)]
 pub(crate) struct CommandCtx {
     pub(crate) registry_path: PathBuf,
     pub(crate) peers_dir: PathBuf,
@@ -95,12 +96,7 @@ pub(crate) async fn answer_one(ctx: &CommandCtx, cmd: &Command, who: &SocketAudi
     if let Some(action) = verb.engine_action() {
         return Answer::Reply(engine_verbs::answer(ctx, cmd, action, who).await);
     }
-    let own = quota_verbs::answer(ctx, cmd, verb)
-        .or_else(|| containers_verbs::answer(ctx, cmd, verb))
-        .or_else(|| survey_verbs::answer(ctx, cmd, verb))
-        .or_else(|| automatic_sleep_verbs::answer(ctx, cmd, verb))
-        .or_else(|| automatic_start_verbs::answer(ctx, cmd, verb));
-    if let Some(reply) = own {
+    if let Some(reply) = switch_reply(ctx, cmd, verb).await {
         return Answer::Reply(reply);
     }
     let daemon_id = ctx.daemon_id.as_deref();
@@ -122,6 +118,30 @@ pub(crate) async fn answer_one(ctx: &CommandCtx, cmd: &Command, who: &SocketAudi
     };
     who.record_upload(verb, cmd, &reply);
     Answer::Reply(reply)
+}
+
+/// The one reply to a verb of a switch in `daemon.toml`, else `None`. It runs
+/// on the blocking pool: a save can wait some seconds for the lock of the file.
+async fn switch_reply(
+    ctx: &CommandCtx,
+    cmd: &Command,
+    verb: dispatch::Verb,
+) -> Option<serde_json::Value> {
+    if verb.effect_class() != dispatch::EffectClass::Native {
+        return None;
+    }
+    let (ctx, cmd) = (ctx.clone(), cmd.clone());
+    let answered = super::blocking_read(move || {
+        quota_verbs::answer(&ctx, &cmd, verb)
+            .or_else(|| containers_verbs::answer(&ctx, &cmd, verb))
+            .or_else(|| survey_verbs::answer(&ctx, &cmd, verb))
+            .or_else(|| automatic_sleep_verbs::answer(&ctx, &cmd, verb))
+            .or_else(|| automatic_start_verbs::answer(&ctx, &cmd, verb))
+    });
+    answered.await.unwrap_or_else(|| {
+        let message = "the setting was not changed: the daemon log says why";
+        Some(serde_json::json!({ "status": "error", "message": message }))
+    })
 }
 
 /// The one reply to a one-shot repo verb served on this daemon.
