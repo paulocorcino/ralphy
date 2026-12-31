@@ -38,6 +38,9 @@ From `wb-settings-dialog.part.html`:
 <p class="set-help" x-text="…"></p>
 ```
 
+When the page can read again, a `.btn` "Try again" stands after the error
+line, in a `.sec-actions` row (Settings, a failed read).
+
 ## Spacing
 
 Measured in Chromium on 2026-11-14. Set by each class: padding from none to 2rem. See the table below.

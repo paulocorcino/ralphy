@@ -2,8 +2,8 @@
    ralphy workbench shell — the settings schema
 
    WB_SETTINGS — a data-driven description of ralphy's real configuration
-      surface (mirrors the persisted `ralphy config` keys plus the daemon /
-      events / telegram stores). The Settings modal renders itself
+      surface (mirrors the persisted `ralphy config` keys plus the events and
+      telegram stores). The Settings modal renders itself
       from this array, so adding a knob is a data edit, not markup. Every item
       carries a plain-English `help` line — the panel is meant to read easily.
 
@@ -17,6 +17,11 @@
       write. A Rust gate holds both halves —
       `every_settable_key_the_panel_offers_is_a_key_the_cli_accepts`.
 
+      A `default` is the value Ralphy uses when nothing is set, and each
+      value a control sends must be one the CLI stores:
+      `ui-tests/fixtures/settings/contract.json` holds both, a page test
+      compares it with this schema, and `config/contract_tests.rs` with the CLI.
+
       Sources in the real tree (for anyone wiring this to a backend):
         • persisted keys ...... crates/ralphy-cli/src/config.rs  (SUPPORTED_KEYS)
         • queue/branch/verify . crates/ralphy-core/src/settings.rs
@@ -24,7 +29,6 @@
         • opencode.model ...... crates/ralphy-agent-opencode/src/lib.rs
         • events.* ............ crates/ralphy-cli/src/events/config.rs
         • telegram ............ crates/ralphy-cli/src/telegram/config.rs
-        • daemon bind/port .... crates/ralphy-daemon/src/lib.rs
 
    NB: in daemon mode, changes persist and authenticate for real via the
    daemon's `config.set`/`config.unset` and auth verbs; this module only
@@ -35,30 +39,31 @@
 import { AGENT_SECTIONS } from "./wb-settings-agents.ts";
 import { GIT_SECTIONS } from "./wb-settings-worktree.ts";
 
-// Reusable option sets.
-// Tri-state booleans in ralphy persist as unset / true / false — model them the
-// same way so "leave at the built-in default" stays distinct from an explicit off.
-const TRISTATE = ["unset", "on", "off"];
-
 // `scope` groups the nav: "daemon" settings belong to this machine's background
 // service (shared across every project); "project" settings are persisted per
 // repo in <repo>/.ralphy/settings.json, so they follow whichever project is
 // open; "client" settings are this BROWSER profile's own, held in the view
 // store (wb-client-view.ts) and never sent to the daemon.
 /** The three stores a setting can live in; see the paragraph above. */
-type Scope = "daemon" | "project" | "client";
-/** One control of a section. */
+export type Scope = "daemon" | "project" | "client";
+/**
+ * One control of a section. `select` is a list, `toggle` a check box, and `secret` a value the
+ * page never receives: it says only whether one is set.
+ */
 export type Item = {
   key: string;
   label: string;
-  type: string;
+  type: "text" | "number" | "select" | "toggle" | "secret";
   help: string;
-  default: unknown;
+  // The value in use when nothing is set; "" when Ralphy has none.
+  default: string | number | boolean;
   placeholder?: string;
   options?: readonly string[];
   // A read-only item is disabled, not editable: the daemon refuses to write its key, the value
   // stays readable.
   readonly?: boolean;
+  // The key of a list that must have a choice before this one can be turned on.
+  needs?: string;
   min?: number;
   max?: number;
 };
@@ -68,6 +73,8 @@ export type Section = {
   title: string;
   icon: string;
   scope: Scope;
+  // The values of a section of the daemon group that each project has for itself.
+  perProject?: boolean;
   blurb: string;
   items: Item[];
 };
@@ -96,8 +103,9 @@ export const WB_SETTINGS: Section[] = [
       {
         key: "consoles.key_bar",
         label: "Console key bar",
-        type: "tristate",
-        default: "unset",
+        type: "select",
+        options: ["on", "off"],
+        default: "",
         help:
           "Shows Esc, Tab, Shift, Ctrl, Enter, the arrows and ^C under each console. By default, " +
           "only on touch screens.",
@@ -122,6 +130,7 @@ export const WB_SETTINGS: Section[] = [
       },
     ],
   },
+  // No items: the section has its own body (wb-quota-setting.ts).
   {
     id: "daemon",
     title: "Daemon",
@@ -130,27 +139,7 @@ export const WB_SETTINGS: Section[] = [
     blurb:
       "The background service that hosts this UI. Shared by every project. Set the password and " +
       "two-factor in the account menu, under “Security settings”.",
-    items: [
-      {
-        key: "daemon.bind",
-        label: "Bind address",
-        type: "text",
-        placeholder: "127.0.0.1",
-        default: "127.0.0.1",
-        help:
-          "Address the daemon listens on. Any value other than 127.0.0.1 opens it to the network " +
-          "and requires an access token.",
-      },
-      {
-        key: "daemon.port",
-        label: "Port",
-        type: "number",
-        default: 7257,
-        min: 1,
-        max: 65535,
-        help: "TCP port for the local HTTP UI.",
-      },
-    ],
+    items: [],
   },
   // No items: the section has its own body (wb-automatic-sleep.ts).
   {
@@ -167,7 +156,7 @@ export const WB_SETTINGS: Section[] = [
     title: "Containers",
     icon: "bi-box",
     scope: "daemon",
-    blurb: "The list of the containers of this machine.",
+    blurb: "The list of the containers on the computer of this daemon.",
     items: [],
   },
   {
@@ -175,7 +164,8 @@ export const WB_SETTINGS: Section[] = [
     title: "Events sink",
     icon: "bi-broadcast",
     scope: "daemon",
-    blurb: "Send run activity as CloudEvents to an external endpoint. Shared by every project.",
+    perProject: true,
+    blurb: "Send run activity as CloudEvents to an external endpoint.",
     items: [
       {
         key: "events.url",
@@ -183,12 +173,12 @@ export const WB_SETTINGS: Section[] = [
         type: "text",
         placeholder: "https://…",
         default: "",
-        help: "HTTPS endpoint that receives the events. Leave empty to turn events off.",
+        help: "The address that receives the events. Leave empty to turn events off.",
       },
       {
         key: "events.token",
         label: "Bearer token",
-        type: "password",
+        type: "secret",
         default: "",
         // Shown as set/unset, never edited here: the bearer every event carries
         // to the sink is a credential a browser session must not be able to
@@ -250,7 +240,7 @@ export const WB_SETTINGS: Section[] = [
     title: "Queue",
     icon: "bi-list-check",
     scope: "project",
-    blurb: "How Ralphy decides which issues to pick up and in what order.",
+    blurb: "Which issues a run works on, and which comments it reads.",
     items: [
       {
         key: "queue.assignee",
@@ -340,8 +330,8 @@ export const WB_SETTINGS: Section[] = [
       {
         key: "verify.require_verify_gate",
         label: "Require a verify gate",
-        type: "tristate",
-        default: "unset",
+        type: "toggle",
+        default: false,
         help: "When on, an issue with no verify gate is held for review instead of closed.",
       },
     ],
@@ -357,12 +347,10 @@ export const WB_SETTINGS: Section[] = [
       {
         key: "remote_control",
         label: "Enable remote control",
-        type: "tristate",
-        default: "unset",
+        type: "toggle",
+        default: false,
         help: "Let “Remote Control” in the Claude mobile app follow and join a run. Claude only.",
       },
     ],
   },
 ];
-
-export const WB_TRISTATE = TRISTATE;

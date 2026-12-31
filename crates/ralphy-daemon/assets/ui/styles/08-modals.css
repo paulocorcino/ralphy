@@ -870,6 +870,14 @@
   min-width: 0;
   flex: 1;
 }
+.settings-unread {
+  margin-bottom: var(--space-6);
+}
+.settings-unread .side-error {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
 /* Settings → Desk history (wb-desk-history.js). */
 .desk-history > .sec-actions {
   margin-bottom: var(--space-6);
@@ -882,6 +890,7 @@
 }
 /* Settings → Devices (wb-devices.js). */
 /* Settings → Telegram: the bot, its chat and its state (wb-telegram-setup.ts). */
+.set-state,
 .telegram-state {
   margin-left: auto;
   color: var(--text-muted);

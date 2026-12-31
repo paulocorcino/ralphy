@@ -265,8 +265,7 @@ fn set_agent_key(s: &mut Settings, key: &str, value: &str) -> Result<()> {
                 .with_context(|| format!("{key} must be 'true' or 'false', got '{value}'"))?;
             with_antigravity(s, |a| a.run_without_guard_proof_i_understand_the_risk = b)?;
         }
-        // Local-only: the daemon refuses to set it, because a push sends data
-        // off the machine (ADR-0093 D2).
+        // The ADE Settings may set it too, by an operator's session (ADR-0093 D2).
         "antigravity.console_agent_workflow_i_understand_the_risk" => {
             let b = value
                 .parse::<bool>()

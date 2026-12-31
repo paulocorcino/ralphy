@@ -91,6 +91,14 @@ pub(crate) fn resolve_u64(flag: Option<u64>, persisted: Option<u64>, default: u6
     flag.or(persisted).unwrap_or(default)
 }
 
+/// The base of a new run branch when no flag and no setting names one.
+pub(crate) const DEFAULT_BASE_BRANCH: &str = "origin/main";
+
+/// An on/off setting that is not set is off.
+pub(crate) fn resolve_switch(persisted: Option<bool>) -> bool {
+    persisted.unwrap_or(false)
+}
+
 /// Resolve the effective Remote Control switch (#148). Precedence:
 /// `--remote-control` > `--no-remote-control` > persisted `remote_control` >
 /// `false` (OFF by default).
@@ -104,7 +112,7 @@ pub(crate) fn resolve_remote_control(
     } else if no_remote_control {
         false
     } else {
-        persisted.unwrap_or(false)
+        resolve_switch(persisted)
     }
 }
 

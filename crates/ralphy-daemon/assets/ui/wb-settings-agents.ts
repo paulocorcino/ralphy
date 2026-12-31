@@ -2,7 +2,7 @@
 // adapter reads from its own section of the project's settings.
 import type { Section } from "./wb-settings.ts";
 
-const EFFORTS = ["low", "medium", "high"];
+const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 
 export const AGENT_SECTIONS: Section[] = [
   {
@@ -25,7 +25,7 @@ export const AGENT_SECTIONS: Section[] = [
         label: "Planning effort",
         type: "select",
         options: EFFORTS,
-        default: "medium",
+        default: "",
         help: "Reasoning effort for the planner.",
       },
       {
@@ -41,16 +41,16 @@ export const AGENT_SECTIONS: Section[] = [
         label: "Execution effort",
         type: "select",
         options: EFFORTS,
-        default: "medium",
+        default: "",
         help: "Reasoning effort for the executor.",
       },
       {
         key: "claude.max_minutes_per_issue",
         label: "Minutes per issue",
         type: "number",
-        default: 60,
+        default: 0,
         min: 0,
-        help: "Time limit per issue, in minutes. Use 0 for no limit.",
+        help: "Time limit per issue, in minutes, for every agent. Use 0 for no limit.",
       },
       {
         key: "claude.console_name",
@@ -86,8 +86,8 @@ export const AGENT_SECTIONS: Section[] = [
         key: "claude.console_subagent_model",
         label: "Subagent model in consoles",
         type: "select",
-        options: ["unset", "haiku", "sonnet", "opus", "fable"],
-        default: "unset",
+        options: ["haiku", "sonnet", "opus", "fable"],
+        default: "",
         help: "The model of a subagent, unless Claude asks for another one.",
       },
       {
@@ -95,6 +95,7 @@ export const AGENT_SECTIONS: Section[] = [
         label: "Always use this subagent model",
         type: "toggle",
         default: false,
+        needs: "claude.console_subagent_model",
         help:
           "Claude cannot choose a stronger model for a difficult task, such as a review. " +
           "Needs a subagent model above.",
@@ -143,7 +144,7 @@ export const AGENT_SECTIONS: Section[] = [
     items: [
       {
         key: "opencode.model",
-        label: "Execution model",
+        label: "Model",
         type: "text",
         placeholder: "Leave empty to let OpenCode choose",
         default: "",

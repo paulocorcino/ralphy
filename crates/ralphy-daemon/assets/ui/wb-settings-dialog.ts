@@ -18,31 +18,26 @@ import { apiFetch } from "./wb-api.ts";
 import { WBDeskHistory } from "./wb-desk-history.ts";
 import { WBFail } from "./wb-fail.ts";
 import { WBNotify, notifyTestText } from "./wb-notify.ts";
-import { WB_SETTINGS, WB_TRISTATE } from "./wb-settings.ts";
+import { WB_SETTINGS } from "./wb-settings.ts";
 import type { Item, Section } from "./wb-settings.ts";
+import {
+  choiceShown,
+  controlValue,
+  copyProjectConfig,
+  emptyValues,
+  isUnreadable,
+  keysSavedIn,
+  listChoices,
+  onShown,
+  removesKey,
+  savedScope,
+  showInControl,
+  valueShown,
+} from "./wb-settings-fields.ts";
+import type { Choice, Control, Edits } from "./wb-settings-fields.ts";
 import { fullTime } from "./wb-time.ts";
 
 const OWNER_ONLY_WORDS = "Not protected: a copy opens anywhere";
-
-// The keys this BROWSER owns. Derived from the schema rather than listed, so a
-// new client-scoped item cannot be added and then routed to `config.set` by an
-// edit that forgot about it.
-export function wbClientKeys(): Set<string> {
-  const out = new Set<string>();
-  for (const sec of WB_SETTINGS) {
-    if (sec.scope === "client") for (const it of sec.items) out.add(it.key);
-  }
-  return out;
-}
-
-// Seed a flat {key: default} map the Alpine component keeps its live values in.
-export function wbSettingsDefaults(): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const sec of WB_SETTINGS) {
-    for (const it of sec.items) out[it.key] = it.default;
-  }
-  return out;
-}
 
 // The browser notification switch: turning it on asks the browser, and a
 // refusal puts the field back to off and says so.
@@ -74,47 +69,40 @@ function saveClientSetting(settings: Record<string, unknown>, key: string, value
   }
 }
 
-// The project's resolved values over the dialog's fields: a key the schema does
-// not offer is left out, and a null shows the default, never the value of the
-// project that was open before.
-function copyProjectConfig(
-  settings: Record<string, unknown>,
-  cfg: { [key: string]: JsonValue | undefined },
-) {
-  const defaults = wbSettingsDefaults();
-  for (const k in cfg) {
-    // Never round-trip the MASKED secret: a save would persist the mask.
-    if (k === "events.token") continue;
-    if (k in settings) settings[k] = cfg[k] ?? defaults[k];
-  }
-}
-
 // The run-lock-aware config Mutates; an empty/"unset" value clears the
 // key. `observe` (not `spawn`) so a run-lock refusal surfaces (#207).
-async function writeProjectSetting(
-  dialog: { $store: AlpineMagics["$store"] },
-  slug: string,
-  key: string,
-  value: unknown,
-) {
-  const empty = value === "" || value === "unset" || value == null;
+// Returns what to tell the operator, "" when the daemon saved it.
+async function writeProjectSetting(slug: string, key: string, value: unknown): Promise<string> {
   try {
-    const reply = await window.WBDaemon.observe(empty ? "config.unset" : "config.set", {
+    const reply = await window.WBDaemon.observe(removesKey(value) ? "config.unset" : "config.set", {
       repo: slug,
       key,
       value: String(value),
     });
-    if (WBFail.isError(reply)) {
-      dialog.$store.modals.toast(
-        WBFail.failed(reply, "Could not change the setting: the daemon gave no reason."),
-      );
-    }
+    if (!WBFail.isError(reply)) return "";
+    return WBFail.failed(reply, "Could not change the setting: the daemon gave no reason.");
   } catch {
-    // No daemon reachable — leave the optimistic setting in place.
+    return "The daemon did not answer. The change may have been saved.";
+  }
+}
+
+// The resolved values of a project, or `null` and why they could not be read (ADR-0070 D3).
+async function readProjectConfig(slug: string) {
+  try {
+    const reply = await window.WBDaemon.observe("config.get", { repo: slug });
+    const config = reply.status === "ok" ? reply.config : null;
+    if (config && typeof config === "object") return { config, error: "" };
+    const fallback = "Could not read the settings: the daemon gave no reason.";
+    return { config: null, error: WBFail.failed(reply, fallback) };
+  } catch {
+    return { config: null, error: "Could not read the settings: the daemon did not answer" };
   }
 }
 
 export function settingsDialog() {
+  const edits: Edits = new Map();
+  // The project saves of this page, one at a time and in the order of the clicks.
+  let lastSave: Promise<unknown> = Promise.resolve();
   // Every `shell()` member this component's code or markup reads or calls.
   // `loadComponent` in ui-tests/harness.mjs fails on any other name, and the
   // type check fails on a name the code reads.
@@ -122,16 +110,15 @@ export function settingsDialog() {
     // Data-driven (schema in wb-settings.ts); the daemon persists via
     // `config.set`/`config.unset`.
     SETTINGS: WB_SETTINGS,
-    TRISTATE: WB_TRISTATE,
     // A password field exists only while this is true: in a closed modal the browser's password
     // manager still pairs it with the next text field.
     settingsOpen: false,
     // The daemon (machine-wide) group first; per-project sections follow.
     settingsSection: "daemon",
-    settings: wbSettingsDefaults(),
+    settings: emptyValues(),
 
     // Keys held in this browser profile's view store (`scope: "client"`).
-    CLIENT_KEYS: wbClientKeys(),
+    CLIENT_KEYS: keysSavedIn("client"),
 
     // A project is open when the store names one; an empty slug names none.
     projectOpen() {
@@ -149,15 +136,36 @@ export function settingsDialog() {
       return this.projectOpen() ? "" : "Open a project to edit its settings";
     },
     scopeLabel(sec: Section) {
-      if (sec.scope === "client") return "This browser only";
-      if (sec.scope === "daemon") return "Daemon · all projects";
+      const scope = savedScope(sec);
+      if (scope === "client") return "This browser only";
+      if (scope === "daemon") return "Daemon · all projects";
       return this.projectScopeLabel();
     },
-    tristateLabel(option: string) {
-      return option === "unset" ? "Default (not set)" : option;
+    daemonGroupLabel() {
+      const name = this.$store.connection.identityName;
+      return name === "" ? "Daemon" : `Daemon · ${name}`;
     },
-    readonlyHint(it: Item) {
-      return it.readonly === true ? "Read-only. See the note below." : "";
+    savedScope,
+    needsProject(sec: Section) {
+      return savedScope(sec) === "project" && !this.projectOpen();
+    },
+    fieldId(it: Item) {
+      return `set-${it.key.replaceAll(".", "-")}`;
+    },
+    fieldChoices(it: Item): Choice[] {
+      return listChoices(it, this.settings[it.key]);
+    },
+    // A project's field takes no edit until the project's own values are on the screen.
+    fieldDisabled(sec: Section, it: Item) {
+      if (it.readonly === true) return true;
+      if (savedScope(sec) === "project" && !this.projectRead()) return true;
+      // One that is on already can still be turned off.
+      if (it.needs === undefined || this.settings[it.key] === true) return false;
+      return removesKey(this.settings[it.needs]);
+    },
+    fieldHint(sec: Section, it: Item) {
+      if (it.readonly === true) return "Read-only. See the note below.";
+      return this.needsProject(sec) ? this.projectSectionHint() : "";
     },
     // The line of the Daemon section about the secrets of this daemon: only when nothing protects
     // them, in the words of the protection level (ADR-0109 D7).
@@ -178,41 +186,55 @@ export function settingsDialog() {
     },
     openSettings() {
       this.settingsOpen = true;
-      this.settingsError = "";
       // Client-scoped keys come from the view store; `config.get` has none.
       const view = window.WBView.read();
       this.settings["consoles.key_bar"] = view?.keys ?? "unset";
       this.settings["notifications.browser"] = WBNotify.isOn();
       // The size the consoles show now: the key bar's A−/A+ write the same field.
       this.settings["consoles.font_size"] = window.WBConsole.fontSize();
-      this.readSettings();
+      void this.readSettings();
       void this.readProtection();
     },
-    // The open repo's resolved config (`config.get`), merged over the schema
-    // defaults; with no repo open the project groups are disabled.
-    readSettings() {
-      if ((this.$store.projects.openSlug ?? "") !== "") {
-        window.WBDaemon.observe("config.get", { repo: this.$store.projects.openSlug })
-          .then((reply) => {
-            const cfg = reply.status === "ok" ? reply.config : null;
-            // The defaults must not pass as the project's values (ADR-0070 D3).
-            if (!cfg || typeof cfg !== "object") {
-              this.settingsError = WBFail.failed(
-                reply,
-                "Could not read the settings: the daemon gave no reason.",
-              );
-            }
-            if (cfg && typeof cfg === "object") copyProjectConfig(this.settings, cfg);
-            return null;
-          })
-          .catch(() => {
-            this.settingsError = "Could not read the settings: the daemon did not answer";
-          });
+    // The project whose values the page shows, "" while none was read: a field shows
+    // only its default then.
+    settingsOf: "",
+    // Whether the last read gave the values of the open project; without it no project
+    // setting is written.
+    projectRead() {
+      const slug = this.$store.projects.openSlug;
+      return this.projectOpen() && this.settingsError === "" && this.settingsOf === slug;
+    },
+    // Why the open project's settings could not be read, or "".
+    settingsError: "",
+    // How many saves of a project setting ended: a read that started before the last end is old.
+    settingSaves: 0,
+    // The open repo's resolved config (`config.get`) over the defaults. A value of
+    // the project that was open before never stays, and a late reply is dropped.
+    async readSettings(): Promise<void> {
+      const slug = this.$store.projects.openSlug ?? "";
+      if (slug === "" || this.settingsOf !== slug) this.clearProjectValues();
+      if (slug === "") return;
+      const saves = this.settingSaves;
+      const { config, error } = await readProjectConfig(slug);
+      if (this.$store.projects.openSlug !== slug) return;
+      if (this.settingSaves !== saves) return this.readSettings();
+      this.settingsError = error;
+      if (config === null) return;
+      this.settingsOf = slug;
+      copyProjectConfig(this.settings, config);
+    },
+    clearProjectValues() {
+      this.settingsOf = "";
+      this.settingsError = "";
+      const empty = emptyValues();
+      const keys = keysSavedIn("project");
+      for (const key of keys) this.settings[key] = empty[key];
+      for (const [el, { key }] of edits) {
+        if (!keys.has(key)) continue;
+        edits.delete(el);
+        showInControl(el, empty[key]);
       }
     },
-    // Why the open project's settings could not be read, or "". While set, a
-    // project setting is not written: the panel shows defaults, not values.
-    settingsError: "",
     closeSettings() {
       this.settingsOpen = false;
     },
@@ -324,25 +346,74 @@ export function settingsDialog() {
       await this.postDeskRestore({ version: parsed.version }, "Could not upload the desk layout");
     },
 
+    // What each control shows. Each reads the stored value first, so Alpine calls it again
+    // when that value changes, also while the control holds an edit.
+    fieldValue(it: Item, el: Control) {
+      return valueShown(edits, el, this.settings[it.key]);
+    },
+    fieldOn(it: Item, el: HTMLInputElement) {
+      return onShown(edits, el, this.settings[it.key]);
+    },
+    fieldChoice(it: Item, el: HTMLOptionElement) {
+      return choiceShown(edits, el, this.settings[it.key]);
+    },
+    // A control the operator changed. It ends with the value that is stored: the new
+    // one, or the old one after a refusal. An edit made in the meantime stays: its own
+    // change event saves it.
+    async changeSetting(it: Item, el: Control) {
+      if (isUnreadable(el)) {
+        this.refuseUnreadable(it, el);
+        return;
+      }
+      const sent = controlValue(el);
+      const edit = { key: it.key, value: sent as unknown };
+      edits.set(el, edit);
+      await this.saveSetting(it.key, sent);
+      if (edits.get(el) !== edit) return;
+      edit.value = this.settings[it.key];
+      if (controlValue(el) !== sent || isUnreadable(el)) return;
+      edits.delete(el);
+      showInControl(el, edit.value);
+    },
+    // Text that is no number is not sent. Its `value` is "", so an empty field gets no change
+    // event for it: the field also asks here when it is left.
+    refuseUnreadable(it: Item, el: Control) {
+      if (!isUnreadable(el)) return;
+      this.$store.modals.toast("Enter a number.");
+      const edit = edits.get(el);
+      showInControl(el, edit === undefined ? this.settings[it.key] : edit.value);
+    },
     async saveSetting(key: string, value: unknown) {
-      this.settings[key] = value;
       // A client-scoped key is this browser's preference: view store, never
       // `config.set`.
       if (this.CLIENT_KEYS.has(key)) {
+        this.settings[key] = value;
         saveClientSetting(this.settings, key, value);
         if (key === "notifications.browser") await saveNotifySetting(this, value);
         window.WB.emit("setting-change", { project: null, key, value });
         return;
       }
       const slug = this.$store.projects.openSlug ?? "";
-      if (slug !== "" && this.settingsError !== "") {
-        this.$store.modals.toast(
-          "Could not change the setting: the settings were not read. Open the settings again.",
-        );
+      if (!this.projectRead()) {
+        const unread = "the settings were not read. Open the settings again.";
+        const why = slug === "" ? "no project is open." : unread;
+        this.$store.modals.toast(`Could not change the setting: ${why}`);
         return;
       }
-      if (slug !== "") await writeProjectSetting(this, slug, key, value);
-      window.WB.emit("setting-change", { project: this.$store.projects.openSlug, key, value });
+      const save = lastSave.then(() => writeProjectSetting(slug, key, value));
+      lastSave = save;
+      const error = await save;
+      this.settingSaves += 1;
+      if (error !== "") {
+        this.$store.modals.toast(error);
+        // An error or no answer does not prove that the file is unchanged.
+        if (this.$store.projects.openSlug === slug) await this.readSettings();
+        return;
+      }
+      if (this.$store.projects.openSlug === slug) {
+        this.settings[key] = removesKey(value) ? emptyValues()[key] : value;
+      }
+      window.WB.emit("setting-change", { project: slug, key, value });
     },
   });
 }
