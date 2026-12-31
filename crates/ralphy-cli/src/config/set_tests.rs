@@ -86,6 +86,63 @@ fn set_writes_the_classic_screen_opt_in_as_a_bool() {
     );
 }
 
+/// The limits of a Claude console: a value Claude Code would change or refuse
+/// is refused here, a good one reaches the JSON view the Settings dialog
+/// reads, and `unset` gives the choice back to Claude.
+#[test]
+fn set_checks_the_limits_of_a_claude_console() {
+    let (ws, _dir) = workspace();
+    for (key, bad, why) in [
+        (
+            "claude.console_context_limit",
+            "99999",
+            "use 100000 to 1000000 tokens for claude.console_context_limit, not '99999'",
+        ),
+        (
+            "claude.console_context_limit",
+            "250k",
+            "use 100000 to 1000000 tokens for claude.console_context_limit, not '250k'",
+        ),
+        (
+            "claude.console_subagent_model",
+            "sonet",
+            "claude.console_subagent_model must be one of haiku, sonnet, opus, fable, got 'sonet'",
+        ),
+        (
+            "claude.console_subagent_model_force",
+            "on",
+            "claude.console_subagent_model_force must be 'true' or 'false', got 'on'",
+        ),
+    ] {
+        assert_eq!(set(&ws, key, bad).unwrap_err().to_string(), why);
+    }
+    for (key, value, shown, cleared) in [
+        (
+            "claude.console_context_limit",
+            "250000",
+            serde_json::json!(250_000),
+            serde_json::Value::Null,
+        ),
+        (
+            "claude.console_subagent_model",
+            "sonnet",
+            serde_json::json!("sonnet"),
+            serde_json::Value::Null,
+        ),
+        (
+            "claude.console_subagent_model_force",
+            "true",
+            serde_json::json!(true),
+            serde_json::json!(false),
+        ),
+    ] {
+        set(&ws, key, value).unwrap();
+        assert_eq!(config_json(&ws).unwrap()[key], shown, "{key} set");
+        unset(&ws, key).unwrap();
+        assert_eq!(config_json(&ws).unwrap()[key], cleared, "{key} unset");
+    }
+}
+
 const WAIVER: &str = "claude.run_without_guard_proof_i_understand_the_risk";
 
 /// The raw `claude` section of `.ralphy/settings.json`.

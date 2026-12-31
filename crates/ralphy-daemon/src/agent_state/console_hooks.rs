@@ -48,6 +48,16 @@ const CONSOLE_GUARD_MATCHER: &str = "Bash|PowerShell|EnterWorktree";
 ///
 /// Never: a JSON value of string keys always serializes.
 pub fn console_settings_json(hook: &HookCommand, guard: &HookCommand) -> String {
+    settings_document(hook, guard, &[])
+}
+
+/// [`console_settings_json`] with the variables of `env`. With none, the
+/// document holds the hooks only, and the operator's own settings keep their say.
+pub(super) fn settings_document(
+    hook: &HookCommand,
+    guard: &HookCommand,
+    env: &[(&str, String)],
+) -> String {
     let command = hook.entry();
     let hooks: serde_json::Map<String, Value> = ralphy_proc_util::hook_form::CLAUDE_STATUS_EVENTS
         .iter()
@@ -65,7 +75,15 @@ pub fn console_settings_json(hook: &HookCommand, guard: &HookCommand) -> String 
             (event.to_string(), Value::Array(entry))
         })
         .collect();
-    let settings = serde_json::json!({ "hooks": hooks });
+    let settings = if env.is_empty() {
+        serde_json::json!({ "hooks": hooks })
+    } else {
+        let env: serde_json::Map<String, Value> = env
+            .iter()
+            .map(|(name, value)| ((*name).to_owned(), Value::from(value.as_str())))
+            .collect();
+        serde_json::json!({ "hooks": hooks, "env": env })
+    };
     serde_json::to_string_pretty(&settings).expect("settings serialize")
 }
 

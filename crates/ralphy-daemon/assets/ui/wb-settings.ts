@@ -32,10 +32,10 @@
    workbench:action seam.
 --------------------------------------------------------------------------- */
 
+import { AGENT_SECTIONS } from "./wb-settings-agents.ts";
 import { GIT_SECTIONS } from "./wb-settings-worktree.ts";
 
 // Reusable option sets.
-const EFFORTS = ["low", "medium", "high"];
 // Tri-state booleans in ralphy persist as unset / true / false — model them the
 // same way so "leave at the built-in default" stays distinct from an explicit off.
 const TRISTATE = ["unset", "on", "off"];
@@ -346,124 +346,7 @@ export const WB_SETTINGS: Section[] = [
       },
     ],
   },
-  {
-    id: "claude",
-    title: "Claude",
-    icon: "bi-robot",
-    scope: "project",
-    blurb: "Model and effort for the Claude adapter. Default: Ralphy's built-in choice.",
-    items: [
-      {
-        key: "claude.plan_model",
-        label: "Planning model",
-        type: "select",
-        options: ["opus", "sonnet"],
-        default: "opus",
-        help: "Which model writes the plan.",
-      },
-      {
-        key: "claude.plan_effort",
-        label: "Planning effort",
-        type: "select",
-        options: EFFORTS,
-        default: "medium",
-        help: "Reasoning effort for the planner.",
-      },
-      {
-        key: "claude.default_exec_model",
-        label: "Default execution model",
-        type: "select",
-        options: ["sonnet", "opus"],
-        default: "sonnet",
-        help: "Model that executes the plan, unless the plan names one.",
-      },
-      {
-        key: "claude.exec_effort",
-        label: "Execution effort",
-        type: "select",
-        options: EFFORTS,
-        default: "medium",
-        help: "Reasoning effort for the executor.",
-      },
-      {
-        key: "claude.max_minutes_per_issue",
-        label: "Minutes per issue",
-        type: "number",
-        default: 60,
-        min: 0,
-        help: "Time limit per issue, in minutes. Use 0 for no limit.",
-      },
-      {
-        key: "claude.console_name",
-        label: "Give Claude the console name",
-        type: "toggle",
-        default: false,
-        help:
-          "Start Claude with the console name as its session name, such as wb-fincal-1. Other " +
-          "Claude sessions use that name to send it messages. When off, Claude picks the name.",
-      },
-      {
-        key: "claude.console_classic_screen",
-        label: "Keep Claude's text in the console",
-        type: "toggle",
-        default: false,
-        help:
-          "Start Claude in its classic view. The conversation stays in the console's text, with " +
-          "a scrollbar. When off, Claude follows its own settings; its full-screen view scrolls " +
-          "by itself and shows no scrollbar. Applies to consoles opened after the change.",
-      },
-      {
-        key: "claude.run_without_guard_proof_i_understand_the_risk",
-        label: "Run without the hook check",
-        type: "toggle",
-        default: false,
-        // Shown, never edited here: on, a session goes on when its guard may
-        // not run, so the daemon denies the key at the remote boundary
-        // (dispatch.rs LOCAL_ONLY_KEYS) and would refuse the save.
-        readonly: true,
-        help:
-          "Let a Claude session start even when its hooks cannot be checked. The guard may then " +
-          "not run. Each such session writes a warning to the run. Read-only here. Change it in " +
-          "a terminal: ralphy config set claude.run_without_guard_proof_i_understand_the_risk " +
-          "true",
-      },
-    ],
-  },
-  {
-    id: "antigravity",
-    title: "Antigravity",
-    icon: "bi-robot",
-    scope: "project",
-    blurb: "Settings for the Antigravity adapter.",
-    items: [
-      {
-        key: "antigravity.console_agent_workflow_i_understand_the_risk",
-        label: "Let the agent push in consoles",
-        type: "toggle",
-        default: false,
-        help:
-          "The agent of an Antigravity console may switch branches, push and write pull " +
-          "requests. A run still cannot. Applies to consoles opened after the change.",
-      },
-    ],
-  },
-  {
-    id: "opencode",
-    title: "OpenCode",
-    icon: "bi-terminal",
-    scope: "project",
-    blurb: "Settings for the OpenCode adapter.",
-    items: [
-      {
-        key: "opencode.model",
-        label: "Execution model",
-        type: "text",
-        placeholder: "Leave empty to let OpenCode choose",
-        default: "",
-        help: "The OpenCode model to use. Leave empty for the OpenCode default.",
-      },
-    ],
-  },
+  ...AGENT_SECTIONS,
   {
     id: "remote",
     title: "Remote control",

@@ -113,6 +113,9 @@ const SUPPORTED_KEYS: &[&str] = &[
     "claude.max_minutes_per_issue",
     "claude.console_name",
     "claude.console_classic_screen",
+    "claude.console_context_limit",
+    "claude.console_subagent_model",
+    "claude.console_subagent_model_force",
     "claude.run_without_guard_proof_i_understand_the_risk",
     "copilot.plan_model",
     "copilot.exec_model",
@@ -165,6 +168,12 @@ use that name to send it messages. When off, Claude picks the name. \
 claude.console_classic_screen=true starts a Claude console in the ADE in \
 Claude's classic view, so the conversation stays in the console's text, with a \
 scrollbar. When off, Claude follows its own settings. \
+claude.console_context_limit is how many tokens the conversation of a Claude \
+console in the ADE may hold before Claude makes it shorter, from 100000 to \
+1000000. Claude does it about 33000 tokens before the limit. \
+claude.console_subagent_model is the model of the subagents in a Claude console: \
+haiku, sonnet, opus or fable. Claude can still ask for another model. \
+claude.console_subagent_model_force=true runs every subagent on that model. \
 claude.run_without_guard_proof_i_understand_the_risk=true lets a Claude session go \
 on when Ralphy cannot prove that its hooks run, so the guard may not run. Each such \
 session writes a warning to the run. Only `ralphy config set` on this machine can \

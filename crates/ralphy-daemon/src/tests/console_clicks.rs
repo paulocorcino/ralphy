@@ -154,6 +154,7 @@ fn every_settable_key_the_panel_offers_is_a_key_the_cli_accepts() {
     let schema = concat!(
         include_str!("../../assets/ui/wb-settings.ts"),
         include_str!("../../assets/ui/wb-settings-worktree.ts"),
+        include_str!("../../assets/ui/wb-settings-agents.ts"),
     );
     let cli = include_str!("../../../ralphy-cli/src/config.rs");
     let supported = cli

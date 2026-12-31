@@ -52,7 +52,7 @@ async function saveNotifySetting(
 ) {
   const on = await WBNotify.turn(value === true);
   dialog.settings["notifications.browser"] = on;
-  if (value === true && !on) dialog.$store.modals.flash("The browser did not allow notifications.");
+  if (value === true && !on) dialog.$store.modals.toast("The browser did not allow notifications.");
 }
 
 /** One row of the Desk history section (`WBDeskHistory.rows`). */
@@ -74,16 +74,18 @@ function saveClientSetting(settings: Record<string, unknown>, key: string, value
   }
 }
 
-// The project's resolved values over the dialog's fields: a key the schema
-// does not offer, and a null, leave the field as it is.
+// The project's resolved values over the dialog's fields: a key the schema does
+// not offer is left out, and a null shows the default, never the value of the
+// project that was open before.
 function copyProjectConfig(
   settings: Record<string, unknown>,
   cfg: { [key: string]: JsonValue | undefined },
 ) {
+  const defaults = wbSettingsDefaults();
   for (const k in cfg) {
     // Never round-trip the MASKED secret: a save would persist the mask.
     if (k === "events.token") continue;
-    if (cfg[k] !== null && k in settings) settings[k] = cfg[k];
+    if (k in settings) settings[k] = cfg[k] ?? defaults[k];
   }
 }
 
@@ -103,7 +105,7 @@ async function writeProjectSetting(
       value: String(value),
     });
     if (WBFail.isError(reply)) {
-      dialog.$store.modals.flash(
+      dialog.$store.modals.toast(
         WBFail.failed(reply, "Could not change the setting: the daemon gave no reason."),
       );
     }
@@ -334,7 +336,7 @@ export function settingsDialog() {
       }
       const slug = this.$store.projects.openSlug ?? "";
       if (slug !== "" && this.settingsError !== "") {
-        this.$store.modals.flash(
+        this.$store.modals.toast(
           "Could not change the setting: the settings were not read. Open the settings again.",
         );
         return;

@@ -4,6 +4,7 @@
 use std::ffi::OsString;
 use std::path::Path;
 
+use super::claude_limits::claude_console_limits;
 use super::naming::claude_session_name;
 use super::{section_opt_in, tail_status_file, LaunchConversation, SessionSpec};
 
@@ -36,8 +37,8 @@ pub fn continue_conversation(spec: &mut SessionSpec, id: String) {
 }
 
 /// The Claude part of [`spec_with_status`](super::spec_with_status): a new
-/// conversation id, the opt-in name, the opt-in classic screen and the
-/// agent-state hooks.
+/// conversation id, the opt-in name, the opt-in classic screen, the
+/// agent-state hooks and the limits of the repo.
 pub(super) fn add_claude_launch(
     spec: &mut SessionSpec,
     root: &Path,
@@ -69,7 +70,7 @@ pub(super) fn add_claude_launch(
         // has the form that Claude Code version runs.
         let hook = crate::agent_state::console_hook(Path::new(&spec.program));
         let guard = crate::agent_state::console_guard_hook(Path::new(&spec.program));
-        match files.write(&hook, &guard) {
+        match files.write_with_env(&hook, &guard, &claude_console_limits(root)) {
             Ok(()) => {
                 if let Some(settings) = &files.settings {
                     spec.args.push(OsString::from("--settings"));
@@ -80,7 +81,8 @@ pub(super) fn add_claude_launch(
             Err(e) => {
                 tracing::warn!(
                     error = %e,
-                    "could not write the console's agent-state hooks; launching without them"
+                    "could not write the console's settings file; launching without the \
+                     agent-state hooks and the limits of this repo"
                 );
             }
         }

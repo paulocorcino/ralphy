@@ -5,7 +5,8 @@ use std::path::{Path, PathBuf};
 use ralphy_proc_util::hook_form::HookCommand;
 use ralphy_proc_util::opencode::OpenCodeMajor;
 
-use super::{console_settings_json, copilot, opencode, HookVendor};
+use super::console_hooks::settings_document;
+use super::{copilot, opencode, HookVendor};
 use crate::session::Agent;
 
 /// The files one console's hooks need, under `<store>/sessions/`: the
@@ -77,9 +78,22 @@ impl StatusFiles {
     /// else: the vendor merges `--settings` over the operator's own file, so
     /// their permissions and hooks stay (ADR-0059 §5).
     pub fn write(&self, hook: &HookCommand, guard: &HookCommand) -> std::io::Result<()> {
+        self.write_with_env(hook, guard, &[])
+    }
+
+    /// [`write`](Self::write) with the variables the operator set for this
+    /// repo's consoles. They go in this file because `--settings` is the one
+    /// source that wins over the `env` of every other settings file; a
+    /// variable of the process loses to them (`claude` 2.1.358, ADR-0113).
+    pub fn write_with_env(
+        &self,
+        hook: &HookCommand,
+        guard: &HookCommand,
+        env: &[(&str, String)],
+    ) -> std::io::Result<()> {
         self.create_status()?;
         match &self.settings {
-            Some(settings) => std::fs::write(settings, console_settings_json(hook, guard)),
+            Some(settings) => std::fs::write(settings, settings_document(hook, guard, env)),
             None => Ok(()),
         }
     }

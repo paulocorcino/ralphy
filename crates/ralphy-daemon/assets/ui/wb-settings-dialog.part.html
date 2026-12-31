@@ -70,7 +70,7 @@
                       <template x-if="it.type === 'select'">
                         <select class="set-input" @change="saveSetting(it.key, $event.target.value)">
                           <template x-for="o in it.options" :key="o">
-                            <option :value="o" :selected="settings[it.key] === o" x-text="o"></option>
+                            <option :value="o" :selected="settings[it.key] === o" x-text="tristateLabel(o)"></option>
                           </template>
                         </select>
                       </template>

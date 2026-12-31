@@ -30,6 +30,39 @@ impl AgentSections {
     }
 }
 
+/// The text view of the `claude` section.
+fn print_claude(claude: ClaudeSettings) {
+    print_str("claude.plan_model", claude.plan_model);
+    print_str("claude.plan_effort", claude.plan_effort);
+    print_str("claude.default_exec_model", claude.default_exec_model);
+    print_str("claude.exec_effort", claude.exec_effort);
+    match claude.max_minutes_per_issue {
+        Some(n) => outln!("claude.max_minutes_per_issue = {n}"),
+        None => outln!("claude.max_minutes_per_issue: not set"),
+    }
+    outln!("claude.console_name = {}", claude.console_name);
+    outln!(
+        "claude.console_classic_screen = {}",
+        claude.console_classic_screen
+    );
+    match claude.console_context_limit {
+        Some(n) => outln!("claude.console_context_limit = {n}"),
+        None => outln!("claude.console_context_limit: not set"),
+    }
+    print_str(
+        "claude.console_subagent_model",
+        claude.console_subagent_model,
+    );
+    outln!(
+        "claude.console_subagent_model_force = {}",
+        claude.console_subagent_model_force
+    );
+    outln!(
+        "claude.run_without_guard_proof_i_understand_the_risk = {}",
+        claude.run_without_guard_proof_i_understand_the_risk
+    );
+}
+
 pub(crate) fn get(ws: &Workspace, json: bool) -> Result<()> {
     if json {
         outln!("{}", serde_json::to_string(&config_json(ws)?)?);
@@ -76,23 +109,7 @@ pub(crate) fn get(ws: &Workspace, json: bool) -> Result<()> {
         Some(b) => outln!("queue.trust_all_comments = {b}"),
         None => outln!("queue.trust_all_comments: not set"),
     }
-    print_str("claude.plan_model", claude.plan_model);
-    print_str("claude.plan_effort", claude.plan_effort);
-    print_str("claude.default_exec_model", claude.default_exec_model);
-    print_str("claude.exec_effort", claude.exec_effort);
-    match claude.max_minutes_per_issue {
-        Some(n) => outln!("claude.max_minutes_per_issue = {n}"),
-        None => outln!("claude.max_minutes_per_issue: not set"),
-    }
-    outln!("claude.console_name = {}", claude.console_name);
-    outln!(
-        "claude.console_classic_screen = {}",
-        claude.console_classic_screen
-    );
-    outln!(
-        "claude.run_without_guard_proof_i_understand_the_risk = {}",
-        claude.run_without_guard_proof_i_understand_the_risk
-    );
+    print_claude(claude);
     print_str("copilot.plan_model", copilot.plan_model);
     print_str("copilot.exec_model", copilot.exec_model);
     print_str("copilot.plan_effort", copilot.plan_effort);
@@ -163,6 +180,9 @@ pub(super) fn config_json(ws: &Workspace) -> Result<serde_json::Value> {
         "claude.max_minutes_per_issue": claude.max_minutes_per_issue,
         "claude.console_name": claude.console_name,
         "claude.console_classic_screen": claude.console_classic_screen,
+        "claude.console_context_limit": claude.console_context_limit,
+        "claude.console_subagent_model": claude.console_subagent_model,
+        "claude.console_subagent_model_force": claude.console_subagent_model_force,
         "claude.run_without_guard_proof_i_understand_the_risk":
             claude.run_without_guard_proof_i_understand_the_risk,
         "copilot.plan_model": copilot.plan_model,

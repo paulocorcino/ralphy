@@ -274,12 +274,15 @@ fn every_registry_key_is_handled_by_all_subcommands() {
             | "remote_control"
             | "claude.console_name"
             | "claude.console_classic_screen"
+            | "claude.console_subagent_model_force"
             | "copilot.allow_builtin_mcp_servers_i_understand_the_risk"
             | "cursor.allow_codebase_indexing_i_understand_the_risk"
             | "claude.run_without_guard_proof_i_understand_the_risk"
             | "antigravity.run_without_guard_proof_i_understand_the_risk"
             | "antigravity.console_agent_workflow_i_understand_the_risk" => "true",
             "claude.max_minutes_per_issue" => "45",
+            "claude.console_context_limit" => "250000",
+            "claude.console_subagent_model" => "sonnet",
             "runs.keep" => "50",
             "files.upload_max_mb" => "25",
             // Validated against effort vocabularies, so `x` is refused.
