@@ -21,7 +21,8 @@ mod write;
 
 pub(crate) use resolve::{
     parse_branch_mode, resolve_assignee, resolve_effort, resolve_opencode_model,
-    resolve_optional_model, resolve_remote_control, resolve_str, resolve_u64,
+    resolve_optional_model, resolve_remote_control, resolve_str, resolve_switch, resolve_u64,
+    DEFAULT_BASE_BRANCH,
 };
 #[cfg(test)]
 use view::config_json;
@@ -220,6 +221,8 @@ pub(crate) fn claude_guard_proof_waiver(repo: &std::path::Path) -> bool {
     }
 }
 
+#[cfg(test)]
+mod contract_tests;
 #[cfg(test)]
 mod set_tests;
 #[cfg(test)]

@@ -35,7 +35,7 @@ export function remoteImageNotice(src: string, alt: string) {
   const reason =
     url?.protocol === "http:"
       ? "Images over plain http are not shown."
-      : "Turn on Remote images in Security settings, then reload the page.";
+      : "Turn on “Images” in Security settings, then reload the page.";
   return { text: ` Image not shown: ${what}${from}`, reason };
 }
 

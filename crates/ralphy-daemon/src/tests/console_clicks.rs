@@ -224,13 +224,14 @@ fn every_settable_key_the_panel_offers_is_a_key_the_cli_accepts() {
     // The declaration is worth nothing if the markup ignores it: an
     // `it.readonly` the input never reads is a field that still takes an
     // edit and still comes back refused.
-    // One binding per control a readonly key can use: text, password, toggle.
+    // One binding per control of the schema: select, text, toggle, number. A
+    // secret has no control.
     assert_eq!(
         INDEX_HTML
-            .matches(r#":disabled="it.readonly === true""#)
+            .matches(r#":disabled="fieldDisabled(sec, it)""#)
             .count(),
-        3,
-        "index.html must disable the text, password and toggle control a readonly item declares"
+        4,
+        "index.html must disable each control that a readonly item can declare"
     );
     // Non-vacuous: a scan that stopped recognizing the schema's shape would
     // otherwise pass by checking nothing at all.

@@ -25,12 +25,12 @@ use lifecycle::{
     finalize_run, finish_border, install_observability, start_delivery, Observability,
 };
 use prepare::{
-    branch_mode_word, defer_to_live_run, load_settings, resolve_branch_mode, resolve_claude,
-    run_title, snapshot_ctx, verify_fallback, verify_timeout, warn_on_lock, AdapterSettings,
+    branch_mode_word, defer_to_live_run, load_settings, run_title, snapshot_ctx, verify_fallback,
+    verify_timeout, warn_on_lock, AdapterSettings,
 };
 
 use derived::prune_old_run_folders;
-pub(crate) use prepare::{local_rfc3339_now, run_stamp};
+pub(crate) use prepare::{local_rfc3339_now, resolve_branch_mode, resolve_claude, run_stamp};
 use queue_built::emit_queue_built;
 use report::{empty_queue_scope, render_final_panel};
 pub(crate) use wiring::strip_secret_tokens_from_env;
@@ -229,7 +229,7 @@ fn run_locked(args: &RunArgs, boot: Boot<'_>) -> Result<()> {
     let base_branch = config::resolve_str(
         args.base_branch.clone(),
         settings.base_branch.clone(),
-        "origin/main",
+        config::DEFAULT_BASE_BRANCH,
     );
     let branch_mode = resolve_branch_mode(args, &settings);
     // Constant from the first event (ADR-0019 amendment #96).
@@ -292,7 +292,7 @@ fn run_locked(args: &RunArgs, boot: Boot<'_>) -> Result<()> {
         verify_fallback: verify_fallback(&settings),
         verify_timeout: verify_timeout(&settings),
         // ADR-0015: a `Done` with no verify gate is parked for a human, not closed.
-        require_verify_gate: settings.verify.require_verify_gate.unwrap_or(false),
+        require_verify_gate: config::resolve_switch(settings.verify.require_verify_gate),
         // Named once at the adapter layer; the core gets it as data (ADR-0002 amendment, #79).
         done_signal: ralphy_adapter_support::DONE_SENTINEL.to_owned(),
         environment: ralphy_core::EnvironmentProbe::Host,
@@ -406,7 +406,7 @@ fn work_the_queue(args: &RunArgs, work: &Work<'_>, workers: Workers) -> Result<(
     // Drops non-collaborator comments unless the operator opted out (security audit
     // 2026-09-21, F8).
     let tracker = GhTracker::new(cfg.repo_root.clone())
-        .with_comment_trust(settings.queue.trust_all_comments.unwrap_or(false));
+        .with_comment_trust(config::resolve_switch(settings.queue.trust_all_comments));
 
     let result = run_queue(cfg, &work.queue, agent.as_ref(), &tracker, &clock);
 

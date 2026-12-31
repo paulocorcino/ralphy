@@ -1,0 +1,170 @@
+{
+  "events.url": {
+    "default": null,
+    "sends": [
+      "https://sink.example/hook"
+    ]
+  },
+  "events.token": {
+    "default": null,
+    "sends": []
+  },
+  "queue.assignee": {
+    "default": null,
+    "sends": [
+      "@me"
+    ]
+  },
+  "queue.trust_all_comments": {
+    "default": false,
+    "sends": []
+  },
+  "base_branch": {
+    "default": "origin/main",
+    "sends": [
+      "origin/develop"
+    ]
+  },
+  "branch_mode": {
+    "default": "new",
+    "sends": [
+      "new",
+      "current"
+    ]
+  },
+  "worktree.allow_outside": {
+    "default": false,
+    "sends": [
+      "true",
+      "false"
+    ]
+  },
+  "files.encoding": {
+    "default": "windows-1252",
+    "sends": [
+      "windows-1252",
+      "iso-8859-2",
+      "iso-8859-15",
+      "windows-1250",
+      "windows-1251",
+      "koi8-r",
+      "shift_jis",
+      "euc-jp",
+      "gbk",
+      "big5",
+      "euc-kr"
+    ]
+  },
+  "verify.command": {
+    "default": null,
+    "sends": []
+  },
+  "verify.require_verify_gate": {
+    "default": false,
+    "sends": [
+      "true",
+      "false"
+    ]
+  },
+  "claude.plan_model": {
+    "default": "opus",
+    "sends": [
+      "opus",
+      "sonnet"
+    ]
+  },
+  "claude.plan_effort": {
+    "default": null,
+    "sends": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ]
+  },
+  "claude.default_exec_model": {
+    "default": "sonnet",
+    "sends": [
+      "sonnet",
+      "opus"
+    ]
+  },
+  "claude.exec_effort": {
+    "default": null,
+    "sends": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ]
+  },
+  "claude.max_minutes_per_issue": {
+    "default": 0,
+    "sends": [
+      "0"
+    ]
+  },
+  "claude.console_name": {
+    "default": false,
+    "sends": [
+      "true",
+      "false"
+    ]
+  },
+  "claude.console_classic_screen": {
+    "default": false,
+    "sends": [
+      "true",
+      "false"
+    ]
+  },
+  "claude.console_context_limit": {
+    "default": null,
+    "sends": [
+      "100000",
+      "1000000"
+    ]
+  },
+  "claude.console_subagent_model": {
+    "default": null,
+    "sends": [
+      "haiku",
+      "sonnet",
+      "opus",
+      "fable"
+    ]
+  },
+  "claude.console_subagent_model_force": {
+    "default": false,
+    "sends": [
+      "true",
+      "false"
+    ]
+  },
+  "claude.run_without_guard_proof_i_understand_the_risk": {
+    "default": false,
+    "sends": []
+  },
+  "antigravity.console_agent_workflow_i_understand_the_risk": {
+    "default": false,
+    "sends": [
+      "true",
+      "false"
+    ]
+  },
+  "opencode.model": {
+    "default": null,
+    "sends": [
+      "kimi-for-coding/k2p7"
+    ]
+  },
+  "remote_control": {
+    "default": false,
+    "sends": [
+      "true",
+      "false"
+    ]
+  }
+}
