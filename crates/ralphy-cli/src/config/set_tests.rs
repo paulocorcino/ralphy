@@ -19,6 +19,19 @@ fn set_refuses_an_empty_value() {
     assert!(!ws.settings_path().exists(), "nothing is written");
 }
 
+/// Both commands go through the lock of the settings, so two of them at the
+/// same time lose no key.
+#[test]
+fn set_and_unset_take_the_lock_of_the_settings() {
+    let (ws, _dir) = workspace();
+    let lock = ws.ralphy_dir().join("settings.json.lock");
+    set(&ws, "base_branch", "dev").unwrap();
+    assert!(lock.exists(), "set");
+    std::fs::remove_file(&lock).unwrap();
+    unset(&ws, "base_branch").unwrap();
+    assert!(lock.exists(), "unset");
+}
+
 /// `verify.require_verify_gate` takes only `true` or `false`.
 #[test]
 fn set_refuses_a_verify_gate_that_is_not_a_bool() {

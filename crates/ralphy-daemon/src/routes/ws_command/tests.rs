@@ -52,6 +52,32 @@ fn command(verb: &str) -> Command {
     }
 }
 
+/// The runtime of this test has one worker. It drops the lock only when the
+/// switch, which waits for that lock, leaves the worker free.
+#[tokio::test]
+async fn a_switch_waits_for_daemon_toml_off_the_async_worker() {
+    let dir = tempfile::tempdir().expect("a temp dir is writable");
+    let ctx = ctx(dir.path());
+    for (verb, field) in [
+        ("quota.enable", "enabled"),
+        ("containers.enable", "enabled"),
+        ("consoles.survey", "on"),
+        ("consoles.automatic-sleep", "on"),
+        ("consoles.automatic-start", "on"),
+    ] {
+        let mut cmd = command(verb);
+        cmd.payload = serde_json::json!({ field: false });
+        let held = crate::identity::lock_table(&dir.path().join("daemon.toml")).expect("the lock");
+        let who = nobody();
+        let release = async { drop(held) };
+        let (answer, ()) = tokio::join!(biased; answer_one(&ctx, &cmd, &who), release);
+        let Answer::Reply(reply) = answer else {
+            panic!("{verb} has one reply");
+        };
+        assert_eq!(reply["status"], "ok", "{verb}: {reply}");
+    }
+}
+
 #[tokio::test]
 async fn a_spawn_verb_is_answered_as_a_stream() {
     let dir = tempfile::tempdir().expect("a temp dir is writable");

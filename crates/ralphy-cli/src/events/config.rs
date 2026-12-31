@@ -17,6 +17,8 @@ use ralphy_daemon::sealed::{Secret, Taken, TokenInSettings};
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
+mod update;
+
 /// Environment variable that overrides the stored per-repo token for a run.
 pub(crate) const TOKEN_ENV: &str = "RALPHY_EVENTS_TOKEN";
 

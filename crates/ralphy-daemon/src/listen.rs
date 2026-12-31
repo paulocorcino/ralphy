@@ -3,6 +3,7 @@
 //! amendment of 2026-11-30), and the public names of its proxy, stored as
 //! `allowed_hosts` (amendment of 2026-12-26).
 
+use std::fs::File;
 use std::net::{IpAddr, Ipv4Addr};
 use std::path::Path;
 
@@ -103,12 +104,31 @@ fn public_name(raw: &str) -> Result<String> {
     Ok(name)
 }
 
+/// Store `value` as the `key` of the `daemon.toml` at `path`, owner-only.
+/// Every other key of the file stays as it is.
 pub(crate) fn store_key(path: &Path, key: &str, value: toml::Value) -> Result<()> {
+    change_key(path, key, |_| value)
+}
+
+/// [`store_key`] with the value that `change` makes from the stored one.
+pub(crate) fn change_key(
+    path: &Path,
+    key: &str,
+    change: impl FnOnce(Option<toml::Value>) -> toml::Value,
+) -> Result<()> {
+    change_key_with(path, crate::identity::lock_table, key, change)
+}
+
+fn change_key_with(
+    path: &Path,
+    lock: impl FnOnce(&Path) -> Result<File>,
+    key: &str,
+    change: impl FnOnce(Option<toml::Value>) -> toml::Value,
+) -> Result<()> {
+    let _held = lock(path)?;
     let mut table = crate::identity::load_table(path)?.unwrap_or_default();
+    let value = change(table.remove(key));
     table.insert(key.to_owned(), value);
-    if let Some(parent) = path.parent() {
-        crate::owner_only::create_owner_only_dir(parent)?;
-    }
     let text = toml::to_string_pretty(&table).context("serializing daemon.toml")?;
     crate::owner_only::write_owner_only(path, text.as_bytes())
 }
@@ -126,6 +146,53 @@ mod tests {
         store_port(&path, 7261).unwrap();
         assert_eq!(stored_port(&path).unwrap(), Some(7261));
         assert_eq!(identity::load_from(&path).unwrap(), Some(before));
+    }
+
+    /// The file is read once the lock is held, so the key that the writer
+    /// before this one saved is kept.
+    #[test]
+    fn a_changed_key_keeps_what_the_writer_before_it_saved() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("daemon.toml");
+        let wait_for_the_other_writer = |path: &Path| {
+            store_bind(path, "0.0.0.0".parse()?)?;
+            identity::lock_table(path)
+        };
+        let port = |_| toml::Value::Integer(7261);
+        change_key_with(&path, wait_for_the_other_writer, "port", port).unwrap();
+        assert_eq!(stored_port(&path).unwrap(), Some(7261));
+        let bind = stored_bind(&path).unwrap();
+        assert_eq!(bind, Some("0.0.0.0".parse().unwrap()));
+    }
+
+    /// Each writer of `daemon.toml` waits for the one that holds the lock.
+    #[test]
+    fn every_writer_of_the_file_takes_its_lock() {
+        type Write = fn(&Path) -> Result<()>;
+        let writers: [(&str, Write); 4] = [
+            ("store_port", |path| store_port(path, 7261)),
+            ("console settings", |path| {
+                let store = path.parent().expect("the store");
+                crate::console_settings::store(store, [("survey", toml::Value::Boolean(true))])
+            }),
+            ("baptize", |path| {
+                identity::baptize(path, "anvil".into(), "🐙".into()).map(drop)
+            }),
+            ("save_to", |path| {
+                let id = identity::load_from(path)?.context("an identity")?;
+                identity::save_to(&id, path)
+            }),
+        ];
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("daemon.toml");
+        identity::baptize(&path, "forge".into(), "🐙".into()).unwrap();
+        for (name, write) in writers {
+            let before = std::fs::read_to_string(&path).unwrap();
+            let held = identity::lock_table(&path).unwrap();
+            assert!(write(&path).is_err(), "{name} waits for the lock");
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), before, "{name}");
+            drop(held);
+        }
     }
 
     #[test]

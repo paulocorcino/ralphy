@@ -11,6 +11,7 @@ use ralphy_core::{git, gitignore, Effort, Settings, Workspace};
 use ralphy_proc_util::claude_console::{CONTEXT_LIMIT, SUBAGENT_MODELS};
 
 use super::{parse_branch_mode, require_known_key};
+use crate::events::config::EventsStore;
 
 /// Load-mutate-store the Claude section of the settings. The section is opaque
 /// JSON to the core; a malformed section is a hard error here (unlike run-time
@@ -87,9 +88,7 @@ pub(crate) fn set(ws: &Workspace, key: &str, value: &str) -> Result<()> {
     if key == "events.url" || key == "events.token" {
         return set_events_key(ws, key, value);
     }
-    let mut s = Settings::load(ws)?;
-    set_core_key(&mut s, key, value)?;
-    s.save(ws)?;
+    Settings::update(ws, |s| set_core_key(s, key, value))?;
     gitignore::ensure_ralphy_ignored(ws.repo_root())?;
     outln!("{key} = {value}");
     Ok(())
@@ -98,7 +97,6 @@ pub(crate) fn set(ws: &Workspace, key: &str, value: &str) -> Result<()> {
 /// Save `events.url` or `events.token` in the global store for this repo.
 fn set_events_key(ws: &Workspace, key: &str, value: &str) -> Result<()> {
     let slug = git::project_slug(ws.repo_root());
-    let mut store = crate::events::config::EventsStore::load()?;
     match key {
         "events.url" => {
             if let Some(host) = cleartext_remote_host(value) {
@@ -111,12 +109,11 @@ fn set_events_key(ws: &Workspace, key: &str, value: &str) -> Result<()> {
                      in cleartext to {host}"
                 );
             }
-            store.set_url(&slug, value);
+            EventsStore::update(|store| store.set_url(&slug, value))?;
         }
-        "events.token" => store.set_token(&slug, value),
+        "events.token" => EventsStore::update(|store| store.set_token(&slug, value))?,
         _ => unreachable!(),
     }
-    store.save()?;
     // Never echo the secret token back to stdout — mask it like `config get`.
     if key == "events.token" {
         outln!("{key} = {}", crate::telegram::config::masked_token(value));
@@ -385,9 +382,10 @@ fn unset_stored_gemini_key(s: &mut Settings, field: &str) {
 
 pub(crate) fn unset(ws: &Workspace, key: &str) -> Result<()> {
     if let Some(field) = key.strip_prefix("gemini.").filter(|f| is_gemini_field(f)) {
-        let mut s = Settings::load(ws)?;
-        unset_stored_gemini_key(&mut s, field);
-        s.save(ws)?;
+        Settings::update(ws, |s| {
+            unset_stored_gemini_key(s, field);
+            Ok(())
+        })?;
         outln!("{key}: unset");
         return Ok(());
     }
@@ -395,16 +393,21 @@ pub(crate) fn unset(ws: &Workspace, key: &str) -> Result<()> {
     // The events sink knobs are cleared in the global store, not settings.json.
     if key == "events.url" || key == "events.token" {
         let slug = git::project_slug(ws.repo_root());
-        let mut store = crate::events::config::EventsStore::load()?;
         // The field name is the key's suffix (`url` / `token`).
-        store.clear(&slug, key.split_at("events.".len()).1);
-        store.save()?;
+        let field = key.split_at("events.".len()).1;
+        EventsStore::update(|store| store.clear(&slug, field))?;
         outln!("{key}: unset");
         return Ok(());
     }
-    let mut s = Settings::load(ws)?;
+    Settings::update(ws, |s| unset_key(s, key))?;
+    outln!("{key}: unset");
+    Ok(())
+}
+
+/// Clear a key that `require_known_key` accepts, other than `events.*`.
+fn unset_key(s: &mut Settings, key: &str) -> Result<()> {
     match key {
-        "opencode.model" => with_opencode(&mut s, |o| o.model = None)?,
+        "opencode.model" => with_opencode(s, |o| o.model = None)?,
         "verify.command" => s.verify.command = None,
         "verify.require_verify_gate" => s.verify.require_verify_gate = None,
         "base_branch" => s.base_branch = None,
@@ -416,53 +419,51 @@ pub(crate) fn unset(ws: &Workspace, key: &str) -> Result<()> {
         "queue.trust_all_comments" => s.queue.trust_all_comments = None,
         "branch_mode" => s.branch_mode = None,
         "remote_control" => s.remote_control = None,
-        "claude.plan_model" => with_claude(&mut s, |c| c.plan_model = None)?,
-        "claude.plan_effort" => with_claude(&mut s, |c| c.plan_effort = None)?,
-        "claude.default_exec_model" => with_claude(&mut s, |c| c.default_exec_model = None)?,
-        "claude.exec_effort" => with_claude(&mut s, |c| c.exec_effort = None)?,
-        "claude.max_minutes_per_issue" => with_claude(&mut s, |c| c.max_minutes_per_issue = None)?,
-        "claude.console_name" => with_claude(&mut s, |c| c.console_name = false)?,
+        "claude.plan_model" => with_claude(s, |c| c.plan_model = None)?,
+        "claude.plan_effort" => with_claude(s, |c| c.plan_effort = None)?,
+        "claude.default_exec_model" => with_claude(s, |c| c.default_exec_model = None)?,
+        "claude.exec_effort" => with_claude(s, |c| c.exec_effort = None)?,
+        "claude.max_minutes_per_issue" => with_claude(s, |c| c.max_minutes_per_issue = None)?,
+        "claude.console_name" => with_claude(s, |c| c.console_name = false)?,
         "claude.console_classic_screen" => {
-            with_claude(&mut s, |c| c.console_classic_screen = false)?;
+            with_claude(s, |c| c.console_classic_screen = false)?;
         }
-        "claude.console_context_limit" => with_claude(&mut s, |c| c.console_context_limit = None)?,
+        "claude.console_context_limit" => with_claude(s, |c| c.console_context_limit = None)?,
         "claude.console_subagent_model" => {
-            with_claude(&mut s, |c| c.console_subagent_model = None)?;
+            with_claude(s, |c| c.console_subagent_model = None)?;
         }
         "claude.console_subagent_model_force" => {
-            with_claude(&mut s, |c| c.console_subagent_model_force = false)?;
+            with_claude(s, |c| c.console_subagent_model_force = false)?;
         }
-        "claude.run_without_guard_proof_i_understand_the_risk" => with_claude(&mut s, |c| {
+        "claude.run_without_guard_proof_i_understand_the_risk" => with_claude(s, |c| {
             c.run_without_guard_proof_i_understand_the_risk = false;
         })?,
-        "copilot.plan_model" => with_copilot(&mut s, |c| c.plan_model = None)?,
-        "copilot.exec_model" => with_copilot(&mut s, |c| c.exec_model = None)?,
-        "copilot.plan_effort" => with_copilot(&mut s, |c| c.plan_effort = None)?,
-        "copilot.exec_effort" => with_copilot(&mut s, |c| c.exec_effort = None)?,
-        "copilot.allow_builtin_mcp_servers_i_understand_the_risk" => with_copilot(&mut s, |c| {
+        "copilot.plan_model" => with_copilot(s, |c| c.plan_model = None)?,
+        "copilot.exec_model" => with_copilot(s, |c| c.exec_model = None)?,
+        "copilot.plan_effort" => with_copilot(s, |c| c.plan_effort = None)?,
+        "copilot.exec_effort" => with_copilot(s, |c| c.exec_effort = None)?,
+        "copilot.allow_builtin_mcp_servers_i_understand_the_risk" => with_copilot(s, |c| {
             c.allow_builtin_mcp_servers_i_understand_the_risk = false;
         })?,
-        "cursor.allow_codebase_indexing_i_understand_the_risk" => with_cursor(&mut s, |c| {
+        "cursor.allow_codebase_indexing_i_understand_the_risk" => with_cursor(s, |c| {
             c.allow_codebase_indexing_i_understand_the_risk = false;
         })?,
-        "antigravity.plan_model" => with_antigravity(&mut s, |a| a.plan_model = None)?,
-        "antigravity.exec_model" => with_antigravity(&mut s, |a| a.exec_model = None)?,
-        "antigravity.plan_effort" => with_antigravity(&mut s, |a| a.plan_effort = None)?,
-        "antigravity.exec_effort" => with_antigravity(&mut s, |a| a.exec_effort = None)?,
+        "antigravity.plan_model" => with_antigravity(s, |a| a.plan_model = None)?,
+        "antigravity.exec_model" => with_antigravity(s, |a| a.exec_model = None)?,
+        "antigravity.plan_effort" => with_antigravity(s, |a| a.plan_effort = None)?,
+        "antigravity.exec_effort" => with_antigravity(s, |a| a.exec_effort = None)?,
         "antigravity.run_without_guard_proof_i_understand_the_risk" => {
-            with_antigravity(&mut s, |a| {
+            with_antigravity(s, |a| {
                 a.run_without_guard_proof_i_understand_the_risk = false;
             })?;
         }
         "antigravity.console_agent_workflow_i_understand_the_risk" => {
-            with_antigravity(&mut s, |a| {
+            with_antigravity(s, |a| {
                 a.console_agent_workflow_i_understand_the_risk = false;
             })?;
         }
         _ => unreachable!(),
     }
-    s.save(ws)?;
-    outln!("{key}: unset");
     Ok(())
 }
 

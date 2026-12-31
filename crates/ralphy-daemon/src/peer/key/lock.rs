@@ -1,10 +1,11 @@
 //! The lock on the generations of the peer key in one store.
 
-use std::fs::{File, OpenOptions, TryLockError};
+use std::fs::{File, OpenOptions};
 use std::path::Path;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use anyhow::{bail, Context, Result};
+use ralphy_proc_util::shared_file::lock_within;
 
 use super::generation;
 use crate::owner_only;
@@ -30,22 +31,11 @@ impl<'a> KeyLock<'a> {
     /// [`KeyLock::take`], which fails when another process holds the lock for
     /// all of `limit`.
     pub(super) fn take_within(store: &'a Path, limit: Duration) -> Result<KeyLock<'a>> {
-        let until = Instant::now() + limit;
         let lock = KeyLock::open(store)?;
-        loop {
-            match lock.file.try_lock() {
-                Ok(()) => return Ok(lock),
-                Err(TryLockError::WouldBlock) if Instant::now() < until => {
-                    std::thread::sleep(Duration::from_millis(50));
-                }
-                Err(TryLockError::WouldBlock) => {
-                    bail!("another command of Ralphy still changes the SSH key of Ralphy")
-                }
-                Err(TryLockError::Error(e)) => {
-                    return Err(e).context("locking the SSH key of Ralphy")
-                }
-            }
+        if !lock_within(&lock.file, limit).context("locking the SSH key of Ralphy")? {
+            bail!("another command of Ralphy still changes the SSH key of Ralphy");
         }
+        Ok(lock)
     }
 
     fn open(store: &'a Path) -> Result<KeyLock<'a>> {

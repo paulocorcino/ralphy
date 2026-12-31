@@ -31,7 +31,7 @@ pub fn first_start(store: &Path, hostname: &str) -> Result<FirstStart> {
     if identity::load_from(&identity_path(store))?.is_none() {
         // Pending first: an identity with no setup state reads as done.
         state::save(store, SetupState::pending())?;
-        identity::baptize(
+        identity::baptize_new(
             &identity_path(store),
             identity::suggest_name(hostname),
             any_avatar(),
