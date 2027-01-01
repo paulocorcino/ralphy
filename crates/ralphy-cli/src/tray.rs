@@ -12,7 +12,7 @@ use std::time::Duration;
 use anyhow::{Context, Result};
 use clap::{Args, Subcommand};
 use ralphy_daemon::auth;
-use ralphy_daemon::autostart::{self, LoginEntry, LoginFacts, LoginPlan};
+use ralphy_daemon::autostart::{self, LoginEntry, LoginFacts, LoginPlan, LoginSystem};
 use ralphy_daemon::{setup, shutdown_mark};
 use ralphy_tray::{Consoles, ExitRequest, Hooks, Options, SessionFacts, Target};
 
@@ -38,7 +38,8 @@ pub(crate) struct TrayArgs {
 #[derive(Subcommand)]
 enum TrayCommand {
     /// Add Ralphy to the Start menu on Windows, or to the applications menu on
-    /// Linux and macOS, and start it when you log in. It needs a desktop session.
+    /// Linux and macOS, and start it when you log in. On Windows and Linux it
+    /// needs a desktop session.
     ///
     /// With no option, it follows what you chose before about the login.
     Install {
@@ -61,7 +62,8 @@ pub(crate) fn run(args: &TrayArgs) -> Result<ExitCode> {
         Some(TrayCommand::Install { login, no_login }) => {
             let asked = (login || no_login).then_some(login);
             let store = auth::store_dir()?;
-            let installed = install(in_desktop_session(), asked, &store, &real_entries())?;
+            let can_show = autostart::login_system().takes_a_tray(in_desktop_session());
+            let installed = install(can_show, asked, &store, &real_entries())?;
             Ok(ExitCode::from(installed.exit_code()))
         }
         Some(TrayCommand::Uninstall) => {
@@ -162,15 +164,15 @@ const LOGIN_OFF: &str = "the Ralphy icon does not start when you log in; \
      to turn this on, run ralphy tray install --login";
 
 /// Write the menu entry, then write, remove or leave the login entry: `asked`
-/// is the flag of this install, recorded in `store` as the user's choice. With
-/// no desktop session, write nothing.
+/// is the flag of this install, recorded in `store` as the user's choice. Where
+/// no tray can show, write nothing.
 fn install(
-    desktop_session: bool,
+    can_show: bool,
     asked: Option<bool>,
     store: &Path,
     writers: &EntryWriters,
 ) -> Result<Installed> {
-    if !desktop_session {
+    if !can_show {
         eoutln!("{NO_DESKTOP}");
         return Ok(Installed::NoDesktop);
     }
@@ -284,6 +286,26 @@ fn daemon_login_plan(facts: &LoginFacts) -> LoginPlan {
     plan
 }
 
+/// Another computer runs `daemon install` over SSH: a person who turned the
+/// start at login off did not ask for it again (ADR-0097 D20, D25).
+fn keep_turned_off(plan: &mut LoginPlan, desktop: bool, recorded: Option<LoginChoice>) {
+    if !desktop && recorded == Some(LoginChoice::Off) {
+        plan.write.retain(|entry| !is_tray_entry(*entry));
+    }
+}
+
+/// Whether the end of an update adds the tray: to a Mac whose daemon starts at
+/// login, unless the person turned the tray off or removed it (ADR-0097 D25).
+pub(crate) fn belongs_after_update(
+    system: LoginSystem,
+    daemon_at_login: bool,
+    recorded: Option<LoginChoice>,
+) -> bool {
+    system == LoginSystem::Macos
+        && daemon_at_login
+        && matches!(recorded, None | Some(LoginChoice::Tray))
+}
+
 /// The choice `daemon install` records, if any: `no_tray`, or a tray it put at login.
 fn daemon_login_choice(no_tray: bool, plan: &LoginPlan) -> Option<LoginChoice> {
     if no_tray {
@@ -293,17 +315,16 @@ fn daemon_login_choice(no_tray: bool, plan: &LoginPlan) -> Option<LoginChoice> {
     tray_written.then_some(LoginChoice::Tray)
 }
 
-/// Write the login entries of `daemon install`: in a desktop session the
+/// Write the login entries of `daemon install`: where a tray can show, the
 /// tray's too, unless `no_tray` is asked now or was before (ADR-0097 D12, D20).
 pub(crate) fn install_daemon_login(no_tray: bool) -> Result<()> {
     let store = auth::store_dir()?;
-    let no_tray = no_tray || login_choice::load(&store)? == Some(LoginChoice::DaemonOnly);
-    let facts = daemon_login_facts(
-        in_desktop_session(),
-        no_tray,
-        autostart::existing_login_entries()?,
-    );
-    let plan = daemon_login_plan(&facts);
+    let recorded = login_choice::load(&store)?;
+    let no_tray = no_tray || recorded == Some(LoginChoice::DaemonOnly);
+    let desktop = in_desktop_session();
+    let facts = daemon_login_facts(desktop, no_tray, autostart::existing_login_entries()?);
+    let mut plan = daemon_login_plan(&facts);
+    keep_turned_off(&mut plan, desktop, recorded);
     autostart::apply_login_plan(&plan)?;
     let Some(choice) = daemon_login_choice(no_tray, &plan) else {
         return Ok(());

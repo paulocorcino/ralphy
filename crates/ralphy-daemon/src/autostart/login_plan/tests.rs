@@ -62,8 +62,11 @@ fn macos_adds_the_tray_next_to_the_agent() {
         (true, plan(&[DaemonAgent], &[])),
     ];
     for (no_tray, want) in cases {
-        let got = login_plan(&facts(LoginSystem::Macos, true, no_tray, &[]));
-        assert_eq!(got, want, "no_tray {no_tray}");
+        // Over SSH too: another computer adds a Mac that way.
+        for desktop in [true, false] {
+            let got = login_plan(&facts(LoginSystem::Macos, desktop, no_tray, &[]));
+            assert_eq!(got, want, "no_tray {no_tray} desktop {desktop}");
+        }
     }
 }
 
@@ -72,7 +75,6 @@ fn with_no_desktop_session_install_stays_as_it_is() {
     let cases = [
         (LoginSystem::Windows, DaemonStartup, vec![]),
         (LoginSystem::Linux, DaemonUnit, vec![]),
-        (LoginSystem::Macos, DaemonAgent, vec![]),
     ];
     for (system, daemon_entry, existing) in cases {
         for no_tray in [false, true] {

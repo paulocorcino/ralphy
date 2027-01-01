@@ -318,3 +318,36 @@ outlived the cancel, and six windows at the normal level did not.
 - D5, 2026-12-28: not checked by code: the level needs a person who cancels a
   shutdown. The rule of the mark is behavior, pinned by the tests of the
   controller.
+
+## Amendment 2027-01-01 — a Mac that another computer set up gets the tray
+
+This changes D10 and D12 on macOS, and adds D25. The other rules stay.
+
+**Context.** D12 takes an SSH session as the sign of a server. Since ADR-0067
+the ADE adds another computer over SSH, so a Mac with a desktop got the daemon
+and no tray. On one Mac, a development build of 2026-12-20 had also written a
+login entry with no app behind it. No update repaired it, because an update
+does not run `daemon install` when the daemon already starts at login. The
+person had to run `ralphy tray install` on the Mac.
+
+**D25. On macOS, an install adds the tray with or without a desktop session.**
+
+- `daemon install` and `tray install` write the app bundle and the tray's login
+  entry over SSH too. The icon shows at the next login: nothing starts it from
+  the SSH session.
+- At the end of an update that worked, the new binary runs `tray install` on a
+  Mac whose daemon starts at login. This adds a missing login entry or a
+  missing app. A failure is a warning in `update.log`: the update itself
+  succeeded.
+- The recorded choice decides (D20). An update adds nothing after "Start at
+  login" was turned off, after `--no-tray`, or after `tray uninstall`. A
+  `daemon install` over SSH does not turn the start at login on again.
+- Linux and Windows keep the test of D9: over SSH they can be a server, and
+  WSL has no tray.
+
+**Consequences.** A Mac used as a server, with no person at its screen, has a
+login entry that starts at its next login. `--no-tray` removes it.
+
+**Compliance.** D25: not checked by code: unit tests pin the plan of the login
+entries and the rule of the update. The icon after a login needs a person at a
+Mac.

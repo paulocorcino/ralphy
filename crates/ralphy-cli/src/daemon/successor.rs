@@ -56,6 +56,12 @@ pub(crate) fn register(program: &Path) -> Result<()> {
     service::run_command(&[program, "daemon".to_owned(), "install".to_owned()])
 }
 
+/// Add the tray of `program` to the menu, and to the login when the person did not turn it off.
+pub(crate) fn install_tray(program: &Path) -> Result<()> {
+    let program = program.display().to_string();
+    service::run_command(&[program, "tray".to_owned(), "install".to_owned()])
+}
+
 impl Successor {
     /// Read while the old daemon still runs: its stop clears what this reads.
     pub(crate) fn of(store: &Path) -> Successor {

@@ -10,12 +10,14 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use anyhow::{bail, Context, Result};
+use ralphy_daemon::autostart;
 use ralphy_daemon::update_record::{self, Before, UpdateRecord, UpdateResult, Writer};
 use ralphy_release::Channel;
 
 use super::log::Log;
 use crate::daemon::restart::started;
 use crate::daemon::successor::{self, Successor};
+use crate::tray::{self, login_choice};
 
 /// Longer than the daemon's own fallback exit (20 s in `own_update.rs`), so a
 /// daemon that exits late is still waited for.
@@ -107,6 +109,18 @@ fn change(
     };
     hand_over(&steps, &mut |line| log.line(line))?;
     remove_parked(parked.as_deref(), log);
+    if let Err(e) = add_tray(dest, store, record.before.autostart) {
+        log.line(&format!("warning: the Ralphy icon was not added: {e:#}"));
+    }
+    Ok(())
+}
+
+/// A Mac that another computer set up over SSH can have no tray, or a login entry with no app.
+fn add_tray(dest: &Path, store: &Path, daemon_at_login: bool) -> Result<()> {
+    let recorded = login_choice::load(store)?;
+    if tray::belongs_after_update(autostart::login_system(), daemon_at_login, recorded) {
+        successor::install_tray(dest)?;
+    }
     Ok(())
 }
 
