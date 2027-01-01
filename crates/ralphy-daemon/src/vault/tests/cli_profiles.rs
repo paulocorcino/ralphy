@@ -156,6 +156,28 @@ fn env_with_a_profile_and_a_secret_gives_the_union() {
 }
 
 #[test]
+fn a_profile_no_secret_is_in_is_refused_and_an_empty_dev_is_not() {
+    let scene = Scene::with_vault("correct-horse-vault-profiles-c46b");
+    save_in(&scene, "pay", "PAY_TOKEN", &["prod"]);
+    for more in [
+        json!({}),
+        json!({ "dry_run": true }),
+        json!({ "secrets": ["pay"] }),
+    ] {
+        let mut payload = run_payload();
+        payload["profile"] = json!("staging");
+        let fields = more.as_object().expect("an object").clone();
+        payload.as_object_mut().expect("an object").extend(fields);
+        let reply = scene.cli(VaultVerb::Env, &payload);
+        assert_code(&reply, "vault-no-profile");
+        assert!(reply.to_string().contains("dev, prod"), "{reply}");
+    }
+    let dev = scene.cli(VaultVerb::Env, &run_payload());
+    assert_ok(&dev);
+    assert_eq!(names(&dev), Vec::<String>::new());
+}
+
+#[test]
 fn a_collision_in_a_profile_fails_before_any_record() {
     let scene = Scene::with_vault("correct-horse-vault-profiles-c47");
     save_in(&scene, "one", "SAME_NAME", &["dev"]);

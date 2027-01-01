@@ -1,6 +1,6 @@
 # The vault keeps files that stay out of git in one age file in the checkout
 
-Status: proposed
+Status: accepted
 Kind: structural
 Protects: recoverability, security
 
@@ -12,9 +12,9 @@ Amended by ADR-0103 (accepted, 2026-12-12): D2, the plain header carries the vau
 
 Amended 2026-12-11: D10a, the relay grant lasts like a local open vault: no time limit, kept owner-only on both hosts across a restart.
 
-Amended 2026-12-15 (proposed): D10, D11, D12 and D14, and new D17 and D18: vault profiles, `run` without `--secret`, `--dry-run`, `vault shell` and `--in`.
+Amended 2026-12-15: D10, D11, D12 and D14, and new D17 and D18: vault profiles, `run` without `--secret`, `--dry-run`, `vault shell` and `--in`.
 
-Amended 2026-12-15 (proposed): D2 and D16, the vault leaves git; one vault per repo, shared by its worktrees; the daemon keeps the vault it last wrote.
+Amended 2026-12-15: D2 and D16, the vault leaves git; one vault per repo, shared by its worktrees; the daemon keeps the vault it last wrote.
 
 Amended by ADR-0109 (proposed): D6, the identity of an open vault is a sealed secret of the store; the operator replaces it once per vault, and the vault header records it.
 
@@ -393,7 +393,7 @@ tree now keeps that rule visible and keeps a second file from appearing:
 A shell, an agent or git can still create a file of that name; Ralphy reads
 only the one at the root.
 
-## Amendment 2026-12-12 — cloud copies (ADR-0103, proposed)
+## Amendment 2026-12-12 — cloud copies (ADR-0103)
 
 - D2: the plain header also carries the **vault id**, a random UUID made
   with the vault. The header becomes `RALPHY-VAULT 2`; a daemon still reads
@@ -403,9 +403,9 @@ only the one at the root.
   any host (ADR-0103 D12). Nothing else moves a vault or an entry between
   hosts.
 
-## Amendment 2026-12-15 — vault profiles, `vault shell` and `--in` (proposed)
+## Amendment 2026-12-15 — vault profiles, `vault shell` and `--in`
 
-Decided by the operator on 2026-12-15. Not built yet.
+Decided by the operator on 2026-12-15 and built.
 
 **Context.** The operator wants the secrets of a project as the environment
 variables of the app they run (`npm run dev`, a test, a script), and wants to
@@ -439,7 +439,9 @@ docs/DESIGN-SYSTEM.md first.
 
 - With no `--profile` and no `--secret`, the command gets the secrets of
   the profile `dev`.
-- With `--profile`, it gets the secrets of that profile.
+- With `--profile`, it gets the secrets of that profile. A profile that does
+  not exist is an error, and the command does not start (decided by the
+  operator on 2027-01-01): a wrong name must not start an app with no settings.
 - With `--secret` and no `--profile`, it gets only the named secrets, as
   before. With both, it gets the profile and the named secrets.
 - The sentence "At least one `--secret` is required" is removed. The rest
@@ -542,9 +544,9 @@ operator, to a `run` command, and to a `vault shell`.
   not a terminal fails. The measurement of each agent adapter is written in
   the slice's PR.
 
-## Amendment 2026-12-15 — the vault leaves git (proposed)
+## Amendment 2026-12-15 — the vault leaves git
 
-Decided by the operator on 2026-12-15. Not built yet.
+Decided by the operator on 2026-12-15 and built.
 
 **Context.** D2 keeps the vault in git so that a copy leaves the host. Cloud
 copies (ADR-0103) now give that copy, and git costs the vault more than it
