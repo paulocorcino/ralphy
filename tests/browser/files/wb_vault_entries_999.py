@@ -17,6 +17,7 @@ Run: python tests/browser/files/wb_vault_entries_999.py   (exit 0 = all pass)
 """
 
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -26,6 +27,9 @@ import urllib.request
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import first_page  # noqa: E402
 
 sys.stdout.reconfigure(encoding="utf-8")
 
@@ -74,6 +78,7 @@ def make_fixture_repo():
 
 def register_fixture(daemon_dir, fixture_dir):
     env = dict(os.environ, RALPHY_DAEMON_DIR=daemon_dir)
+    first_page.name_daemon(EXE, env)
     out = subprocess.run(
         [EXE, "daemon", "add", fixture_dir], env=env, check=True, capture_output=True, encoding="utf-8"
     )
@@ -216,7 +221,7 @@ def main():
             page.click(VAULT_BUTTON, timeout=15000)
             page.wait_for_selector(".vault-entry-list .vault-entry", state="visible", timeout=15000)
             row = page.inner_text(".vault-entry-list .vault-entry")
-            check("the list shows the path, the time and the size", "app.env" in row and "2026" in row and "bytes" in row, f"{row!r}")
+            check("the list shows the path, the time and the size", "app.env" in row and re.search(r"\b20\d\d\b", row) and "bytes" in row, f"{row!r}")
             os.makedirs(SHOTS, exist_ok=True)
             shot = os.path.join(SHOTS, "wb_vault_entries_999.png")
             page.locator(MODAL).screenshot(path=shot)

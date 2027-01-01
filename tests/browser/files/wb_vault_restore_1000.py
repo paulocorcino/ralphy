@@ -26,6 +26,9 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import first_page  # noqa: E402
+
 sys.stdout.reconfigure(encoding="utf-8")
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -73,6 +76,7 @@ def make_fixture_repo():
 
 def register_fixture(daemon_dir, fixture_dir):
     env = dict(os.environ, RALPHY_DAEMON_DIR=daemon_dir)
+    first_page.name_daemon(EXE, env)
     out = subprocess.run(
         [EXE, "daemon", "add", fixture_dir], env=env, check=True, capture_output=True, encoding="utf-8"
     )
