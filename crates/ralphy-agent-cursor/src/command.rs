@@ -9,6 +9,8 @@ use std::process::{Command, Stdio};
 
 use anyhow::{Context, Result};
 
+use crate::guard_plugin;
+
 /// Mint the session id Ralphy hands the CLI with `--resume`. A v4 UUID: `--resume`
 /// with an id that has never existed is accepted silently and echoed back as
 /// `system/init.session_id`, so `create-chat` costs a process spawn for nothing
@@ -114,7 +116,8 @@ pub(crate) fn seed_cursor_config_dir(operator_dir: Option<&Path>, scratch: &Path
 /// `CURSOR_AGENT_DISABLE_DEBUG_LOG` turns off a debug log the CLI writes for every
 /// invocation, unasked, into the OS temp directory (D18) — a queue run produces
 /// hundreds of invocations and the files name the operator's repositories.
-/// On **Windows only**, the shell variables are set by [`ShellEnv`] (D20).
+/// On **Windows only**, the shell variables are set by [`set_shell`] (D20).
+/// `--plugin-dir` carries Ralphy's guard ([`guard_plugin`], ADR-0100 D4a).
 /// `CURSOR_API_KEY`/`CURSOR_AUTH_TOKEN` are left untouched: Ralphy sets neither,
 /// and scrubbing them would break an operator who authenticates that way (D8).
 pub(crate) fn build_cursor_command(
@@ -138,9 +141,25 @@ pub(crate) fn build_cursor_command(
         .stderr(Stdio::piped())
         .env("CURSOR_CONFIG_DIR", config_dir)
         .env("CURSOR_AGENT_DISABLE_DEBUG_LOG", "1");
-    #[cfg(windows)]
-    ShellEnv::of_this_host().apply(&mut cmd);
+    if set_shell(&mut cmd) {
+        cmd.arg("--plugin-dir").arg(guard_plugin::dir(config_dir));
+    }
     cmd
+}
+
+/// Set the shell variables of `cmd`, and say whether the vendor's hooks run in
+/// that shell. Where they do not, a guard would refuse every command.
+#[cfg(windows)]
+fn set_shell(cmd: &mut Command) -> bool {
+    let shell = ShellEnv::of_this_host();
+    let hooks_run = shell == ShellEnv::PowerShell;
+    shell.apply(cmd);
+    hooks_run
+}
+
+#[cfg(not(windows))]
+fn set_shell(_cmd: &mut Command) -> bool {
+    true
 }
 
 /// The variables that make `cursor-agent` choose git-bash. A git-bash terminal

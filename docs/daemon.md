@@ -267,6 +267,9 @@ ralphy worktree add <name> [--base <ref>] [--repo <path>]
 ralphy worktree remove <name> [--repo <path>]
 ```
 
+`list` shows the primary and the worktrees the ADE made, then each other
+worktree of the repo with its path, its branch, and if an agent made it.
+
 Removal is gated; each gate answers in these words (the picker shows the same
 line):
 

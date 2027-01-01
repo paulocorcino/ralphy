@@ -1,6 +1,6 @@
 # Agent worktrees stay inside the project, and Ralphy collects the finished ones
 
-Status: proposed
+Status: accepted
 Kind: structural
 Protects: integrity of change, recoverability
 
@@ -118,9 +118,15 @@ passes `--allow-all-paths` or `--allow-all`. OpenCode gets deny rules in the
 config the adapter already injects: `git worktree remove*`, and `add` or
 `move` with a target that starts with `..`, a drive, `/` or `~`. A rule of
 OpenCode reads only the text of the command and cannot see a link in a
-tree, so every `remove` stays denied there (amended 2026-12-12). Cursor gets the guard on `beforeShellExecution`, with
-`"failClosed": true` and the answer in Cursor's shape, once a live run
-confirms what the bundle shows; until then it relies on D6. Kimi relies on
+tree, so every `remove` stays denied there (amended 2026-12-12). Cursor gets
+the guard on `beforeShellExecution`, with `"failClosed": true` and the answer
+in Cursor's shape (amended 2027-01-01). The hook is in a plugin folder in the
+scratch config folder of the run, given with `--plugin-dir`, so nothing is
+written in the project. Measured with cursor-agent 2026.12.29 under
+`--force`: a hook in such a folder that answers `deny`, or that breaks, stops
+the command; without `failClosed`, a hook that breaks lets it run. On a
+Windows computer with no PowerShell the hooks of Cursor do not run
+(ADR-0042 D20), so the guard is left out there and D6 applies. Kimi relies on
 D6 until measured, and so does any command a text rule misses.
 
 **D5.** Ralphy learns who created a tree by comparison: it lists the trees
@@ -139,9 +145,12 @@ by hand after the process died stays the operator's (D7).
 
 **D6.** In a queue run, the comparison runs after execute and before the
 protocol gate. An Agent worktree outside the root makes the item non-green,
-with a reason that names the path. The tree is not removed: it can hold
-work. In a console, the same finding is a notice on the attention list, not
-a failure. For a Claude or Codex console, D15 blocks the command first, so
+with a reason that names the path. The check does not remove the tree: it can
+hold work. When the run or the console ends, the collector removes it if it
+is finished (D8, D9): a tree that holds no work is not kept. In a console,
+the same finding is a notice on the attention list, not a failure, and the
+notice says when the tree is already removed (amended 2027-01-01). For a
+Claude or Codex console, D15 blocks the command first, so
 the notice is left for the vendors with no guard and for a command the
 guard misses.
 

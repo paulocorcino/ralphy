@@ -102,6 +102,35 @@ fn worktree_gc_dry_run_removes_nothing() {
 }
 
 #[test]
+fn worktree_list_text_names_every_tree_with_its_maker_and_state() {
+    let f = fixture();
+    let by_hand = f.tree.with_file_name("by-hand");
+    let by_hand_arg = by_hand.to_string_lossy();
+    run_git(
+        Path::new(&f.root),
+        &["worktree", "add", "--quiet", "-b", "mine", &by_hand_arg],
+    );
+    std::fs::write(by_hand.join("draft.txt"), "x").expect("writing a file");
+    let by_hand_key = git_output(&by_hand, &["rev-parse", "--show-toplevel"]);
+
+    let text = stdout_of(&["worktree", "list", "--repo", &f.root]);
+
+    let agent = format!(
+        "  {}  agent-x  (made by an agent, finished, outside the project)",
+        f.tree_key
+    );
+    let hand = format!(
+        "  {by_hand_key}  mine  (not made by an agent, uncommitted changes, outside the project)"
+    );
+    for line in [agent, hand] {
+        assert!(
+            text.lines().any(|l| l == line),
+            "no line {line:?} in: {text}"
+        );
+    }
+}
+
+#[test]
 fn worktree_list_json_gives_kind_origin_and_state_for_every_tree() {
     let f = fixture();
 

@@ -46,6 +46,8 @@ struct KeptTree {
 /// The part of the reply of `gc --format json` a notice reads.
 #[derive(serde::Deserialize)]
 struct GcReport {
+    #[serde(default)]
+    removed: Vec<String>,
     kept: Vec<KeptTree>,
 }
 
@@ -57,6 +59,16 @@ struct Notice {
     vendor: String,
     since: String,
     detail: String,
+}
+
+impl Notice {
+    /// Say that the tree outside is gone when `removed`, of `repo`, names it.
+    fn say_removed(&mut self, repo: &str, removed: &[String]) {
+        let gone = self.repo == repo && removed.contains(&self.path);
+        if gone && self.kind == Kind::WorktreeOutside {
+            self.detail = format!("{} (already removed: it held no work)", self.path);
+        }
+    }
 }
 
 /// What one notice says of one tree of `repo`.
@@ -135,7 +147,8 @@ impl Notices {
     }
 
     /// Replace the kept trees of `repo` with the ones of the `gc` reply
-    /// `stdout`. A notice that stays keeps its id, so a dismissal holds.
+    /// `stdout`. A notice that stays keeps its id, so a dismissal holds. The
+    /// notice of a tree outside that the collector removed says so.
     pub(crate) fn collected(&self, repo: &str, stdout: &[u8]) {
         let Some(report) = json_line::<GcReport>(stdout) else {
             tracing::warn!(repo, "the reply of worktree gc is not its JSON");
@@ -147,6 +160,9 @@ impl Notices {
             .filter(|k| REASONS_SHOWN.contains(&k.reason.as_str()))
             .collect();
         let mut inner = self.lock();
+        for notice in &mut inner.list {
+            notice.say_removed(repo, &report.removed);
+        }
         inner.list.retain(|n| {
             n.kind != Kind::WorktreeKept
                 || n.repo != repo
@@ -206,6 +222,32 @@ mod tests {
         r#"{"removed":[],"pruned":[],"kept":[{"path":"C:/r/.claude/worktrees/a","#,
         r#""reason":"pending-changes"}],"refused":[],"branches_kept":[]}"#
     );
+
+    #[test]
+    fn the_notice_of_a_tree_outside_says_when_the_collector_removed_it() {
+        let notices = Notices::default();
+        let ended = concat!(
+            r#"{"trees":[{"path":"C:/gone","outside_root":true,"vendor":"cursor"},"#,
+            r#"{"path":"C:/stays","outside_root":true,"vendor":"cursor"}]}"#
+        );
+        notices.origin_ended("o/r", ended.as_bytes());
+        notices.origin_ended("o/other", ended.as_bytes());
+        notices.collected("o/r", br#"{"removed":["C:/gone"],"kept":[]}"#);
+        let requests = notices.requests();
+        let details: Vec<&str> = requests
+            .iter()
+            .filter_map(|r| r.detail.as_deref())
+            .collect();
+        assert_eq!(
+            details,
+            [
+                "C:/gone (already removed: it held no work)",
+                "C:/stays",
+                "C:/gone",
+                "C:/stays"
+            ]
+        );
+    }
 
     /// ADR-0100 D9: a tree the collector keeps is listed with the reason.
     #[test]

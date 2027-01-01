@@ -315,6 +315,9 @@ fn worktree_list(args: &WorktreeListArgs) -> anyhow::Result<()> {
             };
             outln!("  {}  {}{dirty}", w.name, w.branch);
         }
+        for line in worktree_gc::other_trees(&repo_root)? {
+            outln!("  {line}");
+        }
     }
     Ok(())
 }

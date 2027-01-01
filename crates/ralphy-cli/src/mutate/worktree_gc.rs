@@ -5,7 +5,9 @@
 use std::path::PathBuf;
 
 use clap::Args;
-use ralphy_core::agent_worktrees::{self, CollectReport, Discard, KeepReason, Mode};
+use ralphy_core::agent_worktrees::{
+    self, CollectReport, Discard, KeepReason, Mode, Tree, TreeKind, TreeState,
+};
 
 use crate::output::Format;
 use crate::runlock;
@@ -99,6 +101,42 @@ fn reason_text(reason: KeepReason) -> String {
         KeepReason::Operator => "operator",
     }
     .to_owned()
+}
+
+/// One line of `worktree list` for each tree that is not the primary or a
+/// Checkout: its path, its branch, who made it and its state.
+pub(super) fn other_trees(start: &std::path::Path) -> anyhow::Result<Vec<String>> {
+    let trees = agent_worktrees::inventory(start)?;
+    Ok(trees.iter().filter_map(tree_line).collect())
+}
+
+fn tree_line(tree: &Tree) -> Option<String> {
+    let maker = match tree.kind {
+        TreeKind::Primary | TreeKind::Checkout => return None,
+        TreeKind::AgentWorktree => "made by an agent",
+        TreeKind::Operator => "not made by an agent",
+    };
+    let branch = match tree.branch.as_str() {
+        "" => "(no branch)",
+        branch => branch,
+    };
+    let place = if tree.outside_root {
+        ", outside the project"
+    } else {
+        ""
+    };
+    let state = state_text(tree.state);
+    Some(format!("{}  {branch}  ({maker}{state}{place})", tree.path))
+}
+
+fn state_text(state: TreeState) -> &'static str {
+    match state {
+        TreeState::Finished => ", finished",
+        TreeState::PendingChanges => ", uncommitted changes",
+        TreeState::UniqueCommits => ", commits that are not merged",
+        TreeState::LockedLive | TreeState::OriginLive => ", in use",
+        TreeState::NotAgent => "",
+    }
 }
 
 /// The JSON of `worktree list`: the old `primary` and `worktrees` fields as
