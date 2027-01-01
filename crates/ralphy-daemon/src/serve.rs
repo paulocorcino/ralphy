@@ -375,6 +375,7 @@ fn usage_stores() -> Result<StorePaths> {
         kimi_owned_home: ralphy_proc_util::kimi::owned_home()?,
         copilot_db: usage::copilot_db_path()?,
         cursor_dir: usage::cursor_dir_path()?,
+        grok_home: usage::grok_home_path()?,
         antigravity_root: usage::antigravity_root_path()?,
         telegram_config: telegram_config(),
     })

@@ -245,6 +245,8 @@ pub struct StorePaths {
     pub kimi_owned_home: PathBuf,
     pub copilot_db: PathBuf,
     pub cursor_dir: PathBuf,
+    /// The operator's own Grok Build home: the consoles use it, and a run does not.
+    pub grok_home: PathBuf,
     /// The root Ralphy owns for `agy`, whose `antigravity-cli/` folder holds its store.
     pub antigravity_root: PathBuf,
     /// The Telegram config the daemon sends its console messages with

@@ -4,9 +4,9 @@
 use std::collections::HashSet;
 
 use ralphy_usage_scan::{
-    scan_antigravity, scan_claude, scan_codex, scan_copilot, scan_cursor, scan_kimi, scan_opencode,
-    AntigravityScan, ClaudeScan, CodexScan, CopilotScan, CursorScan, FileMemo, KimiScan,
-    OpenCodeScan, RegisteredRepo,
+    scan_antigravity, scan_claude, scan_codex, scan_copilot, scan_cursor, scan_grok, scan_kimi,
+    scan_opencode, AntigravityScan, ClaudeScan, CodexScan, CopilotScan, CursorScan, FileMemo,
+    GrokScan, KimiScan, OpenCodeScan, RegisteredRepo,
 };
 
 use crate::registry::RegistryStore;
@@ -94,6 +94,12 @@ pub(crate) fn interactive_records_through(
         repos: &repos,
         since,
     });
+    let grok = scan_grok(&GrokScan {
+        home: &stores.grok_home,
+        run_session_ids: &run_session_ids,
+        repos: &repos,
+        since,
+    });
     let antigravity = scan_antigravity(&AntigravityScan {
         root: &stores.antigravity_root,
         run_session_ids: &run_session_ids,
@@ -107,6 +113,7 @@ pub(crate) fn interactive_records_through(
         .chain(kimi.iter())
         .chain(copilot.iter())
         .chain(cursor.iter())
+        .chain(grok.iter())
         .chain(antigravity.iter())
         .filter_map(|r| serde_json::to_value(r).ok())
         .collect()

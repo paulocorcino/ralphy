@@ -5,9 +5,9 @@ use std::path::PathBuf;
 
 use crate::{
     antigravity::scan_antigravity, claude::scan_claude, codex::scan_codex_with_stems,
-    copilot::scan_copilot, cursor::scan_cursor, kimi::scan_kimi, opencode::scan_opencode,
-    AntigravityScan, ClaudeScan, CodexScan, CopilotScan, CursorScan, InteractiveRecord, KimiScan,
-    OpenCodeScan,
+    copilot::scan_copilot, cursor::scan_cursor, grok::scan_grok, kimi::scan_kimi,
+    opencode::scan_opencode, AntigravityScan, ClaudeScan, CodexScan, CopilotScan, CursorScan,
+    GrokScan, InteractiveRecord, KimiScan, OpenCodeScan,
 };
 
 /// A ledger identity whose model is unknown.
@@ -34,6 +34,8 @@ pub struct RecoveryStores {
     pub codex_dir: PathBuf,
     pub copilot_db: PathBuf,
     pub cursor_dir: PathBuf,
+    /// The home Ralphy owns for the Grok Build runs.
+    pub grok_owned_home: PathBuf,
     pub kimi_dir: PathBuf,
     pub kimi_code_dir: PathBuf,
     /// The Kimi Code home Ralphy owns for the consoles.
@@ -91,6 +93,12 @@ fn scan_agent(agent: &str, stores: &RecoveryStores) -> Vec<InteractiveRecord> {
         }),
         "cursor" => scan_cursor(&CursorScan {
             cursor_dir: &stores.cursor_dir,
+            run_session_ids: &no_runs,
+            repos: &[],
+            since: None,
+        }),
+        "grok" => scan_grok(&GrokScan {
+            home: &stores.grok_owned_home,
             run_session_ids: &no_runs,
             repos: &[],
             since: None,
@@ -326,6 +334,7 @@ mod tests {
             codex_dir: root.join("codex"),
             copilot_db: root.join("copilot.db"),
             cursor_dir: root.join("cursor"),
+            grok_owned_home: root.join("grok-root"),
             kimi_dir: root.join("kimi"),
             kimi_code_dir: root.join("kimi-code"),
             kimi_owned_home: root.join("kimi-home"),
@@ -362,6 +371,11 @@ mod tests {
                 r#""usageScope":"turn","time":1780319377010}"#
             ),
         );
+        crate::grok::tests::seed(
+            &stores.grok_owned_home,
+            "sess-grok",
+            Some(include_str!("grok/fixtures/usage.json")),
+        );
         seed_databases(&stores);
 
         let candidates = [
@@ -369,6 +383,7 @@ mod tests {
             ("codex", "rollout-codex", Some("gpt-5-codex")),
             ("copilot", "sess-copilot", Some("claude-sonnet-5")),
             ("cursor", "sess-cursor", None),
+            ("grok", "sess-grok", Some("grok-4.7")),
             ("kimi", "sess-kimi", Some("kimi-for-coding")),
             ("opencode", "sess-opencode", Some("k2p6")),
         ];
