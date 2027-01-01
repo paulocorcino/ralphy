@@ -1,10 +1,10 @@
 //! A fake `copilot --headless --stdio` for the quota read-out tests
 //! (`tests/quota.rs`). Messages are JSON-RPC with a `Content-Length` header.
-//! It appends `argv <args>` and the method of each message to `calls.log` in
-//! its working directory, answers `ping`, and answers `account.getQuota` with
-//! the file `reply.json` of its working directory, under the id of the call.
-//! When the file `hang` exists in its working directory, it reads and logs but
-//! never answers.
+//! It writes its `PATH` to `path`, and appends `argv <args>` and the method of
+//! each message to `calls.log` in its working directory. It answers `ping`,
+//! and answers `account.getQuota` with the file `reply.json` of that
+//! directory, under the id of the call. When the file `hang` exists there, it
+//! reads and logs but never answers.
 
 use std::fs;
 use std::io::{BufRead, Write};
@@ -12,6 +12,8 @@ use std::io::{BufRead, Write};
 use serde_json::{json, Value};
 
 fn main() {
+    let path = std::env::var_os("PATH").expect("the read-out sets a PATH");
+    fs::write("path", path.as_encoded_bytes()).expect("the test child can write its PATH");
     let args: Vec<String> = std::env::args().skip(1).collect();
     log(&format!("argv {}", args.join(" ")));
     let stdin = std::io::stdin();

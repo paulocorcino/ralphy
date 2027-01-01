@@ -69,3 +69,27 @@ fn a_silent_codex_is_stopped_at_the_read_limit() {
     let pid: u32 = read(&dir.path().join("pid")).trim().parse().expect("a pid");
     assert!(!ralphy_proc_util::pid_is_alive(pid), "the fake still runs");
 }
+
+/// An npm CLI starts through `#!/usr/bin/env node`, with `node` in its own
+/// folder and that folder not on the `PATH` of the daemon.
+#[test]
+fn the_codex_read_out_puts_the_folder_of_the_cli_on_its_path() {
+    let dir = tempfile::tempdir().expect("a temp dir");
+    fs::write(dir.path().join("reply.json"), FIXTURE).expect("the reply is written");
+    // A hard link needs the file system of the child, and cargo already has the
+    // child's own folder on `PATH`.
+    let beside = Path::new(CHILD).parent().expect("the child has a folder");
+    let bin = tempfile::tempdir_in(beside).expect("a folder for the CLI");
+    let program = bin
+        .path()
+        .join(Path::new(CHILD).file_name().expect("a file name"));
+    fs::hard_link(CHILD, &program).expect("the child is linked");
+
+    read_quota(&program, dir.path(), Duration::from_secs(20)).expect("the fake answers");
+
+    let path = fs::read_to_string(dir.path().join("path")).expect("the fake wrote its PATH");
+    assert!(
+        std::env::split_paths(&path).any(|entry| entry == bin.path()),
+        "{path}"
+    );
+}

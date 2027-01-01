@@ -52,6 +52,7 @@ fn spawn(program: &Path, cwd: &Path) -> Result<Child, QuotaFailure> {
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
+    ralphy_proc_util::program_dir_on_path(&mut cmd);
     ralphy_proc_util::no_window(&mut cmd);
     ralphy_proc_util::own_process_group(&mut cmd);
     cmd.spawn().map_err(|e| {

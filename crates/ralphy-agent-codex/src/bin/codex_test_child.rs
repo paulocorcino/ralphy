@@ -1,9 +1,10 @@
 //! A fake `codex app-server` for the quota read-out tests (`tests/quota.rs`).
-//! It writes its pid to `pid` in its working directory, appends `argv <args>`
-//! and `stdin <line>` for each stdin line to `calls.log` there, answers
-//! `initialize`, and answers `account/rateLimits/read` with the file
-//! `reply.json` of its working directory, under the id of the request. With a
-//! file `silent` in its working directory it answers nothing and never ends.
+//! It writes its pid to `pid` and its `PATH` to `path` in its working
+//! directory, appends `argv <args>` and `stdin <line>` for each stdin line to
+//! `calls.log` there, answers `initialize`, and answers
+//! `account/rateLimits/read` with the file `reply.json` of its working
+//! directory, under the id of the request. With a file `silent` in its working
+//! directory it answers nothing and never ends.
 
 use std::fs;
 use std::io::{BufRead, Write};
@@ -13,6 +14,8 @@ use std::time::Duration;
 use serde_json::{json, Value};
 
 fn main() {
+    let path = std::env::var_os("PATH").expect("the read-out sets a PATH");
+    fs::write("path", path.as_encoded_bytes()).expect("the test child can write its PATH");
     fs::write("pid", std::process::id().to_string()).expect("the test child can write its pid");
     let args: Vec<String> = std::env::args().skip(1).collect();
     log(&format!("argv {}", args.join(" ")));

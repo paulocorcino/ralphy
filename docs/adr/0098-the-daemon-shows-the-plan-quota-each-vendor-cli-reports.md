@@ -364,7 +364,14 @@ These facts do not change D1 to D22.
 
 - **O1. The 5-hour line of Claude.** Record a real reply that has it, then
   complete D16.
-- **O2. Copilot in WSL.** Find why the reply has no entry.
+- **O2. Copilot in WSL: closed on 2027-01-01.** The reply of 2026-11-29 with
+  no entry did not occur again. Its cause is not known, because the reply was
+  not kept. On 2027-01-01 Copilot CLI 1.0.73 in WSL gave the same three
+  entries as 1.0.129 on Windows, for the same account. The ring was still
+  missing in WSL for another reason: nvm had installed `copilot`, and the
+  folder of `node` was not on the `PATH` of the daemon, so the CLI did not
+  start. The read-outs of Claude, Codex and Copilot now add the folder of the
+  program to the `PATH` of the child.
 
 ## Consequences
 

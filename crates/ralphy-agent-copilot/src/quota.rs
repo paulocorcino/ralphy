@@ -57,6 +57,7 @@ fn spawn(program: &Path, cwd: &Path) -> Result<Child, QuotaFailure> {
         .env_remove("COPILOT_GITHUB_TOKEN")
         .env_remove("GH_TOKEN")
         .env_remove("GITHUB_TOKEN");
+    ralphy_proc_util::program_dir_on_path(&mut cmd);
     ralphy_proc_util::no_window(&mut cmd);
     ralphy_proc_util::own_process_group(&mut cmd);
     cmd.spawn().map_err(|e| {
