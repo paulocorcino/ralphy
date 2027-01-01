@@ -141,7 +141,7 @@ export function rowView(row: PortRow, page: Page): PortRowView {
     type,
     system: row.system === true,
     ...accessTag(row),
-    belongs: belongsCell(row.belongs_to, page.onDesk),
+    belongs: belongsCell(row.belongs_to, page.onDesk, row.unknown.pid),
     process,
     about: process.why || aboutText(row, page.at),
     pid: valueCell(row.pid, row.unknown.pid),

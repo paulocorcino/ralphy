@@ -101,7 +101,7 @@
                     <td class="top-num top-gpu" x-show="row.gpu.shown" :title="row.gpu.why" x-text="row.gpu.text"></td>
                     <td class="top-belongs">
                       <button type="button" class="top-console" x-show="row.belongs.button" @click="openConsole(row.belongs.console)" x-text="row.belongs.text"></button>
-                      <span x-show="row.belongs.plain" x-text="row.belongs.text"></span>
+                      <span class="belongs-plain" x-show="row.belongs.plain" :title="row.belongs.why" x-text="row.belongs.text"></span>
                     </td>
                     <td class="top-owner" :title="row.owner.why" x-text="row.owner.text"></td>
                   </tr>
@@ -141,7 +141,7 @@
                     <td><span :class="row.accessCls" :title="row.accessTitle" x-text="row.access"></span></td>
                     <td class="ports-belongs">
                       <button type="button" class="top-console" x-show="row.belongs.button" @click="openConsole(row.belongs.console)" x-text="row.belongs.text"></button>
-                      <span x-show="row.belongs.plain" x-text="row.belongs.text"></span>
+                      <span class="belongs-plain" x-show="row.belongs.plain" :title="row.belongs.why" x-text="row.belongs.text"></span>
                     </td>
                     <td class="ports-process">
                       <span class="ports-name" :title="row.about" x-text="row.process.text"></span>

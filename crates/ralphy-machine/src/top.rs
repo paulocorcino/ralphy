@@ -84,6 +84,17 @@ pub fn rank(
     ranked
 }
 
+/// How many processes have no value for `sort`, because the system does not
+/// let this account read it: one of them can be heavier than every known one.
+pub fn not_ranked(processes: &[Process], sort: Sort) -> usize {
+    let refused = |p: &&Process| match sort {
+        Sort::Cpu => p.cpu_ms.is_none(),
+        Sort::Memory => p.memory.is_none(),
+        Sort::Io => p.io_bytes.is_none(),
+    };
+    processes.iter().filter(refused).count()
+}
+
 /// Each process of `now` with its rates since `previous`, read `elapsed`
 /// earlier on a machine of `cpus` logical CPUs.
 pub fn rated(previous: &[Process], now: &[Process], elapsed: Duration, cpus: u32) -> Vec<Ranked> {

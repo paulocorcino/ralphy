@@ -641,7 +641,9 @@ The Top consumers sub-tab: the 10 heaviest processes of the machine
 
 - A line `.top-note` in `--text-muted` at `--fs-xs` says what the table
   is: `The 10 heaviest, every 5 s. Sort by a column. "—": the system does not
-  let Ralphy read it.` Before the first reading it says why there are no
+  let Ralphy read it.` When the system refuses the value of the sort for some
+  processes, it adds `Processes left out, because the system does not let
+  Ralphy read them: 312.` Before the first reading it says why there are no
   rows, with the words of the [load summary](./design-system/machine-meter.md).
 - A table `.top-table` at the full width, on `--log-bg`, with a
   `--border` line under each row. The head row is on `--chrome` in
@@ -659,7 +661,8 @@ The Top consumers sub-tab: the 10 heaviest processes of the machine
   the process. A console is a button with no box in `--console-text`
   that shows the console: its own tab when it has one, else the Consoles
   tab. In the window of one machine (Detach) it is text. A container or a
-  service is text. A process that belongs to none shows `—`.
+  service is text. A process that belongs to none shows `—`, and its title
+  says so.
 - A value that is not known shows `—` and its title says why, with the
   words of the load summary: never `0`. On the first reading CPU and I/O
   are not known yet.
@@ -698,7 +701,8 @@ The Ports sub-tab: the open TCP and UDP ports of the machine
   or `Other computers can connect, if the firewall allows it.`, then the
   addresses.
 - Belongs to is as in the Top consumers table: a console is a button, any
-  other holder is text, none is `—`.
+  other holder is text, none is `—`. When the process is not known, the title
+  of `—` is the reason the PID has.
 - Process is the name in `--text-strong`, then the PID in `--text-muted`.
   A name is text, never markup. The title of the name gives the program
   file, the user and how long it runs. A value that is not known shows `—`

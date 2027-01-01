@@ -37,6 +37,28 @@ fn row(pid: u32, name: &str, cpu: Known<Option<f64>>, belongs: BelongsTo) -> Row
     }
 }
 
+/// One process the system lets this account read, and one it does not.
+fn table() -> Table {
+    let readable = Process {
+        pid: 4_210,
+        start: Some(1),
+        name: Some("claude.exe".to_owned()),
+        cpu_ms: Some(10),
+        memory: Some(512 * MIB),
+        io_bytes: None,
+    };
+    let refused = Process {
+        pid: 4,
+        cpu_ms: None,
+        memory: Some(MIB),
+        ..readable.clone()
+    };
+    Table {
+        at: Instant::now(),
+        processes: vec![readable, refused],
+    }
+}
+
 fn reads() -> DetailReads {
     let mut refused = row(4, "System", Err(Unknown::NotAllowed), BelongsTo::Unknown);
     refused.about.path = Err(Unknown::NotAllowed);
@@ -60,7 +82,7 @@ fn reads() -> DetailReads {
     DetailReads {
         at_ms: Some(1_766_400_000_000),
         top: TopReads {
-            table: None,
+            table: Some(table()),
             rows: Some(Ok(BTreeMap::from([(Sort::Cpu, rows)]))),
         },
         ..DetailReads::default()

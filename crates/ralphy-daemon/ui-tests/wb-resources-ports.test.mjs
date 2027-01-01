@@ -165,6 +165,9 @@ test("an unknown pid shows a dash with its reason", () => {
   const row = rowOf(page, 8080);
   assert.equal(read(page, row, "ports-pid", "x-text"), "—");
   assert.equal(read(page, row, "ports-pid", ":title"), "it belongs to another user");
+  const table = MARKUP.slice(MARKUP.indexOf('class="ports-belongs"'));
+  const holder = valueIn(withLocals(page.ports, { row }), binding("belongs-plain", ":title", table));
+  assert.equal(holder, "it belongs to another user");
   const known = rowOf(page, 5173);
   assert.equal(read(page, known, "ports-pid", "x-text"), "4210");
   assert.equal(read(page, known, "ports-pid", ":title"), "");

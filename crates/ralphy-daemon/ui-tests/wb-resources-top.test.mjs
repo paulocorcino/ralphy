@@ -143,6 +143,39 @@ test("an unknown value shows a dash with its reason", async () => {
   }
 });
 
+test("a process that belongs to none says so in its title", async () => {
+  const page = topPage();
+  try {
+    page.push(fixture("machine-detail--top"));
+    const rows = valueIn(page.top, "rows()");
+    const title = (key) =>
+      valueIn(withLocals(page.top, { row: rows.find((r) => r.key === key) }), binding("belongs-plain", ":title"));
+    assert.equal(title(4), "No console, container or service was found for it");
+    assert.equal(title(1064), "", "a service has no reason");
+  } finally {
+    await page.restore();
+  }
+});
+
+test("the note counts the processes the sort leaves out", async () => {
+  const page = topPage();
+  try {
+    const frame = fixture("machine-detail--top");
+    const note = () => valueIn(page.top, binding("top-note", "x-text"));
+    const left = /Processes left out, because the system does not let Ralphy read them: (\d+)\.$/u;
+    page.push(frame);
+    assert.equal(note().match(left)?.[1], "1");
+    page.push({ ...frame, sort: "io" });
+    assert.equal(note().match(left)?.[1], "2");
+    page.push({ ...frame, sort: "memory" });
+    assert.doesNotMatch(note(), left, "nothing is left out");
+    page.push({ ...frame, not_ranked: undefined });
+    assert.doesNotMatch(note(), left, "an older peer does not send the count");
+  } finally {
+    await page.restore();
+  }
+});
+
 test("a console in belongs to opens the console", async () => {
   const reveals = [];
   const session = { id: 7, daemon_id: "D", record: "desk-7", repo: "o/fincal", agent: "claude", kind: "agent" };
