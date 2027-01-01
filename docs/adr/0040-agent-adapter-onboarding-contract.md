@@ -39,6 +39,10 @@ C3, and adds the state source to Tier 4 — see the end of this file.
 **Amendment 7** (2026-12-03) adds the adapter's mark to the roster, one more
 Tier 4 item — see the end of this file.
 
+Amended by ADR-0114 (proposed: C12 rule 5, for a vendor with no hook event
+before the prompt: a prompt that the hook blocks is the proof; and a shared file
+name is identified by its version).
+
 ## How to use this ADR
 
 Three phases, in order. **Phase 2 may not begin until Phase 1's capability

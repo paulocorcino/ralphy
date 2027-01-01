@@ -4,6 +4,9 @@ Status: accepted
 Kind: structural
 Protects: integrity of change, recoverability
 
+Amended by ADR-0114 (proposed: D4a, Grok Build replaces Cursor, with the guard
+on `PreToolUse` in Claude's form).
+
 ## Context
 
 An agent can create a working tree of the repo by itself: `git worktree add

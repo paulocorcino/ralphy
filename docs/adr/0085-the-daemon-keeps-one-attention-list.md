@@ -4,6 +4,9 @@ Status: accepted
 Kind: structural
 Protects: observability and cost, consistency of the ADE; constraint security
 
+Amended by ADR-0114 (proposed: D3 and the table of F, Grok Build replaces Cursor
+and has a state source, `hooks`).
+
 Amended by ADR-0107 (proposed: short memory and a nearly full disk of a
 machine are two more sources (D10, D11); their action opens the Resources
 tab (D13); they reach Telegram by D14, joined from peers by D10).

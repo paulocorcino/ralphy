@@ -4,6 +4,9 @@ Status: proposed
 Kind: structural
 Protects: portability, operability
 
+Amended by ADR-0114 (proposed: Grok Build replaces Cursor, and its hooks need no
+shell).
+
 ## Context
 
 Some Windows machines block PowerShell by policy (AppLocker, WDAC or a group

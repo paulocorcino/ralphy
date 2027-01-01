@@ -8,6 +8,9 @@ the track opened by [ADR-0058](./0058-checkout-per-run.md); independent of
 it and of [ADR-0059](./0059-agent-state-by-hooks.md) in code, related by
 convention (one new `emit::` event).
 
+Amended by ADR-0114 (proposed: Grok Build replaces Cursor; its home variable is
+`GROK_HOME`).
+
 _Extends [ADR-0003](./0003-usage-limit-handling.md) (wait for the reset,
 resume the same issue) and [ADR-0030](./0030-synthetic-reset-for-unschedulable-limits.md)
 (synthetic reset) without changing either: rotation happens **before** the

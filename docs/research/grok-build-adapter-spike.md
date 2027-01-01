@@ -135,6 +135,27 @@ These cases open the guard, and no message says so:
 
 So a run must prove that its hook was loaded.
 
+**When a hook runs in `-p`.** With stdin open and no prompt, no hook ran for
+15 s (M). So `SessionStart` cannot be the proof before the prompt. After the
+prompt, `SessionStart` and `UserPromptSubmit` came 0.1 to 0.2 s after
+`system/init`, and the first tool 5 s later (R).
+
+**A proof with no model call** (one hook folder, two starts):
+
+| Step | Result |
+| --- | --- |
+| `--session-id X`, a prompt that the `UserPromptSubmit` hook blocks | exit 1, `Error: Prompt blocked by plugin/lab/hooks: hook check passed`, no usage, about 7 s |
+| The same with a hook program that is missing | exit 1, and another text: `fail-closed hook … failed: command not found` |
+| `--resume X` with the task | the guard of the same folder refused `git push` (R). The model saw no earlier message |
+
+A resumed session ignores `--plugin-dir` and keeps the folder it was created
+with. This held with the operator's home (first step only) and with another
+`GROK_HOME`.
+
+**File tools.** The matcher `Edit|Write` gave `search_replace` (`file_path`,
+`old_string`, `new_string`) and `write` (`file_path`, `content`), with a full
+path. Exit code 2 stopped the write (R).
+
 **Second layer:** `--deny "Bash(git push*)"` holds with always-approve (S), and
 `--deny "Bash(git worktree*)"` too (R). Such a rule knows the command, but not
 if the folder is inside the project. It did not stop the push in a variable (S).
@@ -189,6 +210,7 @@ exits 0 and a run exits 1 with `Error: Not signed in`.
   `inputTokens` **does** hold the cached tokens: 101,485 = 33,005 + 68,480.
 - `signals.json`, which the documents name, was not in the folders of these runs.
 - `grok usage <id>` prints the same file, with no model call.
+- A killed run has no `usage.json` (M).
 - The stream has no cost and no model name in `result`.
 - A console makes more calls than turns: one prompt made four (S).
 
@@ -237,4 +259,4 @@ apart.
 - Which limit refuses an account with a percentage under 100.
 - The longest silence in a long run.
 - An unknown model and `--model auto` with a signed-in account.
-- The guard on `search_replace` and `write`.
+- Ralphy's own guard on `search_replace` and `write`: only a test hook was used.
