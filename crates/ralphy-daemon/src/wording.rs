@@ -77,6 +77,8 @@ pub enum DaemonFailure {
     VaultFolderOutsideProjects,
     /// A vault profile name is not a profile name: lowercase letters, digits, `-` and `_`.
     VaultBadProfile,
+    /// No secret of the vault is in the profile a command asked for.
+    VaultNoProfile,
     /// A CLI verb in an agent worktree named the vault of another folder with `--in`.
     VaultInFromWorktree,
     /// The vault keeps no version of the entry with the hash.
@@ -215,6 +217,7 @@ impl FailureSet for DaemonFailure {
             Self::VaultClosedForTheCli,
             Self::VaultFolderOutsideProjects,
             Self::VaultBadProfile,
+            Self::VaultNoProfile,
             Self::VaultInFromWorktree,
             Self::VaultNoVersion,
             Self::VaultBadTarget,
@@ -301,6 +304,7 @@ impl FailureSet for DaemonFailure {
             Self::VaultClosedForTheCli => "vault-closed-for-the-cli",
             Self::VaultFolderOutsideProjects => "vault-folder-outside-projects",
             Self::VaultBadProfile => "vault-bad-profile",
+            Self::VaultNoProfile => "vault-no-profile",
             Self::VaultInFromWorktree => "vault-in-from-worktree",
             Self::VaultNoVersion => "vault-no-version",
             Self::VaultBadTarget => "vault-bad-target",
@@ -364,6 +368,7 @@ impl FailureSet for DaemonFailure {
             Self::VaultPeerOlder | Self::ContainersResultUnknown => &["env"],
             Self::ContainersNotSent => &["why"],
             Self::VaultBadProfile => &["profile"],
+            Self::VaultNoProfile => &["profile", "profiles"],
             Self::VaultOperatorOnly
             | Self::VaultPasswordInClear
             | Self::VaultSecretInClear

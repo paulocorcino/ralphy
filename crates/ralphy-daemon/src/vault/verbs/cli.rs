@@ -4,6 +4,7 @@
 //! and `vault.set` is written to the record of uses. A log line names secrets and counts, never
 //! with a value (D14).
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use serde::Deserialize;
@@ -170,14 +171,10 @@ impl Choice {
     }
 
     /// The secrets of the profile in the order of the vault, then each named one not among
-    /// them. A named secret the vault does not have fails.
+    /// them. A named secret or a profile the vault does not have fails.
     fn secrets<'a>(&self, body: &'a Body) -> Result<Vec<&'a Secret>, Refusal> {
         let mut chosen: Vec<&Secret> = match &self.profile {
-            Some(profile) => body
-                .secrets
-                .iter()
-                .filter(|s| s.profiles.contains(profile))
-                .collect(),
+            Some(profile) => secrets_of(body, profile)?,
             None => Vec::new(),
         };
         for name in &self.named {
@@ -188,6 +185,27 @@ impl Choice {
         }
         Ok(chosen)
     }
+}
+
+/// The secrets in `profile`. Only `dev` exists with no secret in it (ADR-0092 D17).
+fn secrets_of<'a>(body: &'a Body, profile: &str) -> Result<Vec<&'a Secret>, Refusal> {
+    let chosen: Vec<&Secret> = body
+        .secrets
+        .iter()
+        .filter(|s| s.profiles.iter().any(|p| p == profile))
+        .collect();
+    if chosen.is_empty() && profile != DEV_PROFILE {
+        let mut known: BTreeSet<&str> = body
+            .secrets
+            .iter()
+            .flat_map(|s| s.profiles.iter().map(String::as_str))
+            .collect();
+        known.insert(DEV_PROFILE);
+        let known = known.into_iter().collect::<Vec<_>>().join(", ");
+        let details = [("profile", profile), ("profiles", known.as_str())];
+        return Err(DaemonFailure::VaultNoProfile.failure(&details));
+    }
+    Ok(chosen)
 }
 
 /// Sets the payload's `value` on the `field` of its `secret`. The field keeps its kind and its
@@ -322,7 +340,7 @@ fn secret_list(payload: &Value) -> Result<Vec<String>, Refusal> {
     };
     let mut names = Vec::<String>::deserialize(raw)
         .map_err(|_not_a_list| DaemonFailure::VaultBadOptions.failure(&[]))?;
-    let mut seen = std::collections::BTreeSet::new();
+    let mut seen = BTreeSet::new();
     names.retain(|name| seen.insert(name.clone()));
     Ok(names)
 }

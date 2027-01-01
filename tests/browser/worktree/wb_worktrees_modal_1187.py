@@ -35,6 +35,9 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import first_page  # noqa: E402
+
 sys.stdout.reconfigure(encoding="utf-8")
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -48,7 +51,7 @@ ROWS = (
     "  .filter(e => e.offsetParent !== null)"
     "  .map(e => ({ path: e.querySelector('.worktrees-name').title,"
     "    where: e.querySelector('.worktrees-where').textContent.trim(),"
-    "    badge: e.querySelector('.badge').textContent.trim(),"
+    "    badge: e.querySelector('.badge:not(.worktrees-outside)').textContent.trim(),"
     "    remove: !!e.querySelector('.worktrees-remove') }))"
 )
 # The modal's own state, printed when a removal does not land.
@@ -155,6 +158,7 @@ def main():
     env = daemon_env(daemon_dir)
     repo = seed()
     ralphy(env, "daemon", "add", str(repo))
+    first_page.name_daemon(EXE, env)
     agent_dir = repo / ".claude" / "worktrees" / "agent-a"
 
     proc = subprocess.Popen(

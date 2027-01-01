@@ -152,7 +152,9 @@ and has at most 32 characters.
 
 - With no `--profile` and no `--secret`, the command gets the secrets of
   the profile `dev`.
-- With `--profile <name>`, it gets the secrets of that profile.
+- With `--profile <name>`, it gets the secrets of that profile. When the
+  profile does not exist, the command does not start, and the error names
+  the profiles that do.
 - With `--secret <name>` and no `--profile`, it gets only the named
   secrets. Repeat `--secret` for more secrets.
 - With both, it gets the secrets of the profile and the named secrets, each

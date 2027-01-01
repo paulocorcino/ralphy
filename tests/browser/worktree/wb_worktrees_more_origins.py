@@ -29,6 +29,9 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import first_page  # noqa: E402
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from wb_worktrees_modal_1187 import (  # noqa: E402
     EXE, SHOT_DIR, build, daemon_env, free_port, git, ralphy, seed, stop, wait_listening,
@@ -74,6 +77,7 @@ def main():
     env = daemon_env(tempfile.mkdtemp(prefix="wbmore_reg_"))
     repo = seed()
     ralphy(env, "daemon", "add", str(repo))
+    first_page.name_daemon(EXE, env)
     proc = subprocess.Popen(
         [EXE, "daemon", "--port", str(port)], env=env,
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,

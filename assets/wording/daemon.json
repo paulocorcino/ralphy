@@ -150,6 +150,11 @@
       "remedy": "Use only a-z, 0-9, - and _, at most 32 characters.",
       "note": "A vault profile name was saved on a secret or asked for by a command of the CLI, and it is not lowercase letters, digits, - and _, starting with a letter or a digit. The detail profile is the name."
     },
+    "vault-no-profile": {
+      "cause": "the vault has no profile {profile}; its profiles are: {profiles}",
+      "remedy": "Use one of these names, or put a secret in the profile in the workbench.",
+      "note": "A command of the CLI asked for a vault profile that no secret belongs to. The command does not start. The detail profile is the name asked for, and profiles are the names that exist."
+    },
     "vault-in-from-worktree": {
       "cause": "--in is not allowed in an agent worktree",
       "remedy": "Run the command without --in.",

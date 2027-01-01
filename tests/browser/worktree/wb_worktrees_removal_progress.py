@@ -34,6 +34,9 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import first_page  # noqa: E402
+
 sys.stdout.reconfigure(encoding="utf-8")
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -143,6 +146,7 @@ def main():
     env = daemon_env(tempfile.mkdtemp(prefix="wbrm_reg_"))
     repo, trees = seed()
     subprocess.run([EXE, "daemon", "add", str(repo)], env=env, check=True, capture_output=True)
+    first_page.name_daemon(EXE, env)
     proc = subprocess.Popen(
         [EXE, "daemon", "--port", str(port)], env=env,
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
