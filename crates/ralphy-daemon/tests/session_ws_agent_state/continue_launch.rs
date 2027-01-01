@@ -68,7 +68,7 @@ async fn a_launch_for_a_record_continues_its_conversation_unless_it_asks_for_a_n
     assert!(!started.contains("--resume"), "{started}");
 }
 
-/// agy and `OpenCode` take no id at launch: a Continue adds the flag that
+/// agy, `OpenCode` and Copilot get no id at launch: a Continue adds the flag that
 /// resumes the kept conversation, and a new launch has none (ADR-0083,
 /// amendment of 2026-12-22).
 #[tokio::test]
@@ -79,6 +79,7 @@ async fn an_agent_with_no_launch_id_continues_with_its_resume_flag() {
         &[
             ("rec-1", "antigravity", "agy-1"),
             ("rec-2", "opencode", "ses_o1"),
+            ("rec-3", "copilot", "cop-1"),
         ],
     );
     std::env::set_var("SESSION_TEST_CHILD_VERSION", "2.3.2");
@@ -91,6 +92,7 @@ async fn an_agent_with_no_launch_id_continues_with_its_resume_flag() {
     for (record, agent, resumed) in [
         ("rec-1", "antigravity", "--conversationagy-1"),
         ("rec-2", "opencode", "--sessionses_o1"),
+        ("rec-3", "copilot", "--resumecop-1"),
     ] {
         let launch = serde_json::json!({
             "repo": "owner/statelab", "agent": agent, "record": record,

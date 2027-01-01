@@ -287,12 +287,12 @@ mod tests {
     /// Deactivate too, and asks first because its conversation ends.
     #[test]
     fn a_conversation_that_cannot_continue_asks_first() {
-        let mut copilot = in_state(Some("done"));
-        copilot.agent = "copilot".to_owned();
+        let mut kimi = in_state(Some("done"));
+        kimi.agent = "kimi".to_owned();
         let ends = Deactivation::Ready {
             ask: vec![AskFirst::ConversationEnds],
         };
-        assert_eq!(deactivation(&copilot, true, KEEPS), Some(ends.clone()));
+        assert_eq!(deactivation(&kimi, true, KEEPS), Some(ends.clone()));
         let no_prompt = in_state(Some("done"));
         assert_eq!(deactivation(&no_prompt, true, LOSES), Some(ends));
     }

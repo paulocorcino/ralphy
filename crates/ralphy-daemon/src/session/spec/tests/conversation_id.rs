@@ -62,7 +62,7 @@ fn a_continued_launch_resumes_the_conversation_and_keeps_its_other_flags() {
     assert_eq!((codex.args, codex.conversation), (before, None));
 }
 
-/// agy and `OpenCode` take no id at launch: a continued launch adds the flag
+/// agy, `OpenCode` and Copilot get no id at launch: a continued launch adds the flag
 /// that resumes the kept conversation after the flags it had. Every other
 /// agent but Claude keeps its spec as it is.
 #[test]
@@ -74,6 +74,7 @@ fn a_continued_launch_of_an_agent_with_no_launch_id_adds_its_resume_flag() {
     for (agent, flag) in [
         (Agent::Antigravity, "--conversation"),
         (Agent::OpenCode, "--session"),
+        (Agent::Copilot, "--resume"),
     ] {
         let mut spec = spec_with(&["--own"]);
         continue_agent_conversation(agent, &mut spec, "c1".to_owned());
@@ -89,7 +90,7 @@ fn a_continued_launch_of_an_agent_with_no_launch_id_adds_its_resume_flag() {
     continue_agent_conversation(Agent::Codex, &mut codex, "c1".to_owned());
     let want: Vec<OsString> = ["resume", "c1", "--own"].map(OsString::from).to_vec();
     assert_eq!(codex.args, want, "the subcommand comes first");
-    for agent in [Agent::Copilot, Agent::Cursor, Agent::Kimi] {
+    for agent in [Agent::Cursor, Agent::Kimi] {
         let mut spec = spec_with(&["--own"]);
         continue_agent_conversation(agent, &mut spec, "c1".to_owned());
         assert_eq!(spec.args, [OsString::from("--own")], "{agent:?}");

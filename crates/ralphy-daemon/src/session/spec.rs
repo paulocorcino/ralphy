@@ -126,22 +126,27 @@ impl Agent {
 
     /// Whether a console of this agent can continue its conversation after
     /// its process ends: only an agent whose CLI was measured (ADR-0083 D7,
-    /// as changed on 2026-12-22).
+    /// as changed on 2026-12-22 and 2027-01-01).
     pub fn can_continue(self) -> bool {
         match self {
-            Agent::Claude | Agent::Antigravity | Agent::OpenCode | Agent::Codex => true,
-            Agent::Copilot | Agent::Cursor | Agent::Kimi => false,
+            Agent::Claude
+            | Agent::Antigravity
+            | Agent::OpenCode
+            | Agent::Codex
+            | Agent::Copilot => true,
+            Agent::Cursor | Agent::Kimi => false,
         }
     }
 
-    /// How the CLI resumes a conversation by its id, for an agent that takes
-    /// no id at launch (ADR-0083, amendment of 2026-12-22).
+    /// How the CLI resumes a conversation by its id, for an agent that gets
+    /// no id at launch (ADR-0083, amendments of 2026-12-22 and 2027-01-01).
     fn resume_form(self) -> Option<Resume> {
         match self {
             Agent::Antigravity => Some(Resume::Flag("--conversation")),
             Agent::OpenCode => Some(Resume::Flag("--session")),
+            Agent::Copilot => Some(Resume::Flag("--resume")),
             Agent::Codex => Some(Resume::Subcommand("resume")),
-            Agent::Claude | Agent::Copilot | Agent::Cursor | Agent::Kimi => None,
+            Agent::Claude | Agent::Cursor | Agent::Kimi => None,
         }
     }
 
