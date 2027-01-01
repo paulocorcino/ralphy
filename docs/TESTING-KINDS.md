@@ -92,7 +92,7 @@ A file's kind is the kind of most of its tests. *Pins* counts its pin tests, and
 | `crates/ralphy-agent-cursor/src/auth.rs` | behavior | 11 | 1 | 0 |
 | `crates/ralphy-agent-cursor/src/command/tests.rs` | behavior | 9 | 2 | 0 |
 | `crates/ralphy-agent-cursor/src/command/tests/e2e.rs` | behavior | 1 | 0 | 0 |
-| `crates/ralphy-agent-cursor/src/command/tests/shell_pin.rs` | behavior | 4 | 0 | 0 |
+| `crates/ralphy-agent-cursor/src/command/tests/shell_pin.rs` | behavior | 5 | 0 | 0 |
 | `crates/ralphy-agent-cursor/src/guards.rs` | pin | 1 | 1 | 0 |
 | `crates/ralphy-agent-cursor/src/model.rs` | behavior | 9 | 1 | 0 |
 | `crates/ralphy-agent-cursor/src/outcome/tests.rs` | behavior | 18 | 0 | 0 |

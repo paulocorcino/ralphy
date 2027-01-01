@@ -17,9 +17,9 @@ What exists today (read on 2026-12-06):
   `powershell`, then `%ComSpec%`, then `cmd.exe`. It checks only that the
   program is on the path. A `powershell.exe` that a policy blocks is found,
   chosen, and the console fails to start. There is no way to choose a shell.
-- Only the Cursor adapter chooses the shell of its vendor CLI: it sets
-  `SHELL` and `MSYSTEM` to Git Bash when it finds one
-  (`crates/ralphy-agent-cursor/src/command.rs:154`, ADR-0042 D20). The other
+- Only the Cursor adapter chooses the shell of its vendor CLI: PowerShell when
+  it is on the path, else it sets `SHELL` and `MSYSTEM` to Git Bash
+  (`crates/ralphy-agent-cursor/src/command.rs:142`, ADR-0042 D20). The other
   vendor CLIs pick their own shell, and some need PowerShell.
 - A run stops before an issue through `StopReason`
   (`crates/ralphy-core/src/runner/types.rs:173`) from the run's preflight

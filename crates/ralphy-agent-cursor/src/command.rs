@@ -114,12 +114,7 @@ pub(crate) fn seed_cursor_config_dir(operator_dir: Option<&Path>, scratch: &Path
 /// `CURSOR_AGENT_DISABLE_DEBUG_LOG` turns off a debug log the CLI writes for every
 /// invocation, unasked, into the OS temp directory (D18) — a queue run produces
 /// hundreds of invocations and the files name the operator's repositories.
-/// On **Windows only**, `SHELL` (plus `MSYSTEM`) is pinned to a located git-bash
-/// (D20) so the vendor runs shell tool calls under bash, not PowerShell — where a
-/// POSIX heredoc commit message (`-m "$(cat <<'EOF' … EOF)"`) `ParserErrors`. `MSYSTEM`
-/// is required with it: without the MSYS runtime flag git-bash returns "no exit
-/// status" for every command. Both are left untouched when the operator already set
-/// `SHELL` or no git-bash is found (see [`git_bash_shell_pin`]).
+/// On **Windows only**, the shell variables are set by [`ShellEnv`] (D20).
 /// `CURSOR_API_KEY`/`CURSOR_AUTH_TOKEN` are left untouched: Ralphy sets neither,
 /// and scrubbing them would break an operator who authenticates that way (D8).
 pub(crate) fn build_cursor_command(
@@ -143,52 +138,69 @@ pub(crate) fn build_cursor_command(
         .stderr(Stdio::piped())
         .env("CURSOR_CONFIG_DIR", config_dir)
         .env("CURSOR_AGENT_DISABLE_DEBUG_LOG", "1");
-    // D20: on Windows, pin SHELL to git-bash so the vendor's shell classifier picks
-    // bash over PowerShell and POSIX heredoc commits stop ParserError-ing. Windows
-    // only — on Linux/macOS SHELL is already a POSIX shell and must be left alone.
-    // `MSYSTEM` rides along: git-bash spawned without its MSYS runtime flag flips the
-    // classifier but then returns "no exit status" for every command (the vendor's
-    // persistent shell cannot read an exit code back) — verified live, SHELL alone is
-    // a worse break than the papercut it fixes, SHELL+MSYSTEM runs commands cleanly.
     #[cfg(windows)]
-    if let Some(shell) = git_bash_shell_pin(
-        std::env::var_os("SHELL").as_deref(),
-        ralphy_proc_util::locate_git_bash(),
-    ) {
-        cmd.env("SHELL", shell).env("MSYSTEM", GIT_BASH_MSYSTEM);
-    }
+    ShellEnv::of_this_host().apply(&mut cmd);
     cmd
 }
 
-/// The MSYS runtime flavour git-bash sets for a 64-bit Git-for-Windows shell. Ralphy
-/// sets it alongside `SHELL` (D20) because `cursor-agent`'s persistent shell cannot
-/// read an exit code back from git-bash unless the MSYS runtime is initialised, which
-/// this flag triggers.
+/// The variables that make `cursor-agent` choose git-bash. A git-bash terminal
+/// sets all three, so they do not show a choice of the operator.
 #[cfg(windows)]
-const GIT_BASH_MSYSTEM: &str = "MINGW64";
+const GIT_BASH_VARS: [&str; 3] = ["SHELL", "MSYSTEM", "EXEPATH"];
 
-/// The `SHELL` a Windows run pins so `cursor-agent` runs its shell tool calls under
-/// git-bash, not PowerShell (ADR-0042 D20). The vendor's classifier reads `SHELL`;
-/// native `ralphy.exe` spawns the CLI with `MSYSTEM` absent and `SHELL` empty, so it
-/// falls through to PowerShell and a POSIX heredoc commit `ParserErrors` on the first
-/// try of every execute session.
-///
-/// `Some(path)` says set it; `None` leaves `SHELL` exactly as the parent env has it,
-/// in the two cases the fix must not touch:
-/// - the operator already set `SHELL` (`existing_shell` is `Some`) — a deliberate
-///   choice Ralphy never overrides, the same stance as D8's credential vars;
-/// - no git-bash was located — pinning `SHELL` to a missing binary would break the
-///   spawn entirely, so today's self-healing PowerShell fallback stands instead.
-///
-/// Pure over its inputs so every branch unit-tests without touching the real env.
+/// The shell variables `cursor-agent` gets on Windows (ADR-0042 D20).
 #[cfg(windows)]
-fn git_bash_shell_pin(
-    existing_shell: Option<&std::ffi::OsStr>,
-    located_git_bash: Option<PathBuf>,
-) -> Option<PathBuf> {
-    match existing_shell {
-        Some(_) => None,
-        None => located_git_bash,
+#[derive(Debug, PartialEq, Eq)]
+enum ShellEnv {
+    /// Without [`GIT_BASH_VARS`] the vendor picks PowerShell, the only shell in
+    /// which its hooks run: it writes each hook command in PowerShell syntax
+    /// and, in bash, refuses every tool call (measured with 2026.12.29).
+    PowerShell,
+    /// A computer with no PowerShell.
+    GitBash(PathBuf),
+    /// No PowerShell, and the operator set `SHELL` or there is no git-bash.
+    Inherited,
+}
+
+#[cfg(windows)]
+impl ShellEnv {
+    fn of_this_host() -> Self {
+        let on_path = |name| {
+            let (path, pathext) = (std::env::var_os("PATH"), std::env::var_os("PATHEXT"));
+            ralphy_proc_util::find_program(name, path, pathext).is_some()
+        };
+        Self::choose(
+            on_path("pwsh") || on_path("powershell"),
+            std::env::var_os("SHELL").as_deref(),
+            ralphy_proc_util::locate_git_bash(),
+        )
+    }
+
+    fn choose(
+        has_powershell: bool,
+        existing_shell: Option<&std::ffi::OsStr>,
+        git_bash: Option<PathBuf>,
+    ) -> Self {
+        match (has_powershell, existing_shell, git_bash) {
+            (true, _, _) => Self::PowerShell,
+            (false, None, Some(bash)) => Self::GitBash(bash),
+            (false, _, _) => Self::Inherited,
+        }
+    }
+
+    fn apply(self, cmd: &mut Command) {
+        match self {
+            Self::PowerShell => {
+                for name in GIT_BASH_VARS {
+                    cmd.env_remove(name);
+                }
+            }
+            // Without `MSYSTEM` the vendor cannot read an exit code from git-bash.
+            Self::GitBash(bash) => {
+                cmd.env("SHELL", bash).env("MSYSTEM", "MINGW64");
+            }
+            Self::Inherited => {}
+        }
     }
 }
 

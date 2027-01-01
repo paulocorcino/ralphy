@@ -396,6 +396,28 @@ fn a_record_written_before_the_owner_start_was_kept_still_reads() {
 }
 
 #[test]
+fn an_old_record_ends_when_its_owners_pid_names_a_process_that_started_later() {
+    let (_dir, root) = repo();
+    open_origin(&root, &run("r1"), "agent-a", me()).expect("open");
+    record::update(&root, |record| {
+        for origin in record.open.values_mut() {
+            origin.owner_created = None;
+            origin.started = "2020-01-01T00:00:00Z".to_owned();
+        }
+        Ok(())
+    })
+    .expect("the record is writable");
+    add_tree(&root, "by-hand", &inside(&root, "by-hand"));
+
+    let trees = inventory(&root).expect("inventory");
+    assert_eq!(
+        tree(&trees, "by-hand").kind,
+        TreeKind::Operator,
+        "{trees:#?}"
+    );
+}
+
+#[test]
 fn a_tree_made_after_an_open_origin_died_stays_the_operators() {
     let (_dir, root) = repo();
     open_origin(&root, &run("r1"), "agent-a", collect::dead_pid()).expect("open");
