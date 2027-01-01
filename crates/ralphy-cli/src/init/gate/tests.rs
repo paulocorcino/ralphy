@@ -10,7 +10,7 @@ fn all_green() -> EnvFindings {
         github_remote: true,
         agents_present: vec![Agent::Claude, Agent::Codex],
         agents_logged_in: vec![Agent::Claude],
-        cursor_note: None,
+        grok_note: None,
     }
 }
 
@@ -20,7 +20,7 @@ fn accepts_images_reflects_crate_consts() {
     assert!(Agent::Claude.accepts_images());
     assert!(Agent::Codex.accepts_images());
     assert!(Agent::Copilot.accepts_images());
-    assert!(!Agent::Cursor.accepts_images());
+    assert!(!Agent::Grok.accepts_images());
     assert!(!Agent::Kimi.accepts_images());
     assert!(!Agent::OpenCode.accepts_images());
     assert!(Agent::Antigravity.accepts_images());
@@ -54,7 +54,7 @@ fn newcomers_go_last_in_all() {
             Agent::Kimi,
             Agent::OpenCode,
             Agent::Copilot,
-            Agent::Cursor,
+            Agent::Grok,
             Agent::Antigravity,
         ]
     );
@@ -156,7 +156,7 @@ fn format_report_logged_in_and_not_logged_in_substrings() {
         github_remote: true,
         agents_present: vec![Agent::Claude, Agent::Codex],
         agents_logged_in: vec![Agent::Claude],
-        cursor_note: None,
+        grok_note: None,
     };
     let fails = evaluate_gate(&f);
     let report = format_report(&f, &fails);
@@ -191,7 +191,7 @@ agents:
   kimi: absent
   opencode: absent
   copilot: absent
-  cursor: absent
+  grok: absent
   antigravity: absent
 result: 3 blocker(s)
 ";
@@ -224,39 +224,28 @@ fn the_opencode_login_probe_uses_the_shared_locator() {
     );
 }
 
-/// A Cursor login that `status` reports but the server refuses names the cause
-/// and the command that fixes it.
+/// A Grok Build that a sign-in does not fix says why in the report; one that
+/// is only signed out does not.
 #[test]
-fn a_stored_cursor_login_not_accepted_asks_for_agent_login() {
-    let f = EnvFindings {
-        agents_present: vec![Agent::Cursor],
-        agents_logged_in: vec![],
-        cursor_note: cursor_note(CursorLogin::NotAccepted),
-        ..all_green()
+fn findings_explain_a_grok_that_a_sign_in_does_not_fix() {
+    use ralphy_proc_util::grok::ProductError;
+    let findings = |login| {
+        let machine = crate::doctor::MachineFacts {
+            agents: vec![(Agent::Grok, String::new())],
+            grok_login: Some(login),
+            ..Default::default()
+        };
+        findings_from(&machine, Path::new("."))
     };
-    let report = format_report(&f, &evaluate_gate(&f));
-    assert!(report.contains("cursor: not logged in"), "{report}");
-    assert!(report.contains("no longer accepted"), "{report}");
-    assert!(report.contains("`agent login`"), "{report}");
-}
+    let other = findings(GrokLogin::NotSupported(ProductError::CursorCli(
+        "/bin/cursor-agent".into(),
+    )));
+    let report = format_report(&other, &evaluate_gate(&other));
+    assert!(report.contains("grok: not logged in"), "{report}");
+    assert!(report.contains("note: "), "{report}");
+    assert!(report.contains("Install Grok Build"), "{report}");
 
-#[test]
-fn a_cursor_that_a_login_does_not_explain_has_a_note() {
-    let note = |state| cursor_note(state).unwrap_or_default();
-    assert!(note(CursorLogin::NotAccepted).contains("no longer accepted"));
-    assert!(note(CursorLogin::GrokBuild).contains("Grok Build"));
-    assert_eq!(cursor_note(CursorLogin::LoggedIn), None);
-    assert_eq!(cursor_note(CursorLogin::LoggedOut), None);
-}
-
-#[test]
-fn findings_read_the_cursor_login_from_the_machine_facts() {
-    let machine = crate::doctor::MachineFacts {
-        agents: vec![(Agent::Cursor, String::new())],
-        cursor_login: Some(CursorLogin::NotAccepted),
-        ..Default::default()
-    };
-    let f = findings_from(&machine, Path::new("."));
-    assert_eq!(f.cursor_note, cursor_note(CursorLogin::NotAccepted));
-    assert!(!f.agents_logged_in.contains(&Agent::Cursor));
+    assert_eq!(findings(GrokLogin::LoggedOut).grok_note, None);
+    let ready = findings(GrokLogin::LoggedIn);
+    assert_eq!(ready.agents_logged_in, [Agent::Grok]);
 }

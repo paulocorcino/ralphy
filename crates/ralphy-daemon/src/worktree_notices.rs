@@ -227,8 +227,8 @@ mod tests {
     fn the_notice_of_a_tree_outside_says_when_the_collector_removed_it() {
         let notices = Notices::default();
         let ended = concat!(
-            r#"{"trees":[{"path":"C:/gone","outside_root":true,"vendor":"cursor"},"#,
-            r#"{"path":"C:/stays","outside_root":true,"vendor":"cursor"}]}"#
+            r#"{"trees":[{"path":"C:/gone","outside_root":true,"vendor":"grok"},"#,
+            r#"{"path":"C:/stays","outside_root":true,"vendor":"grok"}]}"#
         );
         notices.origin_ended("o/r", ended.as_bytes());
         notices.origin_ended("o/other", ended.as_bytes());

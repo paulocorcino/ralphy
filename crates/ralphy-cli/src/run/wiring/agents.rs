@@ -7,13 +7,13 @@ use std::time::Instant;
 use ralphy_agent_claude::ClaudeAgent;
 use ralphy_agent_codex::CodexAgent;
 use ralphy_agent_copilot::CopilotAgent;
-use ralphy_agent_cursor::CursorAgent;
+use ralphy_agent_grok::GrokAgent;
 use ralphy_agent_kimi::KimiAgent;
 use ralphy_agent_opencode::OpenCodeAgent;
 use ralphy_core::Agent;
 
 use super::{
-    antigravity, ResolvedAntigravity, ResolvedClaude, ResolvedCopilot, ResolvedCursor, RunEffort,
+    antigravity, ResolvedAntigravity, ResolvedClaude, ResolvedCopilot, ResolvedGrok, RunEffort,
 };
 use crate::cli::{CliAgent, RunArgs};
 use crate::{config, non_empty, split_agent};
@@ -49,7 +49,7 @@ pub(crate) fn build_agent(
     claude: &ResolvedClaude,
     effort: RunEffort,
     copilot: &ResolvedCopilot,
-    cursor: &ResolvedCursor,
+    grok: &ResolvedGrok,
     antigravity: &ResolvedAntigravity,
     idle_minutes: Option<u64>,
 ) -> Box<dyn Agent> {
@@ -69,7 +69,7 @@ pub(crate) fn build_agent(
         ),
         CliAgent::Codex => Box::new(codex_agent(args, effort, run_dir, &budget)),
         CliAgent::Copilot => Box::new(copilot_agent(copilot, run_dir, &budget)),
-        CliAgent::Cursor => Box::new(cursor_agent(cursor, run_dir, &budget)),
+        CliAgent::Grok => Box::new(grok_agent(grok, run_dir, &budget)),
         CliAgent::Kimi => Box::new(kimi_agent(args, effort, run_dir, &budget)),
         CliAgent::OpenCode => Box::new(opencode_agent(
             args,
@@ -136,10 +136,11 @@ fn copilot_agent(copilot: &ResolvedCopilot, run_dir: PathBuf, budget: &Budget) -
         .with_idle_minutes(budget.idle_minutes)
 }
 
-fn cursor_agent(cursor: &ResolvedCursor, run_dir: PathBuf, budget: &Budget) -> CursorAgent {
-    CursorAgent::new(cursor.exec_model.clone(), run_dir)
-        .with_plan_model(cursor.plan_model.clone())
-        .with_allow_indexing(cursor.allow_indexing)
+fn grok_agent(grok: &ResolvedGrok, run_dir: PathBuf, budget: &Budget) -> GrokAgent {
+    GrokAgent::new(grok.exec_model.clone(), run_dir)
+        .with_plan_model(grok.plan_model.clone())
+        .with_efforts(grok.plan_effort.clone(), grok.exec_effort.clone())
+        .with_settings(grok.settings.clone())
         .with_run_deadline(budget.run_deadline)
         .with_max_minutes_per_issue(budget.max_minutes_per_issue)
         .with_idle_minutes(budget.idle_minutes)

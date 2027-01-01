@@ -1,9 +1,9 @@
-//! The agent sections of the settings: Claude, Copilot, Cursor and Antigravity keys.
+//! The agent sections of the settings: Claude, Copilot, Grok Build and Antigravity keys.
 
 use super::*;
 use ralphy_agent_antigravity::AntigravitySettings;
 use ralphy_agent_copilot::CopilotSettings;
-use ralphy_agent_cursor::CursorSettings;
+use ralphy_agent_grok::GrokSettings;
 
 #[test]
 fn copilot_config_round_trip() {
@@ -56,26 +56,55 @@ fn claude_effort_config_round_trips_and_refuses_a_bad_value() {
     }
 }
 
-/// A `gemini` section left in settings.json by an older version is ignored, with one
-/// warning that names the keys to use now.
+/// A section left in settings.json by an older version, for an agent that was
+/// replaced, is ignored with one warning that names what to do now.
 #[test]
-fn a_stored_gemini_section_prints_one_warning_naming_the_antigravity_keys() {
-    let (ws, dir) = tmp_ws("gemini-section-warning");
+fn a_stored_section_of_a_replaced_agent_prints_one_warning() {
+    let (ws, dir) = tmp_ws("removed-section-warning");
     let clean = Settings::load(&ws).unwrap();
-    assert_eq!(view::stored_gemini_warning(&clean), None);
+    assert_eq!(view::removed_section_warnings(&clean), Vec::<&str>::new());
 
     fs::create_dir_all(ws.ralphy_dir()).unwrap();
-    fs::write(
-        ws.settings_path(),
-        r#"{"gemini":{"plan_model":"gemini-2.5-pro"}}"#,
-    )
-    .unwrap();
-    let s = Settings::load(&ws).unwrap();
-    let warning = view::stored_gemini_warning(&s).expect("a stored section warns");
-    assert!(warning.contains("antigravity.plan_model"), "{warning}");
-    assert!(warning.contains("antigravity.exec_model"), "{warning}");
-    assert_eq!(warning.lines().count(), 1, "{warning}");
+    // (the stored section, the texts its warning names)
+    let rows: [(&str, &[&str]); 2] = [
+        (
+            r#"{"gemini":{"plan_model":"gemini-2.5-pro"}}"#,
+            &["antigravity.plan_model", "antigravity.exec_model"],
+        ),
+        (
+            r#"{"cursor":{"allow_codebase_indexing_i_understand_the_risk":true}}"#,
+            &["Grok Build", "config unset cursor.allow_codebase_indexing"],
+        ),
+    ];
+    for (stored, names) in rows {
+        fs::write(ws.settings_path(), stored).unwrap();
+        let s = Settings::load(&ws).unwrap();
+        let warnings = view::removed_section_warnings(&s);
+        let [warning] = warnings.as_slice() else {
+            panic!("one warning for {stored}: {warnings:?}");
+        };
+        for name in names {
+            assert!(warning.contains(name), "{warning}");
+        }
+        assert_eq!(warning.lines().count(), 1, "{warning}");
+    }
 
+    remove_scratch(&dir);
+}
+
+#[test]
+fn config_unset_removes_the_stored_cursor_section() {
+    let key = "cursor.allow_codebase_indexing_i_understand_the_risk";
+    let (ws, dir) = tmp_ws("cursor-unset");
+    fs::create_dir_all(ws.ralphy_dir()).unwrap();
+    let stored = r#"{"cursor":{"allow_codebase_indexing_i_understand_the_risk":true}}"#;
+    fs::write(ws.settings_path(), stored).unwrap();
+    assert!(set(&ws, key, "true").is_err(), "the key is no longer set");
+
+    unset(&ws, key).unwrap();
+
+    let s = Settings::load(&ws).unwrap();
+    assert!(!s.extra.contains_key("cursor"));
     remove_scratch(&dir);
 }
 
@@ -97,7 +126,7 @@ fn config_unset_still_removes_a_gemini_key() {
 
     unset(&ws, "gemini.exec_model").unwrap();
     let s = Settings::load(&ws).unwrap();
-    assert_eq!(view::stored_gemini_warning(&s), None);
+    assert_eq!(view::removed_section_warnings(&s), Vec::<&str>::new());
 
     remove_scratch(&dir);
 }
@@ -256,10 +285,10 @@ type HatchRow = (&'static str, &'static str, fn(&Workspace) -> bool);
 /// `yes` cannot switch off a protection by accident.
 #[test]
 fn every_risk_hatch_is_a_strict_bool_key() {
-    fn cursor(ws: &Workspace) -> bool {
+    fn grok(ws: &Workspace) -> bool {
         let s = Settings::load(ws).unwrap();
-        let c: CursorSettings = s.agent_settings(CursorSettings::SECTION).unwrap();
-        c.allow_codebase_indexing_i_understand_the_risk
+        let c: GrokSettings = s.agent_settings(GrokSettings::SECTION).unwrap();
+        c.run_without_guard_proof_i_understand_the_risk
     }
     fn copilot(ws: &Workspace) -> bool {
         let s = Settings::load(ws).unwrap();
@@ -271,9 +300,9 @@ fn every_risk_hatch_is_a_strict_bool_key() {
     }
     let rows: [HatchRow; 3] = [
         (
-            "cursor",
-            "cursor.allow_codebase_indexing_i_understand_the_risk",
-            cursor,
+            "grok",
+            "grok.run_without_guard_proof_i_understand_the_risk",
+            grok,
         ),
         (
             "copilot",

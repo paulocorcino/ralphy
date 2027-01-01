@@ -149,7 +149,8 @@ scan of consoles reads `agent-host/sessions/<id>/usage.json` in the
 takes them out. The runs are in the other home, so nothing is counted twice.
 
 **D12.** The sign-in check is `grok models`: signed in means the text
-`Available models:`. It is made in Ralphy's home, so it proves `GROK_AUTH_PATH`
+`Available models:` and no line `You are not authenticated`. Signed out, the
+command lists models too and its exit code is 0 (measured with 2.0.31). It is made in Ralphy's home, so it proves `GROK_AUTH_PATH`
 too. If that variable stops working, the message asks for one sign-in in
 Ralphy's home; Ralphy never falls back to the operator's home.
 
@@ -184,7 +185,7 @@ prices.
 | D2 prompt on stdin | same, D4 |
 | D3 completion | changed, D9. The `Stop` hook is still not the sign of the end |
 | D4 always pass `--model` | dropped: in Ralphy's own home nothing is written back to the operator |
-| D5 price by family | dropped: effort is a flag. Each id has its own price row |
+| D5 price by family | changed: effort is a flag, but an id with a level or `-fast` in it is accepted too, so the price key takes them off |
 | D6 no upload | changed, D6: switches, and no file in the repo |
 | D7 what the command line refuses | changed, D4, D7 and D14 |
 | D8 sign-in | changed, D12 |
@@ -205,8 +206,9 @@ prices.
 
 - A run starts one more process, and waits about 7 seconds more.
 - `GROK_AUTH_PATH` is named in the vendor's documents, but its use is not
-  described. Two homes that renew the sign-in at the same time were not
-  measured: #1669 measures it before it ships.
+  described. Both homes use the one sign-in file, and the vendor keeps its lock
+  files next to that file, so a renewal has one place. A renewal while two homes
+  work at the same time was not seen in the tests of #1669.
 - An operator who stays on the Cursor CLI cannot run it with Ralphy after this
   ships. There is no end date for that CLI from the vendor.
 - Ralphy's home grows by about 0.6 MB per run, and the vendor removes nothing.

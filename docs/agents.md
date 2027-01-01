@@ -9,10 +9,10 @@
 | `kimi` | `kimi -p`, headless | Fixed model (`kimi-code/k3`) |
 | `opencode` | `opencode run`, headless | Fixed model; set effort with `--exec-variant` |
 | `copilot` | `copilot`, headless | Checks which models your account can use before the run starts |
-| `cursor` | `cursor-agent`, headless | Default model `auto`; a `--model` never changes the default of your own Cursor sessions; turns off Cursor's codebase upload in the repo first, and tells you. Cursor's update can make `cursor-agent` start Grok Build, which is not supported yet: Ralphy then refuses to start it and says how to go back |
+| `grok` | Grok Build, headless | The model is the vendor's choice unless you pass `--model`; it lists models of several vendors. Uses its own home folder with your sign-in, so your `~/.grok` settings are never changed. Stops when your plan is used up, unless you [allow paid use](configuration.md#grok-build-run-defaults-grok) |
 | `antigravity` | `agy`, headless | No `--model`: `agy` uses the default of your plan; uses its own settings folder, so your `~/.gemini` is never read or changed; the keys are in [configuration](configuration.md#antigravity-run-defaults-antigravity) |
 
-All eight use the login you already have in that CLI, **not a metered API key** — Ralphy
+All of them use the login you already have in that CLI, **not a metered API key** — Ralphy
 makes sure that login stays the one in charge. The same `reviewer` and `staged-plan` skills
 ship to every agent automatically, so a run never depends on what's installed on your
 machine, and your global skills are left untouched.
@@ -39,7 +39,7 @@ stop. See [usage limits](usage-and-cost.md#usage-limits).
 
 ## Listing models
 
-List the models an agent offers (OpenCode only — Codex/Claude have no listing command):
+List the models of OpenCode, Antigravity or Grok Build; the other agents have no such command:
 
 ```powershell
 ralphy models --agent opencode

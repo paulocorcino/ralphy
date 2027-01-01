@@ -34,9 +34,8 @@ pub(crate) fn probe() -> MachineFacts {
             agent_program(Agent::Antigravity)
                 .map(|_| ralphy_agent_antigravity::probe_antigravity_login())
         });
-        let cursor_login = scope.spawn(|| {
-            agent_program(Agent::Cursor).map(|_| ralphy_agent_cursor::probe_cursor_login_state())
-        });
+        let grok_login = scope
+            .spawn(|| agent_program(Agent::Grok).map(|_| ralphy_agent_grok::probe_grok_login()));
         let hooks: Vec<_> = Agent::ALL
             .iter()
             .filter(|a| source_of(**a) == StateSource::Hooks)
@@ -67,7 +66,7 @@ pub(crate) fn probe() -> MachineFacts {
                 .filter_map(|h| h.join().expect(join))
                 .collect(),
             antigravity_signed_in: agy_signed_in.join().expect(join),
-            cursor_login: cursor_login.join().expect(join),
+            grok_login: grok_login.join().expect(join),
             linger,
             hooks: hooks
                 .into_iter()
@@ -263,7 +262,7 @@ pub(super) fn hook_command(agent: Agent, cli: &Path) -> Option<hook_form::HookCo
         Agent::Kimi => Some(ralphy_proc_util::kimi::check_hook(&PathBuf::from(
             ralphy_daemon::dispatch::ralphy_exe(),
         ))),
-        Agent::Cursor | Agent::OpenCode => None,
+        Agent::Grok | Agent::OpenCode => None,
     }
 }
 
@@ -305,7 +304,7 @@ fn agent_version(agent: Agent, program: &Path) -> String {
         Agent::Claude
         | Agent::Codex
         | Agent::Copilot
-        | Agent::Cursor
+        | Agent::Grok
         | Agent::Kimi
         | Agent::Antigravity => version_of(program),
     }
@@ -340,9 +339,8 @@ fn version_of(program: &Path) -> String {
 // CLI under `~/.local/bin` but off `PATH` is found, as a run would find it.
 pub(crate) fn agent_program(a: Agent) -> Option<PathBuf> {
     match a {
-        // Cursor installs as `cursor-agent` or `agent`, not as its selector
-        // (ADR-0042 D14).
-        Agent::Cursor => ralphy_agent_cursor::locate_cursor(),
+        // Found in its own folder first (ADR-0114 D2).
+        Agent::Grok => ralphy_proc_util::grok::locate_grok(),
         // The binary is `agy`, found by the adapter's locator (ADR-0086 D17).
         Agent::Antigravity => ralphy_proc_util::antigravity::locate_agy(),
         // Also found in its installer folder, `~/.opencode/bin`.

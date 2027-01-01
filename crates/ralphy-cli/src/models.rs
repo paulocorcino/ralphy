@@ -7,12 +7,14 @@ pub(crate) enum ModelsAction {
     Passthrough,
     /// The models `agy models` lists for the signed-in plan (ADR-0086 D4).
     AntigravityCatalog,
+    /// What `grok models` prints.
+    GrokList,
     Unsupported(String),
 }
 
 fn unsupported_note(a: crate::CliAgent) -> String {
     format!(
-        "`ralphy models` is only supported for the opencode and antigravity agents; \
+        "`ralphy models` is only supported for the opencode, antigravity and grok agents; \
          {slug} has no model-listing command.",
         slug = a.cli_name()
     )
@@ -22,10 +24,10 @@ fn plan_action(a: crate::CliAgent) -> ModelsAction {
     match a {
         crate::CliAgent::OpenCode => ModelsAction::Passthrough,
         crate::CliAgent::Antigravity => ModelsAction::AntigravityCatalog,
+        crate::CliAgent::Grok => ModelsAction::GrokList,
         crate::CliAgent::Claude
         | crate::CliAgent::Codex
         | crate::CliAgent::Copilot
-        | crate::CliAgent::Cursor
         | crate::CliAgent::Kimi => ModelsAction::Unsupported(unsupported_note(a)),
     }
 }
@@ -49,6 +51,10 @@ pub(crate) fn run(args: &ModelsArgs) -> anyhow::Result<()> {
                 "{}",
                 catalog_text(&ralphy_agent_antigravity::fetch_catalog()?)
             );
+            Ok(())
+        }
+        ModelsAction::GrokList => {
+            out!("{}", ralphy_agent_grok::list_models()?);
             Ok(())
         }
         ModelsAction::Unsupported(note) => {
@@ -112,7 +118,9 @@ mod tests {
                     "unsupported note must mention 'claude'"
                 );
             }
-            ModelsAction::Passthrough | ModelsAction::AntigravityCatalog => {
+            ModelsAction::Passthrough
+            | ModelsAction::AntigravityCatalog
+            | ModelsAction::GrokList => {
                 panic!("Claude has no model list");
             }
         }

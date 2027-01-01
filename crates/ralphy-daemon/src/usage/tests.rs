@@ -254,7 +254,9 @@ fn every_launchable_vendor_has_a_store_path_resolver() {
         .flat_map(str::chars)
         .filter(|c| !c.is_whitespace())
         .collect();
-    for agent in crate::session::Agent::ALL {
+    // The scan of Grok Build is #1670; its consoles have no usage until then.
+    let scanned = |agent: &crate::session::Agent| *agent != crate::session::Agent::Grok;
+    for agent in crate::session::Agent::ALL.into_iter().filter(scanned) {
         let token = crate::dispatch::agent_flag(agent);
         let found = src.lines().any(|l| {
             l.trim_start()

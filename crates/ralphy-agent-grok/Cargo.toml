@@ -1,0 +1,28 @@
+[package]
+name = "ralphy-agent-grok"
+version = "0.1.0-rc.53"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Grok Build CLI adapter for Ralphy: drives headless `grok` behind the core Agent contract."
+
+[dependencies]
+anyhow.workspace = true
+include_dir.workspace = true
+tracing.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
+ralphy-core.workspace = true
+ralphy-time.workspace = true
+ralphy-adapter-support.workspace = true
+# Where the program is, which product it is and the owned home: the daemon
+# needs them too and may not import `ralphy-core` (ADR-0032 §10).
+ralphy-proc-util.workspace = true
+
+[dev-dependencies]
+ralphy-adapter-support = { workspace = true, features = ["source-scan"] }
+tempfile.workspace = true
+
+[lints]
+workspace = true

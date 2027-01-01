@@ -79,7 +79,7 @@ fn read_out(
         )),
         CliAgent::Antigravity => Some(read_antigravity(cwd)),
         CliAgent::Copilot => Some(read_copilot(cwd)),
-        CliAgent::Cursor | CliAgent::Kimi | CliAgent::OpenCode => None,
+        CliAgent::Grok | CliAgent::Kimi | CliAgent::OpenCode => None,
     }
 }
 
@@ -114,7 +114,7 @@ fn quota_line(
         CliAgent::Codex
         | CliAgent::Antigravity
         | CliAgent::Copilot
-        | CliAgent::Cursor
+        | CliAgent::Grok
         | CliAgent::Kimi
         | CliAgent::OpenCode => None,
     };

@@ -25,7 +25,7 @@ repo needs at runtime:
 - **git** — ralphy shells to the `git` CLI (no libgit2) to branch, commit, tag
   the pre-run marker, and undo. On Windows install
   [Git for Windows](https://git-scm.com/download/win), which also provides
-  **git-bash**: on Windows, ralphy sets the Cursor agent's `SHELL` to it. On
+  **git-bash**: Claude Code runs its hooks in it on Windows. On
   Linux/macOS use your package manager.
 - **python** — backs the `reviewer` skill's `scripts/*.py` (`python` or
   `python3` on `PATH`).

@@ -54,7 +54,7 @@ sees which agents work, which wait, and can go to one in one gesture.
 ```
 
 - **Mark.** The vendor logo as a one-color SVG in the row's text color,
-  from Simple Icons (CC0), Lobe Icons (MIT, Codex) or the vendor's own brand
+  from Simple Icons (CC0), Lobe Icons (MIT, Codex and Grok Build) or the vendor's own brand
   page (Antigravity),
   recorded as vendored material, or a letter monogram in a rounded square
   when no logo exists. A plain console

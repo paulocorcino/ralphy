@@ -38,8 +38,8 @@ pub use manager::{
 };
 pub use spec::{
     claude_console_named, console_cwd, console_name, console_spec, continue_agent_conversation,
-    continue_conversation, cursor_indexing_allowed, peer_console_launcher, peer_console_spec,
-    spec_for, spec_with_status, Agent, LaunchConversation, SessionSpec,
+    continue_conversation, peer_console_launcher, peer_console_spec, spec_for, spec_with_status,
+    Agent, LaunchConversation, SessionSpec,
 };
 pub(crate) use spec::{fixed_spec, launch_program};
 

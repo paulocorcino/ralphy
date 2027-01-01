@@ -159,7 +159,7 @@ fn spawn_argv_run_composes_validated_flags() {
 /// Every agent the daemon knows reaches the CLI as its own `--agent` value:
 /// a vendor missing from the daemon's enum refused a workbench run with
 /// `BadParam("agent")` (Kimi, issue #228), and the value is the CLI's name,
-/// never a binary name such as `cursor-agent` (#248).
+/// never a binary name such as `agent-host` (#248).
 #[test]
 fn spawn_argv_carries_every_agent_through_to_the_agent_flag() {
     for a in Agent::ALL {

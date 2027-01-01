@@ -222,7 +222,7 @@ struct Seen {
     first_frame: Option<String>,
 }
 
-async fn read_until(ws: &mut Ws, needle: &str, answer_cursor: bool) -> Seen {
+async fn read_until(ws: &mut Ws, needle: &str, answer_grok: bool) -> Seen {
     tokio::time::timeout(Duration::from_secs(10), async {
         let mut seen = Seen::default();
         while let Some(message) = ws.next().await {
@@ -231,7 +231,7 @@ async fn read_until(ws: &mut Ws, needle: &str, answer_cursor: bool) -> Seen {
                     Ok(Frame::Terminal { data, .. }) => {
                         seen.first_frame
                             .get_or_insert_with(|| "terminal".to_owned());
-                        if answer_cursor
+                        if answer_grok
                             && data
                                 .windows(CURSOR_POSITION_REQUEST.len())
                                 .any(|window| window == CURSOR_POSITION_REQUEST)

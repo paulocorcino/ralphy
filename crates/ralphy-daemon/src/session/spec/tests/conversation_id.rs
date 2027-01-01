@@ -90,7 +90,7 @@ fn a_continued_launch_of_an_agent_with_no_launch_id_adds_its_resume_flag() {
     continue_agent_conversation(Agent::Codex, &mut codex, "c1".to_owned());
     let want: Vec<OsString> = ["resume", "c1", "--own"].map(OsString::from).to_vec();
     assert_eq!(codex.args, want, "the subcommand comes first");
-    for agent in [Agent::Cursor, Agent::Kimi] {
+    for agent in [Agent::Grok, Agent::Kimi] {
         let mut spec = spec_with(&["--own"]);
         continue_agent_conversation(agent, &mut spec, "c1".to_owned());
         assert_eq!(spec.args, [OsString::from("--own")], "{agent:?}");

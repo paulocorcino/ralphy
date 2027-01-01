@@ -60,9 +60,7 @@ fn diagnose_with_agent(
         Agent::Copilot => {
             ralphy_agent_copilot::diagnose_repo(repo, neutral_cwd, model, effort, timeout)
         }
-        Agent::Cursor => {
-            ralphy_agent_cursor::diagnose_repo(repo, neutral_cwd, model, effort, timeout)
-        }
+        Agent::Grok => ralphy_agent_grok::diagnose_repo(repo, neutral_cwd, model, effort, timeout),
 
         Agent::Kimi => ralphy_agent_kimi::diagnose_repo(repo, neutral_cwd, model, effort, timeout),
 

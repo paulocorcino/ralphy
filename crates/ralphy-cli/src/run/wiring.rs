@@ -76,32 +76,31 @@ pub(crate) fn resolve_copilot(
     }
 }
 
-/// The Cursor per-phase model overrides and the D6 escape hatch, resolved once
-/// (flag, then settings.json, then `None`) so the executor and an optional split
-/// planner share one value.
-///
-/// `None` on either model does NOT omit `--model` — the adapter sends `auto`,
-/// because on this vendor an absent flag means "whatever the last invocation left
-/// behind" (ADR-0042 D4).
-pub(crate) struct ResolvedCursor {
+/// The Grok Build models and efforts of the run, and the agent's settings,
+/// resolved once so the executor and an optional split planner share them.
+pub(crate) struct ResolvedGrok {
     pub(crate) plan_model: Option<String>,
     pub(crate) exec_model: Option<String>,
-    /// D6's escape hatch, persisted-only: a per-run flag would make uploading the
-    /// operator's repository to a vendor a one-keystroke decision.
-    pub(crate) allow_indexing: bool,
+    pub(crate) plan_effort: Option<String>,
+    pub(crate) exec_effort: Option<String>,
+    pub(crate) settings: ralphy_agent_grok::GrokSettings,
 }
 
-/// Resolve the Cursor per-phase model overrides and the indexing opt-in
-/// (ADR-0042 D4/D6), mirroring [`resolve_copilot`].
-pub(crate) fn resolve_cursor(
+/// Resolve [`ResolvedGrok`]. A model comes from its flag only, and with none
+/// the vendor chooses.
+pub(crate) fn resolve_grok(
     plan_flag: Option<String>,
     exec_flag: Option<String>,
-    persisted: &ralphy_agent_cursor::CursorSettings,
-) -> ResolvedCursor {
-    ResolvedCursor {
+    effort: RunEffort,
+    settings: &ralphy_agent_grok::GrokSettings,
+) -> ResolvedGrok {
+    let (plan_effort, exec_effort) = effort.without_own_key();
+    ResolvedGrok {
         plan_model: config::resolve_optional_model(plan_flag, None),
         exec_model: config::resolve_optional_model(exec_flag, None),
-        allow_indexing: persisted.allow_codebase_indexing_i_understand_the_risk,
+        plan_effort,
+        exec_effort,
+        settings: settings.clone(),
     }
 }
 
@@ -244,11 +243,10 @@ pub(crate) fn operating_branch(
 /// closure reports absent, else `Ok(())`. The `locate` indirection lets unit
 /// tests inject a fake resolver with no PATH dependency.
 ///
-/// The closure takes the AGENT, not its `cli_name()`: for Cursor the selector and
-/// the binary are different names (`cursor` vs `cursor-agent`/`agent`, ADR-0042
-/// D14), so a name-keyed resolver looks for a binary that does not exist and
-/// aborts every Cursor run at the preflight. The message still names the
-/// selector, which is what the operator typed.
+/// The closure takes the AGENT, not its `cli_name()`: the binary of Grok Build
+/// (`agent-host`) and of Antigravity (`agy`) is not the selector, so a resolver
+/// by name would find none. The message still names the selector, which is what
+/// the operator typed.
 pub(crate) fn check_agents_present(
     executor: CliAgent,
     planner: CliAgent,
@@ -271,7 +269,7 @@ pub(crate) fn check_agents_present(
 /// its adapter spawns through, so detection and execution can never disagree.
 pub(crate) fn preflight_agents(executor: CliAgent, planner: CliAgent) -> Result<()> {
     check_agents_present(executor, planner, |a| match a {
-        CliAgent::Cursor => ralphy_agent_cursor::locate_cursor().is_some(),
+        CliAgent::Grok => ralphy_proc_util::grok::locate_grok().is_some(),
         CliAgent::Antigravity => ralphy_proc_util::antigravity::locate_agy().is_some(),
         CliAgent::OpenCode => ralphy_proc_util::opencode::locate_opencode().is_some(),
         CliAgent::Claude | CliAgent::Codex | CliAgent::Copilot | CliAgent::Kimi => {
@@ -279,9 +277,10 @@ pub(crate) fn preflight_agents(executor: CliAgent, planner: CliAgent) -> Result<
         }
     })
     .map_err(|e| anyhow::anyhow!(e))?;
-    if [executor, planner].contains(&CliAgent::Cursor) {
-        let program = ralphy_agent_cursor::locate_cursor();
-        ralphy_proc_util::cursor::refuse_grok_build(program.as_deref())?;
+    if [executor, planner].contains(&CliAgent::Grok) {
+        if let Some(program) = ralphy_proc_util::grok::locate_grok() {
+            ralphy_proc_util::grok::check_product(&program)?;
+        }
     }
     Ok(())
 }

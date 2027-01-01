@@ -323,7 +323,7 @@ pub fn state_source(agent: Agent) -> StateSource {
         | Agent::Copilot
         | Agent::Kimi
         | Agent::OpenCode => StateSource::Hooks,
-        Agent::Cursor => StateSource::None,
+        Agent::Grok => StateSource::None,
     }
 }
 
@@ -352,7 +352,7 @@ impl HookVendor {
             Agent::Antigravity => Some(HookVendor::Antigravity),
             Agent::Copilot => Some(HookVendor::Copilot),
             Agent::Kimi => Some(HookVendor::Kimi),
-            Agent::Cursor => None,
+            Agent::Grok => None,
         }
     }
 

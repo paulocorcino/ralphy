@@ -17,7 +17,7 @@ use super::*;
 /// runs on each system; later reads of the machine extend it.
 /// 17 with the live probe of `ralphy-containers/tests/probe.rs`, which needs the
 /// real container engines of the machine; later phases extend it.
-const IGNORED_TESTS: usize = 17;
+const IGNORED_TESTS: usize = 16;
 
 /// The `.rs` files under `dir`, `target/`, `node_modules/` and hidden folders
 /// excepted. Unlike `collect_rs`, it reads the test files too.

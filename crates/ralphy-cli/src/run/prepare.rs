@@ -133,7 +133,7 @@ pub(super) struct AdapterSettings {
     pub(super) claude: ralphy_agent_claude::ClaudeSettings,
     pub(super) opencode: ralphy_agent_opencode::OpenCodeSettings,
     pub(super) copilot: ralphy_agent_copilot::CopilotSettings,
-    pub(super) cursor: ralphy_agent_cursor::CursorSettings,
+    pub(super) grok: ralphy_agent_grok::GrokSettings,
     pub(super) antigravity: ralphy_agent_antigravity::AntigravitySettings,
 }
 
@@ -143,7 +143,7 @@ impl AdapterSettings {
             claude: section(settings, ralphy_agent_claude::ClaudeSettings::SECTION),
             opencode: section(settings, ralphy_agent_opencode::OpenCodeSettings::SECTION),
             copilot: section(settings, ralphy_agent_copilot::CopilotSettings::SECTION),
-            cursor: section(settings, ralphy_agent_cursor::CursorSettings::SECTION),
+            grok: section(settings, ralphy_agent_grok::GrokSettings::SECTION),
             antigravity: section(
                 settings,
                 ralphy_agent_antigravity::AntigravitySettings::SECTION,

@@ -10,9 +10,9 @@ pub(crate) enum CliAgent {
     Claude,
     Codex,
     Copilot,
-    // The binary is `cursor-agent`/`agent` (ADR-0042 D14); the SELECTOR is the
+    // The binary is `agent-host`/`agent` (ADR-0042 D14); the SELECTOR is the
     // vendor's name, as with every other adapter.
-    Cursor,
+    Grok,
     Kimi,
     // The ADR-0005 contract and the documented invocation are `--agent opencode`
     // (one word). Clap would otherwise derive the kebab-cased `open-code` from the
@@ -34,7 +34,7 @@ impl CliAgent {
         CliAgent::Kimi,
         CliAgent::OpenCode,
         CliAgent::Copilot,
-        CliAgent::Cursor,
+        CliAgent::Grok,
         CliAgent::Antigravity,
     ];
 
@@ -43,7 +43,7 @@ impl CliAgent {
             CliAgent::Claude => "claude",
             CliAgent::Codex => "codex",
             CliAgent::Copilot => "copilot",
-            CliAgent::Cursor => "cursor",
+            CliAgent::Grok => "grok",
             CliAgent::Kimi => "kimi",
             CliAgent::OpenCode => "opencode",
             CliAgent::Antigravity => "antigravity",
@@ -58,7 +58,7 @@ impl CliAgent {
             CliAgent::Claude => ralphy_agent_claude::ACCEPTS_IMAGES,
             CliAgent::Codex => ralphy_agent_codex::ACCEPTS_IMAGES,
             CliAgent::Copilot => ralphy_agent_copilot::ACCEPTS_IMAGES,
-            CliAgent::Cursor => ralphy_agent_cursor::ACCEPTS_IMAGES,
+            CliAgent::Grok => ralphy_agent_grok::ACCEPTS_IMAGES,
             CliAgent::Kimi => ralphy_agent_kimi::ACCEPTS_IMAGES,
             CliAgent::OpenCode => ralphy_agent_opencode::ACCEPTS_IMAGES,
             CliAgent::Antigravity => ralphy_agent_antigravity::ACCEPTS_IMAGES,

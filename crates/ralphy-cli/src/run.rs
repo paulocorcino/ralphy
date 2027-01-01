@@ -350,8 +350,12 @@ fn work_the_queue(args: &RunArgs, work: &Work<'_>, workers: Workers) -> Result<(
         work.effort,
         &adapters.copilot,
     );
-    let resolved_cursor =
-        wiring::resolve_cursor(plan_flag.clone(), exec_flag.clone(), &adapters.cursor);
+    let resolved_grok = wiring::resolve_grok(
+        plan_flag.clone(),
+        exec_flag.clone(),
+        work.effort,
+        &adapters.grok,
+    );
     let resolved_antigravity = wiring::resolve_antigravity(
         plan_flag.clone(),
         exec_flag.clone(),
@@ -371,7 +375,7 @@ fn work_the_queue(args: &RunArgs, work: &Work<'_>, workers: Workers) -> Result<(
             &resolved_claude,
             work.effort,
             &resolved_copilot,
-            &resolved_cursor,
+            &resolved_grok,
             &resolved_antigravity,
             idle_minutes,
         )

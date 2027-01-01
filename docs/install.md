@@ -52,7 +52,7 @@ To build from source, see [BUILDING.md](BUILDING.md).
 
 - At least one coding-agent CLI, signed in. Ralphy opens it in the consoles and uses it for
   the runs. [Claude Code](https://claude.com/claude-code) is the default; Codex, OpenCode,
-  Copilot, Cursor, Antigravity and Kimi work too.
+  Copilot, Grok Build, Antigravity and Kimi work too.
   [Which agents, and how to pick one](agents.md)
 - The `gh` CLI, logged in, for the issue board and the overnight run. Check with
   `gh auth status`. Without GitHub, the consoles, explorer, notes and changes still work.

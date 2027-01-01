@@ -28,12 +28,12 @@ pub(super) fn terminal(data: &[u8]) -> Message {
 }
 
 /// Read decoded terminal output until `needle` appears (or 10s). When
-/// `answer_cursor`, plays the terminal emulator by answering the `ConPTY`
+/// `answer_grok`, plays the terminal emulator by answering the `ConPTY`
 /// startup `ESC[6n` so the child unblocks on Windows. On a REATTACH the
 /// child is already past startup and the replayed scrollback carries that
 /// startup `ESC[6n` as history — re-answering it would inject a stray
 /// `ESC[1;1R` into the child's stdin — so callers pass `false` there.
-pub(super) async fn read_until(ws: &mut Ws, needle: &str, answer_cursor: bool) -> String {
+pub(super) async fn read_until(ws: &mut Ws, needle: &str, answer_grok: bool) -> String {
     tokio::time::timeout(Duration::from_secs(10), async {
         let mut acc = String::new();
         while let Some(msg) = ws.next().await {
@@ -46,7 +46,7 @@ pub(super) async fn read_until(ws: &mut Ws, needle: &str, answer_cursor: bool) -
                 | Message::Frame(_) => continue,
             };
             if let Ok(Frame::Terminal { data, .. }) = protocol::decode(&bytes) {
-                if answer_cursor
+                if answer_grok
                     && data
                         .windows(CURSOR_POSITION_REQUEST.len())
                         .any(|w| w == CURSOR_POSITION_REQUEST)

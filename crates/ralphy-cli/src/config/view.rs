@@ -5,7 +5,7 @@ use anyhow::Result;
 use ralphy_agent_antigravity::AntigravitySettings;
 use ralphy_agent_claude::ClaudeSettings;
 use ralphy_agent_copilot::CopilotSettings;
-use ralphy_agent_cursor::CursorSettings;
+use ralphy_agent_grok::GrokSettings;
 use ralphy_agent_opencode::OpenCodeSettings;
 use ralphy_core::{git, Settings, Workspace};
 
@@ -14,7 +14,7 @@ struct AgentSections {
     opencode: OpenCodeSettings,
     claude: ClaudeSettings,
     copilot: CopilotSettings,
-    cursor: CursorSettings,
+    grok: GrokSettings,
     agy: AntigravitySettings,
 }
 
@@ -24,7 +24,7 @@ impl AgentSections {
             opencode: s.agent_settings(OpenCodeSettings::SECTION)?,
             claude: s.agent_settings(ClaudeSettings::SECTION)?,
             copilot: s.agent_settings(CopilotSettings::SECTION)?,
-            cursor: s.agent_settings(CursorSettings::SECTION)?,
+            grok: s.agent_settings(GrokSettings::SECTION)?,
             agy: s.agent_settings(AntigravitySettings::SECTION)?,
         })
     }
@@ -67,10 +67,10 @@ pub(crate) fn get(ws: &Workspace, json: bool) -> Result<()> {
         opencode,
         claude,
         copilot,
-        cursor,
+        grok,
         agy,
     } = AgentSections::load(&s)?;
-    if let Some(warning) = stored_gemini_warning(&s) {
+    for warning in removed_section_warnings(&s) {
         eoutln!("{warning}");
     }
     print_str("opencode.model", opencode.model);
@@ -110,9 +110,10 @@ pub(crate) fn get(ws: &Workspace, json: bool) -> Result<()> {
         "copilot.allow_builtin_mcp_servers_i_understand_the_risk = {}",
         copilot.allow_builtin_mcp_servers_i_understand_the_risk
     );
+    outln!("grok.allow_paid_usage = {}", grok.allow_paid_usage);
     outln!(
-        "cursor.allow_codebase_indexing_i_understand_the_risk = {}",
-        cursor.allow_codebase_indexing_i_understand_the_risk
+        "grok.run_without_guard_proof_i_understand_the_risk = {}",
+        grok.run_without_guard_proof_i_understand_the_risk
     );
     print_str("antigravity.plan_model", agy.plan_model);
     print_str("antigravity.exec_model", agy.exec_model);
@@ -141,17 +142,10 @@ pub(crate) fn get(ws: &Workspace, json: bool) -> Result<()> {
 /// [`super::SUPPORTED_KEYS`]; the daemon parses this verbatim.
 pub(super) fn config_json(ws: &Workspace) -> Result<serde_json::Value> {
     let s = Settings::load(ws)?;
-    let AgentSections {
-        opencode,
-        claude,
-        copilot,
-        cursor,
-        agy,
-    } = AgentSections::load(&s)?;
     let slug = git::project_slug(ws.repo_root());
     let events = crate::events::config::shown(&slug);
-    Ok(serde_json::json!({
-        "opencode.model": opencode.model,
+    let mut all = agents_json(AgentSections::load(&s)?);
+    let general = serde_json::json!({
         "base_branch": s.base_branch,
         "branch_mode": s.branch_mode,
         "remote_control": s.remote_control,
@@ -169,6 +163,24 @@ pub(super) fn config_json(ws: &Workspace) -> Result<serde_json::Value> {
         "worktree.share": names_json(s.worktree.share),
         "events.url": events.url,
         "events.token": events.token,
+    });
+    if let (Some(all), serde_json::Value::Object(general)) = (all.as_object_mut(), general) {
+        all.extend(general);
+    }
+    Ok(all)
+}
+
+/// The keys of the agent sections, for [`config_json`].
+fn agents_json(sections: AgentSections) -> serde_json::Value {
+    let AgentSections {
+        opencode,
+        claude,
+        copilot,
+        grok,
+        agy,
+    } = sections;
+    serde_json::json!({
+        "opencode.model": opencode.model,
         "claude.plan_model": claude.plan_model,
         "claude.plan_effort": claude.plan_effort,
         "claude.default_exec_model": claude.default_exec_model,
@@ -187,8 +199,9 @@ pub(super) fn config_json(ws: &Workspace) -> Result<serde_json::Value> {
         "copilot.exec_effort": copilot.exec_effort,
         "copilot.allow_builtin_mcp_servers_i_understand_the_risk":
             copilot.allow_builtin_mcp_servers_i_understand_the_risk,
-        "cursor.allow_codebase_indexing_i_understand_the_risk":
-            cursor.allow_codebase_indexing_i_understand_the_risk,
+        "grok.allow_paid_usage": grok.allow_paid_usage,
+        "grok.run_without_guard_proof_i_understand_the_risk":
+            grok.run_without_guard_proof_i_understand_the_risk,
         "antigravity.plan_model": agy.plan_model,
         "antigravity.exec_model": agy.exec_model,
         "antigravity.plan_effort": agy.plan_effort,
@@ -197,7 +210,7 @@ pub(super) fn config_json(ws: &Workspace) -> Result<serde_json::Value> {
             agy.run_without_guard_proof_i_understand_the_risk,
         "antigravity.console_agent_workflow_i_understand_the_risk":
             agy.console_agent_workflow_i_understand_the_risk,
-    }))
+    })
 }
 
 /// The JSON of a list; an empty one is a setting that is not set.
@@ -219,13 +232,28 @@ fn print_str(key: &str, value: Option<String>) {
     }
 }
 
-/// The one warning for a `gemini` section that an older version stored: it is ignored.
-pub(super) fn stored_gemini_warning(s: &Settings) -> Option<String> {
-    s.extra.contains_key("gemini").then(|| {
-        concat!(
-            "warning: the stored gemini settings are ignored, because the Gemini agent ",
-            "was removed; use antigravity.plan_model and antigravity.exec_model instead"
-        )
-        .to_owned()
-    })
+/// One warning for each section an older version stored for an agent that was
+/// replaced: it is ignored.
+pub(super) fn removed_section_warnings(s: &Settings) -> Vec<&'static str> {
+    [
+        (
+            "gemini",
+            concat!(
+                "warning: the stored gemini settings are ignored, because the Gemini agent ",
+                "was removed; use antigravity.plan_model and antigravity.exec_model instead"
+            ),
+        ),
+        (
+            "cursor",
+            concat!(
+                "warning: the stored cursor settings are ignored, because Grok Build replaced ",
+                "the Cursor agent; remove them with `ralphy config unset ",
+                "cursor.allow_codebase_indexing_i_understand_the_risk`"
+            ),
+        ),
+    ]
+    .into_iter()
+    .filter(|(section, _)| s.extra.contains_key(*section))
+    .map(|(_, warning)| warning)
+    .collect()
 }

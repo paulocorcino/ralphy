@@ -124,6 +124,7 @@ fn run_command(command: Command) -> Result<ExitCode> {
             vendor,
             scope,
         }) => return Ok(guard::run_guard_hook(vendor, scope, cost_gate)),
+        Command::Hook(HookCommand::Proof) => return Ok(hook::proof::run()),
         Command::Hook(HookCommand::Post) => {
             hook::run_post_hook();
             Ok(())
@@ -243,7 +244,7 @@ pub(crate) fn consolidate_defaults(
         CliAgent::Antigravity
         | CliAgent::Codex
         | CliAgent::Copilot
-        | CliAgent::Cursor
+        | CliAgent::Grok
         | CliAgent::Kimi
         | CliAgent::OpenCode => (None, None),
     }
@@ -266,7 +267,7 @@ pub(crate) struct Consolidator<'a> {
 ///
 /// Returns the invocation's [`Usage`] (issue #269): the consolidation pass is a
 /// real vendor call, so its tokens are folded into the run total and the ledger
-/// rather than dropped. Only Cursor parses a live token count today; the other
+/// rather than dropped. Only Grok Build parses a live token count today; the other
 /// adapters report `Usage::default()` until their own parser is wired.
 fn consolidate_with_agent(
     consolidator: Consolidator<'_>,
@@ -294,8 +295,8 @@ fn consolidate_with_agent(
         CliAgent::Copilot => {
             ralphy_agent_copilot::consolidate_knowledge(ws, run_dir, model, effort, timeout)
         }
-        CliAgent::Cursor => {
-            ralphy_agent_cursor::consolidate_knowledge(ws, run_dir, model, effort, timeout)
+        CliAgent::Grok => {
+            ralphy_agent_grok::consolidate_knowledge(ws, run_dir, model, effort, timeout)
         }
         CliAgent::Kimi => {
             ralphy_agent_kimi::consolidate_knowledge(ws, run_dir, model, effort, timeout)

@@ -90,7 +90,7 @@ fn vendor_name(vendor: &str) -> &str {
         Some(Agent::Claude) => "Claude",
         Some(Agent::Codex) => "Codex",
         Some(Agent::Copilot) => "Copilot",
-        Some(Agent::Cursor) => "Cursor",
+        Some(Agent::Grok) => "Grok Build",
         Some(Agent::Kimi) => "Kimi",
         Some(Agent::OpenCode) => "OpenCode",
         None => vendor,

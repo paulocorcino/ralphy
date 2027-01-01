@@ -33,7 +33,7 @@ fn an_unreadable_settings_file_never_sets_the_classic_screen() {
         r#"{"claude":{"console_classic_screen":"true"}}"#,
         r#"{"claude":{"console_classic_screen":false}}"#,
         r#"{"claude":{"console_name":true}}"#,
-        r#"{"cursor":{"console_classic_screen":true}}"#,
+        r#"{"grok":{"console_classic_screen":true}}"#,
     ] {
         let repo = repo_with(&d, body);
         assert!(

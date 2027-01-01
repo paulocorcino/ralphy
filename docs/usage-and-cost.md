@@ -13,7 +13,9 @@ How long it waits depends on what the agent reports:
 
 - **Claude** and **Codex** report when the limit resets. Ralphy waits until that time,
   plus five minutes.
-- **Kimi**, **OpenCode**, **Copilot**, **Cursor** and **Antigravity** report no reset time
+- **Grok Build** reports it when the whole plan is used. At 100% of the plan Ralphy
+  starts no session and waits, unless you turned on `grok.allow_paid_usage`.
+- **Kimi**, **OpenCode**, **Copilot** and **Antigravity** report no reset time
   Ralphy can use. Ralphy waits about 30 minutes, tries again, and repeats until the limit
   clears.
 

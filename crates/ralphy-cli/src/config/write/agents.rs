@@ -5,7 +5,7 @@ use anyhow::{anyhow, bail, Context, Result};
 use ralphy_agent_antigravity::AntigravitySettings;
 use ralphy_agent_claude::ClaudeSettings;
 use ralphy_agent_copilot::CopilotSettings;
-use ralphy_agent_cursor::CursorSettings;
+use ralphy_agent_grok::GrokSettings;
 use ralphy_agent_opencode::OpenCodeSettings;
 use ralphy_core::{Effort, Settings};
 use ralphy_proc_util::claude_console::{CONTEXT_LIMIT, SUBAGENT_MODELS};
@@ -40,11 +40,17 @@ fn with_antigravity(s: &mut Settings, f: impl FnOnce(&mut AntigravitySettings)) 
     s.set_agent_settings(AntigravitySettings::SECTION, &a)
 }
 
-/// Load-mutate-store the Cursor section; same contract as [`with_claude`].
-fn with_cursor(s: &mut Settings, f: impl FnOnce(&mut CursorSettings)) -> Result<()> {
-    let mut c: CursorSettings = s.agent_settings(CursorSettings::SECTION)?;
-    f(&mut c);
-    s.set_agent_settings(CursorSettings::SECTION, &c)
+/// Load-mutate-store the Grok Build section; same contract as [`with_claude`].
+fn with_grok(s: &mut Settings, f: impl FnOnce(&mut GrokSettings)) -> Result<()> {
+    let mut g: GrokSettings = s.agent_settings(GrokSettings::SECTION)?;
+    f(&mut g);
+    s.set_agent_settings(GrokSettings::SECTION, &g)
+}
+
+fn parse_switch(key: &str, value: &str) -> Result<bool> {
+    value
+        .parse::<bool>()
+        .with_context(|| format!("{key} must be 'true' or 'false', got '{value}'"))
 }
 
 /// A context limit the daemon passes on, in tokens.
@@ -93,15 +99,11 @@ pub(super) fn set_agent_key(s: &mut Settings, key: &str, value: &str) -> Result<
             with_claude(s, |c| c.max_minutes_per_issue = Some(n))?;
         }
         "claude.console_name" => {
-            let b = value
-                .parse::<bool>()
-                .with_context(|| format!("{key} must be 'true' or 'false', got '{value}'"))?;
+            let b = parse_switch(key, value)?;
             with_claude(s, |c| c.console_name = b)?;
         }
         "claude.console_classic_screen" => {
-            let b = value
-                .parse::<bool>()
-                .with_context(|| format!("{key} must be 'true' or 'false', got '{value}'"))?;
+            let b = parse_switch(key, value)?;
             with_claude(s, |c| c.console_classic_screen = b)?;
         }
         "claude.console_context_limit" => {
@@ -113,17 +115,13 @@ pub(super) fn set_agent_key(s: &mut Settings, key: &str, value: &str) -> Result<
             with_claude(s, |c| c.console_subagent_model = Some(model))?;
         }
         "claude.console_subagent_model_force" => {
-            let b = value
-                .parse::<bool>()
-                .with_context(|| format!("{key} must be 'true' or 'false', got '{value}'"))?;
+            let b = parse_switch(key, value)?;
             with_claude(s, |c| c.console_subagent_model_force = b)?;
         }
         // The escape of the hook proof (ADR-0072 D6): local-only, the daemon
         // refuses to set it.
         "claude.run_without_guard_proof_i_understand_the_risk" => {
-            let b = value
-                .parse::<bool>()
-                .with_context(|| format!("{key} must be 'true' or 'false', got '{value}'"))?;
+            let b = parse_switch(key, value)?;
             with_claude(s, |c| c.run_without_guard_proof_i_understand_the_risk = b)?;
         }
         "copilot.plan_model" => with_copilot(s, |c| c.plan_model = Some(value.to_owned()))?,
@@ -132,9 +130,7 @@ pub(super) fn set_agent_key(s: &mut Settings, key: &str, value: &str) -> Result<
         // The verbosity IS the safety feature (ADR-0041 D7): the hatch gives
         // Copilot back a credentialled MCP server that can open a PR on its own.
         "copilot.allow_builtin_mcp_servers_i_understand_the_risk" => {
-            let b = value
-                .parse::<bool>()
-                .with_context(|| format!("{key} must be 'true' or 'false', got '{value}'"))?;
+            let b = parse_switch(key, value)?;
             with_copilot(s, |c| c.allow_builtin_mcp_servers_i_understand_the_risk = b)?;
         }
         "antigravity.plan_model" | "antigravity.exec_model" => {
@@ -145,26 +141,23 @@ pub(super) fn set_agent_key(s: &mut Settings, key: &str, value: &str) -> Result<
         }
         // The escape of the hook proof: local-only, the daemon refuses to set it.
         "antigravity.run_without_guard_proof_i_understand_the_risk" => {
-            let b = value
-                .parse::<bool>()
-                .with_context(|| format!("{key} must be 'true' or 'false', got '{value}'"))?;
+            let b = parse_switch(key, value)?;
             with_antigravity(s, |a| a.run_without_guard_proof_i_understand_the_risk = b)?;
         }
         // The ADE Settings may set it too, by an operator's session (ADR-0093 D2).
         "antigravity.console_agent_workflow_i_understand_the_risk" => {
-            let b = value
-                .parse::<bool>()
-                .with_context(|| format!("{key} must be 'true' or 'false', got '{value}'"))?;
+            let b = parse_switch(key, value)?;
             with_antigravity(s, |a| a.console_agent_workflow_i_understand_the_risk = b)?;
         }
-        // Same reasoning, a different capability (ADR-0042 D6): the hatch lets a
-        // run upload the operator's repository to the vendor. Ralphy never denies
-        // the capability — it denies a SILENT one.
-        "cursor.allow_codebase_indexing_i_understand_the_risk" => {
-            let b = value
-                .parse::<bool>()
-                .with_context(|| format!("{key} must be 'true' or 'false', got '{value}'"))?;
-            with_cursor(s, |c| c.allow_codebase_indexing_i_understand_the_risk = b)?;
+        // The ADE Settings may set it: the operator chose that (ADR-0114 D10).
+        "grok.allow_paid_usage" => {
+            let b = parse_switch(key, value)?;
+            with_grok(s, |g| g.allow_paid_usage = b)?;
+        }
+        // The escape of the guard's proof: local-only, the daemon refuses to set it.
+        "grok.run_without_guard_proof_i_understand_the_risk" => {
+            let b = parse_switch(key, value)?;
+            with_grok(s, |g| g.run_without_guard_proof_i_understand_the_risk = b)?;
         }
         _ => unreachable!(),
     }
@@ -278,8 +271,9 @@ pub(super) fn unset_agent_key(s: &mut Settings, key: &str) -> Result<()> {
         "copilot.allow_builtin_mcp_servers_i_understand_the_risk" => with_copilot(s, |c| {
             c.allow_builtin_mcp_servers_i_understand_the_risk = false;
         })?,
-        "cursor.allow_codebase_indexing_i_understand_the_risk" => with_cursor(s, |c| {
-            c.allow_codebase_indexing_i_understand_the_risk = false;
+        "grok.allow_paid_usage" => with_grok(s, |g| g.allow_paid_usage = false)?,
+        "grok.run_without_guard_proof_i_understand_the_risk" => with_grok(s, |g| {
+            g.run_without_guard_proof_i_understand_the_risk = false;
         })?,
         "antigravity.plan_model" => with_antigravity(s, |a| a.plan_model = None)?,
         "antigravity.exec_model" => with_antigravity(s, |a| a.exec_model = None)?,

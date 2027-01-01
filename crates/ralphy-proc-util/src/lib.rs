@@ -7,15 +7,16 @@ use std::process::{Child, Command};
 pub mod antigravity;
 pub mod claude_console;
 pub mod container;
-pub mod cursor;
 pub mod detach;
 pub mod elevated;
 pub mod exe;
+pub mod grok;
 pub mod hook_form;
 mod inherit;
 pub mod kimi;
 pub mod opencode;
 mod output;
+mod owned;
 pub mod pid;
 pub mod process;
 pub mod session;
@@ -36,6 +37,22 @@ pub use stop::{exit_on_stop_signal, send_stop_signal, stop_within, stoppable_gro
 /// workflow rules. Every `ralphy` process but the guard hook removes it.
 // ADR-0093 D3, D4.
 pub const GUARD_CONSOLE_ENV: &str = "RALPHY_GUARD_CONSOLE";
+
+/// What an operator reads who still names an agent that was replaced. The CLI
+/// and the daemon give the same text.
+// ADR-0086 D19, ADR-0114 D15.
+pub fn removed_agent(name: &str) -> Option<&'static str> {
+    match name {
+        "gemini" => Some("the Gemini CLI agent was removed: use --agent antigravity"),
+        "cursor" => Some("the Cursor agent was replaced by Grok Build: use --agent grok"),
+        _ => None,
+    }
+}
+
+/// Set by the Grok Build adapter on the call that proves the hooks run: the
+/// prompt to block, a space, and the answer `ralphy hook proof` must give.
+// ADR-0114 D8.
+pub const GUARD_PROOF_ENV: &str = "RALPHY_GUARD_PROOF";
 
 /// Put `cmd`'s child into its own process group (Unix), so [`kill_tree`] can
 /// signal the whole tree; a no-op elsewhere. Call it before `spawn`.
@@ -346,7 +363,7 @@ fn version_key(name: &str) -> Vec<u64> {
         .collect()
 }
 
-/// Whether `path` is git-bash as `cursor-agent` detects it, `/git.*bash\.exe$/i`
+/// Whether `path` is git-bash as the Cursor CLI detected it, `/git.*bash\.exe$/i`
 /// (ADR-0042 D20). `System32\bash.exe` is the WSL launcher, not git-bash.
 pub fn is_git_bash_shape(path: &Path) -> bool {
     let lower = path.to_string_lossy().to_ascii_lowercase();
@@ -355,7 +372,7 @@ pub fn is_git_bash_shape(path: &Path) -> bool {
         .is_some_and(|head| head.contains("git"))
 }
 
-/// Locate git-bash, which `cursor-agent` prefers (ADR-0042 D20): the two Git
+/// Locate git-bash: the two Git
 /// roots, then an [`is_git_bash_shape`] hit on `PATH`. `None` leaves `SHELL`.
 pub fn locate_git_bash_with(
     path_var: Option<std::ffi::OsString>,

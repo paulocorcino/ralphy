@@ -26,10 +26,9 @@ fn well_shaped_key(key: &str) -> bool {
 ///   the gate spawns with `current_dir(repo_root)` and Windows `CreateProcess`
 ///   searches the current directory ahead of `PATH`, so even a bare program
 ///   name resolves to a file the Write verbs can plant.
-/// - the two `*_i_understand_the_risk` hatches re-arm what an ADR closed on
-///   purpose: Copilot's credentialled builtin MCP server that can open a PR on
-///   its own (ADR-0041 D7), Cursor's upload of the repository to the vendor
-///   (ADR-0042 D6). The long key IS the gesture; a checkbox is not.
+/// - Copilot's `*_i_understand_the_risk` key re-arms what an ADR closed on
+///   purpose: its credentialled builtin MCP server, which can open a PR on
+///   its own (ADR-0041 D7). The long key IS the gesture; a checkbox is not.
 /// - `events.token` is the bearer every `CloudEvent` carries to the sink: set
 ///   remotely, it redirects the run's telemetry credential.
 /// - `queue.trust_all_comments` lets a comment by any GitHub account reach the
@@ -40,7 +39,8 @@ fn well_shaped_key(key: &str) -> bool {
 ///   run: set remotely, it turns off the one check that the guard is there
 ///   (ADR-0072 D6).
 /// - `antigravity.run_without_guard_proof_i_understand_the_risk` is the same
-///   hatch for an Antigravity session (ADR-0086 D9).
+///   hatch for an Antigravity session (ADR-0086 D9), and the `grok` key for a
+///   Grok Build session (ADR-0114 D8).
 ///
 /// `pub(crate)` so the settings-panel gate in `lib.rs` can assert the schema
 /// declares each of these `readonly` — a key denied here but offered as an
@@ -48,11 +48,11 @@ fn well_shaped_key(key: &str) -> bool {
 pub(crate) const LOCAL_ONLY_KEYS: [&str; 7] = [
     "verify.command",
     "copilot.allow_builtin_mcp_servers_i_understand_the_risk",
-    "cursor.allow_codebase_indexing_i_understand_the_risk",
     "events.token",
     "queue.trust_all_comments",
     "claude.run_without_guard_proof_i_understand_the_risk",
     "antigravity.run_without_guard_proof_i_understand_the_risk",
+    "grok.run_without_guard_proof_i_understand_the_risk",
 ];
 
 /// Whether `key` may be set through the daemon's `config.set`/`config.unset`.

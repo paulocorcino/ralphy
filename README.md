@@ -142,7 +142,7 @@ Also included:
   <a href="docs/agents.md"><kbd>Codex</kbd></a> &nbsp;
   <a href="docs/agents.md"><kbd>OpenCode</kbd></a> &nbsp;
   <a href="docs/agents.md"><kbd>GitHub Copilot</kbd></a> &nbsp;
-  <a href="docs/agents.md"><kbd>Cursor</kbd></a> &nbsp;
+  <a href="docs/agents.md"><kbd>Grok Build</kbd></a> &nbsp;
   <a href="docs/agents.md"><kbd>Antigravity</kbd></a> &nbsp;
   <a href="docs/agents.md"><kbd>Kimi</kbd></a>
 </p>

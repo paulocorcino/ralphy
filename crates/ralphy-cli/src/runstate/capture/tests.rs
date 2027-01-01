@@ -283,22 +283,11 @@ const ADAPTER_EMIT_SITES: &[AdapterEmitSite] = &[
         ],
     ),
     (
-        "crates/ralphy-agent-cursor/src/lib.rs",
+        "crates/ralphy-agent-grok/src/lib.rs",
         1,
         1,
-        &[
-            "\"cursor\"",
-            "model.unwrap_or(command::AUTO_MODEL)",
-            "\"\"",
-            "\"\"",
-        ],
-        &[
-            "\"cursor\"",
-            "0",
-            "model.unwrap_or(command::AUTO_MODEL)",
-            "\"\"",
-            "\"\"",
-        ],
+        &["\"grok\"", "model", "effort", "\"\""],
+        &["\"grok\"", "0", "model", "effort", "\"\""],
     ),
     (
         "crates/ralphy-agent-kimi/src/lib.rs",

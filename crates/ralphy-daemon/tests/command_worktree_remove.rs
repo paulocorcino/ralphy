@@ -190,7 +190,7 @@ async fn worktree_remove_is_refused_while_a_console_lives_in_it_and_proceeds_aft
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().to_path_buf();
     prepare_environment(&root);
-    // The primary LOOKS like a git checkout — the Cursor gate walks for `.git`.
+    // The primary LOOKS like a git checkout — the Grok Build gate walks for `.git`.
     std::fs::create_dir(root.join(".git")).unwrap();
     let registry_path = root.join("repos.toml");
     let mut store = registry::RegistryStore::default();

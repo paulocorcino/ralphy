@@ -321,7 +321,7 @@ reason, BEFORE `spec_for` and before any spawn (Amendment 3). The layout
 constants it duplicates are
 pinned against the adapter's own source
 (`session.rs::the_gemini_root_layout_matches_the_adapters_own`), the same way the
-Cursor opt-in key is.
+Claude console-name key is.
 
 Treat `session::Agent` as the canary, not `agent_flag`. This tier has *already
 been missed once*: Kimi shipped a full adapter and a `daemon/src/usage.rs` path
@@ -635,7 +635,7 @@ comes with the roster.
   by hand. Amended 2026-12-09: when Simple Icons has no logo, the icon the
   vendor publishes on its own brand page may be vendored the same way,
   rewritten to the Simple Icons shape (one path, no fill, a title), and drawn in `currentColor` (Antigravity, the first case), and
-  so may a one-color icon from Lobe Icons (MIT), in the same shape (Codex).
+  so may a one-color icon from Lobe Icons (MIT), in the same shape (Codex, Grok Build).
 - **The demo seed.** `WB_SEED_ROSTER` may carry the mark too. It stays
   unpinned, as before: a vendor missing from it only shows no mark in the
   static demo.

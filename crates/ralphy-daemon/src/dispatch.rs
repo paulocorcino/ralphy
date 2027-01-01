@@ -71,7 +71,7 @@ pub(crate) fn agent_flag(a: Agent) -> &'static str {
         Agent::Claude => "claude",
         Agent::Codex => "codex",
         Agent::Copilot => "copilot",
-        Agent::Cursor => "cursor",
+        Agent::Grok => "grok",
         Agent::Kimi => "kimi",
         Agent::OpenCode => "opencode",
     }

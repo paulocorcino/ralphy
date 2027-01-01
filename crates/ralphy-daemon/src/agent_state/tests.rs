@@ -320,7 +320,7 @@ fn console_hooks_name_the_binary_without_the_verbatim_prefix() {
     );
 }
 
-/// Every agent but Cursor gives a state. The match names every variant, so a
+/// Every agent but Grok Build gives a state. The match names every variant, so a
 /// new agent has to choose.
 // pin: state_source names every agent, so a new agent must choose —
 // a `_ =>` arm gives the same answers today, so only the source shows it.
