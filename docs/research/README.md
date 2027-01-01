@@ -25,7 +25,8 @@ instructions or verification of the current implementation.
 
 - Adapter spikes: [Copilot](copilot-cli-adapter-spike.md),
   [Cursor](cursor-cli-adapter-spike.md), [Gemini](gemini-cli-adapter-spike.md),
-  and [Kimi](kimi-cli-adapter-spike.md). These are experiment records, not a
+  [Grok Build](grok-build-adapter-spike.md), and
+  [Kimi](kimi-cli-adapter-spike.md). These are experiment records, not a
   supported-adapter inventory.
 - [Effort vocabulary probes](effort-vocabulary-probes.md)
 - [Sealed secrets spike, 2026-12-24](sealed-secrets-spike-0109.md)
