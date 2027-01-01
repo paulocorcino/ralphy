@@ -52,7 +52,8 @@ fn allow_indexing(repo: &Path) -> bool {
 /// writes the opt-out first): a one-shot the gate stops leaves nothing behind.
 fn one_shot_preflight(work_dir: &Path, repo: &Path, config_dir: &Path) -> Result<()> {
     indexing_gate(work_dir, allow_indexing(repo))?;
-    seed_cursor_config_dir(operator_config_dir().as_deref(), config_dir)
+    seed_cursor_config_dir(operator_config_dir().as_deref(), config_dir)?;
+    crate::guard_plugin::write(config_dir, &ralphy_proc_util::exe::running_exe()?)
 }
 
 /// The scratch config dir's name, mirroring `CursorAgent::config_dir` (D17). It

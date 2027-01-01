@@ -251,3 +251,47 @@ fn the_console_scope_judges_only_the_worktree_rule() {
     };
     assert!(reason.contains("inside the project"), "{reason}");
 }
+
+/// The payload of Cursor has an empty `cwd` and names the folder in
+/// `workspace_roots`; the folder decides what is outside.
+#[test]
+fn a_cursor_command_is_judged_in_its_workspace_folder() {
+    let (dir, _ctx) = repo();
+    let other = tempfile::tempdir().unwrap();
+    let inside = "git worktree add .claude/worktrees/x";
+    let outside = "git worktree add ../x";
+    let root = dir.path().to_str().unwrap();
+    let elsewhere = other.path().to_str().unwrap();
+    // (payload, denied)
+    let rows = [
+        (
+            json!({ "command": inside, "cwd": "", "workspace_roots": [root] }),
+            false,
+        ),
+        (
+            json!({ "command": outside, "cwd": "", "workspace_roots": [root] }),
+            true,
+        ),
+        (
+            json!({ "command": inside, "cwd": root, "workspace_roots": [elsewhere] }),
+            false,
+        ),
+        (json!({ "cwd": root }), true),
+    ];
+    for (payload, denied) in rows {
+        let env = HookEnv {
+            tool_dir: String::new(),
+            temp_dir: String::new(),
+            workflow: WorkflowRules::Apply,
+            scope: GuardScope::All,
+        };
+        let decision = cursor::decide(&payload.to_string(), Some(other.path()), env);
+        assert_eq!(
+            decision != GuardDecision::Allow,
+            denied,
+            "{payload}: {decision:?}"
+        );
+        let reply: Value = serde_json::from_str(&cursor::reply(&decision)).unwrap();
+        assert_eq!(reply["permission"], if denied { "deny" } else { "allow" });
+    }
+}

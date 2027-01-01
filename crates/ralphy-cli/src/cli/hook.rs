@@ -59,6 +59,7 @@ pub(crate) enum GuardVendor {
     Claude,
     Antigravity,
     Codex,
+    Cursor,
 }
 
 /// The rules a `hook guard` call judges.

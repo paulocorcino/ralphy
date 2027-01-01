@@ -238,6 +238,22 @@ fn locate_cursor_delegates_to_the_shared_vendor_locator() {
     );
 }
 
+/// ADR-0100 D4a: every session gets the guard, unless its shell cannot run it.
+#[test]
+fn each_builder_passes_the_guard_where_the_hooks_of_cursor_run() {
+    let config = Path::new("/run/cfg");
+    let hooks_run = set_shell(&mut Command::new("x"));
+    for cmd in [
+        build_cursor_command("s1", None, Path::new("/repo"), config),
+        build_cursor_init_command(None, Path::new("/repo"), config),
+    ] {
+        let args = argv(&cmd);
+        let at = args.iter().position(|a| a == "--plugin-dir");
+        let plugin = at.map(|i| PathBuf::from(&args[i + 1]));
+        assert_eq!(plugin, hooks_run.then(|| guard_plugin::dir(config)));
+    }
+}
+
 /// D20: the choice of the shell on Windows, and the variables that carry it.
 #[cfg(windows)]
 mod shell_pin;

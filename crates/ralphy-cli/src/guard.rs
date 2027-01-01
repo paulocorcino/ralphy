@@ -5,8 +5,8 @@
 //! hook is the main guardrail against a destructive command — but it is a
 //! best-effort deny-list, not a sandbox: a creative command line can slip past.
 //!
-//! The Claude, Antigravity and Codex adapters install this hook. The other
-//! vendor CLIs have no blocking `PreToolUse`, so their safety rests on the
+//! The Claude, Antigravity, Codex and Cursor adapters install this hook. The
+//! other vendor CLIs have no hook that blocks, so their safety rests on the
 //! isolated run branch and the self-review (see README "Command guardrails").
 //!
 //! A recursive delete inside the worktree or the system temp dir is allowed
@@ -29,9 +29,9 @@
 //!
 //! Protocol: exit 2 (reason to stderr) to block; exit 0 to allow. Antigravity
 //! reads its payload and answers its protocol in [`antigravity`]; Codex reads
-//! a JSON block line ([`codex`]). [`evaluate_guard`] is pure over the tool
-//! call and a [`GuardContext`], except that a `git worktree add` reads the
-//! primary and its settings.
+//! a JSON block line ([`codex`]), and Cursor a permission ([`cursor`]).
+//! [`evaluate_guard`] is pure over the tool call and a [`GuardContext`],
+//! except that a `git worktree add` reads the primary and its settings.
 
 use serde_json::Value;
 
@@ -40,6 +40,7 @@ use crate::cli::GuardScope;
 mod answer;
 mod antigravity;
 mod codex;
+mod cursor;
 mod delete;
 mod rules;
 mod worktree;

@@ -35,6 +35,7 @@ use tracing::info;
 
 mod auth;
 mod command;
+mod guard_plugin;
 mod guards;
 mod model;
 mod outcome;

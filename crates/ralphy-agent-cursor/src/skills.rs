@@ -144,7 +144,7 @@ mod tests {
         );
     }
 
-    // pin: skills need no plugin flag, env var or plugin manifest —
+    // pin: skills need no plugin of their own, env var or plugin manifest —
     // the env var and manifest half is an absence in the source.
     #[test]
     fn the_skills_root_needs_no_flag_env_var_or_manifest() {
@@ -158,10 +158,15 @@ mod tests {
             .get_args()
             .map(|a| a.to_string_lossy().into_owned())
             .collect();
+        let guard = crate::guard_plugin::dir(std::path::Path::new("/run/cfg"));
+        let mut plugins = args.iter().skip_while(|a| *a != "--plugin-dir").skip(1);
         assert!(
-            !args.iter().any(|a| a == "--plugin-dir"),
-            "argv must not depend on a plugin manifest: {args:?}"
+            plugins
+                .next()
+                .is_none_or(|dir| std::path::Path::new(dir) == guard),
+            "the only plugin is the guard: {args:?}"
         );
+        assert!(!plugins.any(|a| a == "--plugin-dir"), "{args:?}");
 
         let src = include_str!("skills.rs");
         assert!(

@@ -881,6 +881,10 @@ PowerShell syntax, and no run had a `ParserError`. So on Windows:
 - **With no PowerShell on `PATH`**, the pin stays as described above, and a
   `SHELL` the operator set is kept. Hooks of Cursor do not work there.
 
+The guard of Ralphy reaches Cursor as a hook, in a plugin folder given with
+`--plugin-dir` ([ADR-0100](./0100-agent-worktrees-stay-inside-the-project.md)
+D4a). It is left out where Cursor does not use PowerShell.
+
 A PowerShell that is on `PATH` and that a policy blocks counts as present. The
 shell probe of [ADR-0101](./0101-windows-without-powershell-shells-are-probed.md)
 is what will tell the two apart.

@@ -374,6 +374,7 @@ impl CursorAgent {
             crate::command::operator_config_dir().as_deref(),
             &self.config_dir(),
         )?;
+        crate::guard_plugin::write(&self.config_dir(), &ralphy_proc_util::exe::running_exe()?)?;
         HeadlessCall::new(cmd, prompt, timeout, &self.run_dir.join("cursor.log"))
             .idle_minutes(self.budget.idle_minutes)
             .run()

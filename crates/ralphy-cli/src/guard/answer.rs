@@ -4,13 +4,15 @@ use std::process::ExitCode;
 
 use serde_json::Value;
 
-use super::{antigravity, codex, decide_hook_input, normalise_path, read_payload, tool_call};
+use super::{
+    antigravity, codex, cursor, decide_hook_input, normalise_path, read_payload, tool_call,
+};
 use super::{GuardDecision, HookEnv, WorkflowRules};
 use crate::cli::{GuardScope, GuardVendor};
 
 /// Run the `hook guard` subcommand: read the payload from stdin, judge it,
 /// and answer in the protocol of `vendor`. Claude reads exit code 0 (allow) or
-/// 2 (deny, reason on stderr); Antigravity and Codex read stdout and exit 0.
+/// 2 (deny, reason on stderr); the others read stdout and exit 0.
 /// `scope` names the rules judged. With `cost_gate`, an allowed Bash call also
 /// passes the verification-cost gate.
 pub(crate) fn run_guard_hook(vendor: GuardVendor, scope: GuardScope, cost_gate: bool) -> ExitCode {
@@ -29,6 +31,7 @@ pub(crate) fn run_guard_hook(vendor: GuardVendor, scope: GuardScope, cost_gate: 
     let fallback_cwd = process_cwd.as_deref();
     match vendor {
         GuardVendor::Antigravity => antigravity::answer(&raw, fallback_cwd, env),
+        GuardVendor::Cursor => cursor::answer(&raw, fallback_cwd, env),
         GuardVendor::Claude => claude_answer(denial(&raw, fallback_cwd, env, cost_gate)),
         GuardVendor::Codex => codex::answer(denial(&raw, fallback_cwd, env, cost_gate).as_deref()),
     }
