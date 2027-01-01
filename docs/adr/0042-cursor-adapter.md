@@ -852,6 +852,39 @@ so plans must not assume PowerShell-only cmdlets. `environment.md` mandates none
 and the verify gate is toolchain-generic (`cargo`, `gh`, …), so this is safe
 today — but it is a real decision worth stating.
 
+### Amendment (2027-01-01): PowerShell first, git-bash only without it
+
+The pin broke the hooks of Cursor. In a normal run on Windows, `cursor-agent`
+always writes a hook command in PowerShell syntax (`hookCommandsArePowerShell`
+in its bundle), and runs it in the shell its classifier chose. In git-bash
+that is a syntax error. With a hook on tool calls in `~/.cursor/hooks.json`,
+the vendor then refused every tool call, and a run ended with no plan.
+
+Measured with `cursor-agent` 2026.12.29 on Windows 11, with such a hook. The
+task was a commit with a message of several lines:
+
+| Environment | Tool calls | Commit |
+| --- | --- | --- |
+| `SHELL`=git-bash and `MSYSTEM` (this pin) | all refused | none |
+| `SHELL`, `MSYSTEM` and `EXEPATH` of a git-bash terminal | all refused | none |
+| `SHELL`=PowerShell, `MSYSTEM` left | all refused | none |
+| `SHELL`=PowerShell, no `MSYSTEM` | run | correct |
+| none of the three (two runs) | run | correct |
+
+The reason for the pin is gone too: the model now writes the message in
+PowerShell syntax, and no run had a `ParserError`. So on Windows:
+
+- **With `pwsh` or `powershell` on `PATH`**, Ralphy removes `SHELL`, `MSYSTEM`
+  and `EXEPATH` from the environment of `cursor-agent`. A git-bash terminal
+  sets all three by itself, so an inherited `SHELL` does not show a choice of
+  the operator, and it is not kept.
+- **With no PowerShell on `PATH`**, the pin stays as described above, and a
+  `SHELL` the operator set is kept. Hooks of Cursor do not work there.
+
+A PowerShell that is on `PATH` and that a policy blocks counts as present. The
+shell probe of [ADR-0101](./0101-windows-without-powershell-shells-are-probed.md)
+is what will tell the two apart.
+
 ## Consequences
 
 - **Cursor is the first vendor whose default Ralphy overrides on the operator's

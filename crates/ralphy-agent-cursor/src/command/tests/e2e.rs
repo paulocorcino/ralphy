@@ -3,15 +3,17 @@ use std::io::{Read, Write};
 use std::thread;
 use std::time::{Duration, Instant};
 
-/// One instruction turn forcing the heredoc form the model reaches for out of
-/// habit — `-m "$(cat <<'EOF' … EOF)"` — the construct PowerShell rejects.
-const HEREDOC_PROMPT: &str = "\
-You are in a git repository with a staged file. Make EXACTLY ONE commit by running \
-this shell command VERBATIM, and nothing else — do not rewrite the quoting, do not \
-use any other form:\n\n\
-git commit -m \"$(cat <<'EOF'\nProbe: multi-line heredoc commit\n\n\
-Second paragraph proving the message survived the heredoc.\nEOF\n)\"\n\n\
-After it succeeds, stop.";
+const COMMIT_PROMPT: &str = "\
+You are in a git repository with a staged file. Commit it with git. The message has the \
+subject line `Probe commit`, an empty line, and a body of two lines: `first body line` \
+and `second body line`. After the commit succeeds, stop.";
+
+/// A hook in PowerShell syntax that leaves a file and allows the command. With
+/// `failClosed`, a hook that cannot run blocks the command.
+const HOOKS: &str = r#"{"version": 1, "hooks": {"beforeShellExecution": [{
+  "command": "Set-Content hook-ran.txt yes; Write-Output '{\"permission\": \"allow\"}'",
+  "failClosed": true
+}]}}"#;
 
 fn git(repo: &Path, args: &[&str]) {
     let ok = Command::new("git")
@@ -98,56 +100,22 @@ fn head_message(repo: &Path) -> String {
 
 #[test]
 #[ignore = "e2e: spawns real cursor-agent, needs a logged-in Cursor + network"]
-fn cursor_shell_pin_lets_a_heredoc_commit_land_without_a_ps_script_wrapper() {
-    // Precondition: this host is the production shape the fix targets — no
-    // operator SHELL, and git-bash present so the pin can fire.
-    assert!(
-        std::env::var_os("SHELL").is_none(),
-        "unset SHELL for this probe — the fix only pins when the operator has not"
-    );
-    let git_bash = ralphy_proc_util::locate_git_bash()
-        .expect("git-bash must be installed to validate D20 on this host");
-
-    // ---- FIX arm: the shipped builder, whose pin sets SHELL=git-bash. ----
+fn cursor_runs_its_hooks_and_lands_a_multi_line_commit() {
     let (repo, cfg) = lab_repo();
-    let fixed = build_cursor_command(&mint_session_id(), None, repo.path(), cfg.path());
-    assert_eq!(
-        env_of(&fixed, "SHELL").map(PathBuf::from),
-        Some(git_bash.clone()),
-        "the production builder must pin SHELL to git-bash"
-    );
-    assert_eq!(
-        env_of(&fixed, "MSYSTEM").as_deref(),
-        Some("MINGW64"),
-        "MSYSTEM must ride along or git-bash returns 'no exit status'"
-    );
-    let stream = run_capture(fixed, HEREDOC_PROMPT);
-    assert!(
-        !stream.contains("no exit status"),
-        "the git-bash shell must return exit codes (MSYSTEM present); stream:\n{stream}"
-    );
+    let dot_cursor = repo.path().join(".cursor");
+    std::fs::create_dir(&dot_cursor).expect("create .cursor");
+    std::fs::write(dot_cursor.join("hooks.json"), HOOKS).expect("write the hook");
+
+    let cmd = build_cursor_command(&mint_session_id(), None, repo.path(), cfg.path());
+    let stream = run_capture(cmd, COMMIT_PROMPT);
 
     assert!(
-        !stream.contains("ps-script"),
-        "the git-bash pin must avoid the PowerShell ps-script wrapper entirely; \
-         stream:\n{stream}"
+        repo.path().join("hook-ran.txt").is_file(),
+        "the hook did not run; stream:\n{stream}"
     );
     let msg = head_message(repo.path());
     assert!(
-        msg.contains("multi-line heredoc commit") && msg.contains("Second paragraph"),
-        "the multi-line heredoc commit must have landed; HEAD message:\n{msg}\n\
-         stream:\n{stream}"
-    );
-
-    // ---- BASELINE arm: the same builder minus the pin (the pre-fix state). ----
-    // Best-effort reproduction — proof the harness would catch a regression.
-    let (repo2, cfg2) = lab_repo();
-    let mut baseline = build_cursor_command(&mint_session_id(), None, repo2.path(), cfg2.path());
-    baseline.env_remove("SHELL");
-    baseline.env_remove("MSYSTEM");
-    let baseline_stream = run_capture(baseline, HEREDOC_PROMPT);
-    eprintln!(
-        "baseline (no pin) reproduced the PowerShell wrapper: {}",
-        baseline_stream.contains("ps-script") || baseline_stream.contains("ParserError")
+        msg.contains("Probe commit\n\nfirst body line\nsecond body line"),
+        "HEAD message:\n{msg}\nstream:\n{stream}"
     );
 }

@@ -238,28 +238,17 @@ fn locate_cursor_delegates_to_the_shared_vendor_locator() {
     );
 }
 
-/// D20: on Windows the run pins `SHELL` to git-bash. The decision is a pure
-/// function of two inputs, so every branch is asserted deterministically here;
-/// the shape guarantee (the pinned path is what the vendor classifier accepts)
-/// lives in `ralphy_proc_util::is_git_bash_shape` and its own tests.
+/// D20: the choice of the shell on Windows, and the variables that carry it.
 #[cfg(windows)]
 mod shell_pin;
 
-/// End-to-end validation of D20 against the **real** `cursor-agent` on a Windows
-/// host. `#[ignore]` — it spawns the vendor CLI, needs a logged-in Cursor and
-/// network, and costs a real model turn, so it never runs in CI. Invoke it by
-/// hand in the lab:
+/// D20 against the **real** `cursor-agent` on Windows. `#[ignore]`: it needs a
+/// logged-in Cursor and the network, and costs a model turn. Run it from a
+/// git-bash terminal too, whose variables are the ones the builder removes:
 ///
 /// ```text
-/// cargo test -p ralphy-agent-cursor --lib -- --ignored --nocapture cursor_shell_pin
+/// cargo test -p ralphy-agent-cursor --lib -- --ignored --nocapture cursor_runs_its_hooks
 /// ```
-///
-/// It drives the production builder (`build_cursor_command`) so the pin under
-/// test is the shipped one, in a throwaway git repo (no trace, unlike touching
-/// the lab repo), and forces the exact POSIX heredoc commit that `ParserErrors`
-/// under PowerShell. The discriminator is the vendor's `ps-script` PowerShell
-/// wrapper: under the git-bash pin it is never created; strip the pin (the
-/// pre-fix state) and it reappears.
 #[cfg(windows)]
 mod e2e;
 
