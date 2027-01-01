@@ -11,7 +11,7 @@ use super::*;
 #[test]
 fn the_gate_runs_before_any_child_is_spawned() {
     let src = include_str!("../../outcome.rs");
-    let gate = concat!("indexing_gate(", "work_dir, self.allow_indexing)?;");
+    let gate = concat!("start_gate(", "work_dir, self.allow_indexing)?;");
     let seed = concat!("seed_cursor_config", "_dir(");
     let spawn = concat!("HeadlessCall::", "new(cmd,");
     let at_gate = src

@@ -121,6 +121,7 @@ fn preflight_agents_probes_cursor_and_opencode_with_their_locators() {
     for arm in [
         "CliAgent::Cursor=>ralphy_agent_cursor::locate_cursor().is_some(),",
         "CliAgent::OpenCode=>ralphy_proc_util::opencode::locate_opencode().is_some(),",
+        "ralphy_proc_util::cursor::refuse_grok_build(program.as_deref())?;",
     ] {
         assert!(
             body.contains(arm),

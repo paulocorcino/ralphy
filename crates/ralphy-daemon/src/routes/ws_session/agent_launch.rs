@@ -31,6 +31,16 @@ struct SettledLaunch {
     cwd: PathBuf,
 }
 
+/// Refuse a Cursor console whose `cursor-agent` starts Grok Build. The first
+/// read of a version runs the program, so it is off the runtime.
+async fn refuse_grok_build() -> Result<(), String> {
+    let program = PathBuf::from(session::launch_program(session::Agent::Cursor));
+    blocking_read(move || ralphy_proc_util::cursor::refuse_grok_build(Some(&program)))
+        .await
+        .ok_or("unavailable")?
+        .map_err(|e| e.to_string())
+}
+
 impl Open {
     pub(super) async fn agent(self) -> Opened {
         if self.query.agent.as_deref() == Some(REMOVED_GEMINI) {
@@ -133,6 +143,7 @@ impl Open {
         cwd: &Path,
     ) -> Result<(), String> {
         if agent == session::Agent::Cursor {
+            refuse_grok_build().await?;
             ralphy_proc_util::cursor::indexing_gate(cwd, session::cursor_indexing_allowed(root))
                 .map_err(|e| e.to_string())?;
         }

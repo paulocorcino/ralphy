@@ -11,6 +11,10 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
+mod product;
+
+pub use product::{is_grok_build, refuse_grok_build, GROK_BUILD_MSG};
+
 /// The vendor's own name for the two shims it installs for one binary (D14).
 const NAMES: [&str; 2] = ["cursor-agent", "agent"];
 

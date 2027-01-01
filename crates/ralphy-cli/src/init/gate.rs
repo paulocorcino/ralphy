@@ -20,8 +20,8 @@ pub(crate) struct EnvFindings {
     pub github_remote: bool,
     pub agents_present: Vec<Agent>,
     pub agents_logged_in: Vec<Agent>,
-    /// `status` says Cursor is logged in, but the server refuses the stored login.
-    pub cursor_not_accepted: bool,
+    /// Why an installed Cursor cannot be used, when the cause is not a sign-out.
+    pub cursor_note: Option<&'static str>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -115,13 +115,8 @@ fn agent_status(f: &EnvFindings, agent: Agent) -> &'static str {
 /// The notes that explain a cost or a missing tool; empty when there is none.
 fn notes(f: &EnvFindings) -> String {
     let mut out = String::new();
-    if f.cursor_not_accepted {
-        writeln!(
-            out,
-            "note: {}",
-            ralphy_agent_cursor::CURSOR_LOGIN_NOT_ACCEPTED_MSG
-        )
-        .expect(WRITE_TO_STRING);
+    if let Some(note) = f.cursor_note {
+        writeln!(out, "note: {note}").expect(WRITE_TO_STRING);
     }
     // git backs every branch/commit/tag/undo; when it is missing its absence
     // would otherwise read as `NO GITHUB REMOTE`. Point Windows operators at Git
@@ -168,7 +163,7 @@ pub(crate) fn findings_from(machine: &crate::doctor::MachineFacts, repo: &Path) 
         github_remote: github_remote(repo),
         agents_present,
         agents_logged_in,
-        cursor_not_accepted: cursor_not_accepted(machine.cursor_login),
+        cursor_note: machine.cursor_login.and_then(cursor_note),
     }
 }
 
@@ -190,9 +185,13 @@ fn cursor_logged_in(state: CursorLogin) -> bool {
     state == CursorLogin::LoggedIn
 }
 
-/// A stored Cursor login the server refuses; an absent probe (no Cursor) is not.
-fn cursor_not_accepted(state: Option<CursorLogin>) -> bool {
-    state == Some(CursorLogin::NotAccepted)
+/// The note of a Cursor that a login does not explain.
+fn cursor_note(state: CursorLogin) -> Option<&'static str> {
+    match state {
+        CursorLogin::LoggedIn | CursorLogin::LoggedOut => None,
+        CursorLogin::NotAccepted => Some(ralphy_agent_cursor::CURSOR_LOGIN_NOT_ACCEPTED_MSG),
+        CursorLogin::GrokBuild => Some(ralphy_proc_util::cursor::GROK_BUILD_MSG),
+    }
 }
 
 /// The program the login probe spawns: `OpenCode` through its shared locator.

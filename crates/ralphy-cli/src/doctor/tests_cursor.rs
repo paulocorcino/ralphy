@@ -45,3 +45,12 @@ fn doctor_shows_a_cursor_login_ok() {
 fn no_cursor_login_line_without_cursor() {
     assert!(cursor_login(&report_with(None)).is_none());
 }
+
+#[test]
+fn doctor_says_that_cursor_agent_starts_grok_build() {
+    let report = report_with(Some(CursorLogin::GrokBuild));
+    let line = cursor_login(&report).expect("a cursor login line");
+    assert!(!line.ok);
+    assert_eq!(line.fix, None, "a login does not fix it");
+    assert!(line.text.contains("Grok Build"), "{}", line.text);
+}

@@ -369,7 +369,7 @@ impl CursorAgent {
         timeout: Duration,
         work_dir: &Path,
     ) -> Result<HeadlessRun> {
-        crate::guards::indexing_gate(work_dir, self.allow_indexing)?;
+        crate::guards::start_gate(work_dir, self.allow_indexing)?;
         crate::command::seed_cursor_config_dir(
             crate::command::operator_config_dir().as_deref(),
             &self.config_dir(),

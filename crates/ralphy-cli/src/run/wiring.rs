@@ -278,7 +278,12 @@ pub(crate) fn preflight_agents(executor: CliAgent, planner: CliAgent) -> Result<
             ralphy_adapter_support::locate_program(a.cli_name()).is_some()
         }
     })
-    .map_err(|e| anyhow::anyhow!(e))
+    .map_err(|e| anyhow::anyhow!(e))?;
+    if [executor, planner].contains(&CliAgent::Cursor) {
+        let program = ralphy_agent_cursor::locate_cursor();
+        ralphy_proc_util::cursor::refuse_grok_build(program.as_deref())?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

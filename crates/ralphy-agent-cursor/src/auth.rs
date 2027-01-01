@@ -72,6 +72,8 @@ pub enum CursorLogin {
     LoggedOut,
     /// `status` says authenticated, but the server does not accept the login.
     NotAccepted,
+    /// `cursor-agent` starts Grok Build, so the login was not asked for.
+    GrokBuild,
 }
 
 /// Read the output of `models`: the server accepted the login only when it printed
@@ -139,6 +141,9 @@ fn probe_output(cmd: std::process::Command) -> Option<(String, String)> {
 /// credential lives outside the config dir (`%APPDATA%\Cursor\auth.json`), so the
 /// isolation does not make a logged-in operator look logged out.
 pub fn probe_cursor_login_state() -> CursorLogin {
+    if starts_grok_build() {
+        return CursorLogin::GrokBuild;
+    }
     let Ok(scratch) = tempfile::tempdir() else {
         return CursorLogin::LoggedOut;
     };
@@ -151,6 +156,13 @@ pub fn probe_cursor_login_state() -> CursorLogin {
     let state = login_state(status_ok, models.as_deref());
     drop(scratch);
     state
+}
+
+fn starts_grok_build() -> bool {
+    let version = crate::locate_cursor().and_then(|program| {
+        ralphy_proc_util::hook_form::read_version(&program, Duration::from_secs(10))
+    });
+    version.is_some_and(|line| ralphy_proc_util::cursor::is_grok_build(&line))
 }
 
 /// `true` only when both login checks pass; the ADR-0013 preflight and the plan

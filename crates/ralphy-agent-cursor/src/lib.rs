@@ -209,7 +209,7 @@ impl Agent for CursorAgent {
         // `planning` event (ADR-0019/0039) for work that never began. `run_cursor`
         // re-asserts it — that is the cross-path invariant, and this is the
         // event-hygiene one.
-        guards::indexing_gate(ws.repo_root(), self.allow_indexing)?;
+        guards::start_gate(ws.repo_root(), self.allow_indexing)?;
         let _skills = materialize_cursor_skills(ws)?;
 
         let run = || {
@@ -309,7 +309,7 @@ impl Agent for CursorAgent {
         let model = self.phase_model(Phase::Execute);
         // See `plan`: the gate precedes the `executing` event, and `run_cursor`
         // re-asserts it on every spawn path.
-        guards::indexing_gate(ws.repo_root(), self.allow_indexing)?;
+        guards::start_gate(ws.repo_root(), self.allow_indexing)?;
         let _skills = materialize_cursor_skills(ws)?;
 
         let run = || {

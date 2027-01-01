@@ -318,6 +318,11 @@ fn cursor_login_line(facts: &MachineFacts) -> Option<ToolLine> {
         CursorLogin::LoggedIn => "logged in",
         CursorLogin::LoggedOut => "not logged in",
         CursorLogin::NotAccepted => "the stored login is no longer accepted",
+        CursorLogin::GrokBuild => ralphy_proc_util::cursor::GROK_BUILD_MSG,
+    };
+    let fix = match login {
+        CursorLogin::LoggedIn | CursorLogin::GrokBuild => None,
+        CursorLogin::LoggedOut | CursorLogin::NotAccepted => Some("agent login".to_owned()),
     };
     let ok = login == CursorLogin::LoggedIn;
     Some(ToolLine {
@@ -327,7 +332,7 @@ fn cursor_login_line(facts: &MachineFacts) -> Option<ToolLine> {
         required: false,
         version: None,
         text: text.to_owned(),
-        fix: (!ok).then(|| "agent login".to_owned()),
+        fix,
     })
 }
 

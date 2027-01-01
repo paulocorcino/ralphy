@@ -27,7 +27,7 @@ use crate::usage::parse_cursor_usage;
 
 use crate::auth::{is_cursor_auth_error, CURSOR_AUTH_ERROR_MSG};
 use crate::command::{build_cursor_init_command, operator_config_dir, seed_cursor_config_dir};
-use crate::guards::indexing_gate;
+use crate::guards::{indexing_gate, refuse_grok_build};
 use crate::settings::CursorSettings;
 
 /// D6's opt-in, read from the TARGET repo's `.ralphy/settings.json`.
@@ -50,10 +50,16 @@ fn allow_indexing(repo: &Path) -> bool {
 /// being diagnosed. `repo` is where the opt-in is persisted. `config_dir` is this
 /// verb's scratch `CURSOR_CONFIG_DIR`, seeded only once the gate has passed (it
 /// writes the opt-out first): a one-shot the gate stops leaves nothing behind.
-fn one_shot_preflight(work_dir: &Path, repo: &Path, config_dir: &Path) -> Result<()> {
+fn prepare_one_shot(work_dir: &Path, repo: &Path, config_dir: &Path) -> Result<()> {
     indexing_gate(work_dir, allow_indexing(repo))?;
     seed_cursor_config_dir(operator_config_dir().as_deref(), config_dir)?;
     crate::guard_plugin::write(config_dir, &ralphy_proc_util::exe::running_exe()?)
+}
+
+/// The program is the Cursor CLI, and [`prepare_one_shot`] passes.
+fn one_shot_preflight(work_dir: &Path, repo: &Path, config_dir: &Path) -> Result<()> {
+    refuse_grok_build()?;
+    prepare_one_shot(work_dir, repo, config_dir)
 }
 
 /// The scratch config dir's name, mirroring `CursorAgent::config_dir` (D17). It
@@ -286,8 +292,7 @@ mod tests {
     fn a_one_shot_outside_any_repository_passes_the_preflight() {
         let d = tempfile::tempdir().unwrap();
         let config_dir = d.path().join("cursor-config");
-        one_shot_preflight(d.path(), d.path(), &config_dir)
-            .expect("no repository, nothing to gate");
+        prepare_one_shot(d.path(), d.path(), &config_dir).expect("no repository, nothing to gate");
         assert!(
             config_dir.is_dir(),
             "the preflight must continue to D17's seed once the gate passes"
@@ -300,7 +305,7 @@ mod tests {
     fn the_preflight_protects_an_unprotected_repository() {
         let d = repo();
         let config_dir = d.path().join("cursor-config");
-        one_shot_preflight(d.path(), d.path(), &config_dir)
+        prepare_one_shot(d.path(), d.path(), &config_dir)
             .expect("the preflight writes the opt-out and proceeds, it no longer refuses");
         assert_eq!(
             fs::read_to_string(d.path().join(".cursorindexingignore")).unwrap(),
@@ -326,7 +331,7 @@ mod tests {
         .unwrap();
         assert!(allow_indexing(d.path()), "the persisted key must be read");
         let config_dir = d.path().join("cursor-config");
-        one_shot_preflight(d.path(), d.path(), &config_dir)
+        prepare_one_shot(d.path(), d.path(), &config_dir)
             .expect("the operator's explicit opt-in must reach the capability");
         assert!(config_dir.is_dir());
     }

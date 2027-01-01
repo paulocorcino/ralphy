@@ -21,6 +21,17 @@
 
 use std::path::Path;
 
+/// Refuse a start when `cursor-agent` is Grok Build.
+pub(crate) fn refuse_grok_build() -> anyhow::Result<()> {
+    ralphy_proc_util::cursor::refuse_grok_build(crate::locate_cursor().as_deref())
+}
+
+/// [`refuse_grok_build`], then [`indexing_gate`].
+pub(crate) fn start_gate(work_dir: &Path, allow_indexing: bool) -> anyhow::Result<()> {
+    refuse_grok_build()?;
+    indexing_gate(work_dir, allow_indexing)
+}
+
 /// D6's preflight. `Ok(())` when the child may be spawned — writing the opt-out
 /// into any unprotected enclosing root first; `Err` only when that write fails.
 ///
@@ -37,6 +48,26 @@ mod tests {
     use std::fs;
 
     // The gate's own tests are in `ralphy_proc_util::cursor`, next to the rule.
+
+    // pin: every start checks that the program is not Grok Build, before the
+    // gate writes — no test installs a vendor CLI, so only the source shows it.
+    #[test]
+    fn every_start_refuses_grok_build_first() {
+        for (source, function, next) in [
+            (include_str!("guards.rs"), "fnstart_gate(", "indexing_gate("),
+            (
+                include_str!("tasks.rs"),
+                "fnone_shot_preflight(",
+                "prepare_one_shot(",
+            ),
+        ] {
+            let code: String = source.split_whitespace().collect();
+            let body = crate::tests::fn_body(&code, function);
+            let refusal = body.find("refuse_grok_build()?;");
+            assert!(refusal.is_some(), "{function} must refuse: {body}");
+            assert!(refusal < body.find(next), "{function} refuses first");
+        }
+    }
 
     /// D6: the sibling ignore file denies the vendor's edit tool, so Ralphy must
     /// never write it, require it, or even name it. Fragments are assembled with
