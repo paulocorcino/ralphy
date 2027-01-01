@@ -87,6 +87,8 @@ const NOTE = [
   "“—” means the value is not known: its tooltip says why.",
 ].join(" ");
 
+const NOT_RANKED = "Processes left out, because the system does not let Ralphy read them:";
+
 /** The cell of a value: its text, or `—` and the reason when the value is `null`. */
 function cell<V>(
   value: V | null,
@@ -115,9 +117,12 @@ export function usageCells({ cpu, memory, io, unknown }: Usage) {
 
 const asText = (value: string) => value;
 
-export function belongsCell(belongs: TopBelongs, onDesk: boolean): BelongsCell {
+const NO_HOLDER = "No console, container or service was found for it";
+
+/** `why` is the reason the process is not known, when it is not. */
+export function belongsCell(belongs: TopBelongs, onDesk: boolean, why = NO_HOLDER): BelongsCell {
   if (belongs.kind === "unknown") {
-    return { text: DASH, why: "", console: null, button: false, plain: true };
+    return { text: DASH, why, console: null, button: false, plain: true };
   }
   if (belongs.kind !== "console") {
     return { text: belongs.label, why: "", console: null, button: false, plain: true };
@@ -188,7 +193,9 @@ export function tableNote(frame: NoteFrame, unsupported: string, ready: string):
 /** The line above the table: what it is, or why it has no rows. */
 export function noteOf(frame: NotPortsFrame | undefined): string {
   if (frame === undefined) return "";
-  return tableNote(frame, "This daemon does not send its top consumers.", NOTE);
+  const note = tableNote(frame, "This daemon does not send its top consumers.", NOTE);
+  const left = frame.not_ranked?.[frame.sort ?? "cpu"] ?? 0;
+  return note === NOTE && left > 0 ? `${note} ${NOT_RANKED} ${left}.` : note;
 }
 
 /** The desk record of the console `id` of the machine `key`, or null. */

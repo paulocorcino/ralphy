@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::Weak;
 use std::time::{Duration, Instant};
 
-use ralphy_machine::top::{rank, Process, Ranked, Sort};
+use ralphy_machine::top::{not_ranked, rank, Process, Ranked, Sort};
 use ralphy_machine::{cgroup, owner, services, Known, Unknown};
 use ralphy_proc_util::process::{self, ProcessEntry, StartTime};
 use serde_json::{json, Map, Value};
@@ -235,6 +235,14 @@ pub(super) fn section(reads: &DetailReads, sorted: Sorted) -> Value {
             });
             insert_known(&mut frame, &mut unknown, "sorts", sorts);
         }
+    }
+    if let Some(table) = &reads.top.table {
+        let counts = Sort::ALL.map(|sort| {
+            let count = not_ranked(&table.processes, sort);
+            (sort.word().to_owned(), count.into())
+        });
+        let counts = Value::Object(counts.into_iter().collect());
+        frame.insert("not_ranked".to_owned(), counts);
     }
     frame.insert("unknown".to_owned(), Value::Object(unknown));
     Value::Object(frame)

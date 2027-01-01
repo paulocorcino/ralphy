@@ -184,6 +184,8 @@ export type PortsFrame = DetailBase & {
 export type NotPortsFrame = DetailBase & {
   view: Exclude<DetailView, "ports">;
   sort?: TopSort;
+  /** How many processes each sort leaves out; absent from an older peer. */
+  not_ranked?: Record<TopSort, number>;
   rows?: TopRow[] | null;
   unknown?: FrameUnknown;
 };
