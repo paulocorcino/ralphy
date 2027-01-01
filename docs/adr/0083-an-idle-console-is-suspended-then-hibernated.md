@@ -1675,3 +1675,44 @@ stop and can then be missing or old.
 
 - D6, D10, D13, 2026-12-30: not checked by code: behavior, pinned by the tests of
   the start, of the list, of the automatic sleep and of two daemons.
+
+## Amendment 2027-01-01 — Copilot can continue
+
+Changes D7 and adds to D22. The rules not named here stay. Asked by the
+operator in #1489.
+
+**Copilot CLI 1.0.129, Windows, Copilot Fusion.** Measured as the agents of
+2026-12-22 were: a PTY, a new folder, and `taskkill /T /F` of the whole tree.
+The resume flag is `--resume <id>`. Ralphy gives no id at launch:
+`SessionStart` comes with the first prompt, with source `new`, or `resume` in
+a resumed launch. Then `UserPromptSubmit` carries the same id.
+
+| Case | Result |
+| --- | --- |
+| Tree ended right after a turn (3 runs) | continued; the last reply was there |
+| Tree ended while the agent wrote | continued; the request was kept, the part written was not |
+| Tree ended during a shell command | continued; the agent said the command had no recorded result |
+| `/new` or `/clear` | no line at once; the next prompt gives the new id |
+| Tree ended after `/new`, before a message | the old id continued |
+| `/resume <id>` inside the agent | no line at once; the next prompt gives the other id |
+| Resume from another folder | continued, in the folder of the session |
+| A launch that never got a message | no id, so nothing to continue |
+| Resume while the first process still runs | Copilot asks: resume anyway, or go back |
+| Resume of an id it does not know | it ends with an error |
+| A subagent | its lines carry `agent_id`, so they do not change the conversation |
+
+A resumed Copilot showed its prompt in about five seconds.
+
+**D7, changed.** Copilot can continue too, on Windows, Linux and macOS. Only
+Windows was measured: as for the other agents, the platform part of Continue
+is the end of the process tree. Cursor and Kimi stay disabled until their
+measurements.
+
+**D22, added.** Copilot reports a change inside the agent at the next prompt,
+as agy and OpenCode do.
+
+**Compliance, added.**
+
+- D7, 2027-01-01: `Agent::can_continue` names Copilot, and the test of the
+  continued launch pins its flag. The measurements are not checked by code.
+- D22, 2027-01-01: pinned by the test of a Copilot conversation.

@@ -61,14 +61,14 @@ enum Step {
 }
 
 /// What `line` of `vendor` says of the conversation, by the measurements of
-/// ADR-0083 (amendments of 2026-12-20 and 2026-12-22).
+/// ADR-0083 (amendments of 2026-12-20, 2026-12-22 and 2027-01-01).
 fn step(vendor: HookVendor, line: &StatusLine) -> Option<Step> {
     if line.agent_id.is_some() {
         return None;
     }
     let id = line.session_id.clone()?;
     match vendor {
-        HookVendor::Claude | HookVendor::Codex => session_step(line, id),
+        HookVendor::Claude | HookVendor::Codex | HookVendor::Copilot => session_step(line, id),
         // agy sends `SessionStart` with the first prompt of a new
         // conversation, and the id of the conversation on each prompt.
         HookVendor::Antigravity => match line.event.as_str() {
@@ -83,15 +83,16 @@ fn step(vendor: HookVendor, line: &StatusLine) -> Option<Step> {
             "session.status" => Some(Step::Entered(id)),
             _ => None,
         },
-        HookVendor::Copilot | HookVendor::Kimi => None,
+        HookVendor::Kimi => None,
     }
 }
 
-/// Claude Code and Codex name their hooks alike; Codex sends `SessionStart`
-/// with the first prompt.
+/// Claude Code, Codex and Copilot name their hooks alike. Codex and Copilot
+/// send `SessionStart` with the first prompt; the source of a new conversation
+/// is `new` in Copilot (1.0.129).
 fn session_step(line: &StatusLine, id: String) -> Option<Step> {
     match (line.event.as_str(), line.source.as_deref()) {
-        ("SessionStart", None | Some("startup")) => Some(Step::Opened(id)),
+        ("SessionStart", None | Some("startup" | "new")) => Some(Step::Opened(id)),
         ("SessionStart", Some(_)) => Some(Step::Entered(id)),
         ("UserPromptSubmit", _) => Some(Step::Prompted(id)),
         _ => None,
@@ -102,10 +103,12 @@ fn session_step(line: &StatusLine, id: String) -> Option<Step> {
 /// with no conversation at launch learns it from its lines.
 fn reports_conversation(vendor: HookVendor) -> bool {
     match vendor {
-        HookVendor::Claude | HookVendor::Codex | HookVendor::Antigravity | HookVendor::OpenCode => {
-            true
-        }
-        HookVendor::Copilot | HookVendor::Kimi => false,
+        HookVendor::Claude
+        | HookVendor::Codex
+        | HookVendor::Copilot
+        | HookVendor::Antigravity
+        | HookVendor::OpenCode => true,
+        HookVendor::Kimi => false,
     }
 }
 
@@ -242,7 +245,24 @@ mod tests {
             plain("UserPromptSubmit", "b"),
         ];
         assert_eq!(read(codex, None, &new), id("b"));
-        assert!(Tracked::follow(Some(HookVendor::Copilot), None).is_none());
+        assert!(Tracked::follow(Some(HookVendor::Kimi), None).is_none());
+    }
+
+    /// Copilot 1.0.129 names the source of a new conversation `new`. After
+    /// `/clear` or `/resume` inside it, the next prompt names the conversation.
+    #[test]
+    fn a_copilot_conversation_can_continue_after_its_first_prompt() {
+        let copilot = |lines: &[String]| read(HookVendor::Copilot, None, lines);
+        let opened = [line("SessionStart", "new", "a")];
+        assert_eq!(copilot(&opened), Some(("a".to_owned(), false)));
+        let [opened] = opened;
+        let mut lines = vec![opened, plain("UserPromptSubmit", "a")];
+        assert_eq!(copilot(&lines), Some(("a".to_owned(), true)));
+        lines.push(line("SessionStart", "new", "b"));
+        lines.push(plain("UserPromptSubmit", "b"));
+        assert_eq!(copilot(&lines), Some(("b".to_owned(), true)));
+        lines.push(line("SessionStart", "resume", "a"));
+        assert_eq!(copilot(&lines), Some(("a".to_owned(), true)));
     }
 
     #[test]
