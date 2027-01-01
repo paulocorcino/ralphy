@@ -3672,13 +3672,15 @@ dependencies = [
 ]
 
 [[package]]
-name = "ralphy-agent-cursor"
+name = "ralphy-agent-grok"
 version = "0.1.0-rc.53"
 dependencies = [
  "anyhow",
+ "include_dir",
  "ralphy-adapter-support",
  "ralphy-core",
  "ralphy-proc-util",
+ "ralphy-time",
  "serde",
  "serde_json",
  "tempfile",
@@ -3734,7 +3736,7 @@ dependencies = [
  "ralphy-agent-claude",
  "ralphy-agent-codex",
  "ralphy-agent-copilot",
- "ralphy-agent-cursor",
+ "ralphy-agent-grok",
  "ralphy-agent-kimi",
  "ralphy-agent-opencode",
  "ralphy-cloud-storage",
@@ -3936,6 +3938,7 @@ dependencies = [
  "libc",
  "serde_json",
  "tempfile",
+ "thiserror 2.0.21",
  "toml 1.2.3+spec-1.1.0",
  "toml_edit",
  "tracing",

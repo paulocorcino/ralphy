@@ -24,7 +24,7 @@ mod shell_env;
 mod sign_in;
 mod telegram;
 #[cfg(test)]
-mod tests_cursor;
+mod tests_grok;
 pub(crate) use probe::{agent_program, linger, probe};
 use probe::{daemon_fleet, daemon_repo_costs, probe_output};
 #[cfg(test)]
@@ -110,8 +110,8 @@ pub(crate) struct MachineFacts {
     pub agents: Vec<(Agent, String)>,
     /// Whether `agy models` lists models in Ralphy's root; `None` without `agy`.
     pub antigravity_signed_in: Option<bool>,
-    /// What the Cursor login checks say; `None` without `cursor-agent`.
-    pub cursor_login: Option<ralphy_agent_cursor::CursorLogin>,
+    /// What the Grok Build login checks say; `None` when it is not installed.
+    pub grok_login: Option<ralphy_agent_grok::GrokLogin>,
     /// `None` off Linux.
     pub linger: Option<LingerRead>,
     /// The hook check of each installed agent whose state comes from hooks.
@@ -272,7 +272,7 @@ fn checked_by_first_line(agent: Agent) -> bool {
         Agent::Claude
         | Agent::Codex
         | Agent::Copilot
-        | Agent::Cursor
+        | Agent::Grok
         | Agent::Kimi
         | Agent::Antigravity => false,
     }
@@ -310,28 +310,24 @@ fn hook_line(facts: &MachineFacts, agent: Agent) -> ToolLine {
     }
 }
 
-/// The Cursor login line for an installed `cursor-agent`: a warning, never a failure.
-fn cursor_login_line(facts: &MachineFacts) -> Option<ToolLine> {
-    use ralphy_agent_cursor::CursorLogin;
-    let login = facts.cursor_login?;
+/// The Grok Build login line of an installed Grok Build: a warning, never a failure.
+fn grok_login_line(facts: &MachineFacts) -> Option<ToolLine> {
+    use ralphy_agent_grok::GrokLogin;
+    let login = facts.grok_login.as_ref()?;
     let text = match login {
-        CursorLogin::LoggedIn => "logged in",
-        CursorLogin::LoggedOut => "not logged in",
-        CursorLogin::NotAccepted => "the stored login is no longer accepted",
-        CursorLogin::GrokBuild => ralphy_proc_util::cursor::GROK_BUILD_MSG,
+        GrokLogin::LoggedIn => "logged in".to_owned(),
+        GrokLogin::LoggedOut => "not logged in".to_owned(),
+        GrokLogin::NotSupported(why) => why.to_string(),
     };
-    let fix = match login {
-        CursorLogin::LoggedIn | CursorLogin::GrokBuild => None,
-        CursorLogin::LoggedOut | CursorLogin::NotAccepted => Some("agent login".to_owned()),
-    };
-    let ok = login == CursorLogin::LoggedIn;
+    let fix = (*login == GrokLogin::LoggedOut).then(|| "grok login".to_owned());
+    let ok = *login == GrokLogin::LoggedIn;
     Some(ToolLine {
         tool: Tool::SignIn,
-        name: "cursor login".to_owned(),
+        name: "grok login".to_owned(),
         ok,
         required: false,
         version: None,
-        text: text.to_owned(),
+        text,
         fix,
     })
 }
@@ -357,7 +353,7 @@ pub(crate) fn evaluate(facts: &MachineFacts, windows: bool) -> DoctorReport {
     let mut tools = vec![git_line(facts, windows), gh_line(facts), python_line(facts)];
     tools.extend(agent_lines(facts));
     tools.extend(sign_in_line(facts));
-    tools.extend(cursor_login_line(facts));
+    tools.extend(grok_login_line(facts));
     tools.extend(
         facts
             .agents

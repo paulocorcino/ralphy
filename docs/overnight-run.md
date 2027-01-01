@@ -77,7 +77,7 @@ git merge afk/run-<stamp>    git branch -D afk/run-<stamp>
 - An issue closes only when Ralphy itself saw the tests pass, whatever the agent reported.
   [Verify gate](verify-gate.md)
 - Claude Code sessions block `git push`, pull request writes, `reset --hard` and other
-  destructive commands during a run. Codex, OpenCode, Copilot and Antigravity sessions block
-  pushes and pull request writes. Kimi and Cursor rely on their vendor's own controls.
+  destructive commands during a run. Codex, OpenCode, Copilot, Antigravity and Grok Build
+  sessions block pushes and pull request writes. Kimi relies on its vendor's own controls.
   [SECURITY.md](../SECURITY.md)
 - Issue comments from people who are not collaborators on the repo never reach the agent.

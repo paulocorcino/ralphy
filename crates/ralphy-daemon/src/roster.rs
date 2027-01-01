@@ -39,7 +39,7 @@ fn accelerator(a: Agent) -> &'static str {
         Agent::OpenCode => "3",
         Agent::Kimi => "4",
         Agent::Copilot => "5",
-        Agent::Cursor => "6",
+        Agent::Grok => "6",
         Agent::Antigravity => "7",
     }
 }
@@ -49,7 +49,7 @@ fn accelerator(a: Agent) -> &'static str {
 fn has_quota(a: Agent) -> bool {
     match a {
         Agent::Claude | Agent::Codex | Agent::Copilot | Agent::Antigravity => true,
-        Agent::OpenCode | Agent::Kimi | Agent::Cursor => false,
+        Agent::OpenCode | Agent::Kimi | Agent::Grok => false,
     }
 }
 
@@ -68,8 +68,9 @@ pub enum Mark {
 
 /// Each adapter's mark. EXHAUSTIVE on purpose, as `accelerator` is: a new
 /// `Agent` variant does not compile until it has one. The SVGs are Simple
-/// Icons, Lobe Icons (MIT) for Codex, and Antigravity's own icon, vendored with their hashes in
-/// `vendor/manifest.json` (ADR-0072); an adapter with no logo gets a monogram.
+/// Icons, Lobe Icons (MIT) for Codex and Grok Build, and Antigravity's own icon,
+/// vendored with their hashes in `vendor/manifest.json` (ADR-0072); an adapter
+/// with no logo gets a monogram.
 fn mark(a: Agent) -> Mark {
     macro_rules! icon {
         ($slug:literal) => {
@@ -86,7 +87,7 @@ fn mark(a: Agent) -> Mark {
         Agent::OpenCode => icon!("opencode"),
         Agent::Kimi => icon!("kimi"),
         Agent::Copilot => icon!("githubcopilot"),
-        Agent::Cursor => icon!("cursor"),
+        Agent::Grok => Mark::Svg(include_str!("../assets/ui/vendor/lobehub-icons/grok.svg")),
         Agent::Antigravity => Mark::Svg(include_str!(
             "../assets/ui/vendor/antigravity/antigravity.svg"
         )),
@@ -206,7 +207,7 @@ mod tests {
             ("opencode", "3"),
             ("kimi", "4"),
             ("copilot", "5"),
-            ("cursor", "6"),
+            ("grok", "6"),
             ("antigravity", "7"),
         ] {
             let row = rows

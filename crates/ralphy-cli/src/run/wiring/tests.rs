@@ -78,16 +78,15 @@ fn check_agents_present_gates_executor_and_planner() {
     }
 }
 /// `check_agents_present` asks the locator per agent, not per selector name, and
-/// its message names the selector the operator typed. Cursor's selector is
-/// `cursor`, but its binary is `cursor-agent`/`agent`, so a name-keyed probe
-/// finds nothing (ADR-0042 D14). The locator here is the test's own; the pin
-/// below covers the one `preflight_agents` passes.
+/// its message names the selector the operator typed. Grok Build's program is
+/// `agent-host`, so a probe by selector finds no such file. The locator here is
+/// the test's own; the pin below covers the one `preflight_agents` passes.
 #[test]
 fn check_agents_present_uses_the_given_locator() {
     let by_binary = |a: CliAgent| match a {
-        // Stands in for `locate_cursor`, which finds the real install.
-        CliAgent::Cursor => true,
-        // Stands in for `locate_program`, which never finds a `cursor` binary.
+        // Stands in for `locate_grok`, which finds the real install.
+        CliAgent::Grok => true,
+        // Stands in for `locate_program`, which finds no such program.
         CliAgent::Claude
         | CliAgent::Codex
         | CliAgent::Copilot
@@ -95,19 +94,19 @@ fn check_agents_present_uses_the_given_locator() {
         | CliAgent::OpenCode
         | CliAgent::Antigravity => false,
     };
-    assert!(check_agents_present(CliAgent::Cursor, CliAgent::Cursor, by_binary).is_ok());
+    assert!(check_agents_present(CliAgent::Grok, CliAgent::Grok, by_binary).is_ok());
 
     // And the message still names the SELECTOR the operator typed.
-    let err = check_agents_present(CliAgent::Cursor, CliAgent::Cursor, |_| false).unwrap_err();
-    assert!(err.contains("cursor"), "{err}");
+    let err = check_agents_present(CliAgent::Grok, CliAgent::Grok, |_| false).unwrap_err();
+    assert!(err.contains("grok"), "{err}");
 }
 
-/// The run probes Cursor and `OpenCode` through their own locators, so detection
+/// The run probes Grok Build and `OpenCode` through their own locators, so detection
 /// and the spawn agree. `preflight_agents` has no locator seam, so this reads
 /// the call inside its body. Kept: no other test fails when the arm is swapped.
 // pin: preflight_agents reads the real machine and has no locator seam.
 #[test]
-fn preflight_agents_probes_cursor_and_opencode_with_their_locators() {
+fn preflight_agents_probes_grok_and_opencode_with_their_locators() {
     let source = include_str!("../wiring.rs");
     let start = source
         .find("pub(crate) fn preflight_agents(")
@@ -119,9 +118,9 @@ fn preflight_agents_probes_cursor_and_opencode_with_their_locators() {
         .expect("preflight_agents has a closing brace");
     let body: String = rest.split_at(end).0.split_whitespace().collect();
     for arm in [
-        "CliAgent::Cursor=>ralphy_agent_cursor::locate_cursor().is_some(),",
+        "CliAgent::Grok=>ralphy_proc_util::grok::locate_grok().is_some(),",
         "CliAgent::OpenCode=>ralphy_proc_util::opencode::locate_opencode().is_some(),",
-        "ralphy_proc_util::cursor::refuse_grok_build(program.as_deref())?;",
+        "ralphy_proc_util::grok::check_product(&program)?;",
     ] {
         assert!(
             body.contains(arm),
@@ -217,43 +216,27 @@ fn resolve_copilot_allow_builtin_mcps_comes_from_settings_only() {
     };
     assert!(resolve_copilot(None, None, no_effort(), &persisted).allow_builtin_mcps);
 }
-/// ADR-0042 has NO persisted Cursor model keys: `--model` is mandatory on this
-/// vendor (D4), so there is no "unset" state to persist — the phase flags are
-/// the whole model axis, and `None` becomes `--model auto` in the adapter.
-/// This is the deliberate difference from `resolve_copilot`.
+/// Grok Build has no stored model: the flags are the whole choice, and with
+/// none the vendor chooses. The settings reach the agent as they are.
 #[test]
-fn resolve_cursor_takes_its_models_from_the_flags_only() {
+fn resolve_grok_takes_its_models_from_the_flags_only() {
+    let paid = ralphy_agent_grok::GrokSettings {
+        allow_paid_usage: true,
+        ..Default::default()
+    };
     // (case, plan flag, exec flag)
     let rows = [
-        ("flags", Some("composer-2.5"), Some("composer-2.5-fast")),
+        ("flags", Some("grok-4.7"), Some("grok-4.7-fast")),
         ("no flags", None, None),
     ];
     for (case, plan, exec) in rows {
-        let resolved = resolve_cursor(
-            plan.map(str::to_owned),
-            exec.map(str::to_owned),
-            &ralphy_agent_cursor::CursorSettings::default(),
-        );
+        let plan_flag = plan.map(str::to_owned);
+        let exec_flag = exec.map(str::to_owned);
+        let resolved = resolve_grok(plan_flag, exec_flag, no_effort(), &paid);
         assert_eq!(resolved.plan_model.as_deref(), plan, "{case}: plan");
         assert_eq!(resolved.exec_model.as_deref(), exec, "{case}: exec");
+        assert!(resolved.settings.allow_paid_usage, "{case}");
     }
-}
-
-/// D6's hatch reaches the agent only from settings.json, and defaults off — a
-/// per-run flag would make uploading the repository a one-keystroke decision.
-#[test]
-fn resolve_cursor_allow_indexing_comes_from_settings_only() {
-    let bare = resolve_cursor(
-        Some("p".into()),
-        Some("e".into()),
-        &ralphy_agent_cursor::CursorSettings::default(),
-    );
-    assert!(!bare.allow_indexing, "the hatch defaults off");
-
-    let persisted = ralphy_agent_cursor::CursorSettings {
-        allow_codebase_indexing_i_understand_the_risk: true,
-    };
-    assert!(resolve_cursor(None, None, &persisted).allow_indexing);
 }
 
 /// Both tokens leave the process environment, so no child inherits either.
@@ -267,7 +250,7 @@ fn strip_secret_tokens_from_env_removes_both() {
     assert!(std::env::var(telegram::config::TOKEN_ENV).is_err());
 }
 
-fn no_effort() -> RunEffort {
+pub(super) fn no_effort() -> RunEffort {
     let claude = ralphy_agent_claude::ClaudeSettings::default();
     RunEffort::from_run(&run_args(&[]), &claude).expect("no effort is set")
 }

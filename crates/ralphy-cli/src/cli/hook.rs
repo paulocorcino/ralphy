@@ -21,6 +21,9 @@ pub(crate) enum HookCommand {
         #[arg(long, value_enum, default_value_t = GuardScope::All)]
         scope: GuardScope,
     },
+    /// Answer the check that the hooks of a Grok Build session run.
+    // ADR-0114 D8.
+    Proof,
     /// Record how long each check command took.
     Post,
     /// Record what the agent is doing in `$RALPHY_STATUS_FILE`, so the ADE
@@ -59,7 +62,7 @@ pub(crate) enum GuardVendor {
     Claude,
     Antigravity,
     Codex,
-    Cursor,
+    Grok,
 }
 
 /// The rules a `hook guard` call judges.

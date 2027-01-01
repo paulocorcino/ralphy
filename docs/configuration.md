@@ -109,9 +109,9 @@ The effort of each phase is resolved in this order, for every agent:
 3. `claude.plan_effort` or `claude.exec_effort`.
 4. The default of the agent.
 
-With `--plan-agent`, each agent resolves its own effort. Cursor, Kimi and
-OpenCode ignore the effort. Antigravity uses it only with a model id that has no
-effort in its name.
+With `--plan-agent`, each agent resolves its own effort. Kimi and OpenCode
+ignore the effort. Antigravity uses it only with a model id that has no effort in
+its name. Grok Build has no `max`, so Ralphy sends `xhigh`.
 
 | Key | Flag | Values | Default | Meaning |
 | --- | --- | --- | --- | --- |
@@ -217,60 +217,28 @@ every effort-capable model Copilot publishes today starts at `low`, so
 "nothing supported at or below the request → use the lowest supported level").
 If you want the model's own default, leave the key unset.
 
-## Cursor run defaults (`cursor.*`)
+## Grok Build run defaults (`grok.*`)
 
-| Key | Meaning |
-| --- | --- |
-| `cursor.allow_codebase_indexing_i_understand_the_risk` | **Danger.** Opts back into Cursor's default behavior of uploading the enclosing repository to its servers (ADR-0042 D6). Off by default: before spawning `cursor-agent` in a repository that lacks `.cursorindexingignore`, Ralphy writes that file for you (one line, `*`) and says so on the run log — it lands in your `git status` to commit or delete. Setting this to `true` reaches the indexing and writes no file. |
+| Key | Values | Default | Meaning |
+| --- | --- | --- | --- |
+| `grok.allow_paid_usage` | `true`, `false` | `false` | A run goes on when your Grok Build plan is used up, and the vendor charges your account. When off, the run stops at 100% of the plan, as at a limit. You can change it in the ADE Settings too. |
+| `grok.run_without_guard_proof_i_understand_the_risk` | `true`, `false` | `false` | **Danger.** A session goes on when Ralphy cannot prove that its guard runs. Only `ralphy config set` on this machine can turn it on. |
 
-```powershell
-ralphy config set cursor.allow_codebase_indexing_i_understand_the_risk true
-```
+There is no key for the model or the effort: use `--plan-model` and
+`--exec-model`, and the effort order [above](#claude-run-defaults-claude).
+`ralphy models --agent grok` lists the models of your account.
 
-### Skills land with no flag, env var or manifest
+A run uses a Grok Build home of its own, `grok-root` in the Ralphy folder, with
+your sign-in. Your own settings, skills, MCP servers and hooks in `~/.grok` are
+not read and not changed. A console in the ADE uses your own home.
 
-Unlike Copilot (`.agents/skills`), Cursor auto-discovers `SKILL.md` files
-recursively under several roots, and Ralphy materializes its bundled skills
-into `<repo>/.cursor/skills/` on every run — no `--plugin-dir`, no environment
-variable, no `.cursor-plugin/plugin.json` manifest (ADR-0042 D12). This is the
-cheapest skill delivery of any vendor Ralphy drives.
+## Removed agents: Gemini and Cursor
 
-Because every run executes against an isolated, scratch `CURSOR_CONFIG_DIR`
-(D17), the operator's own `~/.cursor/skills/` — Cursor's OWN user-level root,
-which the vendor resolves relative to `CURSOR_CONFIG_DIR` — is **not visible**
-to a Ralphy run. Only the repository-local root is read.
-
-### The foreign harvest is real, and it is not suppressed
-
-Cursor's skill discovery is not scoped to `.cursor/skills` alone: it also
-walks `.claude/skills`, `.codex/skills` and their `~/` equivalents — with no
-CLI-side allowlist. A trivial "reply OK" probe against an account with a
-personal Claude Code skills library measured **78 foreign skills** injected
-into a single request, at a cost of **18 212 input tokens** for that one
-call (ADR-0042 D12; spike §8 Phase 4).
-
-Isolating `HOME`/`CURSOR_CONFIG_DIR` further would suppress the harvest, but
-it would also isolate the vendor credential, forcing a second login — a worse
-trade for the operator than the token cost. Ralphy documents the behavior
-here and does not fight it. **D17's isolation covers only Cursor's OWN root,
-not the foreign ones**: unlike `~/.cursor/skills/` above, the foreign roots
-(`.claude/skills`, `.codex/skills` and their `~/` equivalents) are resolved
-from the repository path and the real `HOME`, never from `CURSOR_CONFIG_DIR`
-— so scoping `CURSOR_CONFIG_DIR` narrows what Cursor treats as *its own*
-skills, and has no effect on what it harvests from *other* vendors.
-
-Practical consequence: a per-issue token budget tuned against another vendor
-(one with no foreign-skill harvest) reads wrong for Cursor — expect materially
-higher input-token floors on this vendor, independent of the task. The harvested
-tokens are not separable from a ledger record — Cursor's CLI folds them into the
-ordinary `input` field — so they simply ride the run's recorded token counts;
-Ralphy does not surface a separate estimate for them.
-
-## Removed agent: Gemini
-
-The Gemini CLI agent was removed. Use `--agent antigravity`. A stored `gemini`
-section in your settings is ignored. `ralphy config unset gemini.plan_model` (and
-`gemini.exec_model`) still clears a stored key.
+The Gemini CLI agent was removed: use `--agent antigravity`. Grok Build replaced
+the Cursor agent: use `--agent grok`. A stored `gemini` or `cursor` section in
+your settings is ignored. `ralphy config unset gemini.plan_model`,
+`gemini.exec_model` and `cursor.allow_codebase_indexing_i_understand_the_risk`
+still clear a stored key.
 
 ## Events sink keys (`events.*`)
 

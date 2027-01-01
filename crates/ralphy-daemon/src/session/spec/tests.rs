@@ -123,7 +123,7 @@ fn every_agent_parses_from_its_query_value_and_names_a_program() {
         ("claude", Agent::Claude, "claude"),
         ("codex", Agent::Codex, "codex"),
         ("copilot", Agent::Copilot, "copilot"),
-        ("cursor", Agent::Cursor, "cursor-agent"),
+        ("grok", Agent::Grok, "grok"),
         ("kimi", Agent::Kimi, "kimi"),
         ("opencode", Agent::OpenCode, "opencode"),
     ] {
@@ -145,23 +145,14 @@ fn every_agent_parses_from_its_query_value_and_names_a_program() {
     );
 }
 
-/// ADR-0042 D14: `cursor-agent` is not reliably on `PATH`, and where it IS it
-/// is only because the installer added `%LOCALAPPDATA%\cursor-agent` — an
-/// accident the daemon must not depend on. So the Cursor arm must go through
-/// the shared vendor locator, which knows the two names and three install
-/// roots, not through the plain `PATH` resolver.
-///
-/// Deliberately mutates NO environment: blanking `PATH`/`HOME` to force the
-/// resolvers apart would reach every other test in this binary (`registry.rs`
-/// shells `git`; `identity.rs` resolves `HOME` under its own separate lock),
-/// turning one test's setup into another's flake. Instead the wiring is pinned
-/// at the source — rewriting the arm as `resolve_program` reds this on EVERY
-/// host, including one where the two happen to agree — and the behaviour is
-/// asserted against the locator's live answer.
-// pin: Cursor is launched through the vendor locator, not PATH —
+/// `grok` on `PATH` is a launcher, and two of its names are also the Cursor
+/// CLI's, so the arm goes through the shared vendor locator (ADR-0114 D2). The
+/// wiring is pinned at the source: no test here may blank `PATH` or `HOME`,
+/// which other tests of this binary read.
+// pin: Grok Build is launched through the vendor locator, not PATH —
 // on a host where both agree no launch differs, so only the source shows it.
 #[test]
-fn cursor_resolves_off_path_through_the_vendor_locator() {
+fn grok_resolves_off_path_through_the_vendor_locator() {
     // Production text, whitespace removed, then `locate_program`'s own body.
     let code: String = include_str!("../spec.rs").split_whitespace().collect();
     let code = code.split("#[cfg(test)]mod").next().unwrap_or_default();
@@ -171,39 +162,39 @@ fn cursor_resolves_off_path_through_the_vendor_locator() {
         .map(|(body, _)| body)
         .expect("Agent::locate_program");
     let arm = body
-        .split_once("Agent::Cursor=>")
+        .split_once("Agent::Grok=>")
         .map(|(_, rest)| rest.split(",_=>").next().unwrap_or(rest))
-        .expect("locate_program has a Cursor arm");
+        .expect("locate_program has a Grok Build arm");
     assert!(
-        arm.contains("cursor::locate_cursor()"),
-        "the Cursor arm must resolve through the shared vendor locator (D14/D19): {arm}"
+        arm.contains("grok::locate_grok()"),
+        "the Grok Build arm must resolve through the shared vendor locator: {arm}"
     );
 
-    // Env-free and non-vacuous on a host with Cursor installed: `spec_for` must
+    // Env-free and non-vacuous on a host with Grok Build installed: `spec_for` must
     // yield the locator's real path, never the bare fallback name. Skipped when
     // the stand-in override is exported into the whole test run — no test here
     // sets it, but an operator's shell can.
     if std::env::var_os(AGENT_OVERRIDE_ENV).is_none() {
         assert_eq!(
             spec_for(
-                Agent::Cursor,
+                Agent::Grok,
                 Path::new("."),
                 PathBuf::from("."),
                 "owner/repo",
                 (24, 80)
             )
             .program,
-            ralphy_proc_util::cursor::locate_cursor()
-                .map_or_else(|| OsString::from("cursor-agent"), PathBuf::into_os_string)
+            ralphy_proc_util::grok::locate_grok()
+                .map_or_else(|| OsString::from("grok"), PathBuf::into_os_string)
         );
     }
     // The `RALPHY_DAEMON_AGENT_OVERRIDE` seam is NOT bypassed for this vendor:
-    // proved end-to-end by `tests/sessions/session_ws_cursor.rs`, which launches the
-    // helper bin through `agent=cursor`.
+    // proved end-to-end by `tests/sessions/session_ws_grok.rs`, which launches the
+    // helper bin through `agent=grok`.
 }
 
 /// `OpenCode`'s installer puts the binary in `~/.opencode/bin`, which is on no
-/// `PATH`, so the arm must go through the shared locator, as Cursor's does.
+/// `PATH`, so the arm must go through the shared locator, as Grok Build's does.
 // pin: OpenCode is launched through the shared locator, not PATH —
 // on a host where both agree no launch differs, so only the source shows it.
 #[test]
@@ -237,7 +228,7 @@ fn all_enumerates_every_enum_variant() {
             Agent::Claude => 0,
             Agent::Codex => 1,
             Agent::Copilot => 2,
-            Agent::Cursor => 3,
+            Agent::Grok => 3,
             Agent::Kimi => 4,
             Agent::OpenCode => 5,
             Agent::Antigravity => 6,
@@ -289,25 +280,8 @@ fn an_antigravity_console_gets_the_owned_root_flag() {
 }
 
 /// The daemon reparses the adapter's settings file rather than importing the
-/// core (ADR-0032 §10), so the two schemas can drift silently. This is the pin:
-/// rename either name in the adapter and the daemon's gate reds here.
-// pin: the daemon reads the Cursor opt-in under the adapter's own key —
-// the daemon cannot import the adapter, so only the adapter's source shows it.
-#[test]
-fn the_optin_key_matches_the_adapters_own_schema() {
-    let src = include_str!("../../../../ralphy-agent-cursor/src/settings.rs");
-    assert!(
-        src.contains("allow_codebase_indexing_i_understand_the_risk"),
-        "the adapter renamed the opt-in key the daemon reparses"
-    );
-    assert!(
-        src.contains(r#"SECTION: &'static str = "cursor""#),
-        "the adapter renamed the settings section the daemon reparses"
-    );
-}
-
-/// The same pin for the console-name opt-in, whose schema is
-/// `ralphy-agent-claude`'s. The key is a `bool` there and read as one here:
+/// core (ADR-0032 §10), so the two schemas can drift silently: this pins the
+/// console-name opt-in of `ralphy-agent-claude`. The key is a `bool` there and read as one here:
 /// were it to become an `Option<bool>` the JSON shape would not change, but
 /// were it to become a string this gate would read `false` for every repo
 /// that opted in — so the declaration, not just the name, is pinned.
@@ -365,40 +339,17 @@ fn no_vendor_is_ever_given_a_worktree_flag_and_the_cwd_is_the_checkout() {
     assert_eq!(after_conversation(&claude)[0], OsString::from("--name"));
 }
 
-/// The refusal is the safe default: only an explicit `true` opens the upload.
+/// A console has its own service: a shared one sends the state lines of one
+/// console to another (ADR-0114 D13).
 #[test]
-fn cursor_indexing_allowed_defaults_to_false() {
-    let d = tempfile::tempdir().unwrap();
+fn a_grok_console_runs_without_the_shared_service() {
+    let root = Path::new("r");
+    let spec = spec_for(Agent::Grok, root, PathBuf::from("r"), "o/r", (24, 80));
+    assert_eq!(spec.args, vec![OsString::from("--no-leader")]);
     assert!(
-        !cursor_indexing_allowed(d.path()),
-        "no .ralphy/ at all must not opt in"
+        spec.env.is_empty(),
+        "the console is the operator's own home"
     );
-
-    let settings = d.path().join(".ralphy").join("settings.json");
-    std::fs::create_dir_all(settings.parent().unwrap()).unwrap();
-    for (body, want) in [
-        ("{}", false),
-        (
-            r#"{"cursor":{"allow_codebase_indexing_i_understand_the_risk":true}}"#,
-            true,
-        ),
-        (
-            r#"{"cursor":{"allow_codebase_indexing_i_understand_the_risk":"yes"}}"#,
-            false,
-        ),
-        (
-            r#"{"cursor":{"allow_codebase_indexing_i_understand_the_risk":false}}"#,
-            false,
-        ),
-        ("not json", false),
-    ] {
-        std::fs::write(&settings, body).unwrap();
-        assert_eq!(
-            cursor_indexing_allowed(d.path()),
-            want,
-            "settings.json = {body}"
-        );
-    }
 }
 
 /// A Codex console in a project with Codex hooks of its own gets neither the

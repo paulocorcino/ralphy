@@ -252,46 +252,52 @@ fn the_console_scope_judges_only_the_worktree_rule() {
     assert!(reason.contains("inside the project"), "{reason}");
 }
 
-/// The payload of Cursor has an empty `cwd` and names the folder in
-/// `workspace_roots`; the folder decides what is outside.
+/// Grok Build's own tool names reach the rules of the Claude tool that does the
+/// same, and a tool call that cannot be read is refused.
 #[test]
-fn a_cursor_command_is_judged_in_its_workspace_folder() {
+fn a_grok_tool_call_is_judged_by_the_rules_of_its_claude_tool() {
     let (dir, _ctx) = repo();
-    let other = tempfile::tempdir().unwrap();
-    let inside = "git worktree add .claude/worktrees/x";
-    let outside = "git worktree add ../x";
-    let root = dir.path().to_str().unwrap();
-    let elsewhere = other.path().to_str().unwrap();
-    // (payload, denied)
-    let rows = [
-        (
-            json!({ "command": inside, "cwd": "", "workspace_roots": [root] }),
-            false,
-        ),
-        (
-            json!({ "command": outside, "cwd": "", "workspace_roots": [root] }),
-            true,
-        ),
-        (
-            json!({ "command": inside, "cwd": root, "workspace_roots": [elsewhere] }),
-            false,
-        ),
-        (json!({ "cwd": root }), true),
-    ];
-    for (payload, denied) in rows {
+    let root = dir.path();
+    let decide = |raw: &str| {
         let env = HookEnv {
             tool_dir: String::new(),
             temp_dir: String::new(),
             workflow: WorkflowRules::Apply,
             scope: GuardScope::All,
         };
-        let decision = cursor::decide(&payload.to_string(), Some(other.path()), env);
-        assert_eq!(
-            decision != GuardDecision::Allow,
-            denied,
-            "{payload}: {decision:?}"
-        );
-        let reply: Value = serde_json::from_str(&cursor::reply(&decision)).unwrap();
-        assert_eq!(reply["permission"], if denied { "deny" } else { "allow" });
+        grok::decide(raw, None, env)
+    };
+    let run = |command: &str| json!({ "command": command });
+    let file = |path: &str| json!({ "file_path": path, "content": "", "new_string": "" });
+    let inside = root.join("a.txt");
+    let inside = inside.to_str().unwrap();
+    let protected = "/home/op/.env";
+    // (tool, input, denied)
+    let rows = [
+        ("run_terminal_command", run("cargo test"), false),
+        ("run_terminal_command", run("git push"), true),
+        ("run_terminal_command", run("git worktree add ../x"), true),
+        ("run_terminal_command", json!({}), true),
+        ("a_new_tool", run("git push"), true),
+        (
+            "run_terminal_command",
+            run("cd x; & \"C:/b/grok.exe\" login"),
+            true,
+        ),
+        ("run_terminal_command", run("agent-host update"), true),
+        (
+            "run_terminal_command",
+            run("git commit -m 'grok login'"),
+            false,
+        ),
+        ("write", file(inside), false),
+        ("write", file(protected), true),
+        ("search_replace", file(protected), true),
+    ];
+    for (tool, input, denied) in rows {
+        let payload = json!({ "tool_name": tool, "tool_input": input, "cwd": root });
+        let got = decide(&payload.to_string());
+        assert_eq!(got != GuardDecision::Allow, denied, "{payload}: {got:?}");
     }
+    assert_ne!(decide("not JSON"), GuardDecision::Allow);
 }

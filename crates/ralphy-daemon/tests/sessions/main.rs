@@ -24,10 +24,9 @@ mod session_persistence;
 mod session_ws;
 mod session_ws_antigravity;
 mod session_ws_checkout;
-mod session_ws_cursor;
-mod session_ws_cursor_grok;
+mod session_ws_grok;
 mod session_ws_refusals;
-mod session_ws_removed_gemini;
+mod session_ws_removed_agents;
 
 #[path = "../support/golden.rs"]
 mod golden;

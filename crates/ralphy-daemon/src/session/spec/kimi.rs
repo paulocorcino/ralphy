@@ -62,7 +62,7 @@ mod tests {
 
     fn spec() -> SessionSpec {
         crate::session::spec_for(
-            crate::session::Agent::Cursor,
+            crate::session::Agent::Grok,
             std::path::Path::new("."),
             PathBuf::from("."),
             "o/r",

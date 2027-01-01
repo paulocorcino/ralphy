@@ -3,7 +3,7 @@ use ralphy_pty::{CURSOR_POSITION_REPLY, CURSOR_POSITION_REQUEST};
 use super::*;
 
 /// Whether `bytes` holds `ConPTY`'s startup cursor position request.
-fn asks_for_the_cursor(bytes: &[u8]) -> bool {
+fn asks_for_the_grok(bytes: &[u8]) -> bool {
     bytes
         .windows(CURSOR_POSITION_REQUEST.len())
         .any(|w| w == CURSOR_POSITION_REQUEST)
@@ -28,7 +28,7 @@ async fn the_notice_is_the_first_thing_an_attach_replays() {
         )
         .expect("the platform shell must spawn");
     let mut seen = String::from_utf8_lossy(&first.snapshot).into_owned();
-    if asks_for_the_cursor(&first.snapshot) {
+    if asks_for_the_grok(&first.snapshot) {
         first
             .write(CURSOR_POSITION_REPLY)
             .expect("the reply is written");
@@ -41,7 +41,7 @@ async fn the_notice_is_the_first_thing_an_attach_replays() {
         };
         match next {
             Ok(chunk) => {
-                if asks_for_the_cursor(&chunk) {
+                if asks_for_the_grok(&chunk) {
                     first
                         .write(CURSOR_POSITION_REPLY)
                         .expect("the reply is written");

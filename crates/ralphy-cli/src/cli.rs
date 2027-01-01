@@ -295,11 +295,8 @@ pub(crate) struct ConsolidateArgs {
     pub(crate) max_minutes: u64,
 }
 
-/// The text of every agent argument given the removed `gemini` value.
-// ADR-0086 D19: the daemon gives the same text, for one release.
-const GEMINI_REMOVED: &str = "the Gemini CLI agent was removed: use --agent antigravity";
-
-/// Clap's parser of an agent enum, except that `gemini` names its successor.
+/// Clap's parser of an agent enum, except that a removed agent names its
+/// successor.
 #[derive(Clone)]
 pub(crate) struct AgentParser<E>(std::marker::PhantomData<E>);
 
@@ -318,8 +315,9 @@ impl<E: ValueEnum + Clone + Send + Sync + 'static> TypedValueParser for AgentPar
         arg: Option<&clap::Arg>,
         value: &OsStr,
     ) -> ClapResult<E> {
-        if value == "gemini" {
-            let message = format!("{GEMINI_REMOVED}\n");
+        let removed = value.to_str().and_then(ralphy_proc_util::removed_agent);
+        if let Some(text) = removed {
+            let message = format!("{text}\n");
             return Err(clap::Error::raw(ErrorKind::InvalidValue, message).with_cmd(cmd));
         }
         EnumValueParser::<E>::new().parse_ref(cmd, arg, value)

@@ -191,49 +191,20 @@ mod tests {
         );
     }
 
-    /// The Cursor axis end to end: the adapter's own normalizer feeds the lookup,
-    /// so the price key and the vendor's id grammar can never drift apart.
+    /// The Grok Build axis end to end: the adapter's own `price_key` feeds the
+    /// lookup. It lists models of several vendors, and the old lines of the
+    /// Cursor agent keep their keys.
     #[test]
-    fn cursor_families_resolve_to_a_price() {
+    fn grok_ids_price_through_the_adapters_key() {
         let table = PriceTable::defaults();
-        let tokens = one_million_each();
-        for id in [
-            "composer-2.5-fast",
-            "auto",
-            "cursor-grok-4.5-low",
-            "glm-5.2-high",
-            "gpt-5.6-sol-max",
-            "gemini-3-flash",
-            "claude-opus-4-8[context=1m,effort=high,fast=false]",
-            // An unknown EFFORT must not make a known family unknown.
-            "composer-2.5-xhigh",
-        ] {
-            let family = ralphy_agent_cursor::model_family(id);
-            assert!(
-                table.cost_usd(&family, &tokens).is_some(),
-                "{id} normalized to {family}, which the floor does not price"
-            );
+        let t = one_million_each();
+        let cost = |id: &str| table.cost_usd(&ralphy_agent_grok::price_key(id), &t);
+        let own = cost("grok-4.7-high-fast").expect("grok-4.7 is priced");
+        assert!((own - (2.0 + 6.0 + 0.5 + 2.0)).abs() < 1e-9, "got {own}");
+        for id in ["grok-4.6", "gpt-5.6-sol-xhigh", "composer-2.5", "auto"] {
+            assert!(cost(id).is_some(), "{id} is not priced");
         }
-        // An exact oracle on one row: `is_some()` alone stays green with
-        // `cache_read` and `cache_creation` transposed.
-        let composer = table
-            .cost_usd(
-                &ralphy_agent_cursor::model_family("composer-2.5-fast"),
-                &tokens,
-            )
-            .expect("composer is priced");
-        assert!(
-            (composer - (0.5 + 2.5 + 0.2 + 0.5)).abs() < 1e-9,
-            "composer-2.5 priced field-by-field; got {composer}"
-        );
-        // An unknown FAMILY still logs an unknown model.
-        assert_eq!(
-            table.cost_usd(
-                &ralphy_agent_cursor::model_family("definitely-not-a-real-model-high"),
-                &tokens
-            ),
-            None
-        );
+        assert_eq!(cost("no-such-model-high"), None);
     }
 
     /// The Antigravity axis end to end: the adapter's own `price_key` feeds the

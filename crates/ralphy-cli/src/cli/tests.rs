@@ -195,7 +195,7 @@ fn assignee_flags_conflict() {
 
 /// `--agent <name>` parses every agent from its one-word name, and `cli_name`
 /// round-trips it. The selector is the vendor name, even where the binary is
-/// `cursor-agent`/`agent` (ADR-0042 D14), and `opencode` is one word (ADR-0005
+/// `agent-host`/`agent` (ADR-0042 D14), and `opencode` is one word (ADR-0005
 /// D1) — clap's derived kebab spelling `open-code` stays accepted as an alias.
 #[test]
 fn every_cli_agent_parses_from_its_one_word_name() {
@@ -211,9 +211,6 @@ fn every_cli_agent_parses_from_its_one_word_name() {
         "the kebab alias"
     );
 }
-/// The text every agent argument gives for the removed `gemini` value.
-const GEMINI_REMOVED: &str = "the Gemini CLI agent was removed: use --agent antigravity";
-
 /// The error of one command line that must fail.
 fn parse_error(argv: &[&str]) -> String {
     match Cli::try_parse_from(argv) {
@@ -223,23 +220,31 @@ fn parse_error(argv: &[&str]) -> String {
 }
 
 #[test]
-fn the_removed_gemini_agent_names_antigravity() {
-    for argv in [
-        ["ralphy", "run", "--agent", "gemini"],
-        ["ralphy", "consolidate", "--agent", "gemini"],
-        ["ralphy", "models", "--agent", "gemini"],
-        ["ralphy", "init", "--agent", "gemini"],
-        ["ralphy", "triage", "--agent", "gemini"],
-    ] {
-        let err = parse_error(&argv);
-        assert!(err.contains(GEMINI_REMOVED), "{argv:?}: {err}");
+fn every_agent_argument_names_the_successor_of_a_replaced_agent() {
+    // (the old name, the error)
+    let rows = [
+        (
+            "gemini",
+            "the Gemini CLI agent was removed: use --agent antigravity",
+        ),
+        (
+            "cursor",
+            "the Cursor agent was replaced by Grok Build: use --agent grok",
+        ),
+    ];
+    for (name, text) in rows {
+        for argv in [
+            ["ralphy", "run", "--agent", name],
+            ["ralphy", "run", "--plan-agent", name],
+            ["ralphy", "consolidate", "--agent", name],
+            ["ralphy", "models", "--agent", name],
+            ["ralphy", "init", "--agent", name],
+            ["ralphy", "triage", "--agent", name],
+        ] {
+            let err = parse_error(&argv);
+            assert!(err.contains(text), "{argv:?}: {err}");
+        }
     }
-}
-
-#[test]
-fn the_removed_gemini_plan_agent_names_antigravity() {
-    let err = parse_error(&["ralphy", "run", "--plan-agent", "gemini"]);
-    assert!(err.contains(GEMINI_REMOVED), "{err}");
 }
 
 /// `--help` is text a user reads, and an ADR number or a `docs/adr` path means

@@ -8,6 +8,7 @@ description = "Leaf crate for Ralphy process/path resolution: PATH/PATHEXT progr
 
 [dependencies]
 anyhow.workspace = true
+thiserror.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true
 toml.workspace = true

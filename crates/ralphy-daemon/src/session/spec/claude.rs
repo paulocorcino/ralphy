@@ -94,7 +94,7 @@ pub(super) fn add_claude_launch(
 ///
 /// The schema is `ralphy-agent-claude`'s `ClaudeSettings`, but the daemon may not
 /// import the core (ADR-0032 §10), so it reparses the file — the same precedent
-/// `cursor_indexing_allowed` sets, and `registry.rs` sets for `repos.toml`.
+/// `registry.rs` sets for `repos.toml`.
 /// `the_console_name_key_matches_the_adapters_own_schema` reds if the adapter
 /// renames either the section or the key.
 ///

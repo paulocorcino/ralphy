@@ -20,7 +20,7 @@ fn an_unreadable_settings_file_never_names_a_console() {
         r#"{"claude":{"console_name":"true"}}"#,
         r#"{"claude":{"console_name":1}}"#,
         r#"{"claude":{"console_name":false}}"#,
-        r#"{"cursor":{"console_name":true}}"#,
+        r#"{"grok":{"console_name":true}}"#,
     ] {
         std::fs::write(&file, body).unwrap();
         assert!(

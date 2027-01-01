@@ -2,10 +2,10 @@ use clap::ValueEnum;
 use ralphy_agent_antigravity::AntigravitySettings;
 use ralphy_agent_claude::ClaudeSettings;
 use ralphy_agent_copilot::CopilotSettings;
-use ralphy_agent_cursor::CursorSettings;
+use ralphy_agent_grok::GrokSettings;
 
-use super::super::tests::run_args;
-use super::super::{resolve_antigravity, resolve_copilot, resolve_cursor};
+use super::super::tests::{no_effort, run_args};
+use super::super::{resolve_antigravity, resolve_copilot, resolve_grok};
 use super::*;
 
 fn claude() -> ResolvedClaude {
@@ -128,9 +128,9 @@ fn a_run_builds_the_executor_and_a_different_planner() {
     let build = |which: CliAgent| -> Box<dyn Agent> {
         asked.borrow_mut().push(which);
         let dir = PathBuf::from("run");
-        if which == CliAgent::Cursor {
-            let cursor = resolve_cursor(None, None, &CursorSettings::default());
-            return Box::new(cursor_agent(&cursor, dir, &budget));
+        if which == CliAgent::Grok {
+            let grok = resolve_grok(None, None, no_effort(), &GrokSettings::default());
+            return Box::new(grok_agent(&grok, dir, &budget));
         }
         Box::new(CodexAgent::new(exec_model_flag(&args), dir))
     };
@@ -140,10 +140,10 @@ fn a_run_builds_the_executor_and_a_different_planner() {
     );
     assert_eq!(asked.take(), [CliAgent::Codex]);
     assert_eq!(
-        run_agent(CliAgent::Cursor, CliAgent::Codex, build).name(),
+        run_agent(CliAgent::Grok, CliAgent::Codex, build).name(),
         "codex"
     );
-    assert_eq!(asked.take(), [CliAgent::Codex, CliAgent::Cursor]);
+    assert_eq!(asked.take(), [CliAgent::Codex, CliAgent::Grok]);
 }
 
 /// `--agent <name>` must reach that vendor's REAL adapter, not fall through to
@@ -166,7 +166,7 @@ fn build_agent_builds_every_agent_the_cli_accepts() {
             &claude(),
             none,
             &resolve_copilot(None, None, none, &CopilotSettings::default()),
-            &resolve_cursor(None, None, &CursorSettings::default()),
+            &resolve_grok(None, None, no_effort(), &GrokSettings::default()),
             &resolve_antigravity(None, None, none, &AntigravitySettings::default()),
             Some(0),
         );

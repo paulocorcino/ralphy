@@ -90,7 +90,7 @@ pub enum Agent {
     Claude,
     Codex,
     Copilot,
-    Cursor,
+    Grok,
     Kimi,
     OpenCode,
 }
@@ -104,7 +104,7 @@ impl Agent {
         Agent::Claude,
         Agent::Codex,
         Agent::Copilot,
-        Agent::Cursor,
+        Agent::Grok,
         Agent::Kimi,
         Agent::OpenCode,
     ];
@@ -117,7 +117,7 @@ impl Agent {
             "claude" => Some(Agent::Claude),
             "codex" => Some(Agent::Codex),
             "copilot" => Some(Agent::Copilot),
-            "cursor" => Some(Agent::Cursor),
+            "grok" => Some(Agent::Grok),
             "kimi" => Some(Agent::Kimi),
             "opencode" => Some(Agent::OpenCode),
             _ => None,
@@ -134,7 +134,7 @@ impl Agent {
             | Agent::OpenCode
             | Agent::Codex
             | Agent::Copilot => true,
-            Agent::Cursor | Agent::Kimi => false,
+            Agent::Grok | Agent::Kimi => false,
         }
     }
 
@@ -146,7 +146,7 @@ impl Agent {
             Agent::OpenCode => Some(Resume::Flag("--session")),
             Agent::Copilot => Some(Resume::Flag("--resume")),
             Agent::Codex => Some(Resume::Subcommand("resume")),
-            Agent::Claude | Agent::Cursor | Agent::Kimi => None,
+            Agent::Claude | Agent::Grok | Agent::Kimi => None,
         }
     }
 
@@ -159,11 +159,9 @@ impl Agent {
             // The GitHub Copilot CLI ships as `copilot`, the same name the
             // adapter resolves for its headless calls (ADR-0041).
             Agent::Copilot => "copilot",
-            // Cursor ships one binary under two names (`cursor-agent`, `agent`)
-            // across three install roots and is on `PATH` under NEITHER
-            // (ADR-0042 D14) — so this name is only the fallback that makes a
-            // spawn failure legible; [`Agent::resolve_program`] does the real work.
-            Agent::Cursor => "cursor-agent",
+            // The name a failed start shows: [`Agent::locate_program`] finds
+            // the program itself (ADR-0114 D2).
+            Agent::Grok => "grok",
             // `kimi-code` ships its binary as `kimi` — the same name the adapter
             // resolves for its headless calls (ADR-0028 D5).
             Agent::Kimi => "kimi",
@@ -171,14 +169,14 @@ impl Agent {
         }
     }
 
-    /// What a `Command` should be constructed with. Antigravity, Cursor and
+    /// What a `Command` should be constructed with. Antigravity, Grok Build and
     /// `OpenCode` have their own locators, shared with the run path so detection
-    /// and execution cannot disagree (ADR-0042 D14/D19); every other vendor is
+    /// and execution cannot disagree (ADR-0042 D19, ADR-0114 D2); every other vendor is
     /// found on `PATH` (plus the `~/.local/bin` fallback).
     pub fn locate_program(self) -> Option<PathBuf> {
         match self {
             Agent::Antigravity => ralphy_proc_util::antigravity::locate_agy(),
-            Agent::Cursor => ralphy_proc_util::cursor::locate_cursor(),
+            Agent::Grok => ralphy_proc_util::grok::locate_grok(),
             Agent::OpenCode => ralphy_proc_util::opencode::locate_opencode(),
             Agent::Claude | Agent::Codex | Agent::Copilot | Agent::Kimi => {
                 ralphy_proc_util::locate_program(self.program_name())
@@ -217,7 +215,7 @@ pub(crate) fn launch_program(agent: Agent) -> OsString {
 /// program to run instead.
 ///
 /// `root` is the primary tree — every `.ralphy/`-backed read (Claude's name
-/// opt-in, Cursor's indexing opt-in) resolves
+/// opt-in) resolves
 /// there, because a checkout has no `.ralphy/`; `cwd` is where the child runs:
 /// `root` itself, or a checkout's directory (ADR-0063 §3). No vendor is ever
 /// handed a worktree flag: the worktree is Ralphy's and arrives as `cwd`.
@@ -288,7 +286,8 @@ pub fn spec_with_status(
         Agent::Antigravity => antigravity::add_antigravity_launch(&mut spec, root, status),
         Agent::Copilot => add_copilot_launch(&mut spec, status),
         Agent::Kimi => kimi::add_kimi_launch(&mut spec, status),
-        Agent::Cursor => {}
+        // Without it, a shared service sends the state of one console to another.
+        Agent::Grok => spec.args.push(ralphy_proc_util::grok::NO_LEADER.into()),
     }
     spec
 }
@@ -434,33 +433,6 @@ fn add_opencode_launch_with(
         OsString::from(crate::agent_state::opencode::console_config(&plugin)),
     ));
     tail_status_file(spec, files);
-}
-
-/// Whether the operator opted in to Cursor's codebase upload for `repo_root`,
-/// read from `<repo_root>/.ralphy/settings.json`'s
-/// `["cursor"]["allow_codebase_indexing_i_understand_the_risk"]`.
-///
-/// The schema is `ralphy-agent-cursor`'s `CursorSettings`, but the daemon may not
-/// import the core (ADR-0032 §10), so it reparses the file — the same precedent
-/// `registry.rs` sets for `repos.toml`. `the_optin_key_matches_the_adapters_own_schema`
-/// reds if the adapter renames either key.
-///
-/// INVARIANT: every failure path — no file, unreadable, malformed JSON, wrong
-/// type — yields `false`. Refusal is the safe default: an unreadable settings
-/// file must never be what opens the upload.
-pub fn cursor_indexing_allowed(repo_root: &Path) -> bool {
-    let path = repo_root.join(".ralphy").join("settings.json");
-    let Ok(text) = std::fs::read_to_string(path) else {
-        return false;
-    };
-    serde_json::from_str::<serde_json::Value>(&text)
-        .ok()
-        .and_then(|v| {
-            v.get("cursor")?
-                .get("allow_codebase_indexing_i_understand_the_risk")?
-                .as_bool()
-        })
-        .unwrap_or(false)
 }
 
 /// A `bool` opt-in of `section` in `<repo_root>/.ralphy/settings.json`.

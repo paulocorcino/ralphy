@@ -12,13 +12,6 @@ use super::{RecordAt, SessionLabels};
 use crate::routes::blocking_read;
 use crate::{agent_state, auth, checkout, registry, session, DaemonFailure};
 
-/// The query value of the removed Gemini CLI agent, still named by saved desks.
-const REMOVED_GEMINI: &str = "gemini";
-
-/// Why a launch of [`REMOVED_GEMINI`] is refused: the words the CLI prints for
-/// `--agent gemini` (ADR-0086 D19).
-const GEMINI_REMOVED: &str = "the Gemini CLI agent was removed: use --agent antigravity";
-
 /// A launch whose repo, checkout and gates are settled: what is asked for and
 /// the directory the child runs in.
 struct SettledLaunch {
@@ -31,11 +24,12 @@ struct SettledLaunch {
     cwd: PathBuf,
 }
 
-/// Refuse a Cursor console whose `cursor-agent` starts Grok Build. The first
+/// Refuse a Grok Build console whose program is another product. The first
 /// read of a version runs the program, so it is off the runtime.
-async fn refuse_grok_build() -> Result<(), String> {
-    let program = PathBuf::from(session::launch_program(session::Agent::Cursor));
-    blocking_read(move || ralphy_proc_util::cursor::refuse_grok_build(Some(&program)))
+// ADR-0114 D2, D15.
+async fn check_grok() -> Result<(), String> {
+    let program = PathBuf::from(session::launch_program(session::Agent::Grok));
+    blocking_read(move || ralphy_proc_util::grok::check_product(&program))
         .await
         .ok_or("unavailable")?
         .map_err(|e| e.to_string())
@@ -43,8 +37,9 @@ async fn refuse_grok_build() -> Result<(), String> {
 
 impl Open {
     pub(super) async fn agent(self) -> Opened {
-        if self.query.agent.as_deref() == Some(REMOVED_GEMINI) {
-            return Opened::refused(StatusCode::BAD_REQUEST, GEMINI_REMOVED);
+        let name = self.query.agent.as_deref();
+        if let Some(text) = name.and_then(ralphy_proc_util::removed_agent) {
+            return Opened::refused(StatusCode::BAD_REQUEST, text);
         }
         let Some((agent_str, agent)) = self.requested_agent() else {
             return Opened::refused(StatusCode::BAD_REQUEST, "unknown agent");
@@ -90,7 +85,7 @@ impl Open {
         let cwd = checkout
             .as_ref()
             .map_or_else(|| root.to_path_buf(), |c| c.cwd().to_path_buf());
-        self.vendor_gate(agent, root, &cwd)
+        self.vendor_gate(agent, root)
             .await
             .map_err(|why| Refusal::refuse(StatusCode::BAD_REQUEST, why))?;
         Ok((checkout, cwd))
@@ -123,29 +118,13 @@ impl Open {
         }
     }
 
-    /// ADR-0042 D6: an ordinary Cursor run uploads the enclosing repository. The
-    /// run path is gated in the adapter, but this interactive launch spawns
-    /// `cursor-agent` directly — so the gate has to run here too, BEFORE the spec
-    /// is built and anything is spawned: it writes `.cursorindexingignore` into the
-    /// unprotected repo (announced on the daemon log) and then proceeds. A write
-    /// failure (read-only tree) is the only way it stops the launch. The gate
-    /// walks up from `cwd`, so a checkout gets its own opt-out and the primary
-    /// keeps its own (ADR-0063 §3); the opt-in is the primary's `.ralphy/`.
-    ///
     /// ADR-0086 D8/D9: an Antigravity child runs in the owned root with Ralphy's
     /// hooks file in it. The daemon may not import the adapter that writes it
     /// (ADR-0032 §10), so `antigravity_root::ensure` asks the CLI to (ADR-0040
     /// Amendment 3), and refuses the launch here when the file is still missing.
-    async fn vendor_gate(
-        &self,
-        agent: session::Agent,
-        root: &Path,
-        cwd: &Path,
-    ) -> Result<(), String> {
-        if agent == session::Agent::Cursor {
-            refuse_grok_build().await?;
-            ralphy_proc_util::cursor::indexing_gate(cwd, session::cursor_indexing_allowed(root))
-                .map_err(|e| e.to_string())?;
+    async fn vendor_gate(&self, agent: session::Agent, root: &Path) -> Result<(), String> {
+        if agent == session::Agent::Grok {
+            check_grok().await?;
         }
         if agent == session::Agent::Antigravity {
             antigravity_root::ensure(root, &self.daemon_id).await?;

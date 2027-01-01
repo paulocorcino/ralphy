@@ -4,12 +4,12 @@
 //! `.ralphy/worktrees/` with the same resolver and confinement every git-backed
 //! verb uses, spawns the child with the worktree as `cwd`, and announces the
 //! name on `session-open` — on launch AND on a reattach, from the record — and
-//! on `/api/sessions`. An unknown name is refused as `unknown checkout` BEFORE any
-//! write (the Cursor gate) or spawn; no key is the primary tree, byte-identical
+//! on `/api/sessions`. An unknown name is refused as `unknown checkout` BEFORE
+//! any spawn; no key is the primary tree, byte-identical
 //! to today.
 //!
 //! Every leg runs against ONE live loopback daemon, each on its own page socket, so
-//! the "no session row" and "no file written" claims are about the SERVING
+//! the "no session row" claim is about the SERVING
 //! router's own state. The cwd is read off the CHILD (`CWD:` line), not the
 //! spec — a regression that resolved the name but spawned at the root would
 //! still fail. The legs run sequentially in one `#[tokio::test]`.
@@ -128,15 +128,11 @@ fn cwd_line(text: &str) -> String {
     path.to_owned()
 }
 
-fn no_opt_out_anywhere(root: &Path, wt: &Path) -> bool {
-    !root.join(".cursorindexingignore").exists() && !wt.join(".cursorindexingignore").exists()
-}
-
 #[tokio::test]
 async fn a_console_opens_in_the_selected_checkout_and_says_so() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().to_path_buf();
-    // The primary LOOKS like a git checkout — the Cursor gate walks for `.git`.
+    // The primary LOOKS like a git checkout.
     std::fs::create_dir(root.join(".git")).unwrap();
     let registry_path = root.join("repos.toml");
     let mut store = registry::RegistryStore::default();
@@ -169,7 +165,7 @@ async fn a_console_opens_in_the_selected_checkout_and_says_so() {
     let repo = "owner/wtlab";
 
     let (ws_a, id_a) = a_console_runs_in_the_worktree(port, repo).await;
-    an_unknown_checkout_is_refused(port, repo, &root, &wt).await;
+    an_unknown_checkout_is_refused(port, repo).await;
     let (mut ws_c, id_c) =
         a_console_with_no_checkout_runs_at_the_root(port, repo, &root, id_a).await;
     let mut ws_d = a_reattach_names_the_checkout_again(port, repo, id_a).await;
@@ -193,11 +189,9 @@ async fn a_console_opens_in_the_selected_checkout_and_says_so() {
         "(e) row c has NO checkout key (serialised only when present); {row_c}"
     );
 
-    let mut ws_f = a_cursor_console_writes_the_opt_out_in_the_worktree(port, repo, &wt).await;
-
     // `ws_a` was evicted by the takeover; `ws_d` now writes for that child.
     drop(ws_a);
-    for ws in [&mut ws_c, &mut ws_d, &mut ws_f] {
+    for ws in [&mut ws_c, &mut ws_d] {
         ws.send(terminal(b"quit\r")).await.unwrap();
     }
 }
@@ -230,8 +224,8 @@ async fn a_console_runs_in_the_worktree(port: u16, repo: &str) -> (page::Channel
     (ws_a, id_a)
 }
 
-/// (b) An unknown checkout is refused before any session or file exists.
-async fn an_unknown_checkout_is_refused(port: u16, repo: &str, root: &Path, wt: &Path) {
+/// (b) An unknown checkout is refused before any session exists.
+async fn an_unknown_checkout_is_refused(port: u16, repo: &str) {
     // --- (b) an unknown name is refused and leaves no session row.
     let refusal = page::refused(
         port,
@@ -248,22 +242,6 @@ async fn an_unknown_checkout_is_refused(port: u16, repo: &str, root: &Path, wt: 
         1,
         "(b) the refusal must precede spawn_attached — only leg (a)'s row; got {rows:?}"
     );
-
-    // --- (b') the refusal precedes the Cursor gate: nothing is written anywhere.
-    let refusal = page::refused(
-        port,
-        serde_json::json!({ "repo": repo, "agent": "cursor", "checkout": "nope" }),
-    )
-    .await;
-    assert_eq!(
-        refusal["message"], "unknown checkout",
-        "(b') the one refusal text"
-    );
-    assert!(
-        no_opt_out_anywhere(root, wt),
-        "(b') a bad name must not write .cursorindexingignore at the root or the worktree"
-    );
-    assert_eq!(sessions(port).await.len(), 1, "(b') no session row either");
 }
 
 /// (c) A console with no checkout runs at the registry path.
@@ -324,26 +302,4 @@ async fn a_reattach_names_the_checkout_again(port: u16, repo: &str, id_a: u64) -
     // A relaying daemon reads `replay` to count the next frame as a replay.
     assert_eq!(open["replay"], true, "(d) a replay follows; got {open}");
     ws_d
-}
-
-/// (f) A Cursor console in a worktree writes its opt-out there.
-async fn a_cursor_console_writes_the_opt_out_in_the_worktree(
-    port: u16,
-    repo: &str,
-    wt: &Path,
-) -> page::Channel {
-    // --- (f) a Cursor console in the worktree writes the opt-out IN the worktree.
-    let mut ws_f = page::console(
-        port,
-        serde_json::json!({ "repo": repo, "agent": "cursor", "checkout": "wt-a" }),
-    )
-    .await;
-    let (_, open) = read_until(&mut ws_f, "READY").await;
-    assert_eq!(open.expect("session-open")["checkout"], "wt-a");
-    assert_eq!(
-        std::fs::read_to_string(wt.join(".cursorindexingignore")).expect("read the file"),
-        "*\n",
-        "(f) the indexing gate protects the worktree the console lives in"
-    );
-    ws_f
 }

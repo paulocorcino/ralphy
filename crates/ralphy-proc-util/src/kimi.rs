@@ -56,15 +56,7 @@ pub fn owned_home() -> Result<PathBuf> {
 
 /// [`owned_home`] over its inputs.
 fn owned_home_with(daemon_dir: Option<OsString>, home: Option<PathBuf>) -> Result<PathBuf> {
-    let ralphy = match daemon_dir {
-        Some(dir) => PathBuf::from(dir),
-        None => home
-            .context("could not find the home folder for the Kimi consoles")?
-            .join(".ralphy"),
-    };
-    let owned = ralphy.join(OWNED_HOME_DIR);
-    std::path::absolute(&owned)
-        .with_context(|| format!("could not make {} an absolute path", owned.display()))
+    crate::owned::folder(daemon_dir, home, OWNED_HOME_DIR)
 }
 
 /// Make `home` ready for a console: the status hooks run `exe`, and every

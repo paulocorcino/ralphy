@@ -1107,10 +1107,6 @@
           "sha256": "2d6fda79eb18ddccca35b799eeb3cece0dfabc22520ce3b10abd25668df9fa93"
         },
         {
-          "path": "simple-icons/cursor.svg",
-          "sha256": "71572a9be192cc069ec22b48d785e61d754eeed7edb7d082d615f6d5620f70ec"
-        },
-        {
           "path": "simple-icons/githubcopilot.svg",
           "sha256": "c72c1e0018e84b3128c5a1ac43ec2be135ac6ec4eb9c0ea18ed76416d23f2af3"
         },
@@ -1153,6 +1149,11 @@
           "path": "lobehub-icons/codex.svg",
           "sha256": "aa7010ce58f218d18e73bf746d46ade148da9a144869c086eec33001fd2c3519",
           "note": "icons/codex.svg (one color) in the Simple Icons shape: no size, style or fill attributes, a role"
+        },
+        {
+          "path": "lobehub-icons/grok.svg",
+          "sha256": "62f279713b72cf6194b90ee7283a1bb36810c12f889f303f1abb357e79dc6f2e",
+          "note": "icons/grok.svg (one color) in the same shape"
         }
       ]
     },

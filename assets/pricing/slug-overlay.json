@@ -11,6 +11,18 @@
     "cache_read": 0.2,
     "cache_creation": 0.5
   },
+  "grok-4.7": {
+    "input": 2.0,
+    "output": 6.0,
+    "cache_read": 0.5,
+    "cache_creation": 2.0
+  },
+  "grok-4.6": {
+    "input": 2.0,
+    "output": 6.0,
+    "cache_read": 0.5,
+    "cache_creation": 2.0
+  },
   "cursor-grok-4.5": {
     "input": 2.0,
     "output": 6.0,

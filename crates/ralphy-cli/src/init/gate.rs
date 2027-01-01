@@ -4,7 +4,7 @@ use std::path::Path;
 use std::process::Stdio;
 
 use ralphy_adapter_support::resolve_program;
-use ralphy_agent_cursor::CursorLogin;
+use ralphy_agent_grok::GrokLogin;
 use ralphy_core::git;
 
 pub(crate) use crate::cli::CliAgent as Agent;
@@ -20,8 +20,8 @@ pub(crate) struct EnvFindings {
     pub github_remote: bool,
     pub agents_present: Vec<Agent>,
     pub agents_logged_in: Vec<Agent>,
-    /// Why an installed Cursor cannot be used, when the cause is not a sign-out.
-    pub cursor_note: Option<&'static str>,
+    /// Why an installed Grok Build cannot be used, when the cause is not a sign-out.
+    pub grok_note: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -115,17 +115,17 @@ fn agent_status(f: &EnvFindings, agent: Agent) -> &'static str {
 /// The notes that explain a cost or a missing tool; empty when there is none.
 fn notes(f: &EnvFindings) -> String {
     let mut out = String::new();
-    if let Some(note) = f.cursor_note {
+    if let Some(note) = &f.grok_note {
         writeln!(out, "note: {note}").expect(WRITE_TO_STRING);
     }
     // git backs every branch/commit/tag/undo; when it is missing its absence
     // would otherwise read as `NO GITHUB REMOTE`. Point Windows operators at Git
-    // for Windows, which also provides the git-bash shell #291 pins SHELL to.
+    // for Windows, which also provides git-bash.
     if !f.git {
         out.push_str(
             "note: git is required — ralphy shells to the git CLI to branch, commit, tag, and \
              undo. install it from https://git-scm.com/download/win on Windows (Git for Windows \
-             also provides the git-bash shell ralphy uses), or your package manager on \
+             also provides the git-bash shell that Claude Code uses), or your package manager on \
              Linux/macOS\n",
         );
     }
@@ -151,8 +151,8 @@ pub(crate) fn findings_from(machine: &crate::doctor::MachineFacts, repo: &Path) 
     let agents_logged_in = agents_present
         .iter()
         .copied()
-        .filter(|a| match (*a, machine.cursor_login) {
-            (Agent::Cursor, state) => state.is_some_and(cursor_logged_in),
+        .filter(|a| match (*a, &machine.grok_login) {
+            (Agent::Grok, state) => *state == Some(GrokLogin::LoggedIn),
             (other, _) => agent_logged_in(other),
         })
         .collect();
@@ -163,7 +163,7 @@ pub(crate) fn findings_from(machine: &crate::doctor::MachineFacts, repo: &Path) 
         github_remote: github_remote(repo),
         agents_present,
         agents_logged_in,
-        cursor_note: machine.cursor_login.and_then(cursor_note),
+        grok_note: machine.grok_login.as_ref().and_then(grok_note),
     }
 }
 
@@ -176,21 +176,11 @@ fn copilot_logged_in(probe: &anyhow::Result<ralphy_agent_copilot::CopilotCatalog
     probe.is_ok()
 }
 
-/// The Cursor login verdict, split out from the spawning probe so the mapping is
-/// testable. The probe answers from `status --format json`'s `isAuthenticated`
-/// and the server's `models` listing (ADR-0042 D8) — **never from the exit code,
-/// which is 0 while logged out**, so this arm must not fall through to the shared
-/// `status().success()` tail.
-fn cursor_logged_in(state: CursorLogin) -> bool {
-    state == CursorLogin::LoggedIn
-}
-
-/// The note of a Cursor that a login does not explain.
-fn cursor_note(state: CursorLogin) -> Option<&'static str> {
-    match state {
-        CursorLogin::LoggedIn | CursorLogin::LoggedOut => None,
-        CursorLogin::NotAccepted => Some(ralphy_agent_cursor::CURSOR_LOGIN_NOT_ACCEPTED_MSG),
-        CursorLogin::GrokBuild => Some(ralphy_proc_util::cursor::GROK_BUILD_MSG),
+/// The note of a Grok Build that a sign-in does not fix.
+fn grok_note(login: &GrokLogin) -> Option<String> {
+    match login {
+        GrokLogin::LoggedIn | GrokLogin::LoggedOut => None,
+        GrokLogin::NotSupported(why) => Some(why.to_string()),
     }
 }
 
@@ -201,7 +191,7 @@ fn login_probe_program(a: Agent) -> std::ffi::OsString {
         Agent::Claude
         | Agent::Codex
         | Agent::Copilot
-        | Agent::Cursor
+        | Agent::Grok
         | Agent::Antigravity
         | Agent::Kimi => resolve_program(a.cli_name()),
     }
@@ -210,9 +200,8 @@ fn login_probe_program(a: Agent) -> std::ffi::OsString {
 pub(crate) fn agent_logged_in(a: Agent) -> bool {
     let hello = "hello";
     // Built up front for the arms that fall through to the shared
-    // `status().success()` tail. The two early-returning arms below (Copilot,
-    // Cursor) never touch it — Cursor in particular could not use it, since
-    // `a.cli_name()` is not its binary name (ADR-0042 D14).
+    // `status().success()` tail. The arms below that return early
+    // never touch it.
     let mut cmd = std::process::Command::new(login_probe_program(a));
     match a {
         Agent::Claude => {
@@ -235,12 +224,9 @@ pub(crate) fn agent_logged_in(a: Agent) -> bool {
         // that now happens inside `fetch_catalog`.
         Agent::Copilot => return copilot_logged_in(&ralphy_agent_copilot::fetch_catalog()),
 
-        // The second early return, for the opposite reason to Copilot's: Cursor
-        // answers authentication free and machine-readably, and its `status` verb
-        // exits **0 while logged out** (ADR-0042 D8). Falling through to the shared
-        // exit-status tail would report every logged-out Cursor operator as logged
-        // in — the precise failure this arm exists to avoid.
-        Agent::Cursor => return cursor_logged_in(ralphy_agent_cursor::probe_cursor_login_state()),
+        // `grok models` exits 0 signed out too, so its text is read, in the
+        // adapter (ADR-0114 D12).
+        Agent::Grok => return ralphy_agent_grok::probe_grok_login() == GrokLogin::LoggedIn,
 
         // `agy models` in the owned root lists models only when signed in, and
         // costs no model call (ADR-0086 D7).

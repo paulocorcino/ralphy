@@ -196,8 +196,10 @@ Start `agent-host` directly, and not the `.cmd` of the old Cursor folder.
 | Repo | nothing is written (R) |
 
 **Sign-in check:** `status --format json` prints its JSON over several lines, and
-`models` starts with `Available models:`, with a colon. Signed out, `models`
-exits 0 and a run exits 1 with `Error: Not signed in`.
+`models` prints `Available models:`, with a colon. Signed out, `models` prints
+`You are not authenticated.` first, then lists models too, and exits 0; a run
+exits 1 with `Error: Not signed in`. The list is long (about 60 ids, of several
+vendors), and an id can hold a level, such as `grok-4.7-high-fast`.
 
 ## 6. Tokens
 

@@ -88,8 +88,8 @@ async fn drain_capturing_end(ws: &mut Ws, secs: u64) -> (bool, Option<serde_json
 }
 
 /// Read until `needle` (or 10s); answer the `ConPTY` startup `ESC[6n` only when
-/// `answer_cursor` (the taker reattaches past startup — see `session_persistence`).
-async fn read_until(ws: &mut Ws, needle: &str, answer_cursor: bool) -> String {
+/// `answer_grok` (the taker reattaches past startup — see `session_persistence`).
+async fn read_until(ws: &mut Ws, needle: &str, answer_grok: bool) -> String {
     tokio::time::timeout(Duration::from_secs(10), async {
         let mut acc = String::new();
         while let Some(msg) = ws.next().await {
@@ -102,7 +102,7 @@ async fn read_until(ws: &mut Ws, needle: &str, answer_cursor: bool) -> String {
                 | Message::Frame(_) => continue,
             };
             if let Ok(Frame::Terminal { data, .. }) = protocol::decode(&bytes) {
-                if answer_cursor
+                if answer_grok
                     && data
                         .windows(CURSOR_POSITION_REQUEST.len())
                         .any(|w| w == CURSOR_POSITION_REQUEST)

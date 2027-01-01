@@ -5,7 +5,7 @@
 //! hook is the main guardrail against a destructive command — but it is a
 //! best-effort deny-list, not a sandbox: a creative command line can slip past.
 //!
-//! The Claude, Antigravity, Codex and Cursor adapters install this hook. The
+//! The Claude, Antigravity, Codex and Grok Build adapters install this hook. The
 //! other vendor CLIs have no hook that blocks, so their safety rests on the
 //! isolated run branch and the self-review (see README "Command guardrails").
 //!
@@ -29,7 +29,8 @@
 //!
 //! Protocol: exit 2 (reason to stderr) to block; exit 0 to allow. Antigravity
 //! reads its payload and answers its protocol in [`antigravity`]; Codex reads
-//! a JSON block line ([`codex`]), and Cursor a permission ([`cursor`]).
+//! a JSON block line ([`codex`]). Grok Build answers as Claude does, with its
+//! own tool names ([`grok`]).
 //! [`evaluate_guard`] is pure over the tool call and a [`GuardContext`],
 //! except that a `git worktree add` reads the primary and its settings.
 
@@ -40,8 +41,8 @@ use crate::cli::GuardScope;
 mod answer;
 mod antigravity;
 mod codex;
-mod cursor;
 mod delete;
+mod grok;
 mod rules;
 mod worktree;
 mod wrappers;

@@ -118,26 +118,33 @@ fn set_core_key(s: &mut Settings, key: &str, value: &str) -> Result<()> {
     Ok(())
 }
 
-/// Whether `field` is a key that an older version stored in the `gemini` section.
-fn is_gemini_field(field: &str) -> bool {
-    matches!(field, "plan_model" | "exec_model")
+/// The section and the field of a key that an older version stored for an agent
+/// that was replaced.
+fn removed_key(key: &str) -> Option<(&str, &str)> {
+    let (section, field) = key.split_once('.')?;
+    let known = match section {
+        "gemini" => matches!(field, "plan_model" | "exec_model"),
+        "cursor" => field == "allow_codebase_indexing_i_understand_the_risk",
+        _ => false,
+    };
+    known.then_some((section, field))
 }
 
-/// Remove one key of a `gemini` section that an older version stored; the section goes
-/// with its last key.
-fn unset_stored_gemini_key(s: &mut Settings, field: &str) {
-    if let Some(section) = s.extra.get_mut("gemini").and_then(|v| v.as_object_mut()) {
+/// Remove one key of a section of `removed_key`; the section goes with its
+/// last key.
+fn unset_removed_key(s: &mut Settings, name: &str, field: &str) {
+    if let Some(section) = s.extra.get_mut(name).and_then(|v| v.as_object_mut()) {
         section.remove(field);
         if section.is_empty() {
-            s.extra.remove("gemini");
+            s.extra.remove(name);
         }
     }
 }
 
 pub(crate) fn unset(ws: &Workspace, key: &str) -> Result<()> {
-    if let Some(field) = key.strip_prefix("gemini.").filter(|f| is_gemini_field(f)) {
+    if let Some((section, field)) = removed_key(key) {
         Settings::update(ws, |s| {
-            unset_stored_gemini_key(s, field);
+            unset_removed_key(s, section, field);
             Ok(())
         })?;
         outln!("{key}: unset");

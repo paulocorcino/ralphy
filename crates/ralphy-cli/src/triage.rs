@@ -119,8 +119,8 @@ fn triage_with_agent(
         Agent::Copilot => {
             ralphy_agent_copilot::triage_issues(repo, out_path, req, model, effort, timeout)
         }
-        Agent::Cursor => {
-            ralphy_agent_cursor::triage_issues(repo, out_path, req, model, effort, timeout)
+        Agent::Grok => {
+            ralphy_agent_grok::triage_issues(repo, out_path, req, model, effort, timeout)
         }
         Agent::Kimi => {
             ralphy_agent_kimi::triage_issues(repo, out_path, req, model, effort, timeout)

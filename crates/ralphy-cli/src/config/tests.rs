@@ -318,7 +318,8 @@ fn every_registry_key_is_handled_by_all_subcommands() {
             | "claude.console_classic_screen"
             | "claude.console_subagent_model_force"
             | "copilot.allow_builtin_mcp_servers_i_understand_the_risk"
-            | "cursor.allow_codebase_indexing_i_understand_the_risk"
+            | "grok.allow_paid_usage"
+            | "grok.run_without_guard_proof_i_understand_the_risk"
             | "claude.run_without_guard_proof_i_understand_the_risk"
             | "antigravity.run_without_guard_proof_i_understand_the_risk"
             | "antigravity.console_agent_workflow_i_understand_the_risk" => "true",

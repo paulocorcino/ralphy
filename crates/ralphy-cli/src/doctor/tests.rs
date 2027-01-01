@@ -36,7 +36,7 @@ fn all_found() -> MachineFacts {
         python: Some("Python 3.12.4".to_owned()),
         agents: vec![(Agent::Claude, "2.1.0 (Claude Code)".to_owned())],
         antigravity_signed_in: None,
-        cursor_login: None,
+        grok_login: None,
         linger: None,
         hooks: vec![(Agent::Claude, HookCheck::Ok)],
         telegram: None,
@@ -266,7 +266,7 @@ fn a_hook_line_warns_and_never_fails() {
     ];
     for (check, want) in rows {
         let mut facts = two_agents(vec![(Agent::Claude, check)]);
-        facts.agents.push((Agent::Cursor, "2026.12.15".to_owned()));
+        facts.agents.push((Agent::Grok, "2026.12.15".to_owned()));
         let report = evaluate(&facts, false);
         assert_eq!(report.missing_required(), 0, "{want}");
         let mut out = Vec::new();
@@ -278,7 +278,7 @@ fn a_hook_line_warns_and_never_fails() {
 {out}"
         );
         assert!(
-            out.contains("[ok  ] cursor hooks: no state source"),
+            out.contains("[ok  ] grok hooks: no state source"),
             "an agent with no state source is ok: {out}"
         );
         assert!(out.contains("result: every required tool is here"), "{out}");
@@ -350,7 +350,7 @@ fn doctor_names_the_codex_state_source() {
         entry["args"],
         serde_json::json!(["hook", "status", "codex"])
     );
-    assert!(hook_command(Agent::Cursor, Path::new("cursor-agent")).is_none());
+    assert!(hook_command(Agent::Grok, Path::new("agent-host")).is_none());
     let kimi = hook_command(Agent::Kimi, Path::new("kimi")).map(|h| h.entry()["args"].clone());
     assert_eq!(kimi, Some(serde_json::json!(["hook", "status", "kimi"])));
     let copilot = hook_command(Agent::Copilot, Path::new("copilot")).expect("Copilot has hooks");

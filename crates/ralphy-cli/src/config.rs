@@ -3,7 +3,7 @@
 //!
 //! A run knob resolves as: the per-run flag, then `settings.json`, then a
 //! hardcoded default ([`resolve`]). An effort reads the agent's own key, then
-//! `claude.*_effort`, and Copilot clamps its level per model (#233). Cursor has
+//! `claude.*_effort`, and Copilot clamps its level per model (#233). Grok Build has
 //! no model key: `--model` is mandatory on that vendor, so it has no unset state.
 
 use std::path::PathBuf;
@@ -125,7 +125,8 @@ const SUPPORTED_KEYS: &[&str] = &[
     "copilot.plan_effort",
     "copilot.exec_effort",
     "copilot.allow_builtin_mcp_servers_i_understand_the_risk",
-    "cursor.allow_codebase_indexing_i_understand_the_risk",
+    "grok.allow_paid_usage",
+    "grok.run_without_guard_proof_i_understand_the_risk",
     "antigravity.plan_model",
     "antigravity.exec_model",
     "antigravity.plan_effort",
@@ -139,7 +140,7 @@ const SUPPORTED_KEYS: &[&str] = &[
 ///
 /// The decisions behind the keys: events ADR-0019, verify gate ADR-0011 and
 /// ADR-0015, files.encoding ADR-0036, the Copilot MCP key ADR-0041 D7, the
-/// Cursor key ADR-0042 D6.
+/// Grok Build keys ADR-0114 D8 and D10.
 const SUPPORTED_KEYS_NOTE: &str = "\
 (events.url and events.token set where run events are sent. They are saved for \
 each repo in ~/.ralphy (the URL in events.toml, the token in events.tokens), \
@@ -165,7 +166,7 @@ files.upload_max_mb is the largest file the ADE may upload, in MB \
 (default 25, at most 1024). \
 The claude model defaults apply only to Claude; OpenCode's model is \
 opencode.model. claude.plan_effort and claude.exec_effort set the effort of each \
-phase for Claude, and for an agent with no effort of its own. Cursor, Kimi and \
+phase for Claude, and for an agent with no effort of its own. Kimi and \
 OpenCode ignore the effort; Antigravity uses it only with a model id that has no \
 effort in its name. \
 copilot.plan_model, copilot.exec_model, copilot.plan_effort and \
@@ -173,8 +174,12 @@ copilot.exec_effort set Copilot's model and effort for each phase. \
 copilot.allow_builtin_mcp_servers_i_understand_the_risk=true gives Copilot back \
 its built-in GitHub MCP server, which has your GitHub credentials and can open a \
 pull request by itself. \
-cursor.allow_codebase_indexing_i_understand_the_risk=true lets Cursor work in a \
-repository that still allows Cursor to upload its code for indexing. \
+grok.allow_paid_usage=true lets a run go on with paid use after the Grok Build plan \
+is used up, and the vendor charges your account. When off, the run stops at 100% of \
+the plan, as at a limit. \
+grok.run_without_guard_proof_i_understand_the_risk=true lets a Grok Build session \
+go on when Ralphy cannot prove that its guard runs. Only `ralphy config set` on this \
+machine can turn it on. \
 claude.console_name=true starts a Claude console in the ADE with its \
 console name as the session name, such as wb-fincal-1. Other Claude sessions \
 use that name to send it messages. When off, Claude picks the name. \

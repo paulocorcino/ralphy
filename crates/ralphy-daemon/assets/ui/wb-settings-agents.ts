@@ -215,6 +215,24 @@ export const AGENT_SECTIONS: Section[] = [
     ],
   },
   {
+    id: "grok",
+    title: "Grok Build",
+    icon: "bi-slash-circle",
+    scope: "project",
+    blurb: "Settings for the Grok Build adapter.",
+    items: [
+      {
+        key: "grok.allow_paid_usage",
+        label: "Allow paid use after the plan ends",
+        type: "toggle",
+        default: false,
+        help:
+          "A run goes on when your plan is used up, and the vendor charges your account. " +
+          "When off, the run stops at 100% of the plan.",
+      },
+    ],
+  },
+  {
     id: "opencode",
     title: "OpenCode",
     icon: "bi-terminal",

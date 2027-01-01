@@ -24,6 +24,7 @@ use serde_json::Value;
 use crate::cli::HookVendor;
 
 mod failure;
+pub(crate) mod proof;
 
 /// Captures the reason trailing a `RALPHY_BLOCKED_EXIT` sentinel. Compiled once.
 static BLOCKED_EXIT_RE: LazyLock<Regex> =

@@ -47,7 +47,7 @@ const VARIANTS: [(&str, &str); 8] = [
     ("antigravity", "prompt.plan.antigravity.md"),
     ("codex", "prompt.plan.codex.md"),
     ("copilot", "prompt.plan.copilot.md"),
-    ("cursor", "prompt.plan.cursor.md"),
+    ("grok", "prompt.plan.grok.md"),
     ("kimi", "prompt.plan.kimi.md"),
     ("opencode", "prompt.plan.opencode.md"),
     ("staged", "prompt.plan.staged.md"),
