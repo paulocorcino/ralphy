@@ -4,6 +4,9 @@ Status: accepted
 Kind: structural
 Protects: security, integrity of change
 
+Amended by ADR-0114 (proposed: D6, an unattended Grok Build session proves its
+guard with a prompt that the hook blocks).
+
 Amended 2026-10-14: D12, the install scripts (ADR-0056 §12).
 
 Amended 2026-10-28: D6, a guard that cannot start fails open; an unattended session waits for its first hook event before its work.

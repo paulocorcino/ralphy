@@ -4,6 +4,9 @@ Status: proposed
 Kind: structural
 Protects: integrity of change, consistency of the ADE, security
 
+Amended by ADR-0114 (proposed: D19, Grok Build replaces Cursor, and what was
+measured for Cursor must be measured again).
+
 Amended by ADR-0112 (proposed: tasks with dependencies and attempts are kept in a store of work items, outside the daemon).
 
 Amended by ADR-0079 (proposed: the console output an agent reads comes from the daemon's screen of the session).

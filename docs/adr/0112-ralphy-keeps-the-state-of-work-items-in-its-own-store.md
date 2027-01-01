@@ -4,6 +4,9 @@ Status: proposed
 Kind: structural
 Protects: recoverability, integrity of change
 
+Amended by ADR-0114 (proposed: a hook at the start of a session gives Grok Build
+no text; `--rules` does).
+
 ## Context
 
 Today an issue on GitHub is the only unit of work, and its label is the queue.

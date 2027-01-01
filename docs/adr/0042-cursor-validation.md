@@ -1,5 +1,7 @@
 # Cursor adapter — live end-to-end validation note
 
+ADR-0114 (proposed) takes the place of ADR-0042 when the Grok Build adapter ships.
+
 Companion to [ADR-0042](./0042-cursor-adapter.md). Like the Kimi and OpenCode
 validation notes ([0028](./0028-kimi-validation.md), [0005](./0005-opencode-validation.md)),
 this records what *was* run. It began life as the plan the capstone had to execute

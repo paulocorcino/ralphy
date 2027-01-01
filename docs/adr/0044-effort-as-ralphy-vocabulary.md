@@ -22,6 +22,9 @@ Status: **accepted** — decisions settled from the design session and the probe
 implemented across the adapters (see *Wiring* and the residual
 probes).
 
+Amended by ADR-0114 (proposed: Grok Build replaces Cursor, and its effort is a
+flag, not part of the model id).
+
 ---
 
 ## The problem, in one table

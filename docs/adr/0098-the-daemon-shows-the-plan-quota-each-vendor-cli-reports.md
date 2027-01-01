@@ -4,6 +4,9 @@ Status: proposed
 Kind: structural
 Protects: observability and cost, security
 
+Amended by ADR-0114 (proposed: D22, Grok Build replaces Cursor and has a
+read-out, `grok usage --json`).
+
 ## Context
 
 The operator picks an agent in the **Consoles** menu and cannot see how much

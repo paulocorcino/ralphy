@@ -4,6 +4,9 @@ Status: proposed
 Kind: structural
 Protects: responsiveness, recoverability; constraints portability, security
 
+Amended by ADR-0114 (proposed: Grok Build replaces Cursor and can continue:
+Ralphy chooses the id with `--session-id`).
+
 Amended by ADR-0085 (proposed: a `waiting` agent blocks hibernation, not suspension).
 Amended by ADR-0112 (proposed: Ralphy gets a database of its own for work items; the custody
 record stays a file, and the CLI reads the root process of a console from it).

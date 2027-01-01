@@ -1,5 +1,7 @@
 # The Cursor adapter: a sixth vendor whose defaults must be refused before it runs
 
+ADR-0114 (proposed) takes the place of this ADR when the Grok Build adapter ships.
+
 Ralphy gains a sixth agent CLI vendor, `cursor` (Cursor Agent CLI), as a new
 isolated crate `ralphy-agent-cursor` implementing the same PTY-free `Agent`
 trait ([ADR-0002](./0002-core-agnostic-adapter-boundary.md)). It is selected
