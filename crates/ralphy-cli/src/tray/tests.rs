@@ -102,9 +102,9 @@ fn the_first_start_opens_the_setup_page_while_the_setup_is_pending() {
 
 fn daemon_entry() -> LoginEntry {
     match autostart::login_system() {
-        autostart::LoginSystem::Windows => LoginEntry::DaemonStartup,
-        autostart::LoginSystem::Linux => LoginEntry::DaemonUnit,
-        autostart::LoginSystem::Macos => LoginEntry::DaemonAgent,
+        LoginSystem::Windows => LoginEntry::DaemonStartup,
+        LoginSystem::Linux => LoginEntry::DaemonUnit,
+        LoginSystem::Macos => LoginEntry::DaemonAgent,
     }
 }
 
@@ -122,19 +122,57 @@ fn daemon_install_puts_the_tray_at_login_in_a_desktop_session() {
     }
 }
 
+/// On a Mac it adds the tray over SSH too, unless the person turned it off.
 #[test]
-fn daemon_install_with_no_desktop_session_is_unchanged() {
-    let plan = daemon_login_plan(&daemon_login_facts(false, false, Vec::new()));
-    assert_eq!(plan.write, vec![daemon_entry()]);
-    assert!(plan.remove.is_empty(), "{plan:?}");
+fn daemon_install_with_no_desktop_session_adds_the_tray_on_a_mac_only() {
+    let mac = cfg!(target_os = "macos");
+    for (recorded, tray) in [(None, mac), (Some(LoginChoice::Off), false)] {
+        let mut plan = daemon_login_plan(&daemon_login_facts(false, false, Vec::new()));
+        keep_turned_off(&mut plan, false, recorded);
+        let wrote_tray = plan.write.iter().any(|entry| is_tray_entry(*entry));
+        assert!(plan.write.contains(&daemon_entry()), "{recorded:?}");
+        assert_eq!(wrote_tray, tray, "{recorded:?}");
+        assert!(plan.remove.is_empty(), "{plan:?}");
+    }
+}
+
+#[test]
+fn only_an_install_over_ssh_follows_a_tray_that_was_turned_off() {
+    let all = LoginPlan {
+        write: vec![LoginEntry::DaemonAgent, LoginEntry::TrayAgent],
+        remove: Vec::new(),
+    };
+    let off = Some(LoginChoice::Off);
+    for (desktop, recorded, kept) in [(false, off, 1), (true, off, 2), (false, None, 2)] {
+        let mut plan = all.clone();
+        keep_turned_off(&mut plan, desktop, recorded);
+        assert_eq!(plan.write, all.write[..kept], "{desktop} {recorded:?}");
+    }
+}
+
+#[test]
+fn an_update_adds_the_tray_to_a_mac_that_did_not_refuse_it() {
+    use LoginSystem::{Linux, Macos, Windows};
+    for (system, at_login, recorded, adds) in [
+        (Macos, true, None, true),
+        (Macos, true, Some(LoginChoice::Tray), true),
+        (Macos, true, Some(LoginChoice::Off), false),
+        (Macos, true, Some(LoginChoice::DaemonOnly), false),
+        (Macos, false, None, false),
+        (Linux, true, None, false),
+        (Windows, true, None, false),
+    ] {
+        let got = belongs_after_update(system, at_login, recorded);
+        assert_eq!(got, adds, "{system:?} {at_login} {recorded:?}");
+    }
 }
 
 #[test]
 fn no_tray_removes_a_tray_login_entry_left_by_a_desktop_install() {
     let tray = match autostart::login_system() {
-        autostart::LoginSystem::Windows => LoginEntry::TrayStartup,
-        autostart::LoginSystem::Linux => LoginEntry::TrayAutostart,
-        autostart::LoginSystem::Macos => LoginEntry::TrayAgent,
+        LoginSystem::Windows => LoginEntry::TrayStartup,
+        LoginSystem::Linux => LoginEntry::TrayAutostart,
+        LoginSystem::Macos => LoginEntry::TrayAgent,
     };
     let plan = daemon_login_plan(&daemon_login_facts(false, true, vec![tray]));
     assert_eq!(plan.write, vec![daemon_entry()]);
@@ -228,7 +266,11 @@ fn daemon_install_records_the_tray_it_wrote_or_refused() {
     for (desktop, no_tray, choice) in [
         (true, false, Some(LoginChoice::Tray)),
         (true, true, Some(LoginChoice::DaemonOnly)),
-        (false, false, None),
+        (
+            false,
+            false,
+            cfg!(target_os = "macos").then_some(LoginChoice::Tray),
+        ),
     ] {
         let plan = daemon_login_plan(&daemon_login_facts(desktop, no_tray, Vec::new()));
         assert_eq!(

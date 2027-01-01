@@ -25,6 +25,17 @@ pub enum LoginSystem {
     Macos,
 }
 
+impl LoginSystem {
+    /// Whether an install adds the tray. A Mac has a desktop, also for a command
+    /// that runs over SSH; elsewhere that command can be on a server (ADR-0097 D25).
+    pub fn takes_a_tray(self, desktop_session: bool) -> bool {
+        match self {
+            LoginSystem::Macos => true,
+            LoginSystem::Windows | LoginSystem::Linux => desktop_session,
+        }
+    }
+}
+
 /// What `daemon install` knows when it plans the login entries.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LoginFacts {
@@ -47,7 +58,7 @@ pub fn login_plan(facts: &LoginFacts) -> LoginPlan {
     let daemon = daemon_entry(facts.system);
     match facts.system {
         LoginSystem::Windows => windows_plan(facts),
-        _ if !facts.desktop_session => LoginPlan {
+        system if !system.takes_a_tray(facts.desktop_session) => LoginPlan {
             write: vec![daemon],
             remove: Vec::new(),
         },

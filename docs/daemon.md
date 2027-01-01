@@ -122,9 +122,12 @@ The menu and login entries:
   applications menu (Linux and macOS), and starts the tray when you log in. At
   login the tray opens no window. `--no-login` turns the start at login off, and
   `--login` turns it on again. The choice is kept in `~/.ralphy/tray-login`, and
-  an install with no option follows it. With no desktop session it writes nothing
-  and exits with code 2.
-- `ralphy daemon install` in a desktop session also starts the tray at login.
+  an install with no option follows it. On Windows and Linux, with no desktop
+  session, it writes nothing and exits with code 2.
+- `ralphy daemon install` in a desktop session also starts the tray at login. On
+  macOS it does this over SSH too, so a Mac that you add in **Hosts** has the
+  icon after its next login. An update adds a missing tray to a Mac, unless you
+  turned it off or removed it.
   On Windows the tray's Startup entry replaces the daemon's, because the tray
   starts the daemon. `--no-tray` starts only the daemon at login, and removes a
   tray login entry an earlier install left. A later `daemon install` keeps that
