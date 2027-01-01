@@ -307,9 +307,23 @@ fn owner_start(pid: u32) -> Option<u64> {
 fn owner_is_live(origin: &OpenOrigin) -> bool {
     let pid = origin.owner_pid;
     ralphy_proc_util::pid::pid_is_alive(pid)
-        && origin
-            .owner_created
-            .is_none_or(|created| ralphy_proc_util::pid::process_created(pid) == Some(created))
+        && match origin.owner_created {
+            Some(created) => ralphy_proc_util::pid::process_created(pid) == Some(created),
+            None => !started_after(pid, &origin.started),
+        }
+}
+
+/// The start of a process on Linux moves with the clock by some seconds.
+const CLOCK_SLACK_MS: i64 = 60_000;
+
+/// Whether `pid` started after the RFC 3339 time `opened`: then it is not the
+/// owner that opened the origin. `false` when one of the two is not known.
+fn started_after(pid: u32, opened: &str) -> bool {
+    let started = ralphy_proc_util::process::start_time(pid)
+        .and_then(ralphy_proc_util::process::StartTime::unix_ms)
+        .and_then(|ms| i64::try_from(ms).ok());
+    let opened = ralphy_time::parse_rfc3339(opened).map(|(at, _)| at.as_millisecond());
+    matches!((started, opened), (Some(started), Ok(opened)) if started > opened + CLOCK_SLACK_MS)
 }
 
 fn kind_of(index: usize, entry: &Entry, checkouts: &[String], origins: &[Origin]) -> TreeKind {
