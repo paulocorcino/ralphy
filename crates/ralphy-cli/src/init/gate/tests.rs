@@ -10,7 +10,7 @@ fn all_green() -> EnvFindings {
         github_remote: true,
         agents_present: vec![Agent::Claude, Agent::Codex],
         agents_logged_in: vec![Agent::Claude],
-        cursor_not_accepted: false,
+        cursor_note: None,
     }
 }
 
@@ -156,7 +156,7 @@ fn format_report_logged_in_and_not_logged_in_substrings() {
         github_remote: true,
         agents_present: vec![Agent::Claude, Agent::Codex],
         agents_logged_in: vec![Agent::Claude],
-        cursor_not_accepted: false,
+        cursor_note: None,
     };
     let fails = evaluate_gate(&f);
     let report = format_report(&f, &fails);
@@ -231,7 +231,7 @@ fn a_stored_cursor_login_not_accepted_asks_for_agent_login() {
     let f = EnvFindings {
         agents_present: vec![Agent::Cursor],
         agents_logged_in: vec![],
-        cursor_not_accepted: true,
+        cursor_note: cursor_note(CursorLogin::NotAccepted),
         ..all_green()
     };
     let report = format_report(&f, &evaluate_gate(&f));
@@ -241,11 +241,12 @@ fn a_stored_cursor_login_not_accepted_asks_for_agent_login() {
 }
 
 #[test]
-fn only_a_not_accepted_cursor_probe_sets_the_note() {
-    assert!(cursor_not_accepted(Some(CursorLogin::NotAccepted)));
-    assert!(!cursor_not_accepted(Some(CursorLogin::LoggedIn)));
-    assert!(!cursor_not_accepted(Some(CursorLogin::LoggedOut)));
-    assert!(!cursor_not_accepted(None));
+fn a_cursor_that_a_login_does_not_explain_has_a_note() {
+    let note = |state| cursor_note(state).unwrap_or_default();
+    assert!(note(CursorLogin::NotAccepted).contains("no longer accepted"));
+    assert!(note(CursorLogin::GrokBuild).contains("Grok Build"));
+    assert_eq!(cursor_note(CursorLogin::LoggedIn), None);
+    assert_eq!(cursor_note(CursorLogin::LoggedOut), None);
 }
 
 #[test]
@@ -256,6 +257,6 @@ fn findings_read_the_cursor_login_from_the_machine_facts() {
         ..Default::default()
     };
     let f = findings_from(&machine, Path::new("."));
-    assert!(f.cursor_not_accepted);
+    assert_eq!(f.cursor_note, cursor_note(CursorLogin::NotAccepted));
     assert!(!f.agents_logged_in.contains(&Agent::Cursor));
 }

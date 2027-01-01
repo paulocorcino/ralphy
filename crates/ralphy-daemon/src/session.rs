@@ -36,12 +36,12 @@ pub use manager::{
     AskFirst, AttachError, Attachment, Blocked, DeactivateError, Deactivation, MainAction,
     RecordClaim, SessionManager, StartPermit, StartPriority, TurnEnd, WriterClaim,
 };
-pub(crate) use spec::fixed_spec;
 pub use spec::{
     claude_console_named, console_cwd, console_name, console_spec, continue_agent_conversation,
     continue_conversation, cursor_indexing_allowed, peer_console_launcher, peer_console_spec,
     spec_for, spec_with_status, Agent, LaunchConversation, SessionSpec,
 };
+pub(crate) use spec::{fixed_spec, launch_program};
 
 /// A live workbench session: the PTY child, the reader thread draining its
 /// output, and the async channel that thread feeds. Drop or [`close`] it to tear

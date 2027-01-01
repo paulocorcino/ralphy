@@ -206,6 +206,11 @@ enum Resume {
 /// test's binary is not reachable from a `#[cfg(test)]` path in the compiled lib.
 const AGENT_OVERRIDE_ENV: &str = "RALPHY_DAEMON_AGENT_OVERRIDE";
 
+/// The program a console of `agent` starts.
+pub(crate) fn launch_program(agent: Agent) -> OsString {
+    std::env::var_os(AGENT_OVERRIDE_ENV).unwrap_or_else(|| agent.resolve_program())
+}
+
 /// Build the launch spec for `agent` at the given terminal size. The program
 /// is resolved through `ralphy_proc_util::resolve_program` (Windows
 /// `.cmd`/`.exe` shims included), unless `RALPHY_DAEMON_AGENT_OVERRIDE` names a
@@ -262,10 +267,7 @@ pub fn spec_with_status(
     cols: u16,
     status: Option<crate::agent_state::StatusFiles>,
 ) -> SessionSpec {
-    let program = match std::env::var_os(AGENT_OVERRIDE_ENV) {
-        Some(over) => over,
-        None => agent.resolve_program(),
-    };
+    let program = launch_program(agent);
     let mut spec = SessionSpec {
         program,
         args: Vec::new(),
