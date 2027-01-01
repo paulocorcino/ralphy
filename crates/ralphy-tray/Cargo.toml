@@ -16,7 +16,7 @@ tracing.workspace = true
 # One library on the three systems: on Linux its `ksni` backend talks
 # StatusNotifierItem over D-Bus and links no GUI library (ADR-0097 D2).
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
-tray-icon = { version = "0.28", default-features = false }
+tray-icon = { version = "0.29", default-features = false }
 
 # Serve AppKit's events on the main thread, with no Dock icon (ADR-0097 D2, D10),
 # and ask the Quit question in an `NSAlert`. The versions `tray-icon` uses.
