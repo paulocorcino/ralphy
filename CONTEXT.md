@@ -648,8 +648,8 @@ _Avoid_: message without a qualifier (an **operator message** is the ADE's),
 letter, mail, post, note (a **Note** is the operator's document).
 
 **Mention**:
-The name of a **squad member** in a **squad message**, as one that must
-answer or as one only named in the text. A reply also mentions the author of
+The name of a **squad member** in a **squad message**, as one that the message
+is for or as one only named in the text. A reply also mentions the author of
 the message it answers. Each mention is unread, delivered or
 read; until then it is an _unread mention_. Not built yet. (ADR-0076)
 _Avoid_: address, tag, ping.

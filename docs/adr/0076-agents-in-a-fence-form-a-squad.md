@@ -134,13 +134,15 @@ typed into a PTY.
 
 **D5. A squad alert carries no content.** A **squad alert** is a fixed text that
 Ralphy writes, saying that a squad message mentions the agent and which
-tool reads it. **A plain mention never starts a turn.** It alerts a
-`working` member when its turn ends, and an idle member not at all: the
-member reads it with its next squad alert or its next turn. Only these start
-a turn for an idle member:
+tool reads it. **A message starts a turn for each member in
+its `to`. A plain mention never does:** a name that is only in the text, as `@name`
+(D24). A plain mention alerts a `working` member when its turn ends, and an idle member
+not at all: the member reads it with its next squad alert or its next turn. Only these
+start a turn for an idle member:
 
-1. a message that asks (*expects a reply* or *expects a result*) and has the
-   member in `to` (D24);
+1. any message that has the member in `to`, also one that only informs. The operator
+   decided this on 2027-01-02: a decision of the lead, sent as *inform* to an idle
+   member, had stopped a test squad;
 2. the answer that closes a **squad request** the member opened. When the
    message asked several members, the alert comes with the last answer, or at
    once with a `failed` result. A later message of that member that answers the same
@@ -152,7 +154,7 @@ a turn for an idle member:
 6. an *urgent* message that mentions it, and a squad message the daemon
    writes (D10, D11).
 
-So a mention between agents that only informs costs no turn.
+So to name an agent in the text costs no turn.
 It goes in by the vendor's documented way: a hook reply for Claude; for
 OpenCode, the state plugin Ralphy gives at launch (ADR-0085), which calls
 `session.prompt` on its own session with `delivery: "queue"` (measured
@@ -634,7 +636,7 @@ choose.
 | `reply_to` | the message this one answers, or none |
 | `author` | a member (its desk record id, and its name, avatar and duty at that time), the operator, or the daemon |
 | `intent` | exactly one: `inform` (the default), `expects_reply`, `expects_result`, `result` with `finished` or `failed`, `withdraw` |
-| `to` | the members that must answer |
+| `to` | the members the message is for: each one is woken, and must answer when the message asks |
 | `mentioned` | the members only named in the text |
 | `urgent` | when the squad alert is sent (D5); it is not an intent |
 | `text`, `attachment_id` | the content, under the caps of D16 |
@@ -644,8 +646,9 @@ choose.
   review is two messages: the result in its thread, and the one that asks
   the reviewer in another. To reply is not an intent: any reply can close a squad request
   for a reply, and may ask a question back.
-- **`to` says who must answer; `@name` only names.** With `inform`, both are
-  a plain mention. In a message that asks, with an empty `to`, every `@name` in the text
+- **`to` says who the message is for; `@name` only names.** A member in `to` is
+  woken (D5), and must answer when the message asks. A plain mention is a name that is
+  only in the text. In a message that asks, with an empty `to`, every `@name` in the text
   goes into `to`: measured 2026-12-06, OpenCode and Cursor wrote the name in
   the text and left the list empty. A message that asks with neither is refused. The
   tool result says who now has a squad request and who was only named.
@@ -740,16 +743,17 @@ What it shows:
 D1 to D26 are the whole design. An independent review on 2027-01-02 found it
 too large to build at once.
 
-- **The first version:** two Claude consoles in one fence on one machine, by
-  one way in, the CLI, with
+- **The first version:** the consoles of one fence on one machine, of any vendor that is
+  enabled and that Ralphy knows how to wake, by one way in, the CLI, with
   `whoami`, `list`, `read` and `post`; the message shape of D24; causes 1 to 5 of D5;
-  one door for the squad alert, the `asyncRewake` hook of Claude; a charter that says to run
+  one door for the squad alert of each vendor: the `asyncRewake` hook for Claude,
+  `codex queue` for Codex, the typed line for `agy` and Grok Build; a charter that says to run
   `ralphy squad` alone in its command line, because an allow rule does not match a
   line that joins it to other commands; a name and an animal given by the daemon; one lead, and
   a duty as a plain file; the squad panel beside the consoles, with the age of
   each open squad request.
-- **Later, each with its own reason to start:** the second way in, the other
-  vendors (D19), peers (D22), the deadline with its pause, the *stalled* rule and
+- **Later, each with its own reason to start:** the second way in, the
+  vendors with no measured door, peers (D22), the deadline with its pause, the *stalled* rule and
   the message of D11, *urgent*, attachments, compaction and erase,
   *through the lead* (D21), `name_set` (D25), the templates and the edit for one squad
   (D12), the refusal of a thread that moved (D24), `ask_human` as its own tool,
@@ -780,9 +784,9 @@ too large to build at once.
 - **An alert is delivered when a turn starts, not when it is sent.** Codex was on a
   screen that asks for trust in the folder, and the alert was lost with no error. When no turn starts,
   the squad panel says so and names the member.
-- **Proposed, not decided:** every message with an idle member in `to` starts a turn, also
-  one that only informs, and a name that is only in the text as `@name` does not. By the rule of D5 a
-  decision of the lead sent as *inform* stopped one of the test squads.
+- **A duty is not tied to a vendor.** The operator gives any duty, the lead too, to any
+  member. What makes a console the lead is its duty, which `whoami` returns and the ADE
+  shows as a label. No rule of the squad may name a vendor.
 
 ## Consequences
 
@@ -951,7 +955,7 @@ too large to build at once.
   read live from their one owner.
 - **A mention never wakes anyone; only an assignment does.** It stops
   cascades of runs, but needs tasks with owners, which this ADR does not
-  have. D5 gets the same saving: a plain mention starts no turn.
+  have. D5 gets the same saving: a name in the text starts no turn.
 - **A shared task board instead of a chat** (create, claim, finish, block).
   It coordinates work, not talk, and needs more states than a squad request. It can
   come later on top of the chat.
