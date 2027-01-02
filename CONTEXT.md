@@ -604,7 +604,7 @@ _Avoid_: group, zone, region, container, swimlane, project fence, team.
 The job the operator gives one agent console in a **fence**, such as squad
 lead, reviewer or tester. A duty has a _charter_ (the text the agent gets when the
 console starts) and a _description_ (one line the other agents in the fence
-see). A duty belongs to the console, like the **console name**. A fence has
+see), and starts from a template. A duty belongs to the console, like the **console name**. A fence has
 at most one **squad lead**. Not built yet.
 _Avoid_: label (a forge label), role (a **phase role** is the unattended
 mode's closed set), persona, mode.

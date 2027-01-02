@@ -390,6 +390,18 @@ its team wants duties under version control. Its description is what
 cannot make itself the lead. A duty grants no permission: the charter asks, the
 existing guard enforces.
 
+- **A duty starts from a template.** Ralphy ships five: lead, builder,
+  reviewer, tester and researcher. The operator may add more under
+  `~/.ralphy/duties/`; the files of a repo are offered as templates too.
+- **A change belongs to one squad.** To edit a duty in a squad makes a copy
+  that only this squad uses, kept by the daemon with the squad state. The
+  template does not change, and the operator can go back to it.
+- **The duty *lead* is reserved.** It cannot be deleted or renamed, and no
+  other duty takes its name. Its base rules are fixed (D11: it plans and
+  delegates, and changes no file); the operator adds instructions after them.
+- **An edit applies to the next session of a member,** because the charter goes
+  in at launch. Until then the squad panel says "relaunch to apply", and
+  `whoami` returns the charter that the session started with.
 - **The charter goes in by a door that a compaction does not drop:** a
   system prompt, an instructions folder or a session-start hook (D19),
   never a user turn. Measured 2026-12-06 on Claude: after `/compact`, a
@@ -728,6 +740,10 @@ What it shows:
   optional `mentions` list empty). If a vendor leaves the mark out, the
   mark gets a second form before D10 is built, such as a fixed first line
   of the text, like the verdict of ADR-0077 D7.
+- The spike of 2026-12-06 (the charter for each vendor, and `whoami`) is in
+  `docs/research/squad-charter-and-whoami-spike-2026-12-06.md`. It used one
+  charter, of a lead. **The texts of the five templates need their own spike
+  before they ship** (D12).
 - **Spikes the 2026-12-25 rules need, none run yet.** The squad alert must
   start a turn in an idle session for each vendor, because the stall
   message, the overdue notice and the alert after a usage limit depend on it
@@ -947,7 +963,9 @@ What it shows:
   pinned by a behaviour test.
 - D12: not checked by code: not built yet; a planned test that launching
   a squad console for each vendor leaves `git status` of the checkout
-  empty, and that the charter is never sent as a user turn.
+  empty, that the charter is never sent as a user turn, that an edit in one
+  squad leaves the template and the other squads as they were, and that the
+  duty *lead* cannot be deleted or renamed.
 - D13: not checked by code: a behaviour rule of a feature not built yet.
 - D14: not checked by code: not built yet; a planned test that the tool
   refuses a console whose kind is an agent.
@@ -1042,7 +1060,8 @@ squad request of one message; the pause; the operator may withdraw any squad req
 (the new events). The options gain the rules this replaces or rejects.
 
 Also new: D25 (the name and the animal of a member) and D26 (the squad panel).
-D7 gains `name_set`, and D12 says that only the operator gives a duty.
+D7 gains `name_set`. D12 says that only the operator gives a duty, and gains
+the templates, the edit for one squad and the reserved lead.
 
 The same day four terms of this ADR changed, in every section, because a term
 must be clear when it is read alone: *wait* is now **squad request**,
