@@ -2,6 +2,7 @@
    Projects sidebar, the last list of each, and an engine that two hosts reach
    (ADR-0105 D9). Pure: no Alpine and no page. */
 import { ageText } from "./wb-attention.ts";
+import type { ReportedItem } from "./wb-containers-removal-wire.d.ts";
 import type { DaemonContainers, EngineAnswer } from "./wb-containers-wire.d.ts";
 import type { Group } from "./wb-fleet.ts";
 
@@ -85,6 +86,6 @@ export function enginesOf(daemons: DaemonContainers[], groups: Group[]): Here[] 
 export const engineIn = (daemons: DaemonContainers[], at: At | null) =>
   enginesOf(daemons, []).find((one) => at !== null && engineKey(one) === engineKey(at))?.row;
 
-/** The IDs of the containers that wait for their end in a removal of `engine`. */
-export const goingIn = (engine: EngineAnswer | undefined) =>
-  new Set((engine?.removing?.left ?? []).filter((i) => i.kind === "container").map((i) => i.id));
+/** The IDs of the objects of one kind that wait for their end in a removal of `engine`. */
+export const goingIn = (engine: EngineAnswer | undefined, kind: ReportedItem["kind"]) =>
+  new Set((engine?.removing?.left ?? []).filter((i) => i.kind === kind).map((i) => i.id));

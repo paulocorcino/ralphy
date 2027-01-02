@@ -94,7 +94,7 @@ def choose_image(case, name):
     open_list(case.page, "images")
     case.within(case.want["seconds"], "the image is listed", True, lambda: name in image_names(case.page))
     objects.choose(case.page, name)
-    return case.page.locator(".containers-remove-image")
+    return case.page.locator(".containers-remove-object")
 
 
 def volume_label(name):

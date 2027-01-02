@@ -53,6 +53,14 @@ const FLAT_REPLIES: &[(&str, &str)] = &[
         "crates/ralphy-daemon/src/routes/ws_command/engine_verbs.rs",
     ),
     (
+        "engine.volumes.remove",
+        "crates/ralphy-daemon/src/routes/ws_command/engine_verbs.rs",
+    ),
+    (
+        "engine.networks.remove",
+        "crates/ralphy-daemon/src/routes/ws_command/engine_verbs.rs",
+    ),
+    (
         "engine.removal.cancel",
         "crates/ralphy-daemon/src/routes/ws_command/engine_verbs.rs",
     ),

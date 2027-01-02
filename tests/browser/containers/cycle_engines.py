@@ -135,12 +135,12 @@ class Objects:
         # The anonymous volume of the check container, and the image that the page pulls.
         self.anonymous, self.borrowed = None, None
         # What a run that was killed left.
-        for part in ("", "-neighbor", "-port", "-ends", "-rm", "-page", "-project-api", "-project-db"):
+        for part in ("", "-neighbor", "-port", "-ends", "-rm", "-page", "-apart", "-project-api", "-project-db"):
             self.remove_one("container", f"{self.prefix}{part}")
         self.remove_image()
-        for net in ("-net", "-project-net"):
+        for net in ("-net", "-project-net", "-apart-net"):
             self.remove_one("network", f"{self.prefix}{net}")
-        for volume in ("-data", "-kept", "-kept_backup", "-project-data"):
+        for volume in ("-data", "-kept", "-kept_backup", "-project-data", "-apart-data"):
             self.remove_one("volume", f"{self.prefix}{volume}")
         self.pulled = engine.inspect(self.image, "image") is None
         if self.pulled:

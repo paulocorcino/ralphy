@@ -2,6 +2,7 @@
    (ADR-0105 D16). Pure: no Alpine and no page. */
 import { engineKey } from "./wb-containers-hosts.ts";
 import type { Here } from "./wb-containers-hosts.ts";
+import { volumeName } from "./wb-containers-objects-view.ts";
 import { outcomeOf } from "./wb-containers-removal-view.ts";
 import type {
   EngineRemoved,
@@ -24,29 +25,40 @@ export type LeftLine = Numbered & {
   reply: RemovalReply;
 };
 
-const containersIn = (items: NamedItem[]) => items.filter((item) => item.kind === "container");
+/** What a removal is of, as one word. */
+const ONE: Partial<Record<string, string>> = {
+  container: "container",
+  containers: "container",
+  project: "container",
+  image: "image",
+  volumes: "volume",
+  networks: "network",
+} satisfies Record<RemovedKind, string>;
+
+const ofTarget = (target: RemovedKind, items: NamedItem[]) =>
+  items.filter((item) => item.kind === ONE[target]);
 
 const counted = (count: number, one: string) => `${count} ${count === 1 ? one : `${one}s`}`;
 
 /** The ID of a volume is its name. */
 const nameOf = ({ kind, id, name }: NamedItem) =>
-  name ?? (kind === "volume" ? id : id.slice(0, 12));
+  kind === "volume" ? volumeName(id) : (name ?? id.slice(0, 12));
 
-/** What a removal is of: the name of one container, or how many there are. */
+/** What a removal is of: the name of one object, or how many there are. */
 function subject(target: RemovedKind, items: NamedItem[], project?: string): string {
   if (target === "image") return "an image";
   if (target === "project") return `project ${project ?? ""}`.trim();
-  const [first, ...others] = containersIn(items);
+  const [first, ...others] = ofTarget(target, items);
+  const one = ONE[target] ?? "object";
   if (first === undefined) return counted(items.length, "object");
-  return others.length === 0 ? nameOf(first) : counted(others.length + 1, "container");
+  if (others.length > 0) return counted(others.length + 1, one);
+  return one === "container" ? nameOf(first) : `${one} ${nameOf(first)}`;
 }
 
-function leftText({ items, left }: EngineRemoving): string {
+function leftText({ target, items, left }: EngineRemoving): string {
   if (items.length < 2 || left.length === 0) return "";
-  const containers = containersIn(left).length;
-  return containers > 0
-    ? ` · ${containers} left`
-    : ` · ${counted(left.length, "other object")} left`;
+  const own = ofTarget(target, left).length;
+  return own > 0 ? ` · ${own} left` : ` · ${counted(left.length, "other object")} left`;
 }
 
 export function runningLines(engines: Here[], place: (one: Here) => string): RunningLine[] {
@@ -73,7 +85,8 @@ export function runningLines(engines: Here[], place: (one: Here) => string): Run
 function planned(item: NamedItem): RemovalItem {
   const { kind, id } = item;
   const tags = kind === "image" && item.name !== undefined ? { tags: [item.name] } : {};
-  return { kind, id, name: nameOf(item), offered: true, selected: true, ...tags };
+  const name = kind === "volume" ? id : nameOf(item);
+  return { kind, id, name, offered: true, selected: true, ...tags };
 }
 
 const replyOf = ({
@@ -110,7 +123,7 @@ export function leftLines(engines: Here[], place: (one: Here) => string): LeftLi
   });
 }
 
-/** The toast for a removal of containers that this page saw, or "": what is left has its line. */
+/** The toast for a removal that this page saw, or "": what is left has its line. */
 export function endedText(row: EngineAnswer, number: string): string {
   const removed = row.removed?.number === number ? row.removed : undefined;
   if (removed === undefined) return "A removal ended. Its result is not here any more.";

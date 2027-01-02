@@ -370,7 +370,9 @@ removes many containers at one time and does not wait in front of the dialog, an
 that is loaded again, or another device, must see what goes.
 
 - `engine.containers.remove` takes 1 to 100 containers, with their IDs in one `target` and
-  a `,` between them. An ID twice is refused. It answers at once with a number, and the
+  a `,` between them. An ID twice is refused. `engine.volumes.remove` and
+  `engine.networks.remove` take volumes by their names and networks by their IDs in the
+  same way, and each item that they confirm is one of the target. Each verb answers at once with a number, and the
   daemon removes them to the end. `engine.container.remove` stays for a page or a daemon
   that is older.
 - Each read of the engines says with `removes` what its daemon removes this way, with
@@ -554,6 +556,21 @@ it. `engine.compose.remove` removes the containers and the networks that
 carry the label of the compose project, so it works when the compose file is
 gone. An image that a container uses cannot be removed: the view names the
 containers, and offers no force.
+
+*Amendment of 2027-01-02, as a decision of the operator: a volume and a network can be the
+target.* What a removed container leaves was in the lists, and nothing could remove it.
+
+- Their plan has only what is named. One that a container uses, also a stopped one, is not
+  offered, and its row names the containers. The check right before each call is the same.
+- A network that the engine made is never offered (`built-in`). The list says which ones
+  these are, so that they are not shown as unused. On Windows, a network with a driver that
+  Docker offers to nobody counts as one too, such as `Default Switch`: read in the source,
+  not measured.
+- A container that the engine does not list, as Docker Desktop can hide those of its
+  extensions, is not named. The engine refuses a volume that it uses. It does not refuse a
+  network when that container is stopped.
+- No engine records who used a volume before. The page says `Unused`, and never that it is
+  safe to remove.
 
 *Amendment of 2026-12-28, after the measurements of part G.* Nothing brings back
 what a removal takes. So in doubt an object is kept, and the reply says why.
@@ -823,7 +840,7 @@ nor "Copy address".
 - a removal whose verb answers at the end has 50 s for all its steps; an
   item whose step did not begin is kept. An engine removal (D10) has no limit for the
   whole: each of its calls has its own, and the stop of a container has at most 50 s;
-- an engine removal is of at most 100 containers.
+- an engine removal is of at most 100 containers, volumes or networks.
   It has at most 500 items, and an image at most 100 tags (D10);
 - at most four pulls run at the same time in a daemon (D15);
 - the stop of the daemon waits 5 s for the operations that run (D10);
@@ -1040,7 +1057,8 @@ Measured on 2026-12-27 (spike results, B2):
   (`crates/ralphy-containers/tests/engine/removal/`), and
   `each_removal_writes_one_audit_line` and `one_removal_at_a_time_runs_on_an_engine`
   (`crates/ralphy-daemon/tests/containers/removal.rs`), and for an engine removal
-  `crates/ralphy-daemon/tests/containers/removal/owned.rs`.
+  `crates/ralphy-daemon/tests/containers/removal/owned.rs`, and for the volumes and the
+  networks `apart.rs` in both folders.
 - D21: not checked by code: each limit is a named constant, reviewed in the
   PR.
 - D3, D7: checked by tests through the fake of D23.

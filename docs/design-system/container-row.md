@@ -91,10 +91,21 @@ a name and three cells, under a header for the engine of one host, which is
 | List     | Name                             | Cells                                                                 |
 | -------- | -------------------------------- | --------------------------------------------------------------------- |
 | Images   | First tag, or `<none>`, `+1`     | Size, age, the containers as chips, or `Base of 2 images` or `Unused` |
-| Volumes  | Name; a name of 64 digits is cut | Driver, the containers as chips or `Unused`, size or `—`              |
-| Networks | Name                             | Driver, subnets, number of containers                                 |
+| Volumes  | Name; a name of 64 digits is cut | Age, the containers as chips or the badge `Unused`, size or `—`       |
+| Networks | Name                             | Age, the containers as chips or the badge `Unused`, subnets           |
 
 - The name of an object that nothing uses is muted.
+- After the name of a volume or a network, a chip names its compose project, and
+  another one its driver when that is not `local` or `bridge`.
+- **Groups:** the volumes and the networks are under `.container-group` rows that
+  fold: `In use`, `Unused, with a name` and `Unused, no name`, or `In use`, `Unused`
+  and `Made by the engine`. An empty group is not drawn. The oldest is first, not
+  the largest: the sizes come later, and a row must not move under the pointer.
+  The networks of an older daemon that nothing uses are under `Not in use, or made
+  by the engine`.
+- **Filter:** `All`, `In use` and `Unused` in the header, for the images only `All` and
+  `Unused`. A network of the engine is in neither of the last two.
+- A row that a removal takes is dimmed, and says `Removing…` in place of who uses it.
 - The sizes of the volumes are read by themselves when the list first shows, and
   again after a Refresh. The list shows at once; under it a line names the engine
   it waits for.
@@ -103,8 +114,8 @@ a name and three cells, under a header for the engine of one host, which is
 - Up to 480px of the tab, each container of a network is a
   [card](./card.md) in the pane: its name, then `IP`, `Aliases` and
   `Published` as a key and value list, with no sideways scroll.
-- A list up to 560px keeps the name and one number: the size, or the number of
-  containers.
+- A list up to 560px keeps the name and one cell: the size, or the age of a
+  network.
 
 ## The hosts
 
@@ -160,5 +171,5 @@ when the page had one. It never says that the host has no container.
 - `styles/15-containers.css`
 - `wb-containers.part.html`, `wb-containers.ts`, `wb-containers-view.ts`
 - `wb-containers-objects.part.html`, `wb-containers-object-detail.part.html`,
-  `wb-containers-objects.ts`, `wb-containers-objects-view.ts`,
+  `wb-containers-objects.ts`, `wb-containers-objects-view.ts`, `wb-containers-objects-groups.ts`,
   `wb-containers-object-detail.ts`, `wb-containers-object-pane.ts`, `wb-containers-sizes.ts`

@@ -32,8 +32,8 @@ pub use detail::{
 pub(crate) use load::container_load;
 pub use load::{ContainerLoad, LoadSample};
 pub(crate) use objects::{
-    built_images, image_detail, images, network_detail, networks, plain_id, volume_detail, volumes,
-    Used, NO_TAG,
+    built_images, image_detail, images, is_built_in, network_detail, networks, plain_id,
+    volume_detail, volumes, Used, NO_TAG,
 };
 pub use objects::{
     EngineImage, EngineNetwork, EngineVolume, ImageDetail, NamedImage, NetworkDetail,

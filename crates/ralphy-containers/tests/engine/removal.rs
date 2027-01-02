@@ -6,6 +6,7 @@ use serde_json::{json, Value};
 
 use crate::Fake;
 
+mod apart;
 mod found;
 mod kept;
 mod known;

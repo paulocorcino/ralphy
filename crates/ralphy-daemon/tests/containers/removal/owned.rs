@@ -8,7 +8,7 @@ const CANCEL: &str = "engine.removal.cancel";
 const CLOSE: &str = "engine.removal.close";
 
 /// The engine in a new read of the page.
-async fn row(daemon: &Daemon) -> Value {
+pub(super) async fn row(daemon: &Daemon) -> Value {
     let listed = daemon.containers().await;
     listed
         .pointer("/daemons/0/engines/0")
@@ -17,7 +17,7 @@ async fn row(daemon: &Daemon) -> Value {
 }
 
 /// The engine, once no removal runs on it.
-async fn ended(daemon: &Daemon) -> Value {
+pub(super) async fn ended(daemon: &Daemon) -> Value {
     loop {
         let row = row(daemon).await;
         if row.get("removing").is_none() {
@@ -69,7 +69,6 @@ async fn a_removal_shows_while_it_runs_and_what_it_left_until_it_is_closed() {
     wait_until("the container stops", || fake.count(&stop) == 1).await;
 
     let now = row(&daemon).await;
-    assert_eq!(now["removes"], json!(["containers"]));
     assert_eq!(now["removing"]["number"], number);
     crate::golden::check(
         "api-containers--removing",

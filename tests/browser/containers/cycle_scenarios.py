@@ -13,6 +13,7 @@ import traceback
 from dataclasses import dataclass, field
 from datetime import datetime
 
+import apart_scenarios as apart
 import detail_scenarios as detail
 import page_scenarios as paged
 import removal_scenarios as ending
@@ -458,6 +459,7 @@ STEPS = [
     ("7 stats", step_stats), ("7 origin", step_origin), ("7 network", step_network),
     ("8 values", step_values), ("9 errors", step_errors),
     ("9 with --rm", removed.step_removed), *paged.STEPS, ("10 removal", ending.step_removal),
+    ("10 apart", apart.step_apart),
     ("11 traces", ending.step_traces),
 ]
 

@@ -119,8 +119,8 @@ The two dialogs of the Containers tab are `min(440px, 96vw)` wide and at most
 
 **Removal** (`containers-removal-modal`, `wb-containers-removal.part.html`,
 `containers/13-remove-container.png`, `containers/14-remove-project.png`), for
-a container, a compose project or an image. It opens from the trash icon of a
-container pane, of a project row or of an image pane. It is an
+a container, a compose project, an image, a volume or a network. It opens from the
+trash icon of its pane or of a project row. It is an
 `alertdialog`. Its head is the title and the host and engine; one line says
 what happens first, and a second one says when the containers of a project come from
 different folders. Then:
@@ -136,7 +136,13 @@ different folders. Then:
 - **Danger box** (`.containers-removal-data`): "Named volumes", with a
   `--danger` border and the line "The data of a removed volume is lost." It has
   each volume with a name, and each one with no name when its maker is not known;
-  its note says so. No box in it is ticked when the dialog opens.
+  its note says so. No box in it is ticked when the dialog opens. When the dialog is of
+  volumes, the box is for them, with the title "Volume" or "Volumes": they are ticked and
+  locked, and the note has their size and age.
+- **Many objects:** more than five of one kind are one line: `99 containers`, the first
+  three names and `and 96 more`, and `Show all`, which opens the rows under it. Its
+  checkbox ticks them all and has the [third state](./checkbox-switch.md#states). What
+  stays, and a volume with a name, always have their own row; what stays is then first.
 - **Summary** (`.containers-removal-summary`): `Will be removed: …`, made from the
   ticks, with the number of named volumes. It is between the body and the foot, so
   it is in view also when the list scrolls.
@@ -146,7 +152,7 @@ different folders. Then:
   has something that the page does not know.
 - **Failure:** a line in `--danger`, no summary, and "Read again" in place of
   Remove: it reads a new list for a new confirmation.
-- **One container:** the dialog closes when its daemon begins, and the
+- **One container, volume or network:** the dialog closes when its daemon begins, and the
   [removal lines](./container-row.md#the-removal-lines) say the rest. A project, an
   image, and a container of an older daemon keep the dialog open to the end.
 - **Result:** when something stays, the dialog stays open, or opens again from `Show`

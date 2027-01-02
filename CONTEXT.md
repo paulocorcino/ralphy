@@ -457,8 +457,8 @@ attached, such as the shell of an engine container. (ADR-0105)
 _Avoid_: temporary console, one-off console.
 
 **Engine removal**:
-One removal of **engine containers** that a **daemon** runs to its end on one
-**container engine**, with its progress and its result. (ADR-0105)
+One removal of **engine containers**, or of their volumes or networks, that a **daemon**
+runs to its end on one **container engine**, with its progress and its result. (ADR-0105)
 _Avoid_: cleanup, prune, removal job, background task.
 
 **Engine tunnel**:

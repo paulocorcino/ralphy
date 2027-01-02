@@ -60,7 +60,7 @@ impl Engine {
                 let list = self.call(docker.list_networks(None::<ListNetworksOptions>));
                 let (containers, every) = tokio::try_join!(self.every_container(), list)?;
                 let listed = first(&every, most);
-                let networks = networks(listed, &Used::networks(&containers));
+                let networks = networks(kind, listed, &Used::networks(&containers));
                 (Objects::Networks(networks), every.len() - listed.len())
             }
         })

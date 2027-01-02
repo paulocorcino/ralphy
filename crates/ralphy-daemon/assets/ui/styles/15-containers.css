@@ -349,10 +349,14 @@ button.container-row {
   grid-template-columns: minmax(8rem, 2fr) 5rem 6rem minmax(8rem, 2fr);
 }
 .volumes :is(.containers-object-head, .containers-object-row) {
-  grid-template-columns: minmax(8rem, 2fr) 5rem minmax(8rem, 2fr) 5rem;
+  grid-template-columns: minmax(8rem, 2fr) 5rem minmax(8rem, 1.4fr) 5rem;
 }
 .networks :is(.containers-object-head, .containers-object-row) {
-  grid-template-columns: minmax(8rem, 2fr) 5rem minmax(8rem, 2fr) 6rem;
+  grid-template-columns: minmax(8rem, 2fr) 5rem minmax(8rem, 1.4fr) 9rem;
+}
+/* Under a group, as the rows of the containers. */
+:is(.volumes, .networks) :is(.containers-object-head, .containers-object-row) {
+  padding-left: 3.5rem;
 }
 .containers-object-head {
   font-size: var(--fs-2xs);
@@ -390,8 +394,15 @@ button.container-row {
 .containers-object-name.muted {
   color: var(--text-muted);
 }
-.containers-object-cell .chip {
+.containers-object-row.going > * {
+  opacity: 0.55;
+}
+:is(.containers-object-cell, .containers-object-name) .chip {
   margin-right: var(--space-2);
+}
+/* Inline, its border is cut: the cell hides what is over its line. */
+.containers-object-cell .badge {
+  display: inline-block;
 }
 :is(.containers-object-head, .containers-object-row) > .right {
   text-align: right;
@@ -403,10 +414,13 @@ button.container-row {
   color: var(--text-muted);
 }
 
-/* A narrow list keeps the name and one number. */
+/* A narrow list keeps the name and one cell. */
 @container containers-objects (max-width: 560px) {
   .containers-object-list :is(.containers-object-head, .containers-object-row) {
     grid-template-columns: minmax(0, 1fr) 6rem;
+  }
+  :is(.volumes, .networks) :is(.containers-object-head, .containers-object-row) {
+    padding-left: 2.75rem;
   }
   .containers-object-head > span:not(.kept),
   .containers-object-cell:not(.kept) {
@@ -472,6 +486,17 @@ button.container-row {
   padding: var(--space-2) 0;
   overflow-wrap: anywhere;
   cursor: pointer;
+}
+.containers-removal-line {
+  display: flex;
+  align-items: start;
+  gap: var(--space-4);
+}
+.containers-removal-line > .containers-removal-row {
+  flex: 1;
+}
+.containers-removal-row.in-kind {
+  padding-left: var(--space-8);
 }
 .containers-removal-row.stays {
   color: var(--text-muted);

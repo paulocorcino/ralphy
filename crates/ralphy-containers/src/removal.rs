@@ -1,4 +1,4 @@
-//! The removal of containers, a compose project or an image (ADR-0105 D10, D16):
+//! The removal of containers, a compose project, images, volumes or networks (ADR-0105 D10, D16):
 //! first a plan of what goes, then the removal of what the operator confirmed.
 //! No call here uses force, and none is a prune: a refusal of the engine is final.
 
@@ -49,6 +49,10 @@ pub enum RemovalTarget {
     Project(String),
     /// By its ID, with no `sha256:`.
     Image(String),
+    /// By their names.
+    Volumes(Vec<String>),
+    /// By their IDs.
+    Networks(Vec<String>),
 }
 
 /// Why an item is not offered, or was kept.
@@ -69,6 +73,8 @@ pub enum KeptWhy {
     GoesWithImage,
     /// A stop removes the container, and nothing says which volumes go then.
     VolumesUnknown,
+    /// Every engine of this kind has this network.
+    BuiltIn,
     /// Its name is none that a call may hold.
     OddName,
     /// It has a name by digest in another repository.
@@ -232,7 +238,16 @@ impl Engine {
         kind: EngineKind,
         target: &RemovalTarget,
     ) -> Result<RemovalPlan, EngineError> {
-        let seen = self.seen(kind, target, &ItemKind::EVERY, Facts::default());
+        // The histories of the images take the longest, and only an image needs them.
+        let asked: &[ItemKind] = match target {
+            RemovalTarget::Volumes(_) => &[ItemKind::Volume],
+            RemovalTarget::Networks(_) => &[ItemKind::Network],
+            RemovalTarget::Container(_)
+            | RemovalTarget::Containers(_)
+            | RemovalTarget::Project(_)
+            | RemovalTarget::Image(_) => &ItemKind::EVERY,
+        };
+        let seen = self.seen(kind, target, asked, Facts::default());
         Ok(plan::plan(&seen.await?, target))
     }
 

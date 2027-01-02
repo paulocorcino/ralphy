@@ -112,6 +112,8 @@ impl Verb {
         Verb::Engine(EngineAction::Remove(TargetKind::Project)),
         Verb::Engine(EngineAction::Remove(TargetKind::Image)),
         Verb::Engine(EngineAction::Remove(TargetKind::Containers)),
+        Verb::Engine(EngineAction::Remove(TargetKind::Volumes)),
+        Verb::Engine(EngineAction::Remove(TargetKind::Networks)),
         Verb::Engine(EngineAction::Removal(RemovalAct::Cancel)),
         Verb::Engine(EngineAction::Removal(RemovalAct::Close)),
     ];

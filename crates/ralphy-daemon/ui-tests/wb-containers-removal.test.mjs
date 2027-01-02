@@ -166,17 +166,17 @@ async function imagePane(t, reply) {
 test("an image in use offers no removal", async (t) => {
   const used = fixture("api-containers-detail--image");
   const busy = await imagePane(t, used);
-  assert.equal(busy.on("containers-remove-image", ":disabled"), true);
-  assert.equal(busy.on("containers-remove-image", ":title"), "Used by shop-api-1");
-  runIn(withLocals(busy.page.paned, { $el: buttonOf() }), binding(OBJECT_PANE, "containers-remove-image", "@click"));
+  assert.equal(busy.on("containers-remove-object", ":disabled"), true);
+  assert.equal(busy.on("containers-remove-object", ":title"), "Used by shop-api-1");
+  runIn(withLocals(busy.page.paned, { $el: buttonOf() }), binding(OBJECT_PANE, "containers-remove-object", "@click"));
   await flush();
   assert.equal(valueIn(busy.removal, "removalOpen"), false);
 
   // The control: an image that nothing uses opens the dialog of its plan.
   const free = await imagePane(t, { ...used, image: { ...used.image, containers: [] } });
-  assert.equal(free.on("containers-remove-image", ":disabled"), false);
-  assert.equal(free.on("containers-remove-image", ":title"), "Remove…");
-  runIn(withLocals(free.page.paned, { $el: buttonOf() }), binding(OBJECT_PANE, "containers-remove-image", "@click"));
+  assert.equal(free.on("containers-remove-object", ":disabled"), false);
+  assert.equal(free.on("containers-remove-object", ":title"), "Remove…");
+  runIn(withLocals(free.page.paned, { $el: buttonOf() }), binding(OBJECT_PANE, "containers-remove-object", "@click"));
   await flush();
   assert.equal(valueIn(free.removal, "removalOpen"), true);
   assert.match(free.page.planned.at(-1), /target=image$/u);

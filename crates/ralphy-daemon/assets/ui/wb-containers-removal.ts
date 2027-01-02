@@ -1,6 +1,6 @@
 /* ---------------------------------------------------------------------------
-   The removal of a container, a compose project or an image (ADR-0105 D10, D16;
-   ADR-0073 D2): its dialog.
+   The removal of a container, a compose project, an image, a volume or a network
+   (ADR-0105 D10, D16; ADR-0073 D2): its dialog.
 
    `wbContainersRemoval` hears `workbench:containers-remove`. The dialog
    shows the plan that the daemon gave when it opened and sends back what is ticked
@@ -13,10 +13,12 @@
 
    `main.ts` registers it as `wbContainersRemoval` (ADR-0075 D5).
    --------------------------------------------------------------------------- */
-import { component } from "./wb-alpine.ts";
+import { component, emptyRecord } from "./wb-alpine.ts";
 import type { AlpineMagics } from "./wb-alpine.ts";
 import { apiFetch } from "./wb-api.ts";
 import { queryOf } from "./wb-containers-facts.ts";
+import { foldRows, toggled } from "./wb-containers-removal-fold.ts";
+import type { Line } from "./wb-containers-removal-fold.ts";
 import {
   canConfirm,
   endText,
@@ -28,13 +30,7 @@ import {
   VERBS,
   verbItems,
 } from "./wb-containers-removal-view.ts";
-import type {
-  Outcome,
-  RemovalTarget,
-  Row,
-  TargetKind,
-  Ticks,
-} from "./wb-containers-removal-view.ts";
+import type { Outcome, RemovalTarget, TargetKind, Ticks } from "./wb-containers-removal-view.ts";
 import type {
   RemovalItem,
   RemovalPlanReply,
@@ -57,6 +53,8 @@ const TITLES: Record<TargetKind, { one: string; verb: string; lead: string }> = 
     lead: "Running containers are stopped first.",
   },
   image: { one: "image ", verb: "Remove", lead: "Every tag of the image goes with it." },
+  volumes: { one: "", verb: "Remove", lead: "" },
+  networks: { one: "", verb: "Remove", lead: "" },
 };
 
 const UNREAD = "Could not read what would be removed.";
@@ -114,6 +112,7 @@ type Dialog = {
   target: RemovalTarget | null;
   items: RemovalItem[] | null;
   ticks: Ticks;
+  open: Record<string, boolean>;
   running: boolean;
   outcome: Outcome | null;
   failure: string;
@@ -124,7 +123,7 @@ const NO_ANSWER_YET: Answer = { cause: null, outcome: null, engineText: "" };
 
 const askedOf = (dialog: Dialog) => {
   const { target, items, ticks } = dialog;
-  return target === null || items === null ? null : { target, items, ticks };
+  return target === null || items === null ? null : { target, items, ticks, now: Date.now() };
 };
 
 function answerOf(items: RemovalItem[], reply: RemovalReply | null): Answer {
@@ -156,6 +155,8 @@ export function wbContainersRemoval() {
     /** The plan of the daemon, or `null` while it is read and when there is none. */
     items: noItems(),
     ticks: noTicks(),
+    /** The kinds whose objects each have a line, by the key of their line. */
+    open: emptyRecord<boolean>(),
     severalFolders: false,
     notice: "",
     running: false,
@@ -181,10 +182,11 @@ export function wbContainersRemoval() {
       this.running = runs.has(key);
       this.show(last?.answer ?? NO_ANSWER_YET);
       this.isResult = false;
-      this.open();
+      this.open = {};
+      this.front();
       if (sent === undefined) void this.readPlan(target);
     },
-    open(this: AlpineMagics & Dialog & Opening) {
+    front(this: AlpineMagics & Dialog & Opening) {
       this.notice = "";
       this.severalFolders = false;
       this.removalOpen = true;
@@ -201,7 +203,7 @@ export function wbContainersRemoval() {
       this.running = false;
       this.isResult = true;
       this.show(answerOf(items, reply));
-      this.open();
+      this.front();
     },
     show(this: Dialog, { cause, outcome, engineText }: Answer) {
       this.failure = cause ?? "";
@@ -242,26 +244,37 @@ export function wbContainersRemoval() {
       return this.target?.place ?? "";
     },
     lead() {
-      return this.target === null ? "" : TITLES[this.target.kind].lead;
+      return this.target === null ? "" : (this.target.lead ?? TITLES[this.target.kind].lead);
     },
     planShown() {
       return this.items !== null && this.outcome === null;
     },
-    rows(this: Dialog): Row[] {
+    rows(this: Dialog): Line[] {
       const asking = askedOf(this);
-      return asking === null ? [] : rowsOf(asking).plain;
+      return asking === null ? [] : foldRows(rowsOf(asking).plain, this.open);
     },
-    dataRows(this: Dialog): Row[] {
+    dataRows(this: Dialog): Line[] {
       const asking = askedOf(this);
-      return asking === null ? [] : rowsOf(asking).data;
+      return asking === null ? [] : foldRows(rowsOf(asking).data, this.open);
+    },
+    dataTitle() {
+      if (this.target?.kind !== "volumes") return "Named volumes";
+      return this.target.id.includes(",") ? "Volumes" : "Volume";
+    },
+    /** No attribute gives a checkbox its third state. */
+    drawBox(box: HTMLInputElement, { partly }: Line) {
+      box.indeterminate = partly;
+    },
+    unfold({ key }: Line) {
+      this.open = { ...this.open, [key]: this.open[key] !== true };
     },
     /** The ticks are what the operator confirmed, as soon as the removal is asked. */
-    rowOff(row: Row) {
+    rowOff(row: Line) {
       return row.locked || this.running || this.failure !== "";
     },
-    toggle(row: Row) {
+    toggle(row: Line) {
       if (this.rowOff(row)) return;
-      this.ticks = { ...this.ticks, [row.key]: !row.ticked };
+      this.ticks = toggled(row, this.ticks);
     },
     summary(this: Dialog) {
       const asking = askedOf(this);
@@ -373,7 +386,7 @@ export function wbContainersRemoval() {
 type Opening = {
   notice: string;
   severalFolders: boolean;
-  open(): void;
+  front(): void;
   show(answer: Answer): void;
   readPlan(target: RemovalTarget): Promise<void>;
 };

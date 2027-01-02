@@ -18,11 +18,11 @@
               <button class="seg-btn" :class="{ on: filter === 'all' }" :aria-pressed="filter === 'all'"
                       @click="setFilter('all')" x-text="allLabel()"></button>
             </div>
-            <div class="seg seg-sm containers-unused" role="group" aria-label="Which objects" x-show="unusedShown()">
-              <button class="seg-btn" :class="{ on: !unused }" :aria-pressed="!unused"
-                      @click="setUnused(false)" x-text="allObjectsLabel()"></button>
-              <button class="seg-btn" :class="{ on: unused }" :aria-pressed="unused"
-                      @click="setUnused(true)" x-text="unusedLabel()"></button>
+            <div class="seg seg-sm containers-unused" role="group" aria-label="Which objects" x-show="usesShown()">
+              <template x-for="u in useParts()" :key="u.use">
+                <button class="seg-btn" :class="{ on: use === u.use }" :aria-pressed="use === u.use"
+                        @click="setUse(u.use)" x-text="u.label"></button>
+              </template>
             </div>
             <input class="text-field containers-search" type="search" x-model="query" x-show="listShown()"
                    @input="tellList()" :placeholder="searchHint()" :aria-label="searchHint()" />

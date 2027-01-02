@@ -9,7 +9,7 @@ use ralphy_wording::Failure;
 
 use super::CommandCtx;
 use crate::audit::Actor;
-use crate::containers::{with_engine_text, Containers, NotDone, ObjectId, Why};
+use crate::containers::{with_engine_text, Containers, NotDone, ObjectId, TargetKind, Why};
 use crate::dispatch::{EngineAction, EngineTarget, EngineTask, RemovalAct};
 use crate::peer::client::{self, ForPage, NoReply, SelfRef};
 use crate::peer::read_peer_store;
@@ -94,7 +94,9 @@ fn audited(containers: &Containers, target: &EngineTarget) -> EngineNamed {
                 RemovalTarget::Containers(_)
                 | RemovalTarget::Container(_)
                 | RemovalTarget::Project(_)
-                | RemovalTarget::Image(_) => Vec::new(),
+                | RemovalTarget::Image(_)
+                | RemovalTarget::Volumes(_)
+                | RemovalTarget::Networks(_) => Vec::new(),
             };
             named.removing(of, items).with_containers(&several)
         }
@@ -124,10 +126,20 @@ fn target_name(containers: &Containers, task: &EngineTask) -> String {
                 [id] => container_name(containers, id),
                 ids => format!("{} containers", ids.len()),
             },
+            RemovalTarget::Volumes(names) => one_or_count(names, "volumes"),
+            RemovalTarget::Networks(ids) => one_or_count(ids, "networks"),
             RemovalTarget::Project(name) | RemovalTarget::Image(name) => name.clone(),
         },
         EngineTask::VolumeSizes => "volumes".to_owned(),
         EngineTask::Removal(_, number) => number.clone(),
+    }
+}
+
+/// The one name of `names`, or how many `kind` they are.
+fn one_or_count(names: &[String], kind: &str) -> String {
+    match names {
+        [name] => name.clone(),
+        names => format!("{} {kind}", names.len()),
     }
 }
 
@@ -160,7 +172,7 @@ async fn here(
             let sizes = containers.volume_sizes(engine).await;
             sizes.map(|sizes| serde_json::json!({ "status": "ok", "sizes": sizes }))
         }
-        EngineTask::Remove(target @ RemovalTarget::Containers(_), items) => {
+        EngineTask::Remove(target, items) if TargetKind::of(target).is_owned() => {
             let number = containers.begin_removal(engine, target, items).await;
             number.map(|number| serde_json::json!({ "status": "ok", "started": number }))
         }

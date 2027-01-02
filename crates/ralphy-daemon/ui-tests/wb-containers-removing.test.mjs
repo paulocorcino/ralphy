@@ -85,7 +85,7 @@ test("while a removal runs its rows say so and the engine offers no other one", 
   await p.list({ removing: { ...p.removing, left: [p.removing.left[1]] } });
   assert.deepEqual([p.row().going, pane(":disabled")], [false, true]);
   assert.deepEqual(p.texts("running()"), ["WSL containers Linux · Removing web · 1 other object left"]);
-  assert.match(binding(OBJECT_PANE, "containers-remove-image", ":disabled"), /removeOff/u);
+  assert.match(binding(OBJECT_PANE, "containers-remove-object", ":disabled"), /removeOff/u);
 });
 
 test("a removal is stopped once", async (t) => {

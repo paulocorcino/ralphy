@@ -54,7 +54,7 @@ fn is_part(one: &ContainerSummary, target: &RemovalTarget) -> bool {
             let labels = one.labels.as_ref();
             labels.and_then(|labels| labels.get(COMPOSE_PROJECT)) == Some(name)
         }
-        RemovalTarget::Image(_) => false,
+        RemovalTarget::Image(_) | RemovalTarget::Volumes(_) | RemovalTarget::Networks(_) => false,
     }
 }
 

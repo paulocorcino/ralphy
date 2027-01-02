@@ -79,7 +79,9 @@ From `wb-containers-detail.part.html`:
   that opens the shell is missing, the button is disabled and its title names
   the program. `Open :8080` is a link for the first published port that a
   browser on this page can open: the rule of the Ports sub-tab of Resources.
-  The last one is the trash icon, `Remove…`. An image pane has two icons,
+  The last one is the trash icon, `Remove…`. A volume and a network have it too; one
+  in use is disabled and its title names the containers, and a network that the engine
+  made has none. An image pane has two icons,
   `Pull again` and the trash, which is disabled while a container uses the
   image, with the names in its title. Every trash icon of an engine is disabled while
   a removal runs on it: `A removal is running on this engine.`
