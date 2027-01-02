@@ -765,8 +765,11 @@ too large to build at once.
   own sub-agents on the same task. If it is not better for the operator, the
   rest is not built.
   First comparison, 2027-01-02, three runs for each side: the same result, in less time, but
-  the agents only delegated and did not talk. It does not decide yet; a task where the
-  agents need each other's knowledge must.
+  the agents only delegated and did not talk. Second comparison, the same day, on a task where
+  the agents needed each other's knowledge: they talked, the result was the same again, and
+  the squad used 38% more tokens. So the chat is not built because it gives better work
+  than sub-agents. What is left to show is what sub-agents cannot do: members of
+  different vendors, and an operator who reads and writes in the talk.
 
 ## Consequences
 

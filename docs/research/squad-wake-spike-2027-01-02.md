@@ -122,8 +122,54 @@ So the squad carries delegation between separate consoles at no extra cost here.
 What a *talk* between agents adds is still not shown: the rules were complete and one
 agent could do all of the work.
 
+## A task that needs a talk (model: Sonnet)
+
+Two agents each own one half of a small program (`api/`, `client/`), and each knows
+four or five facts that are written nowhere. Some facts of one side change the code of the
+other. Two rules were known only to the operator. In the middle of the work the operator
+added a requirement. A script played the operator, with the same texts for both sides. 20
+hidden checks gave the score: 0 before, 20 for a reference solution.
+
+- **Squad:** a lead and the two owners, three sessions, by the CLI.
+- **Control:** one Claude as the lead, with the two owners as its own sub-agents, which
+  had the same texts and the same facts.
+
+| Run | Hidden checks | Seconds | Tokens, weighted | Messages |
+| --- | --- | --- | --- | --- |
+| Squad 1 | 20 of 20 | 121 | 352,000 | 15 |
+| Squad 2 | 20 of 20 | 183 | 518,000 | 28 |
+| Squad 3, not valid | 17 of 20, stopped | 111 | 282,000 | 13 |
+| Squad 4 | 20 of 20 | 255 | 666,000 | 43 |
+| Control 1 | 20 of 20 | 167 | 447,000 | |
+| Control 2 | 20 of 20 | 183 | 337,000 | |
+| Control 3, not valid | 0 of 20, not started | 52 | 134,000 | |
+| Control 4 | 20 of 20 | 134 | 333,000 | |
+
+Squad 3 and control 3 are errors of the test tools, and run 4 of each side replaces
+them. In squad 3 the false server did not alert a member that got a plain message
+in the middle of a turn, which D5 asks for. In control 3 the script did not see
+the questions of the lead.
+
+- **The agents did talk.** In each squad run the two owners told their facts, and the
+  facts reached the other side before the code was written. In runs 2 and 4 the owners also
+  wrote to each other, proposed fields, objected and agreed.
+- **The squad was not better.** In the valid runs the score is the same. The squad used
+  38% more tokens (512,000 against 372,000 on average) and 15% more time (186 s against 161 s).
+  The sub-agents gave their facts to the lead, and the lead carried them.
+- **The rule "a plain mention never starts a turn" stopped the work.** In squad 4 the false
+  server followed D5. The lead sent its ruling to an idle owner as `inform`, twice. The
+  owner was not woken, and nothing moved until the operator asked. In the words of the
+  lead: "my last rulings reached nina without restarting their work".
+- **Three of the four squad leads asked the operator in their own terminal,** not in the
+  chat. The charter of the test said only "in plain text". In the product the squad panel
+  would not show such a question.
+
+With three valid runs for each side, this shows no advantage of the squad on one task; it does not
+prove that there is none on another.
+
 ## Not measured
 
-- Work where each agent knows something that the others need, or where the operator
-  changes the goal; Linux and macOS; other vendors; a compaction in the middle of a turn;
-  a restart of the daemon while a hook waits; more than 15 minutes idle.
+- What sub-agents cannot do: members of different vendors, consoles that live for days,
+  and an operator who reads the chat and writes to any member.
+- Linux and macOS; a compaction in the middle of a turn; a restart of the daemon while a
+  hook waits; more than 15 minutes idle.
