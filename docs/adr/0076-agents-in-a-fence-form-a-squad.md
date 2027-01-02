@@ -165,9 +165,19 @@ which does not read the console's `OPENCODE_CONFIG_CONTENT`. Every OpenCode
 console Ralphy launches uses `--standalone`; the TUI then runs its own
 server on stdio, with no TCP port, which ends with it. For Copilot and `agy`
 a stop hook gives the squad alert when a turn ends; an idle session gets the
-typed squad alert (D19). For Codex either `codex queue` on a Ralphy-started app-server
-daemon or a Stop hook `block` (the live test of E6 chooses). Ralphy starts
-no vendor server for a squad alert.
+typed squad alert (D19). For Codex it is `codex queue --thread <id>`, which
+starts a turn in an idle console with no app server (measured 2027-01-02, 0.179.0).
+The thread id is known only after the first turn of a session, so the first alert of
+each session is typed. The id of an ended session is never used: the command says
+that it queued the message, and nobody gets it. Grok Build accepts an `asyncRewake`
+hook and does not wake by it, so it gets the typed line (measured, 2.0.31). Ralphy
+starts no vendor server for a squad alert.
+
+- **An alert is delivered when a turn starts, not when it is sent.** A hook that
+  ended or a command that said "queued" is no proof. When no turn starts in a
+  short time, the alert is not delivered: the squad panel names the member and says
+  that it did not start, because its console may show a question, such as the trust in
+  a folder. The typed line is not sent again while that is not known.
 
 - **"Can it take an alert" is not "is it working".** A squad alert never
   interrupts work by default: for a receiver in a turn it waits until the turn
@@ -602,6 +612,10 @@ membership, squad rule, budget, the squad chat, status notes.
 - While the socket is down, a squad call on the peer is refused at once
   with the reason "the squad's daemon is not reachable", and the peer's
   members are `can't tell` on the fence's daemon.
+- **Files do not cross between machines.** A member on a peer sees only what was
+  pushed. So a work order for it names a branch, and the author commits and pushes the
+  work first. A message that gives work to a member on another machine with no branch
+  in it is refused, with the reason. A result of such a member names its branch too.
 - Until this is built, a peer console inside a fence shows as "not in the
   squad yet", never as silent.
 
@@ -675,6 +689,11 @@ choose.
   fact.
 - **A message may cite a work item, and a thread may create one** (ADR-0112
   D16). No squad tool is added for it, and no field is reserved now.
+- **Each message that gives work starts its own thread.** A message that *expects a
+  result* gets its own `thread_id`, also when it has a `reply_to`, which then only says
+  where it came from. Questions about the work and its result stay in that thread. So
+  the chat shows one line for each work order, with its state. In the tests of 2027-01-02
+  all the work of a squad fell into two long threads.
 - **A thread has no stored state and no close action.** It is *open* while it
   has an open squad request or a mention that is not `read`; else it is *quiet*. A
   squad request is taken back by *withdraw*, so there is one way to end it. A thread has no
@@ -776,17 +795,16 @@ too large to build at once.
 - **The first version has one flow: a lead that gives out the work.** The operator chose
   this on 2027-01-02. Only the lead talks to the operator and to the members; each
   member has one duty, such as builder or reviewer, and answers the lead. A change goes out as
-  a new message that *expects a result*. Free talk between members waits.
+  a new message that *expects a result*. Free talk between members waits:
+  the operator approved this on 2027-01-02.
   Third comparison, the same day, two runs for each side: Claude as the lead, Codex as the builder
   and `agy` as the reviewer gave the same result as one Claude with sub-agents, with half of
   the Claude tokens and 59% more time. So the reason to build it is to use several vendors
   and accounts in one flow that the operator can see, not better work.
-- **An alert is delivered when a turn starts, not when it is sent.** Codex was on a
-  screen that asks for trust in the folder, and the alert was lost with no error. When no turn starts,
-  the squad panel says so and names the member.
 - **A duty is not tied to a vendor.** The operator gives any duty, the lead too, to any
   member. What makes a console the lead is its duty, which `whoami` returns and the ADE
-  shows as a label. No rule of the squad may name a vendor.
+  shows as a label. No rule of the squad may name a vendor. Measured 2027-01-02: Claude and Codex
+  as the lead, and Claude, Codex and Grok Build as the builder, gave the same result.
 
 ## Consequences
 
@@ -1055,7 +1073,8 @@ too large to build at once.
   the hook replies never contain a squad message's text will pin it.
 - D5: not checked by code: the vendor ways in need live CLIs; the squad alert
   text will be one constant. Planned behaviour tests: an answer alerts its
-  asker, a member that is `waiting` or `unknown` gets nothing typed, and a
+  asker, an alert with no turn after it is shown as not delivered, a new session of
+  Codex gets its first alert typed, a member that is `waiting` or `unknown` gets nothing typed, and a
   background task does not hold an alert.
 - D6: not checked by code: not built yet; planned tests that every squad
   route refuses a request without a console token on a loopback bind, that
@@ -1098,7 +1117,8 @@ too large to build at once.
   the lead and cannot write to another member.
 - D22: not checked by code: not built yet; planned tests that the peer
   side opens no connection to the fence's daemon, keeps no squad fact, and
-  refuses a call at once while the socket is down.
+  refuses a call at once while the socket is down, and that a work order for a
+  peer with no branch is refused.
 - D23: not checked by code: not built yet; a planned test that a console
   moved into a fence gets no token until it is relaunched, and that a move
   never starts a relaunch.

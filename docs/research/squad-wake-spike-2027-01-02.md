@@ -221,9 +221,45 @@ member. Control 2 also gave 20 of 20, in 243 s, with a shorter text from the ope
   delivered only when a turn starts. `-c projects={'<path>'={trust_level="trusted"}}` gives
   the trust for one session and leaves the user's config as it was.
 
+## Grok Build, another lead, and `whoami` after a lost session
+
+**The same flow with other members,** two runs for each row, with the same task and texts as above.
+Every run gave 20 of 20, with no push from the operator and no file changed by the lead.
+
+| Lead | Builder | Reviewer | Seconds |
+| --- | --- | --- | --- |
+| Claude | Codex | `agy` | 325 and 387 |
+| Claude | Grok Build 2.0.31 (`grok-4.7`) | Codex | 311 and 305 |
+| Codex | Claude | `agy` | 387 and 272 |
+| One Claude with its own sub-agents | | | 204 and 244 |
+
+So the duty of lead is not tied to Claude. Grok Build and `agy` were not tested as the lead. In both
+runs with Grok Build the reviewer found that amounts above 2^53 lose digits in the phone app; the
+builder fixed it and the reviewer confirmed it. All the tests with Grok Build used 1.2% of a weekly
+Premium limit, with no paid use.
+
+**`whoami`.** A console started with no name and no duty in its charter, only "run `squad whoami`
+first". It had to answer with a code word that only `whoami` gives. Then the session was ended in the
+middle of a work order, and a new session had to find its role and finish the work.
+Three runs for each vendor, in seconds:
+
+| Vendor | Door | Answers when idle | Second message, sent in a turn | Finds its role and finishes after the loss |
+| --- | --- | --- | --- | --- |
+| Claude | `asyncRewake` hook | 3 of 3, 7 to 8 | 3 of 3 | 3 of 3, 31 to 35 |
+| Codex | typed first, then `codex queue` | 3 of 3, 17 | 3 of 3 | 3 of 3, 46 to 53 |
+| Grok Build | typed line | 3 of 3, 7 to 10 | 3 of 3 | 3 of 3, 30 to 44 |
+| `agy` | typed line | 3 of 3, 73 to 88 | 3 of 3 | 3 of 3, 107 to 122 |
+
+- `agy` is slow because each shell command takes 10 to 20 s to start in its console.
+- The first three runs of Codex and `agy` were not valid. For `agy` the time limit of the test was too short. For
+  Codex the test sent the alert to the id of the ended session: `codex queue` said that it
+  queued the message, and nobody got it.
+- Grok Build runs an `asyncRewake` hook and does not wake by it (one run). The alert was lost with no error.
+
 ## Not measured
 
 - Consoles that live for days, and an operator who reads the chat and writes to any member.
-- A large task, where one context is not enough; the tokens of Codex and `agy`; Grok.
+- A large task, where one context is not enough; the tokens of Codex, `agy` and Grok Build.
+- A member on another machine.
 - Linux and macOS; a compaction in the middle of a turn; a restart of the daemon while a
   hook waits; more than 15 minutes idle.
