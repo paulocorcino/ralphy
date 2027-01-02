@@ -1719,3 +1719,43 @@ as agy and OpenCode do.
 - D7, 2027-01-01: `Agent::can_continue` names Copilot, and the test of the
   continued launch pins its flag. The measurements are not checked by code.
 - D22, 2027-01-01: pinned by the test of a Copilot conversation.
+
+## Amendment 2027-01-02 — Grok Build can continue
+
+Changes D7 and adds to D22. The rules not named here stay. Asked by the
+operator in #1666; the agent is that of ADR-0114, which replaces Cursor.
+
+**Grok Build 2.0.31, Windows and Linux (WSL).** Measured in a scratch daemon
+with the real CLI. The model was a scripted one, and one case was repeated with
+`grok-4.7`. Ralphy gives the id at launch with `--session-id <uuid>`, as for
+Claude Code, and continues with `--resume <id>`.
+
+| Case | Result |
+| --- | --- |
+| Deactivate, then Continue | continued on both systems; the next request held the first message. With `grok-4.7` (Windows), the agent gave back a number of the first message |
+| The daemon ended by force, then Continue | continued on both systems |
+| After each of the two | no process of the console was left running |
+| Continue with an id the CLI does not know | the CLI does not end: it opens a new conversation, with its list of conversations on top. Its `SessionStart` names the new id, so the record moves to it, and it cannot continue until its first prompt |
+| A launch that never got a message | the console asks first, and the next start opens a new conversation |
+| A shell command in the background after the turn | the console stays `working`, so the automatic sleep does not end it |
+| The process ended by force during a turn (`grok -p`) | continued; the request of the cut turn was kept |
+
+- `SessionStart` has the source `new` in a new conversation and `load` in a
+  continued one. It can come after the first `UserPromptSubmit`, so the prompt
+  alone proves that a conversation can continue.
+- A continued conversation keeps the plugin folder it was made with. So the
+  folder is always the same one (ADR-0114 D13).
+
+**D7, changed.** Grok Build can continue too, on Windows, Linux and macOS.
+macOS was not measured: as for the other agents, the platform part of Continue
+is the end of the process tree. Only Kimi stays disabled.
+
+**D22, added.** In a folder that Grok Build does not trust, no hook runs. Ralphy
+then sees no prompt, so it does not offer to continue that conversation.
+
+**Compliance, added.**
+
+- D7, 2027-01-02: `Agent::can_continue` names Grok, and the tests of the new and
+  of the continued launch pin its two flags. The measurements are not checked by
+  code.
+- D22, 2027-01-02: pinned by the test of a Grok conversation.

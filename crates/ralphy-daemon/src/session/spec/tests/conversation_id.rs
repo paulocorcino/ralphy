@@ -14,19 +14,22 @@ pub(super) fn after_conversation(spec: &SessionSpec) -> &[OsString] {
     &spec.args[2..]
 }
 
-/// Each Claude launch gives the vendor a new conversation id, and the spec
-/// carries the same id so the custody record can keep it (ADR-0083 D22).
+/// Each Claude and Grok launch gives the vendor a new conversation id, and the
+/// spec carries the same id so the custody record can keep it (ADR-0083 D22).
 #[test]
-fn a_claude_launch_gives_the_vendor_a_new_conversation_id() {
+fn a_claude_or_grok_launch_gives_the_vendor_a_new_conversation_id() {
     let d = tempfile::tempdir().unwrap();
-    let launch = || spec_for(Agent::Claude, d.path(), d.path().into(), "o/r", (24, 80));
-    let (first, second) = (launch(), launch());
-    after_conversation(&first);
-    let id = first.conversation.as_ref().map_or("", |c| c.id.as_str());
-    assert!(uuid::Uuid::parse_str(id).is_ok(), "not a UUID: {id}");
-    assert_ne!(first.conversation, second.conversation);
-
-    for agent in Agent::ALL.iter().filter(|a| **a != Agent::Claude) {
+    let takes_id = [Agent::Claude, Agent::Grok];
+    for agent in takes_id {
+        let launch = || spec_for(agent, d.path(), d.path().into(), "o/r", (24, 80));
+        let (first, second) = (launch(), launch());
+        let id = first.conversation.as_ref().map_or("", |c| c.id.as_str());
+        assert!(uuid::Uuid::parse_str(id).is_ok(), "not a UUID: {id}");
+        let given = [OsString::from("--session-id"), OsString::from(id)];
+        assert!(first.args.windows(2).any(|w| w == given), "{agent:?}");
+        assert_ne!(first.conversation, second.conversation);
+    }
+    for agent in Agent::ALL.iter().filter(|a| !takes_id.contains(a)) {
         let other = spec_for(*agent, d.path(), d.path().into(), "o/r", (24, 80));
         assert_eq!(other.conversation, None, "{agent:?}");
         assert!(
@@ -54,7 +57,14 @@ fn a_continued_launch_resumes_the_conversation_and_keeps_its_other_flags() {
         id: "c1".to_owned(),
         continued: true,
     };
-    assert_eq!(spec.conversation, Some(continued));
+    assert_eq!(spec.conversation, Some(continued.clone()));
+
+    let mut grok = spec_for(Agent::Grok, &repo, repo.clone(), "o/r", (24, 80));
+    continue_agent_conversation(Agent::Grok, &mut grok, "c1".to_owned());
+    let want: Vec<OsString> = ["--no-leader", "--resume", "c1"]
+        .map(OsString::from)
+        .to_vec();
+    assert_eq!((grok.args, grok.conversation), (want, Some(continued)));
 
     let mut codex = spec_for(Agent::Codex, &repo, repo.clone(), "o/r", (24, 80));
     let before = codex.args.clone();
@@ -90,10 +100,8 @@ fn a_continued_launch_of_an_agent_with_no_launch_id_adds_its_resume_flag() {
     continue_agent_conversation(Agent::Codex, &mut codex, "c1".to_owned());
     let want: Vec<OsString> = ["resume", "c1", "--own"].map(OsString::from).to_vec();
     assert_eq!(codex.args, want, "the subcommand comes first");
-    for agent in [Agent::Grok, Agent::Kimi] {
-        let mut spec = spec_with(&["--own"]);
-        continue_agent_conversation(agent, &mut spec, "c1".to_owned());
-        assert_eq!(spec.args, [OsString::from("--own")], "{agent:?}");
-        assert_eq!(spec.conversation, None, "{agent:?}");
-    }
+    let mut kimi = spec_with(&["--own"]);
+    continue_agent_conversation(Agent::Kimi, &mut kimi, "c1".to_owned());
+    assert_eq!(kimi.args, [OsString::from("--own")]);
+    assert_eq!(kimi.conversation, None);
 }
