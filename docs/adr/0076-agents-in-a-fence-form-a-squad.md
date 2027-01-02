@@ -745,7 +745,9 @@ too large to build at once.
   the deadline is built. The review would replace both with one rule for each
   squad request: its author first, then the operator.
 - **Before any code:** a spike that wakes an idle, interactive Claude, and that
-  compares the ways in. It was never measured.
+  compares the ways in. Done on Windows on 2027-01-02
+  (`docs/research/squad-wake-spike-2027-01-02.md`): the `asyncRewake` hook woke it in
+  every case, and the CLI and MCP gave the same result in the dialogs.
 - **When to stop:** the first version is compared with one Claude that uses its
   own sub-agents on the same task. If it is not better for the operator, the
   rest is not built.
