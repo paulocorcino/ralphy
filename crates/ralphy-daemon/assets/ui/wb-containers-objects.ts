@@ -13,10 +13,11 @@
 import { component, emptyRecord } from "./wb-alpine.ts";
 import type { AlpineMagics } from "./wb-alpine.ts";
 import { apiFetch } from "./wb-api.ts";
-import { headsOf, sectionsOf, sizeKey, tallyOf } from "./wb-containers-objects-view.ts";
+import type { UseFilter } from "./wb-containers-objects-groups.ts";
+import { headsOf, sectionsOf, tallyOf } from "./wb-containers-objects-view.ts";
 import type { ListName, ObjectRow, Section } from "./wb-containers-objects-view.ts";
 import { lastAsked, readsInTurn } from "./wb-containers-reads.ts";
-import { measureSizes } from "./wb-containers-sizes.ts";
+import { measureSizes, sizeKey, sizesByKey, unusedSizes } from "./wb-containers-sizes.ts";
 import type { SizeFailure } from "./wb-containers-sizes.ts";
 import { allOff } from "./wb-containers-view.ts";
 import type { DaemonContainers, ObjectKind } from "./wb-containers-wire.d.ts";
@@ -24,7 +25,7 @@ import { sendWindow } from "./wb-events.ts";
 import { drawMoreDetail } from "./wb-more-detail.ts";
 
 /** What the header of the tab says. */
-export type ListShown = { list: ListName; unused: boolean; query: string };
+export type ListShown = { list: ListName; use: UseFilter; query: string };
 
 /** The object that the pane shows, with the names of where it is. */
 export type ObjectSelection = {
@@ -34,6 +35,10 @@ export type ObjectSelection = {
   id: string;
   name: string;
   where: string;
+  /** In seconds. */
+  created: number | null;
+  /** The engine made it, and none removes it. */
+  builtIn: boolean;
 };
 
 /** What the pane hears: the selection, and the measured size of a volume. */
@@ -59,7 +64,7 @@ export function wbContainersObjects() {
   return component([], {
     /** The list that shows, or `null` for the containers. */
     list: noList(),
-    unused: false,
+    use: "all",
     query: "",
     /** The last reply of each list. */
     replies: noReplies(),
@@ -70,13 +75,15 @@ export function wbContainersObjects() {
     /** The engine whose sizes are read now, or "". */
     measuring: "",
     failures: [] as SizeFailure[],
+    /** The groups that are folded, by key. */
+    folded: emptyRecord<boolean>(),
     target: null as ObjectSelection | null,
 
-    show({ list, unused, query }: ListShown) {
+    show({ list, use, query }: ListShown) {
       const next = list === "containers" ? null : list;
       const changed = next !== this.list;
       this.list = next;
-      this.unused = unused;
+      this.use = use;
       this.query = query;
       if (!changed) return;
       this.deselect();
@@ -109,6 +116,7 @@ export function wbContainersObjects() {
         const res = await apiFetch("GET /api/containers?kind", { query: { kind: list } });
         if (!res.ok) throw new Error(`the daemon answered ${res.status}`);
         const { daemons } = await res.json();
+        if (list === "volumes") this.forgetFreed(daemons);
         this.replies = { ...this.replies, [list]: daemons };
         this.now = Date.now();
         if (list === this.list) {
@@ -121,6 +129,16 @@ export function wbContainersObjects() {
       } catch {
         if (list === this.list) this.error = `Could not read the ${list}.`;
       }
+    },
+    // A container wrote in a volume after it was measured, and then left it: its size helps to
+    // decide if it goes, so it is measured again.
+    forgetFreed(daemons: DaemonContainers[]) {
+      const before = this.replies.volumes;
+      if (before === undefined) return;
+      const wereFree = new Set(unusedSizes(before));
+      const freed = unusedSizes(daemons).filter((key) => !wereFree.has(key));
+      for (const key of freed) delete this.sizes[key];
+      if (freed.length > 0) due = true;
     },
     tally() {
       const daemons = this.list === null ? undefined : this.replies[this.list];
@@ -147,10 +165,10 @@ export function wbContainersObjects() {
     },
     sections(this: AlpineMagics & Listed): Section[] {
       const daemons = this.daemons();
-      const { list, unused, query, sizes, now } = this;
+      const { list, use, query, sizes, now } = this;
       if (list === null || daemons === null) return [];
       const groups = this.$store.projects.fleetGroups();
-      return sectionsOf(daemons, { list, unused, query, groups, sizes, now });
+      return sectionsOf(daemons, { list, use, query, groups, sizes, now });
     },
     more: drawMoreDetail,
     select(this: AlpineMagics & Selecting, section: Section, row: ObjectRow) {
@@ -160,9 +178,10 @@ export function wbContainersObjects() {
       const host =
         group === null ? "" : projects.groupHostPrefix(group) + projects.groupLabel(group);
       const where = [host, daemonName].filter(Boolean).join(" ");
-      const { kind, id, name } = row;
+      const { kind, id, name, created } = row;
+      const builtIn = row.use === "built-in";
       const place = [where, title].filter(Boolean).join(" · ");
-      this.target = { kind, daemon, engine, id, name, where: place };
+      this.target = { kind, daemon, engine, id, name, where: place, created, builtIn };
       this.tell();
     },
     deselect() {
@@ -171,7 +190,8 @@ export function wbContainersObjects() {
     },
     tell() {
       const at = this.target;
-      const size = at === null ? null : this.sizes[sizeKey(at.daemon, at.engine, at.id)];
+      const size =
+        at === null ? null : this.sizes[sizeKey(at.daemon, at.engine, { ...at, name: at.id })];
       const shown = { selected: at, size: size ?? null };
       sendWindow(window, "workbench:containers-object", shown);
     },
@@ -179,7 +199,17 @@ export function wbContainersObjects() {
       const at = this.target;
       const same =
         at?.id === row.id && at.engine === section.engine && at.daemon === section.daemon;
-      return same ? "selected" : "";
+      return [same ? "selected" : "", row.going ? "going" : ""].join(" ").trim();
+    },
+    // A search shows what it found, also in a group that is folded.
+    opened(key: string) {
+      return this.query.trim() !== "" || this.folded[key] !== true;
+    },
+    toggle(key: string) {
+      this.folded[key] = this.folded[key] !== true;
+    },
+    foldIcon(key: string) {
+      return this.opened(key) ? "bi-chevron-down" : "bi-chevron-right";
     },
     isMeasuring() {
       return this.measuring !== "";
@@ -206,7 +236,8 @@ export function wbContainersObjects() {
         if (engine === null) continue;
         this.measuring = [title, daemonName].filter(Boolean).join(" · ");
         const answer = await measureSizes(daemon, engine);
-        for (const one of answer.sizes) this.sizes[sizeKey(daemon, engine, one.name)] = one.size;
+        const read = this.replies.volumes ?? [];
+        Object.assign(this.sizes, sizesByKey(read, { daemon, engine }, answer.sizes));
         this.tell();
         if (turn !== measures) return;
         if (this.$store.tabs.active !== TAB) {
@@ -226,7 +257,7 @@ export function wbContainersObjects() {
 
 type Listed = {
   list: ObjectKind | null;
-  unused: boolean;
+  use: UseFilter;
   query: string;
   now: number;
   sizes: Record<string, number>;
@@ -238,6 +269,7 @@ type Measured = {
   measuring: string;
   failures: SizeFailure[];
   sizes: Record<string, number>;
+  replies: Partial<Record<ObjectKind, DaemonContainers[]>>;
   tell(): void;
   measure(): Promise<void>;
 };

@@ -424,7 +424,9 @@ async fn no_plan_has_a_network_that_the_engine_made_for_itself() {
         (windows, "bridge", true),
     ] {
         let mut world = world();
-        world["networks"] = json!([network("7", name, &json!({}))]);
+        let mut one = network("7", name, &json!({}));
+        one["Driver"] = json!(if kind == windows { "nat" } else { "bridge" });
+        world["networks"] = json!([one]);
         let plan = World::of(&world, kind).await.plan(&web()).await;
         let found = plan.iter().any(|one| one.kind == ItemKind::Network);
         assert_eq!(found, is_there, "{kind:?} {name}");

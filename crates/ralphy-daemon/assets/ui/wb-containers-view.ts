@@ -316,7 +316,13 @@ function reasonOf(engine: EngineAnswer, groups: GroupView[], query: string): str
 function sourceOf(daemon: string, engine: EngineAnswer, frame?: ContainersLoad): Source {
   const sampled = frame?.engines.find((one) => one.id === engine.id)?.containers ?? [];
   const loads = new Map(sampled.map((load) => [load.id, load]));
-  return { daemon, engine: engine.id, cpus: engine.cpus ?? 1, loads, going: goingIn(engine) };
+  return {
+    daemon,
+    engine: engine.id,
+    cpus: engine.cpus ?? 1,
+    loads,
+    going: goingIn(engine, "container"),
+  };
 }
 
 function engineOf(engine: EngineAnswer, from: Grouped, query: string): EngineView {

@@ -213,7 +213,9 @@ export function wbContainersDetail() {
     },
     /** Whether an operation runs on the container, or a removal takes it. */
     working() {
-      const isGoing = goingIn(engineIn(this.daemons, this.target)).has(this.target?.id ?? "");
+      const isGoing = goingIn(engineIn(this.daemons, this.target), "container").has(
+        this.target?.id ?? "",
+      );
       return this.current() !== null || isGoing;
     },
     actions() {

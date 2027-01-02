@@ -3,7 +3,7 @@
    (ADR-0105 D16; ADR-0073 D2).
 
    `wbContainersRemoving` reads them from each list of `wbContainers`. A daemon keeps
-   what a removal left until a page closes it or the next removal of containers begins,
+   what a removal left until a page closes it or the next one that it runs by itself begins,
    so every page shows the same lines.
    A page tells the end only of a removal that it saw.
 
@@ -72,7 +72,8 @@ export function wbContainersRemoving() {
       }
       if (removing === undefined) return;
       // The page that asked for another removal waits for its answer and tells the end.
-      const tells = removing.target === "containers";
+      const { target } = removing;
+      const tells = one.row.removes?.includes(target) === true;
       seen.set(key, { number: removing.number, listed: true, tells });
     },
     here(this: AlpineMagics & Listing) {

@@ -121,7 +121,9 @@ impl Removals {
                 RemovalTarget::Project(name) => Some(name.clone()),
                 RemovalTarget::Container(_)
                 | RemovalTarget::Containers(_)
-                | RemovalTarget::Image(_) => None,
+                | RemovalTarget::Image(_)
+                | RemovalTarget::Volumes(_)
+                | RemovalTarget::Networks(_) => None,
             },
             progress: Arc::new(RemovalProgress::of(items.to_vec())),
             cancelled: Arc::default(),
@@ -133,7 +135,7 @@ impl Removals {
                 return Err(Why::RemovalRuns);
             }
             // A removal that leaves no result of its own hides no other one.
-            if running.of == TargetKind::Containers {
+            if running.of.is_owned() {
                 own.last = None;
             }
             own.running = Some(running.clone());
@@ -171,7 +173,7 @@ impl Removals {
         let engines = self.lock();
         let own = answer.id.as_ref().and_then(|id| engines.get(id));
         EngineView {
-            removes: &[TargetKind::Containers],
+            removes: TargetKind::OWNED,
             removing: own.and_then(|own| own.running.as_ref()).map(Running::shown),
             removed: own.and_then(|own| own.last.clone()),
             answer,
@@ -239,7 +241,7 @@ const TOLD_EACH: std::time::Duration = std::time::Duration::from_millis(500);
 
 impl Drop for Turn {
     fn drop(&mut self) {
-        let is_kept = self.running.of == TargetKind::Containers;
+        let is_kept = self.running.of.is_owned();
         let ended = is_kept.then(|| self.running.ended(self.halt()));
         if let Some(own) = self.removals.lock().get_mut(&self.engine) {
             own.running = None;

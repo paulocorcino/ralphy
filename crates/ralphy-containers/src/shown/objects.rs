@@ -88,6 +88,9 @@ pub struct EngineNetwork {
     pub name: String,
     pub driver: Option<String>,
     pub subnets: Vec<String>,
+    pub created: Option<i64>,
+    /// Every engine of its kind has it, and none removes it.
+    pub built_in: bool,
     pub project: Option<String>,
     pub containers: Vec<UsingContainer>,
 }
@@ -247,7 +250,24 @@ fn subnets(network: &Network) -> Vec<String> {
     subnets.filter_map(|config| config.subnet.clone()).collect()
 }
 
-pub(crate) fn networks(listed: &[Network], used: &Used) -> Vec<EngineNetwork> {
+/// The networks that every engine has, and that none removes. A Windows engine also lists
+/// those of Windows itself, such as `Default Switch`, with a driver that it offers to nobody.
+pub(crate) fn is_built_in(kind: EngineKind, network: &Network) -> bool {
+    let name = network.name.as_deref().unwrap_or_default();
+    match kind {
+        EngineKind::DockerLinux | EngineKind::WslContainers => {
+            ["bridge", "host", "none", "ingress", "docker_gwbridge"].contains(&name)
+        }
+        EngineKind::DockerWindows => {
+            let driver = network.driver.as_deref().unwrap_or_default();
+            let offered = ["nat", "transparent", "overlay", "l2bridge", "l2tunnel"];
+            ["nat", "none", "ingress"].contains(&name) || !offered.contains(&driver)
+        }
+        EngineKind::Podman => ["podman", "host", "none"].contains(&name),
+    }
+}
+
+pub(crate) fn networks(kind: EngineKind, listed: &[Network], used: &Used) -> Vec<EngineNetwork> {
     let network = |one: &Network| {
         let id = one.id.clone().unwrap_or_default();
         let name = one.name.clone().unwrap_or_default();
@@ -255,6 +275,8 @@ pub(crate) fn networks(listed: &[Network], used: &Used) -> Vec<EngineNetwork> {
             containers: used.of(&[&id, &name]),
             driver: one.driver.clone(),
             subnets: subnets(one),
+            created: one.created.as_deref().and_then(seconds),
+            built_in: is_built_in(kind, one),
             project: one
                 .labels
                 .as_ref()

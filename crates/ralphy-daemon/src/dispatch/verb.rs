@@ -393,6 +393,8 @@ impl Verb {
             "engine.container.reveal" => Some(EngineAction::Reveal),
             "engine.volume.size" => Some(EngineAction::VolumeSizes),
             "engine.containers.remove" => Some(EngineAction::Remove(TargetKind::Containers)),
+            "engine.volumes.remove" => Some(EngineAction::Remove(TargetKind::Volumes)),
+            "engine.networks.remove" => Some(EngineAction::Remove(TargetKind::Networks)),
             "engine.removal.cancel" => Some(EngineAction::Removal(RemovalAct::Cancel)),
             "engine.removal.close" => Some(EngineAction::Removal(RemovalAct::Close)),
             "engine.container.remove" => Some(EngineAction::Remove(TargetKind::Container)),

@@ -15,7 +15,9 @@
           "more": 0,
           "reason": "not-on-this-machine",
           "removes": [
-            "containers"
+            "containers",
+            "volumes",
+            "networks"
           ],
           "runs_here": true,
           "state": "not-supported",
@@ -82,7 +84,9 @@
           "memory": 16729772032,
           "more": 0,
           "removes": [
-            "containers"
+            "containers",
+            "volumes",
+            "networks"
           ],
           "runs_here": true,
           "shell": {
@@ -118,7 +122,9 @@
           "memory": 16700000000,
           "more": 0,
           "removes": [
-            "containers"
+            "containers",
+            "volumes",
+            "networks"
           ],
           "runs_here": true,
           "shell": {
@@ -137,7 +143,9 @@
           "memory": null,
           "more": 0,
           "removes": [
-            "containers"
+            "containers",
+            "volumes",
+            "networks"
           ],
           "runs_here": true,
           "state": "stopped",

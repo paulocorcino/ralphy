@@ -26,7 +26,8 @@ import { apiFetch } from "./wb-api.ts";
 import { countsReader } from "./wb-containers-counts.ts";
 import { heardAt, noEngineAnywhere, RUNS } from "./wb-containers-hosts.ts";
 import type { Heard } from "./wb-containers-hosts.ts";
-import { segmentsOf, unusedLabels } from "./wb-containers-objects-view.ts";
+import type { UseFilter } from "./wb-containers-objects-groups.ts";
+import { segmentsOf, useSegments } from "./wb-containers-objects-view.ts";
 import type { ListName, Tally } from "./wb-containers-objects-view.ts";
 import { readsInTurn } from "./wb-containers-reads.ts";
 import { loadHistory } from "./wb-containers-sparks.ts";
@@ -46,6 +47,7 @@ import type { ProjectsStore } from "./wb-projects-store.ts";
 const TAB = "containers";
 const UNREAD = "Could not read the containers.";
 const everyContainer = (): Filter => "all";
+const everyUse = (): UseFilter => "all";
 const containersList = (): ListName => "containers";
 /** How long a hidden page keeps its channel: a short look at another app ends nothing. */
 const HIDDEN_CLOSE_MS = 30000;
@@ -105,8 +107,8 @@ export function wbContainers(history = loadHistory()) {
     query: "",
     /** Which list shows. */
     list: containersList(),
-    /** Only the images or the volumes that no container uses. */
-    unused: false,
+    /** Which objects show: all, those in use, or those that nothing uses. */
+    use: everyUse(),
     /** The numbers of the list that shows, which its component tells. */
     tally: null as Tally | null,
     /** The numbers of images, volumes and networks of each engine. */
@@ -254,29 +256,26 @@ export function wbContainers(history = loadHistory()) {
     showList(list: ListName) {
       if (list === this.list) return;
       this.list = list;
-      this.unused = false;
+      this.use = "all";
       this.query = "";
       this.deselect();
       this.tellList();
     },
     tellList() {
-      const { list, unused, query } = this;
-      sendWindow(window, "workbench:containers-list", { list, unused, query });
+      const { list, use, query } = this;
+      sendWindow(window, "workbench:containers-list", { list, use, query });
     },
     counted(tally: Tally) {
       this.tally = tally;
     },
-    unusedShown() {
-      return this.listShown() && (this.list === "images" || this.list === "volumes");
+    usesShown() {
+      return this.listShown() && this.list !== "containers";
     },
-    allObjectsLabel() {
-      return unusedLabels(this.tally, this.list).all;
+    useParts() {
+      return useSegments(this.tally, this.list);
     },
-    unusedLabel() {
-      return unusedLabels(this.tally, this.list).unused;
-    },
-    setUnused(unused: boolean) {
-      this.unused = unused;
+    setUse(use: UseFilter) {
+      this.use = use;
       this.tellList();
     },
     searchHint() {

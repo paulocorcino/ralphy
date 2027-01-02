@@ -15,6 +15,7 @@ use crate::operations::audit_lines;
 use crate::peers::{main_daemon, peer, PEER};
 use crate::{later, Daemon, Fake, DAEMON_ID};
 
+mod apart;
 mod owned;
 mod unsure;
 

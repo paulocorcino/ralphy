@@ -10,6 +10,7 @@ export type KeptWhy =
   | "built-on"
   | "needed-by"
   | "pod-infra"
+  | "built-in"
   | "goes-with-container"
   | "goes-with-image"
   | "volumes-unknown"
@@ -63,7 +64,7 @@ export type ReportedItem = { kind: RemovalKind; id: string };
 export type NamedItem = ReportedItem & { name?: string };
 
 /** What a removal is of. */
-export type RemovedKind = "container" | "containers" | "project" | "image";
+export type RemovedKind = "container" | "containers" | "project" | "image" | "volumes" | "networks";
 
 /** The removal that runs on an engine. */
 export type EngineRemoving = {
@@ -78,7 +79,7 @@ export type EngineRemoving = {
   cancelled: boolean;
 };
 
-/** What the last removal of containers on an engine left. */
+/** What the last removal that the daemon ran by itself left. */
 export type EngineRemoved = { number: string; target: RemovedKind; items: NamedItem[] } & Required<
   Pick<RemovalReply, "removed" | "kept" | "unknown">
 > &

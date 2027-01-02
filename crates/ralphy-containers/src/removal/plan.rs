@@ -9,19 +9,54 @@ use super::blocked::{container_name, image_name, tags, Blocked, Going};
 use super::seen::{volumes_of, Seen};
 use super::volumes::Made;
 use super::{ItemKind, KeptWhy, RemovalItem, RemovalPlan, RemovalTarget};
-use crate::shown::{plain_id, COMPOSE_FOLDER, COMPOSE_PROJECT};
-use crate::EngineKind;
+use crate::shown::{is_built_in, plain_id, COMPOSE_FOLDER, COMPOSE_PROJECT};
 
 /// Nothing is listed twice, and a named volume is never selected.
 pub(super) fn plan(seen: &Seen, target: &RemovalTarget) -> RemovalPlan {
-    if let RemovalTarget::Image(id) = target {
-        let image = seen.image(id);
-        let items = image.map(|image| images(seen, image, &Going::new(), true));
-        return RemovalPlan {
-            items: items.unwrap_or_default(),
-            several_folders: false,
-        };
+    let items = match target {
+        RemovalTarget::Image(id) => {
+            let image = seen.image(id);
+            image.map(|image| images(seen, image, &Going::new(), true))
+        }
+        RemovalTarget::Volumes(names) => Some(own_volumes(seen, names)),
+        RemovalTarget::Networks(ids) => Some(own_networks(seen, ids)),
+        RemovalTarget::Container(_) | RemovalTarget::Containers(_) | RemovalTarget::Project(_) => {
+            return with_containers(seen, target)
+        }
+    };
+    RemovalPlan {
+        items: items.unwrap_or_default(),
+        several_folders: false,
     }
+}
+
+/// The volumes `names`, which are the target: each one goes when no container uses it.
+fn own_volumes(seen: &Seen, names: &[String]) -> Vec<RemovalItem> {
+    let volumes = names.iter().filter_map(|name| seen.volume(name));
+    let item = |one: &Volume| {
+        let mut item = RemovalItem::new(ItemKind::Volume, &one.name, one.name.clone());
+        item.created.clone_from(&one.created_at);
+        item.selected = true;
+        item.or_kept(seen.volume_blocked(one, &Going::new()))
+    };
+    volumes.map(item).collect()
+}
+
+/// The networks `ids`, which are the target.
+fn own_networks(seen: &Seen, ids: &[String]) -> Vec<RemovalItem> {
+    let item = |id: &String| {
+        let network = seen.network(id)?;
+        let name = network.name.clone().unwrap_or_default();
+        let built_in = is_built_in(seen.kind, network).then(|| KeptWhy::BuiltIn.into());
+        let mut item = RemovalItem::new(ItemKind::Network, id, name);
+        item.selected = true;
+        let blocked = built_in.or_else(|| seen.network_blocked(network, &Going::new()));
+        Some(item.or_kept(blocked))
+    };
+    ids.iter().filter_map(item).collect()
+}
+
+fn with_containers(seen: &Seen, target: &RemovalTarget) -> RemovalPlan {
     let own: Vec<&ContainerSummary> = seen.of(target).collect();
     let going = going(seen, &own);
     let mut items: Vec<RemovalItem> = own.iter().map(|one| container(seen, one, &going)).collect();
@@ -111,17 +146,6 @@ fn container(seen: &Seen, one: &ContainerSummary, going: &Going<'_>) -> RemovalI
     item.or_kept(seen.container_blocked(id, going).or_else(volumes))
 }
 
-/// The networks that every engine has, and that none removes.
-fn is_predefined(kind: EngineKind, name: &str) -> bool {
-    match kind {
-        EngineKind::DockerLinux | EngineKind::WslContainers => {
-            ["bridge", "host", "none", "ingress", "docker_gwbridge"].contains(&name)
-        }
-        EngineKind::DockerWindows => ["nat", "none", "ingress"].contains(&name),
-        EngineKind::Podman => ["podman", "host", "none"].contains(&name),
-    }
-}
-
 /// The networks of a container, or those with the label of the project.
 fn networks(
     seen: &Seen,
@@ -156,7 +180,7 @@ fn networks(
     let items = of_target.filter_map(|network| {
         let id = network.id.as_deref()?;
         let name = network.name.clone().unwrap_or_default();
-        if is_predefined(seen.kind, &name) {
+        if is_built_in(seen.kind, network) {
             return None;
         }
         let mut item = RemovalItem::new(ItemKind::Network, id, name);
@@ -169,9 +193,11 @@ fn networks(
 fn project_of(target: &RemovalTarget) -> Option<&String> {
     match target {
         RemovalTarget::Project(name) => Some(name),
-        RemovalTarget::Container(_) | RemovalTarget::Containers(_) | RemovalTarget::Image(_) => {
-            None
-        }
+        RemovalTarget::Container(_)
+        | RemovalTarget::Containers(_)
+        | RemovalTarget::Image(_)
+        | RemovalTarget::Volumes(_)
+        | RemovalTarget::Networks(_) => None,
     }
 }
 

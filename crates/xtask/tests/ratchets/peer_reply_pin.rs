@@ -224,7 +224,9 @@ const NOT_PEER_REPLIES: &[(&str, &str, &str)] = &[
 /// `removes`, `removing` and `removed` of an engine are optional: with no `removes` the page
 /// sends the verb whose answer is the end of the removal. An older peer refuses the verbs of an
 /// engine removal as unknown, and the page does not send them to it.
-const PEER_REPLY_PIN: (u32, u64) = (7, 0xfc40_a0ba_4e94_3d10);
+/// `created` and `built_in` of a network are optional: without them the page shows no age,
+/// and does not call the network unused.
+const PEER_REPLY_PIN: (u32, u64) = (7, 0xb521_9267_d1a2_367c);
 
 /// Where `PEER_PROTOCOL_VERSION` is, from the repo root.
 const PEER_RS: &str = "crates/ralphy-daemon/src/peer.rs";

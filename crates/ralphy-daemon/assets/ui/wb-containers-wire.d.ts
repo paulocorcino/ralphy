@@ -364,6 +364,10 @@ export type EngineNetwork = {
   name: string;
   driver: string | null;
   subnets: string[];
+  /** In seconds. A daemon that is too old gives neither this nor `built_in`. */
+  created?: number | null;
+  /** Every engine of its kind has it, and none removes it. */
+  built_in?: boolean;
   project: string | null;
   containers: UsingContainer[];
 };

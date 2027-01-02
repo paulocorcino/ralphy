@@ -1,4 +1,5 @@
-//! The removal of containers, a compose project or an image (ADR-0105 D10, D16): the
+//! The removal of containers, a compose project, an image, volumes or networks (ADR-0105
+//! D10, D16): the
 //! shape of what a page confirms, its plan, and the removal.
 
 use std::sync::Arc;
@@ -15,7 +16,7 @@ use super::{Containers, EngineKey, NotDone, ObjectId, OneRead, Why};
 /// The most items that one removal takes, and the most tags of one of them.
 const MOST_ITEMS: usize = 500;
 const MOST_TAGS: usize = 100;
-/// The most containers that one removal is of.
+/// The most containers, volumes or networks that one removal is of.
 const MOST_TARGETS: usize = 100;
 /// The longest name of a compose project.
 const LONGEST_PROJECT: usize = 255;
@@ -27,28 +28,43 @@ const LONGEST_CREATED: usize = 64;
 #[serde(rename_all = "lowercase")]
 pub enum TargetKind {
     Container,
-    /// Each by its ID. The daemon removes them with no page that waits.
+    /// Each by its ID.
     Containers,
     Project,
     Image,
+    /// Each by its name.
+    Volumes,
+    /// Each by its ID.
+    Networks,
 }
 
 impl TargetKind {
+    /// What the daemon removes with no page that waits.
+    pub(super) const OWNED: &[Self] = &[Self::Containers, Self::Volumes, Self::Networks];
+
+    pub(crate) fn is_owned(self) -> bool {
+        Self::OWNED.contains(&self)
+    }
+
     pub(crate) fn as_str(self) -> &'static str {
         match self {
             Self::Container => "container",
             Self::Containers => "containers",
             Self::Project => "project",
             Self::Image => "image",
+            Self::Volumes => "volumes",
+            Self::Networks => "networks",
         }
     }
 
-    pub(super) fn of(target: &RemovalTarget) -> Self {
+    pub(crate) fn of(target: &RemovalTarget) -> Self {
         match target {
             RemovalTarget::Container(_) => Self::Container,
             RemovalTarget::Containers(_) => Self::Containers,
             RemovalTarget::Project(_) => Self::Project,
             RemovalTarget::Image(_) => Self::Image,
+            RemovalTarget::Volumes(_) => Self::Volumes,
+            RemovalTarget::Networks(_) => Self::Networks,
         }
     }
 
@@ -58,7 +74,9 @@ impl TargetKind {
         let whole = || Some(ObjectId::parse(id)?.as_str().to_owned());
         match self {
             Self::Container => Some(RemovalTarget::Container(whole()?)),
-            Self::Containers => several(id).map(RemovalTarget::Containers),
+            Self::Containers => several(id, ObjectId::parse).map(RemovalTarget::Containers),
+            Self::Volumes => several(id, ObjectId::volume_name).map(RemovalTarget::Volumes),
+            Self::Networks => several(id, ObjectId::parse).map(RemovalTarget::Networks),
             Self::Image => Some(RemovalTarget::Image(whole()?)),
             Self::Project => {
                 let fits = (1..=LONGEST_PROJECT).contains(&id.len());
@@ -70,10 +88,10 @@ impl TargetKind {
 }
 
 /// The IDs in `text`, each one there once.
-fn several(text: &str) -> Option<Vec<String>> {
+fn several(text: &str, parse: fn(&str) -> Option<ObjectId>) -> Option<Vec<String>> {
     let ids = text.split(',').take(MOST_TARGETS + 1);
     let ids: Vec<String> = ids
-        .map(|id| Some(ObjectId::parse(id)?.as_str().to_owned()))
+        .map(|id| Some(parse(id)?.as_str().to_owned()))
         .collect::<Option<_>>()?;
     let different: std::collections::HashSet<&String> = ids.iter().collect();
     (ids.len() <= MOST_TARGETS && different.len() == ids.len()).then_some(ids)
@@ -109,6 +127,8 @@ fn is_of(target: &RemovalTarget, item: &ConfirmedItem) -> bool {
         }
         RemovalTarget::Project(_) => true,
         RemovalTarget::Image(_) => item.kind == ItemKind::Image,
+        RemovalTarget::Volumes(names) => item.kind == ItemKind::Volume && names.contains(&item.id),
+        RemovalTarget::Networks(ids) => item.kind == ItemKind::Network && ids.contains(&item.id),
     };
     let tags = &item.tags;
     let has_tags = tags.is_empty() || item.kind == ItemKind::Image;
@@ -142,7 +162,10 @@ impl Containers {
         Ok(match read.await? {
             OneRead::Ready(plan) if plan.items.is_empty() => match target {
                 RemovalTarget::Container(_) | RemovalTarget::Containers(_) => OneRead::NoContainer,
-                RemovalTarget::Project(_) | RemovalTarget::Image(_) => OneRead::NoObject,
+                RemovalTarget::Project(_)
+                | RemovalTarget::Image(_)
+                | RemovalTarget::Volumes(_)
+                | RemovalTarget::Networks(_) => OneRead::NoObject,
             },
             read @ (OneRead::Ready(_)
             | OneRead::NoContainer
@@ -322,6 +345,17 @@ mod tests {
             assert_eq!(of(container, items.clone()), None, "{items}");
         }
         assert_eq!(of(TargetKind::Image, json!([volume])), None);
+        let network = json!({ "kind": "network", "id": id });
+        let alone = json!({ "kind": "volume", "id": id });
+        assert_eq!(of(TargetKind::Networks, json!([network])), Some(1));
+        assert_eq!(of(TargetKind::Volumes, json!([alone])), Some(1));
+        for (kind, items) in [
+            (TargetKind::Networks, json!([alone])),
+            (TargetKind::Volumes, json!([network])),
+            (TargetKind::Volumes, json!([alone, volume])),
+        ] {
+            assert_eq!(of(kind, items.clone()), None, "{kind:?} {items}");
+        }
         assert_eq!(TargetKind::Container.target("shop-db-1"), None);
         assert_eq!(TargetKind::Project.target("a\nb"), None);
         assert_eq!(TargetKind::Project.target(""), None);
