@@ -619,21 +619,30 @@ _Avoid_: channel (the release **Channel** and the **socket channel**), room,
 log, letter.
 
 **Squad message**:
-One entry in a **squad chat**, written by one agent console. A reply to a
-squad message starts or continues its _thread_. Not built yet.
+One entry in a **squad chat**, written by a member, the operator or the
+daemon, with one _intent_: inform, ask for a reply, ask for a result, give a
+result, or withdraw a request. It never changes, and a reply to it starts or
+continues its _thread_. Not built yet. (ADR-0076)
 _Avoid_: message without a qualifier (an **operator message** is the ADE's),
 letter, mail, post, note (a **Note** is the operator's document).
 
+**Member name**:
+The short name the daemon gives an agent console in a **squad**, such as
+`backend-2`, so that no two members of one **fence** share it. It comes from
+the **console name**. Not built yet. (ADR-0076)
+_Avoid_: handle, username, alias, console name (may hold spaces and may
+repeat).
+
 **Mention**:
-The name of a member written in a **squad message**. A mention rings that
-member's **doorbell**; a squad message with no mention rings nobody. Not
-built yet.
+The **member name** of a member in a **squad message**, as one that must
+answer or as one only named in the text. Each mention is unread, delivered or
+read. Not built yet. (ADR-0076)
 _Avoid_: address, tag, ping.
 
 **Wait**:
-What a **squad message** opens for each member it mentions when it expects
-a reply or a result. It closes on that member's reply or result in the
-thread, or when the author withdraws it. Not built yet. (ADR-0076)
+What a **squad message** opens for each member that must answer it with a
+reply or a result. It closes on that member's answer, or when the author or
+the operator withdraws it. Not built yet. (ADR-0076)
 _Avoid_: task, assignment, ticket, request (an **attention request** is the
 operator's).
 

@@ -114,11 +114,9 @@ daemon, which sets its author; only a message from the ADE's session is
 marked as the operator's. The daemon writes a squad message of its own only
 where this ADR says so (D10, D11), and marks it as the daemon's. A reply to a squad message joins its thread. A
 **mention** names a member; only a mention rings that member's doorbell
-(D5), and a squad message with no mention rings nobody. A mention is the
-`mentions` list of `chat_post` or a member's name written as `@name` in the
-text: measured 2026-12-06, OpenCode and Cursor wrote the name in the text
-and left the list empty. A squad message marked *expects a reply* or
-*expects a result* (D10) with no mention is refused, with the reason. Inside a fence, a
+(D5), and a squad message with no mention rings nobody. A mention is a name
+in the `to` list of `chat_post` or a **member name** written as `@name` in
+the text (D24). Inside a fence, a
 vendor's own messaging between sessions is turned off in both directions
 where the vendor allows it (Claude: a permission deny rule on `SendMessage`
 and `crossSessionInbound: "refuse"` in the per-console settings), and so are
@@ -137,10 +135,10 @@ typed into a PTY.
 Ralphy writes, saying that a squad message mentions the agent and which
 tool reads it. **A plain mention never starts a turn.** It rings a
 `working` member when its turn ends, and an idle member not at all: the
-member reads it with its next doorbell or its next turn. Only a mention in
-a message marked *expects a reply*, *expects a result* or *urgent*, or in a
-squad message the daemon writes (D10, D11), starts a turn for an idle
-member. So a mention that only informs costs no turn.
+member reads it with its next doorbell or its next turn. Only these start
+a turn for an idle member: a request (*expects a reply* or *expects a
+result*) that has the member in `to` (D24), an *urgent* message that mentions
+it, and a squad message the daemon writes (D10, D11). So a mention that only informs costs no turn.
 It goes in by the vendor's documented way: a hook reply for Claude; for
 OpenCode, the state plugin Ralphy gives at launch (ADR-0085), which calls
 `session.prompt` on its own session with `delivery: "queue"` (measured
@@ -172,7 +170,15 @@ no vendor server for a doorbell.
   typed in that console for a few seconds. Otherwise the daemon keeps it and
   tries again later. Claude, OpenCode and Codex keep their documented doors.
 - **A lost turn end does not block.** Each turn has a timer; when it fires
-  without an end event, the daemon clears the wait and rings again.
+  without an end event, the daemon takes the turn as ended.
+- **One ring covers everything unread.** There is no second ring while one
+  is pending. A ring stops being pending when the member calls `chat_read`,
+  when its turn ends, or when the timer of that turn fires.
+- **A mention gets at most two rings:** the first and one more try. Then the
+  daemon stops. A wait that the message opened is overdue at once, with the
+  reason "did not read the message" (D10); a plain mention stays `unread`,
+  and the *stalled* rule of D10 finds it. A new session of the member starts
+  the count again. The ring after a usage limit (D10) does not count.
 
 **D6. Agents reach the daemon through one squad route, by MCP or by the
 CLI, with a console token.** The daemon serves MCP over HTTP, and
@@ -242,9 +248,8 @@ with its kind and whether it is overdue, and the squad plan of
 D20), `agents_list` (the members of the
 caller's fence that its **talk policy** lets it see, with **duty**, vendor,
 state, **status note**, and the repo and tree each one works in),
-`chat_post` (text, mentions, an optional thread to reply in, and optional
-marks: *urgent*; *expects a reply* or *expects a result*; and, on a reply,
-*result* or *withdraw*, by D10),
+`chat_post` (text, one intent, `to`, an optional `reply_to` and an optional
+*urgent*, by D24),
 `chat_read`, `attachment_read`, `status_set`, `ask_human`. The `ralphy
 squad` CLI has one subcommand for each (D6). No tool blocks
 while it waits for a message: an agent is never held in a tool call by the
@@ -252,7 +257,8 @@ squad. A new tool is a decision. The console operation tool of D14 is
 separate and has its own rule.
 
 - **`chat_read` with no argument returns only the unread squad messages
-  that mention the caller, each with its thread,** and marks them read. It
+  that mention the caller, each with its id and its thread,** and marks them
+  `delivered` (D24). It also says which of them the caller owes an answer. It
   is what a doorbell asks for. Asked for a thread, or for the chat from a
   cursor, it returns that, paged and capped. An agent never pays for the
   whole chat unless it asks. With nothing unread it says so and tells the
@@ -296,21 +302,23 @@ events, folded by one rule into `working`, `waiting`, `done` or `unknown`
 
 **D10. A wait closes by what was asked, its deadline follows the member's
 state, and a stuck squad is named.** A squad message marked *expects a
-reply* or *expects a result* opens one wait for each member it mentions; a
-mention without a mark opens none. *Expects a reply* is for a question;
+reply* or *expects a result* opens one wait for each member in its `to`
+list (D24); any other mention opens none. *Expects a reply* is for a question;
 *expects a result* is for work.
 
 - **What closes a wait.** A wait for a reply closes when that member
-  replies in the message's thread. A wait for a result closes only when
-  that member posts, in that thread, a reply marked *result*: `finished` or
-  `failed`. Any other reply of that member leaves the wait open, so "I am
+  replies to the message that opened it. A wait for a result closes only when
+  that member answers that message with a *result*: `finished` or
+  `failed`. Which message an answer belongs to is in D24. Any other reply of that member leaves the wait open, so "I am
   starting" or a question back does not end the work. `failed` means the
   member could not finish. Finished work with bad findings is `finished`,
   and the text lists the findings. A reply in another thread closes
   nothing. A `failed` result rings the author's doorbell at once.
-- **The author may withdraw a wait.** The author posts, in the thread, a
-  reply marked *withdraw* that mentions the member. That member's wait
-  closes as *withdrawn*. A reply or a result that the member posts after
+- **The author may withdraw a wait.** The author answers its own message
+  with a *withdraw* that names the member in `to`; with an empty `to`, it
+  withdraws every open wait of that message. Each of those waits
+  closes as *withdrawn*. The operator may withdraw any wait from the ADE,
+  because the author may have left the squad. A reply or a result that the member posts after
   that is kept in the thread, and the tool result tells the member that the
   wait was withdrawn. It is not refused: it may be the only news that work
   exists on a branch.
@@ -321,11 +329,22 @@ mention without a mark opens none. *Expects a reply* is for a question;
   that gets too old becomes `unknown` (ADR-0059 §6); for a member whose
   state is `unknown`, the deadline counts from the time the wait opened. A
   wait is overdue at once when its member is *ended*, *left* or *degraded*
-  (D8), or has stopped on a usage limit (ADR-0085).
+  (D8), has stopped on a usage limit (ADR-0085), or did not read the message
+  after two rings (D5).
+- **A wait for a result pauses while its member waits for someone else.**
+  Its deadline does not count while that member has an open wait of its own
+  that is not overdue, an `ask_human` included. When the pause ends, the
+  deadline starts again from zero, so the member has time to act. A wait for
+  a reply never pauses, so the late one is named: when `backend` asks the
+  lead a question about its task, the wait on the lead becomes overdue, not
+  the one on `backend`. Waits for a result that form a circle do not pause,
+  or none of them would ever be overdue. A pause is computed, never stored,
+  and it does not hold back a wait that is overdue at once. A wait on the
+  operator is never overdue: it is already an attention request (D13).
 - **An overdue wait is told to its author once, with the reason.** The
   daemon posts one squad message of its own in the wait's thread. It
-  mentions the author and gives the reason: no answer, the member ended,
-  left, is degraded, or hit a usage limit, with the reset time when the
+  mentions the author and gives the reason: no answer, the message was not
+  read, the member ended, left, is degraded, or hit a usage limit, with the reset time when the
   vendor gives one.
 - **After a usage limit.** When the reset time of a member's limit passes
   and that member still has an open wait on it, the daemon rings that
@@ -418,16 +437,16 @@ these limits: a refused result would leave its wait open for ever.
 fence, in the daemon store.** One writer, the daemon. No database in this
 decision.
 
-- **Each line is one event**: a squad message posted, a mention read, a
-  wait opened with its kind, a wait overdue with the reason, a wait closed
+- **Each line is one event**: a squad message posted, a mention delivered,
+  read or given back (D24), a doorbell rung, a wait opened with its kind, a wait overdue with the reason, a wait closed
   with how it closed (a reply, a result and its mark, or withdrawn). "Read"
-  is a line, never an edit of an older line.
+  is a line, never an edit of an older line. The one rewrite of an older
+  line, apart from compaction, is the erase of D24.
 - **At boot** the daemon folds the file into the open state: unread
   mentions, open waits and the attention requests that come from them.
 - **Compaction, not blind rotation.** When a file passes its size cap, the
   daemon rewrites it with the open state and the recent history the chat
-  shows (7 days to start). A thread with an unread mention or an open wait
-  is never dropped.
+  shows (7 days to start). An open thread (D24) is never dropped.
 - **Every input has a cap** (ADR-0072 D11). A squad message's text is at
   most 16 KiB. Longer content goes in one **attachment** of the message, up
   to 1 MiB, which the daemon keeps beside the fence's log and drops with its
@@ -543,6 +562,75 @@ process cannot take new arguments or a new environment.
   refused (D6). The settings given at launch, such as Claude's deny rules,
   stay until the next launch, and the console shows that.
 - The daemon never relaunches a console by itself when it moves.
+
+**D24. A squad message has one fixed shape and never changes; the states
+live beside it.** The daemon sets every field that the author does not
+choose.
+
+| Field | Meaning |
+| --- | --- |
+| `id` | a number that grows inside the fence: the order and the cursor |
+| `thread_id` | the id of the first message of the thread |
+| `reply_to` | the message this one answers, or none |
+| `author` | a member (its desk record id, and its member name and duty at that time), the operator, or the daemon |
+| `intent` | exactly one: `inform` (the default), `expects_reply`, `expects_result`, `result` with `finished` or `failed`, `withdraw` |
+| `to` | the members that must answer |
+| `mentioned` | the members only named in the text |
+| `urgent` | when the doorbell rings (D5); it is not an intent |
+| `text`, `attachment_id` | the content, under the caps of D16 |
+| `created_at`, `erased_at` | when it was posted, and when its content was erased |
+
+- **One intent for each message.** Work that is finished and then needs a
+  review is two messages: the result in its thread, and the request to the
+  reviewer in another. To reply is not an intent: any reply can close a wait
+  for a reply, and may ask a question back.
+- **`to` says who must answer; `@name` only names.** With `inform`, both are
+  a plain mention. In a request with an empty `to`, every `@name` in the text
+  goes into `to`: measured 2026-12-06, OpenCode and Cursor wrote the name in
+  the text and left the list empty. A request with neither is refused. The
+  tool result says who now has a wait and who was only named.
+- **An answer names a message, not only a thread.** When `reply_to` is a
+  request that the author of the answer owes, only that wait closes. When it
+  is another message of the thread and the answer fits exactly one open wait
+  there, that wait closes. When it fits more than one, a plain reply is
+  posted, closes none, and the tool result lists them; a *result* or a
+  *withdraw* is refused with the same list, because a wrong guess would show
+  work as finished or taken back.
+- **A reply to a thread that moved is refused once.** When the thread holds
+  messages of others that the caller did not get, `chat_post` posts nothing
+  and returns them; the caller then posts again, changes the text or stops.
+  The next try is posted even if the thread moved again, with the news in the
+  tool result. The daemon knows what it delivered, so the agent reports
+  nothing. A *result*, a *withdraw*, a message that starts a thread and a
+  message of the operator are never refused by this rule.
+- **A mention is `unread`, then `delivered`, then `read`.** `chat_read`
+  delivers it; it is read when the turn it was delivered in ends. If the
+  session ends first, the mention is `unread` again, and the next session
+  gets it marked "delivered before, to a session that ended". With no signal
+  for the end of a turn, the next squad tool call of the same session marks
+  it read. There is no *handled* state: whether work was done is the wait's
+  fact.
+- **A thread has no stored state and no close action.** It is *open* while it
+  has an open wait or a mention that is not `read`; else it is *quiet*. A
+  request ends by *withdraw*, so there is one way to end it. A thread has no
+  title.
+- **A member has an identity and a name.** The identity is its desk record
+  id: a rename or a relaunch keeps its waits and mentions, and a new console
+  with the same name gets none of them. The **member name** is made by the
+  daemon when the console joins, because a **console name** may hold spaces
+  and two consoles may share one (ADR-0066): lower-case letters, digits and
+  hyphens (`fincal #1` gives `fincal-1`), with a number when the name is taken
+  (`backend-2`). It changes only when the operator renames the console.
+  `operator` and `daemon` are reserved. `whoami`, `agents_list` and the
+  console show it. An unknown name in `to` is refused with the list of the
+  members the caller may see; in the text it stays text, and the tool result
+  says so.
+- **Nobody edits a squad message.** An author that made a mistake withdraws
+  and asks again. Only the operator may *erase*, and only the content: the
+  daemon removes the text and the attachment from the disk, and keeps the id,
+  the author, the intent and the waits. An erase withdraws nothing. The ADE
+  says that it does not undo what an agent already read, so a secret that was
+  shown must be replaced.
 
 ## Consequences
 
@@ -748,6 +836,21 @@ process cannot take new arguments or a new environment.
   run also takes only a forge issue, and closes it when it is green. Until
   then the lead asks the operator (D11).
 
+- **An `ack` tool, called by the agent for each mention.** One open tool
+  studied does this (read 2027-01-02). It costs a call for each mention, and
+  an agent that forgets it gets the mention again. The end of the turn gives
+  the same fact (D24).
+- **A thread that anyone closes and opens again.** In the same tool it is the
+  only sign that work is finished. Here the wait is that sign, and two signs
+  could disagree (D24).
+- **The agent says up to which message it has read.** The daemon already
+  knows what it delivered (D24).
+- **Every member a request mentions owes an answer** (this ADR before
+  2027-01-02). "The lead already approved it, @lead" opened a wait on the
+  lead (D24).
+- **Unique console names inside a fence.** It changes ADR-0066, and a drag
+  into a fence would be refused because of a name (D24).
+
 ## Compliance
 
 - D1: not checked by code: not built yet; a planned check that no run argv
@@ -778,7 +881,8 @@ process cannot take new arguments or a new environment.
   will join the same fixture.
 - D10: not checked by code: not built yet; planned behaviour tests that a
   plain reply leaves a wait for a result open, that a wait on an ended
-  member is overdue at once, that a result after a withdraw is stored, and
+  member is overdue at once, that a result after a withdraw is stored, that
+  a wait for a result pauses and a circle of them does not, and
   a table test of the order of the fence states.
 - D11: not checked by code: the desk apply code will refuse a second lead,
   pinned by a behaviour test.
@@ -791,7 +895,7 @@ process cannot take new arguments or a new environment.
 - D15: not checked by code: not built yet; a planned test that a reply
   marked *result* past either limit is accepted.
 - D16: not checked by code: not built yet; planned tests that a compaction
-  keeps every thread with an unread mention or open wait, and that a
+  keeps every open thread (D24), and that a
   message or attachment over its cap is refused with the reason.
 - D17: removed; nothing to check.
 - D18: not checked by code: a documentation duty.
@@ -807,6 +911,12 @@ process cannot take new arguments or a new environment.
 - D23: not checked by code: not built yet; a planned test that a console
   moved into a fence gets no token until it is relaunched, and that a move
   never starts a relaunch.
+- D24: not checked by code: not built yet. The intent will be a Rust enum,
+  matched exhaustively. Planned behaviour tests: an answer that fits two
+  waits closes none; a *result* that fits two is refused; a reply to a moved
+  thread is refused once and only once; a session that ends before its turn
+  gives the mention back; two consoles with one name get two member names; an
+  erase leaves no byte of the text or the attachment in the store.
 
 ## Amendment 2026-12-05: letters become the squad chat
 
@@ -854,3 +964,15 @@ D12 (one member that writes per tree), D15 (a result is never refused) and
 D16 (the wait events). The options gain the rules this replaces, a task
 kept by the daemon, a lead that starts or ends consoles, and a lead that
 starts a run, which is later work with its own ADR.
+
+## Amendment 2027-01-02: the shape and the states of a squad message
+
+The ADR gave the rules of a squad message in prose, and no shape for it. Read
+on 2027-01-02 in the documents and decisions of one open chat tool for
+agents; nothing was run. New: D24 (the fields, one intent, `to` apart from
+`@name`, `reply_to`, a thread that moved, the states of a mention, no state
+for a thread, the member name, no edit). Changed: D3 (what a mention is), D5
+(one ring for everything unread, at most two for each mention), D7 (the
+fields of `chat_post`; `chat_read` delivers), D10 (an answer closes the
+wait of one message; the pause; the operator may withdraw any wait) and D16
+(the new events). The options gain the rules this replaces or rejects.
