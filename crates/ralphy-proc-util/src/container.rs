@@ -13,6 +13,8 @@ mod group;
 mod job;
 #[cfg(windows)]
 mod launcher_side;
+#[cfg(target_os = "linux")]
+mod orphans;
 #[cfg_attr(
     not(any(target_os = "linux", test)),
     expect(dead_code, reason = "only Linux reads /proc")
@@ -32,6 +34,8 @@ pub use group::ProcessGroup;
 pub use job::{Job, JobPort, ReadyEvent};
 #[cfg(windows)]
 pub use launcher_side::{ignore_ctrl_c, wait_ready};
+#[cfg(target_os = "linux")]
+pub use orphans::OrphanReaper;
 
 /// The container of one console, of the kind this platform gives it.
 #[derive(Debug)]

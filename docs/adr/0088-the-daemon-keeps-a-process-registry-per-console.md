@@ -14,6 +14,7 @@ and its suspend means act on the container this ADR creates.
 Amendment of 2026-11-16 below: what each container mode can tell.
 Amendment of 2026-12-17 below: D3, decided: the Windows launcher.
 Amendment of 2026-12-20 below: D5 for the process-group mode: the session.
+Amendment of 2027-01-02 below: D2 for the process-group mode: the daemon removes ended orphans.
 
 ## Context
 
@@ -81,6 +82,7 @@ itself.
   is not in a delegated unit (started from a terminal, WSL without systemd,
   `wsl.exe -e`). The console is a process group, and the daemon sets
   `PR_SET_CHILD_SUBREAPER` on Linux so an orphaned child comes back to it.
+  The daemon then has to remove it after it ends (amendment 2027-01-02).
 
 The Linux unit that `ralphy daemon install` writes gains `Delegate=yes`. The
 container mode shows in `ralphy doctor` and in the ADE.
@@ -440,3 +442,48 @@ custody record keeps the boot id, and a record of another boot ends nothing.
 **Compliance, added.** D5, 2026-12-20: not checked by code: pinned by the
 tests of the session end (a job in a group of its own ends; a leader PID
 that names another process ends nothing).
+
+## Amendment 2027-01-02 — D2 for the process-group mode: ended orphans
+
+Adds to D2 on Linux. `PR_SET_CHILD_SUBREAPER` makes the daemon the parent of
+each orphan of its consoles, and no code waited for them. Each one stayed in
+the process table as `<defunct>` until the daemon ended (#1689).
+
+**The daemon removes an ended orphan.** One thread of the daemon reads
+`/proc` every 5 seconds and waits for each ended orphan by its PID. It never
+waits for "any child", because that would take the exit code of a process
+that the daemon started itself.
+
+**How an orphan is told from an own child.** An ended child of the daemon is
+an orphan when one of these is true:
+
+- Its session is not the daemon's, and it does not lead that session. A
+  process is born in the session of its parent. The only way out is
+  `setsid`, which makes it the leader of the new session, so its session id
+  is its own PID. So a child that the daemon started is in the daemon's session
+  or leads its own, from its first moment. The daemon never calls
+  `setsid` after it starts a child.
+- It was seen before with another parent, by PID and start time. A child that
+  the daemon started has the daemon as its parent until it is removed.
+
+The rule reads only facts of the kernel. It needs no list of the processes
+the daemon started, so a child that started a moment ago is safe too.
+
+**The limit.** An orphan that leads its own session looks like a console root
+or an ssh tunnel. When it lost its parent before the daemon saw it, at most 5
+seconds after its start, it stays `<defunct>` until the daemon ends. An orphan
+of a process that is in the daemon's own session stays too: it is not from
+a console. To lose an exit code is worse than to keep a row in the table.
+
+**Considered options, added.**
+
+- **A list of the PIDs the daemon started.** A child can end before its PID
+  is in the list, and each place that starts a process must use the list.
+- **Not to be the subreaper.** The init process would then remove every
+  orphan. It reverses a part of D2, and an init that removes nothing (some
+  Docker images) keeps them too. It stays possible: the container finds its
+  members by the session, not by the parent.
+
+**Compliance, added.** D2, 2027-01-02: checked by
+`crates/ralphy-proc-util/tests/orphans.rs`. That the daemon starts the thread
+is not checked by code: measured with a live daemon on WSL2.

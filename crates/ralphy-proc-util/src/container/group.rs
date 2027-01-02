@@ -138,8 +138,9 @@ fn end_group(group: u32) -> io::Result<()> {
 /// made while it was ending the others.
 const END_ROUNDS: usize = 3;
 
-/// Makes the daemon the parent of an orphan of its consoles, so it can still
-/// see and reap it. A child that calls `setsid` still leaves the group.
+/// Makes this process the parent of each orphan of its consoles. An ended
+/// orphan then stays a zombie until [`super::OrphanReaper`] removes it. A child
+/// that calls `setsid` leaves the session of its console, and still comes here.
 #[cfg(target_os = "linux")]
 #[expect(unsafe_code, reason = "FFI: libc::prctl")]
 pub fn become_subreaper() -> io::Result<()> {

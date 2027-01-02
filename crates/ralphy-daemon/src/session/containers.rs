@@ -243,8 +243,14 @@ fn detect_kind() -> Result<Kind> {
                 reason = %format!("{why:#}"),
                 "no delegated cgroup; each console is a process group"
             );
-            if let Err(e) = ralphy_proc_util::container::become_subreaper() {
-                tracing::warn!(error = %e, "an orphan of a console will not return to the daemon");
+            match ralphy_proc_util::container::become_subreaper() {
+                Ok(()) => super::orphans::keep_reaping(),
+                Err(e) => {
+                    tracing::warn!(
+                        error = %e,
+                        "an orphan of a console will not return to the daemon"
+                    );
+                }
             }
             Ok(Kind::ProcessGroup)
         }
