@@ -61,6 +61,8 @@ pub(crate) struct RouterShared {
     /// How often the attention tick reads the runs.
     pub(crate) attention_every: Duration,
     pub(crate) neighbors: Arc<crate::neighbors::NeighborSearch>,
+    /// The runs the attention tick read last.
+    pub(crate) runs: crate::attention::tick::Runs,
     /// The quota readings of this daemon's agents (ADR-0098 D4).
     pub(crate) quota: Arc<crate::quota::QuotaState>,
     /// The usage scans in flight, shared by `/api/usage`, `/api/spend` and the peer form.

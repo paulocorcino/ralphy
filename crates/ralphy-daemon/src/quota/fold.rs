@@ -23,6 +23,8 @@ const WEEKLY_MINUTES: u32 = 7 * 24 * 60;
 pub(crate) struct Reading {
     pub(crate) taken_at: Timestamp,
     pub(crate) limits: Vec<Limit>,
+    /// When the vendor last refused a call for a usage limit, while it holds.
+    pub(crate) refused: Option<Timestamp>,
 }
 
 /// The `reading` of one agent in the reply of the quota route.
@@ -31,6 +33,10 @@ pub(crate) struct Shown {
     pub(crate) taken_at: String,
     pub(crate) ring: Ring,
     pub(crate) limits: Vec<ShownLimit>,
+    /// The vendor refuses calls now, whatever the percent says. A peer of an
+    /// older build sends no such field.
+    #[serde(default)]
+    pub(crate) refused: bool,
 }
 
 /// The number on the ring and its 5-hour mark.
@@ -76,6 +82,7 @@ pub(crate) fn fold(reading: &Reading, now: Timestamp) -> Option<Shown> {
         taken_at: ralphy_time::secs_z(reading.taken_at),
         ring,
         limits: limits.into_iter().map(shown_limit).collect(),
+        refused: reading.refused.is_some(),
     })
 }
 

@@ -107,3 +107,24 @@ fn the_quota_file_is_owner_only() {
     let owner_only = crate::owner_only::is_owner_only(&dir.path().join(FILE));
     assert!(owner_only.expect("the mode is readable"));
 }
+
+#[test]
+fn a_refusal_survives_a_restart() {
+    let dir = tempfile::tempdir().expect("a temp dir");
+    let state = QuotaState::default();
+    state.attach(dir.path());
+    let Some(Line::Ok(limits)) = parse(vendor_line().as_bytes(), "codex") else {
+        panic!("the vendor line is a reading");
+    };
+    state.record(Agent::Grok, Outcome::Reading(limits), at(TAKEN));
+    let calls = crate::quota::refusal::Calls {
+        refused_at: Some(at(TAKEN)),
+        worked_at: None,
+    };
+    state.see_calls(Agent::Grok, calls);
+
+    let again = QuotaState::default();
+    again.attach(dir.path());
+    let shown = again.shown(Agent::Grok, at(TAKEN)).reading;
+    assert!(shown.expect("the stored reading").refused);
+}

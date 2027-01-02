@@ -7,6 +7,7 @@
 mod fold;
 mod lock;
 mod reading;
+pub(crate) mod refusal;
 mod runner;
 mod schedule;
 mod setting;
@@ -23,6 +24,7 @@ use crate::dispatch::{agent_flag, ralphy_exe, ProcessSpawner};
 use crate::session::{Agent, SessionManager};
 pub(crate) use fold::{Reading, Shown};
 use lock::{Lock, VersionSource};
+use reading::Limit;
 #[cfg(test)]
 pub(crate) use reading::{parse, Line};
 pub(crate) use runner::{Outcome, Runner};
@@ -54,6 +56,32 @@ struct AgentState {
     had_interest: bool,
     /// The read-out must not run until the CLI's version changes (D12).
     locked: Option<Lock>,
+    /// When a reading first showed the window of the last one; a refusal
+    /// before it was of another window or account.
+    window_from: Option<Timestamp>,
+}
+
+impl AgentState {
+    /// Keep `limits`, read at `at`. A refusal stays while the reset times do.
+    fn keep(&mut self, limits: Vec<Limit>, at: Timestamp) {
+        let same = |old: &Reading| {
+            let resets = |limits: &[Limit]| limits.iter().map(|l| l.resets_at).collect::<Vec<_>>();
+            resets(&old.limits) == resets(&limits)
+        };
+        let refused = match self.reading.as_ref() {
+            Some(old) if same(old) => old.refused,
+            Some(_) => {
+                self.window_from = Some(at);
+                None
+            }
+            None => None,
+        };
+        self.reading = Some(Reading {
+            taken_at: at,
+            limits,
+            refused,
+        });
+    }
 }
 
 #[derive(Debug, Default)]
@@ -302,11 +330,24 @@ impl QuotaState {
             }
         };
         state.failures = Failures::default();
-        state.reading = Some(Reading {
-            taken_at: at,
-            limits,
-        });
+        state.keep(limits, at);
         self.save(&inner);
+    }
+
+    /// Keep what the calls of `agent` showed: a refusal wins over the percent
+    /// until a later call works.
+    pub(crate) fn see_calls(&self, agent: Agent, calls: refusal::Calls) {
+        let mut inner = self.lock();
+        let state = inner.agent(agent);
+        let window_from = state.window_from;
+        let Some(reading) = state.reading.as_mut() else {
+            return;
+        };
+        let refused = calls.refusal_after(reading.refused, window_from);
+        if refused != reading.refused {
+            reading.refused = refused;
+            self.save(&inner);
+        }
     }
 
     /// What the route shows of `agent` at `now`.
@@ -385,6 +426,7 @@ pub(crate) async fn tick_until_stopped(
             _ = shutdown.changed() => break,
             _ = interval.tick() => {}
         }
+        refusal::look(&state, &sessions);
         let sessions = sessions.list();
         let live = live_agents(sessions.iter().map(|s| s.agent.as_str()));
         drop(state.tick_due(Timestamp::now(), &runner, &live));

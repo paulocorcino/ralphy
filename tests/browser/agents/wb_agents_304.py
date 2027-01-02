@@ -79,7 +79,7 @@ EXPECTED = [
     ("opencode", "3"),
     ("kimi", "4"),
     ("copilot", "5"),
-    ("cursor", "6"),
+    ("grok", "6"),
     ("antigravity", "7"),
 ]
 NEEDS_REPO = "Open a project before you start an agent."

@@ -216,6 +216,7 @@ fn build_router(
     let sessions = sessions_with(sessions, &audit, &containers);
     let push_bus = pushes.clone();
     let shared = RouterShared {
+        runs: crate::attention::tick::Runs::default(),
         machine: crate::machine::Machine::start_native(store_peers, Arc::downgrade(&sessions)),
         daemon_id: identity.current().map(|i| i.id.to_string()),
         identity,

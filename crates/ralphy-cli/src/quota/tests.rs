@@ -77,6 +77,7 @@ fn an_agent_without_a_read_out_prints_none() {
         CliAgent::Claude,
         CliAgent::Antigravity,
         CliAgent::Copilot,
+        CliAgent::Grok,
     ];
     for agent in CliAgent::ALL
         .into_iter()
