@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use ralphy_containers::{EngineKind, ItemKind, Limits, RemovalTarget};
+use ralphy_containers::{EngineKind, Halt, ItemKind, Limits, RemovalTarget};
 use serde_json::json;
 
 use super::{confirmed, confirmed_image, id, image, removed, web, world, World};
@@ -31,7 +31,7 @@ async fn what_goes_with_an_item_is_as_unknown_as_that_item() {
     let volume = json!({ "kind": "volume", "id": id("a") });
     // The daemon stops right after the stop of the container: the volume had no turn.
     let engine = World::of(&world, DOCKER).await;
-    let ends = || engine.changes().len() == 1;
+    let ends = || (engine.changes().len() == 1).then_some(Halt::Ending);
     let report = engine.remove_until(&web(), items(), &ends).await;
     assert_eq!(removed(&report), [id("c")]);
     assert_eq!(report["unknown"], json!([volume]));
@@ -97,7 +97,7 @@ async fn an_unknown_item_keeps_what_is_known_of_it() {
 #[tokio::test]
 async fn a_container_that_is_only_stopped_when_the_daemon_ends_is_kept() {
     let engine = World::of(&world(), DOCKER).await;
-    let ends = || engine.changes().len() == 1;
+    let ends = || (engine.changes().len() == 1).then_some(Halt::Ending);
     let items = vec![confirmed(ItemKind::Container, id("c"))];
     let report = engine.remove_until(&web(), items, &ends).await;
     let container = json!({

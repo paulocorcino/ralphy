@@ -46,7 +46,7 @@ pub(crate) enum Why {
     /// The first read of a removal had no answer, so nothing was sent that changes it.
     #[error("the engine did not answer before a removal")]
     NothingSent,
-    /// Another removal ran on the engine for the whole time.
+    /// Another removal runs on the engine.
     #[error("another removal runs on the engine")]
     RemovalRuns,
     #[error("the engine does not answer")]

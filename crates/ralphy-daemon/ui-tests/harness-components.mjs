@@ -14,6 +14,7 @@ import { wbContainersObjects } from "../assets/ui/wb-containers-objects.ts";
 import { wbContainersOrigin } from "../assets/ui/wb-containers-origin.ts";
 import { wbContainersPull } from "../assets/ui/wb-containers-pull.ts";
 import { containersRail } from "../assets/ui/wb-containers-rail.ts";
+import { wbContainersRemoving } from "../assets/ui/wb-containers-removing.ts";
 import { wbContainersRemoval } from "../assets/ui/wb-containers-removal.ts";
 import { containersSetting } from "../assets/ui/wb-containers-setting.ts";
 import { wbContainersStats } from "../assets/ui/wb-containers-stats.ts";
@@ -76,6 +77,7 @@ export const MODULE_COMPONENTS = {
   wbContainersPull,
   wbContainersRail: containersRail,
   wbContainersRemoval,
+  wbContainersRemoving,
   wbContainersSetting: containersSetting,
   wbContainersStats,
   wbAutomaticSleep: automaticSleep,

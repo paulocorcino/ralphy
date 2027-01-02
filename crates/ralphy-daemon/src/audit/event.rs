@@ -160,6 +160,12 @@ pub(crate) struct Event {
     /// On the line of a removal of a container or a project: the ID of each confirmed image.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub images: Vec<String>,
+    /// On the line of a removal: the ID of each confirmed network.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub networks: Vec<String>,
+    /// On the line of a removal of several containers: the name of each.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub containers: Vec<String>,
     /// On the line of an Engine verb or of a shell in a container that another daemon
     /// relayed: the ID of that daemon, or `unknown` (ADR-0105 D11). `device` is then
     /// the device of its page.
@@ -208,6 +214,8 @@ impl Event {
             items: None,
             volumes: Vec::new(),
             images: Vec::new(),
+            networks: Vec::new(),
+            containers: Vec::new(),
             relayed_by: None,
             changed: Vec::new(),
             normalized: None,

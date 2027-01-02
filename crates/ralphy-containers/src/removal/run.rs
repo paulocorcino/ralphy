@@ -9,10 +9,10 @@ use super::blocked::{tags, Going};
 use super::plan::plan;
 use super::progress::{Kept, Outcome};
 use super::seen::Seen;
-use super::{ConfirmedItem, Facts, ItemKind, KeptWhy};
+use super::{ConfirmedItem, Facts, Halt, HaltNow, ItemKind, KeptWhy};
 use super::{RemovalItem, RemovalProgress, RemovalTarget};
 use crate::shown::plain_id;
-use crate::{Engine, EngineError, EngineKind, IsEnding, TunnelCommand};
+use crate::{Engine, EngineError, EngineKind, TunnelCommand};
 
 /// One removal, with how it reaches its engine.
 #[derive(Clone, Copy)]
@@ -23,14 +23,22 @@ pub(super) struct Run<'a> {
     pub(super) program: Option<&'a TunnelCommand>,
     pub(super) target: &'a RemovalTarget,
     pub(super) progress: &'a RemovalProgress,
-    pub(super) is_ending: IsEnding<'a>,
+    pub(super) halt: HaltNow<'a>,
 }
 
 impl Run<'_> {
     /// The time ends every step: what was begun then is unknown, and the rest is kept.
-    pub(super) async fn within(&self, limit: Duration) -> Result<(), EngineError> {
-        let steps = tokio::time::timeout(limit, Box::pin(self.steps()));
-        steps.await.unwrap_or(Ok(()))
+    pub(super) async fn within(&self, limit: Option<Duration>) -> Result<(), EngineError> {
+        let steps = Box::pin(self.steps());
+        match limit {
+            Some(limit) => tokio::time::timeout(limit, steps).await.unwrap_or(Ok(())),
+            None => steps.await,
+        }
+    }
+
+    /// Whether what runs must be cut short too.
+    pub(super) fn is_ending(&self) -> bool {
+        (self.halt)() == Some(Halt::Ending)
     }
 
     async fn steps(&self) -> Result<(), EngineError> {
@@ -41,7 +49,7 @@ impl Run<'_> {
         let mut facts = self.containers(seen).await;
         for kind in [ItemKind::Network, ItemKind::Volume, ItemKind::Image] {
             for item in self.in_order(kind) {
-                if (self.is_ending)() {
+                if (self.halt)().is_some() {
                     return Ok(());
                 }
                 facts = self.object(&item, facts).await;
@@ -65,6 +73,7 @@ impl Run<'_> {
     /// Ends the turn of each confirmed item that the plan of now does not let go.
     fn sort_out(&self, seen: &Seen) {
         let plan = plan(seen, self.target).items;
+        self.progress.name(&plan);
         for kind in ItemKind::EVERY {
             for item in self.progress.waiting(kind) {
                 let of_plan = plan
@@ -93,7 +102,7 @@ impl Run<'_> {
         };
         let outcome = match self.kept_now(&seen, item) {
             Some(outcome) => outcome,
-            None if (self.is_ending)() => return seen.facts,
+            None if (self.halt)().is_some() => return seen.facts,
             None if item.kind == ItemKind::Volume && self.kind == EngineKind::Podman => {
                 self.podman_volume(item).await
             }
@@ -116,11 +125,7 @@ impl Run<'_> {
         if self.progress.is_taken(item) {
             return Outcome::Unknown;
         }
-        Outcome::Kept(Kept {
-            text: error.text().cloned(),
-            used_by: error.container().map(str::to_owned).into_iter().collect(),
-            ..KeptWhy::NotRead.into()
-        })
+        Outcome::Kept(Kept::not_read(error))
     }
 
     /// The second check: what changed since the plan, or since another step. Every

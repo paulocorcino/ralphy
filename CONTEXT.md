@@ -456,6 +456,11 @@ again, and that ends when its tab closes or after 15 minutes with no page
 attached, such as the shell of an engine container. (ADR-0105)
 _Avoid_: temporary console, one-off console.
 
+**Engine removal**:
+One removal of **engine containers** that a **daemon** runs to its end on one
+**container engine**, with its progress and its result. (ADR-0105)
+_Avoid_: cleanup, prune, removal job, background task.
+
 **Engine tunnel**:
 A child process of a **daemon** that carries the Docker Engine API between
 the daemon and the **container engine** inside a WSL containers session.

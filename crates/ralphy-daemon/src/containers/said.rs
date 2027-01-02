@@ -16,11 +16,11 @@ pub(crate) fn with_engine_text(mut reply: Value, text: Option<&EngineText>) -> V
 }
 
 impl View {
-    /// The same view for a caller that gets no such text.
+    /// The same view for a caller that gets no such text, and no removal.
     pub(crate) fn without_engine_text(mut self) -> Self {
         if let Self::On(engines) = &mut self {
             for engine in engines {
-                engine.engine_text = None;
+                engine.hide_from_machine();
             }
         }
         self

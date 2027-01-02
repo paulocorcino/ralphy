@@ -11,7 +11,7 @@
   inset: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-rows: auto auto auto minmax(0, 1fr);
   container: containers / inline-size;
 }
 .containers-tab {
@@ -34,8 +34,24 @@
   min-width: 12rem;
   max-width: 28rem;
 }
-.containers-off {
+.containers-removals {
   grid-area: 2 / 1 / auto / -1;
+}
+.containers-removing {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+  padding: var(--space-3) var(--space-6);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--fs-md);
+  color: var(--text-muted);
+}
+.containers-removing-text {
+  flex: 1;
+  min-width: 0;
+}
+.containers-off {
+  grid-area: 3 / 1 / auto / -1;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -47,13 +63,13 @@
   margin: 0;
 }
 .containers-note {
-  grid-area: 2 / 1 / auto / -1;
+  grid-area: 3 / 1 / auto / -1;
   margin: 0;
   padding: var(--space-4) var(--space-6);
   color: var(--text-muted);
 }
 .containers-list {
-  grid-area: 3 / 1;
+  grid-area: 4 / 1;
   min-height: 0;
   overflow: auto;
   container: containers-list / inline-size;
@@ -96,6 +112,12 @@ button.container-row {
 }
 .container-row.selected {
   box-shadow: inset 2px 0 0 var(--console-text);
+}
+.container-row.going > * {
+  opacity: 0.55;
+}
+.container-row.going .container-status {
+  color: var(--live);
 }
 .containers-count {
   margin-left: auto;
@@ -311,7 +333,7 @@ button.container-row {
 
 /* The Images, Volumes and Networks lists. */
 .containers-object-list {
-  grid-area: 3 / 1;
+  grid-area: 4 / 1;
   min-height: 0;
   overflow: auto;
   container: containers-objects / inline-size;

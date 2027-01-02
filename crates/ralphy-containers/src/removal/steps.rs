@@ -70,7 +70,7 @@ impl Run<'_> {
     /// ID with several tags, and the last call removes nothing that got a new tag.
     async fn image(&self, item: &ConfirmedItem) -> Outcome {
         for tag in item.tags.iter().skip(1) {
-            if (self.is_ending)() {
+            if self.is_ending() {
                 return Outcome::Kept(KeptWhy::Stopping.into());
             }
             if let Err(outcome) = self.untag(item, tag).await {

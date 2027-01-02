@@ -6,7 +6,7 @@
 
 .containers-detail,
 .containers-object-detail {
-  grid-area: 3 / 2;
+  grid-area: 4 / 2;
   display: flex;
   flex-direction: column;
   gap: var(--space-6);
@@ -66,7 +66,7 @@
 }
 /* The pane over the list, at the full width of the tab. */
 .containers-detail.wide {
-  grid-area: 3 / 1 / auto / -1;
+  grid-area: 4 / 1 / auto / -1;
   z-index: 1;
   width: auto;
   border-left: 0;
@@ -158,7 +158,7 @@
 @container containers (max-width: 700px) {
   .containers-detail,
   .containers-object-detail {
-    grid-area: 3 / 1 / auto / -1;
+    grid-area: 4 / 1 / auto / -1;
     z-index: 1;
     width: auto;
     border-left: 0;

@@ -14,6 +14,7 @@ import type { AlpineMagics } from "./wb-alpine.ts";
 import { apiFetch } from "./wb-api.ts";
 import { programOf } from "./wb-containers-actions.ts";
 import { queryOf } from "./wb-containers-facts.ts";
+import { engineIn, RUNS } from "./wb-containers-hosts.ts";
 import {
   iconOf,
   objectNotice,
@@ -40,7 +41,7 @@ type Reading = {
   reply: ObjectDetailReply | null;
 };
 type Paned = { target: ObjectSelection | null; pane(): ObjectPane | null };
-type Removing = { inUse(): boolean };
+type Removing = { removeOff(): boolean };
 
 export function wbContainersObjectDetail() {
   // Counts the selections: a reply about another object is not shown.
@@ -176,12 +177,19 @@ export function wbContainersObjectDetail() {
     inUse() {
       return this.users() !== "";
     },
+    removing() {
+      return engineIn(this.daemons, this.target)?.removing !== undefined;
+    },
+    removeOff() {
+      return this.inUse() || this.removing();
+    },
     removeTitle() {
-      return this.inUse() ? `Used by ${this.users()}` : "Remove…";
+      if (this.inUse()) return `Used by ${this.users()}`;
+      return this.removing() ? RUNS : "Remove…";
     },
     removeImage(this: AlpineMagics & Paned & Removing, button: HTMLElement) {
       const { target } = this;
-      if (target === null || this.inUse()) return;
+      if (target === null || this.removeOff()) return;
       const { daemon, engine, id, where } = target;
       const name = this.pane()?.name ?? target.name;
       button.focus();

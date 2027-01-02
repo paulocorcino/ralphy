@@ -10,7 +10,7 @@ use ralphy_wording::Failure;
 use super::CommandCtx;
 use crate::audit::Actor;
 use crate::containers::{with_engine_text, Containers, NotDone, ObjectId, Why};
-use crate::dispatch::{EngineAction, EngineTarget, EngineTask};
+use crate::dispatch::{EngineAction, EngineTarget, EngineTask, RemovalAct};
 use crate::peer::client::{self, ForPage, NoReply, SelfRef};
 use crate::peer::read_peer_store;
 use crate::protocol::Command;
@@ -53,7 +53,8 @@ fn in_clear(action: EngineAction, secret_ok: bool) -> Option<DaemonFailure> {
         EngineAction::Reveal
         | EngineAction::Operate(_)
         | EngineAction::VolumeSizes
-        | EngineAction::Remove(_) => None,
+        | EngineAction::Remove(_)
+        | EngineAction::Removal(_) => None,
     }
 }
 
@@ -84,25 +85,49 @@ fn audited(containers: &Containers, target: &EngineTarget) -> EngineNamed {
     let engine = target.engine.as_str();
     let named = EngineNamed::new(engine, &target_name(containers, &target.task));
     match &target.task {
-        EngineTask::Remove(of, items) => named.removing(of, items),
-        EngineTask::Operate(..) | EngineTask::Reveal(_) | EngineTask::VolumeSizes => named,
+        EngineTask::Remove(of, items) => {
+            let several = match of {
+                RemovalTarget::Containers(ids) if ids.len() > 1 => ids
+                    .iter()
+                    .map(|id| container_name(containers, id))
+                    .collect(),
+                RemovalTarget::Containers(_)
+                | RemovalTarget::Container(_)
+                | RemovalTarget::Project(_)
+                | RemovalTarget::Image(_) => Vec::new(),
+            };
+            named.removing(of, items).with_containers(&several)
+        }
+        EngineTask::Operate(..)
+        | EngineTask::Reveal(_)
+        | EngineTask::VolumeSizes
+        | EngineTask::Removal(..) => named,
     }
+}
+
+/// The name that the last list gave to the container `id`, or that ID.
+fn container_name(containers: &Containers, id: &str) -> String {
+    let name = ObjectId::parse(id).and_then(|id| containers.name_of(&id));
+    name.unwrap_or_else(|| id.to_owned())
 }
 
 /// A container, by its name when the last list had it, a compose project, the ID of an
 /// image, or all volumes. The page says which tags an image has, so none is its name here.
 fn target_name(containers: &Containers, task: &EngineTask) -> String {
-    let named = |id: &ObjectId| {
-        let name = containers.name_of(id);
-        name.unwrap_or_else(|| id.as_str().to_owned())
-    };
     match task {
-        EngineTask::Operate(_, id) | EngineTask::Reveal(id) => named(id),
+        EngineTask::Operate(_, id) | EngineTask::Reveal(id) => {
+            container_name(containers, id.as_str())
+        }
         EngineTask::Remove(target, _) => match target {
-            RemovalTarget::Container(id) => ObjectId::parse(id).map_or_default(|id| named(&id)),
+            RemovalTarget::Container(id) => container_name(containers, id),
+            RemovalTarget::Containers(ids) => match ids.as_slice() {
+                [id] => container_name(containers, id),
+                ids => format!("{} containers", ids.len()),
+            },
             RemovalTarget::Project(name) | RemovalTarget::Image(name) => name.clone(),
         },
         EngineTask::VolumeSizes => "volumes".to_owned(),
+        EngineTask::Removal(_, number) => number.clone(),
     }
 }
 
@@ -134,6 +159,17 @@ async fn here(
         EngineTask::VolumeSizes => {
             let sizes = containers.volume_sizes(engine).await;
             sizes.map(|sizes| serde_json::json!({ "status": "ok", "sizes": sizes }))
+        }
+        EngineTask::Remove(target @ RemovalTarget::Containers(_), items) => {
+            let number = containers.begin_removal(engine, target, items).await;
+            number.map(|number| serde_json::json!({ "status": "ok", "started": number }))
+        }
+        EngineTask::Removal(act, number) => {
+            match act {
+                RemovalAct::Cancel => containers.cancel_removal(engine, number),
+                RemovalAct::Close => containers.close_removal(engine, number),
+            }
+            Ok(serde_json::json!({ "status": "ok" }))
         }
         EngineTask::Remove(target, items) => {
             let report = containers.remove(engine, target, items).await;

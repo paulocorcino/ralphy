@@ -146,7 +146,11 @@ different folders. Then:
   has something that the page does not know.
 - **Failure:** a line in `--danger`, no summary, and "Read again" in place of
   Remove: it reads a new list for a new confirmation.
-- **Result:** when something stays, the dialog stays open: what is gone, each
+- **One container:** the dialog closes when its daemon begins, and the
+  [removal lines](./container-row.md#the-removal-lines) say the rest. A project, an
+  image, and a container of an older daemon keep the dialog open to the end.
+- **Result:** when something stays, the dialog stays open, or opens again from `Show`
+  with the title `What the removal left`: what is gone, each
   object that was kept with its reason and [More detail](./more-detail.md),
   and what may be gone. A volume that nobody confirmed and that is gone too has
   its own line in `--danger`; when such volumes could not be looked for, a line in

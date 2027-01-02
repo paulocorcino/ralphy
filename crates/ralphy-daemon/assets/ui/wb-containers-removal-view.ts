@@ -130,6 +130,7 @@ const WHY: Partial<Record<string, (by: string) => string>> = {
   "no-program": () => "the program of the engine is missing",
   "no-time": () => "there was not enough time",
   stopping: () => "Ralphy is stopping",
+  cancelled: () => "you stopped the removal",
 } satisfies Record<KeptWhy, (by: string) => string>;
 
 const whyText = (why: KeptWhy, usedBy: string[] | undefined) =>

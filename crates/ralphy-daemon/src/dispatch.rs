@@ -51,7 +51,7 @@ pub use argv::{
     worktree_list_argv, worktree_remove_argv, ArgvError,
 };
 pub use branch_mode::BranchMode;
-pub use engine::EngineAction;
+pub use engine::{EngineAction, RemovalAct};
 pub(crate) use engine::{EngineTarget, EngineTask};
 pub use host::{host_argv, host_password, refresh_token_argv, REPLACE_KEY_ARGV};
 pub(crate) use host::{host_update_argv, UpdateStep};

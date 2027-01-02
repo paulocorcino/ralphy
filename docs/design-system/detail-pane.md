@@ -81,7 +81,8 @@ From `wb-containers-detail.part.html`:
   browser on this page can open: the rule of the Ports sub-tab of Resources.
   The last one is the trash icon, `Remove…`. An image pane has two icons,
   `Pull again` and the trash, which is disabled while a container uses the
-  image, with the names in its title.
+  image, with the names in its title. Every trash icon of an engine is disabled while
+  a removal runs on it: `A removal is running on this engine.`
 - **Tabs:** a segmented control with `role="tablist"`. Show only the tabs
   that exist.
 - **Key and value list:** `.containers-kv`, the key in `--text-muted`, the

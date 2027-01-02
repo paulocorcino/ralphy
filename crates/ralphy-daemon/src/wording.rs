@@ -134,7 +134,7 @@ pub enum DaemonFailure {
     ContainersEngineLate,
     /// An engine gave no answer before a removal sent anything that changes it.
     ContainersNothingSent,
-    /// Another removal ran on the engine for the whole time of this one.
+    /// Another removal runs on the engine.
     ContainersRemovalRuns,
     /// The engine gave no answer that can be read.
     ContainersEngineNotReachable,
