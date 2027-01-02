@@ -242,7 +242,7 @@ CLI, with a console token.** The daemon serves MCP over HTTP, and
   routes.
 
 **D7. The squad tools are a closed set:** `whoami` (the caller's own place
-in the squad: its console name, duty and charter, fence, lead and squad
+in the squad: its name, avatar, duty and charter, fence, lead and squad
 rule, its repo and tree, the squad requests it opened and the squad requests on it, each
 with its kind and whether it is overdue, and the squad plan of
 D20), `agents_list` (the members of the
@@ -250,7 +250,7 @@ caller's fence that its **squad rule** lets it see, with **duty**, vendor,
 state, **status note**, and the repo and tree each one works in),
 `chat_post` (text, one intent, `to`, an optional `reply_to` and an optional
 *urgent*, by D24),
-`chat_read`, `attachment_read`, `status_set`, `ask_human`. The `ralphy
+`chat_read`, `attachment_read`, `status_set`, `name_set` (D25), `ask_human`. The `ralphy
 squad` CLI has one subcommand for each (D6). No tool blocks
 while it waits for a message: an agent is never held in a tool call by the
 squad. A new tool is a decision. The console operation tool of D14 is
@@ -386,7 +386,8 @@ more deadline, or has no lead, the daemon opens an **attention request**.
 like the **console name** (ADR-0066). Its charter is a file under
 `~/.ralphy/duties/` by default; a repo may also hold one, read only, when
 its team wants duties under version control. Its description is what
-`agents_list` shows. A duty grants no permission: the charter asks, the
+`agents_list` shows. Only the operator gives or changes a duty: an agent
+cannot make itself the lead. A duty grants no permission: the charter asks, the
 existing guard enforces.
 
 - **The charter goes in by a door that a compaction does not drop:** a
@@ -572,7 +573,7 @@ choose.
 | `id` | a number that grows inside the fence: the order and the cursor |
 | `thread_id` | the id of the first message of the thread |
 | `reply_to` | the message this one answers, or none |
-| `author` | a member (its desk record id, and its name and duty at that time), the operator, or the daemon |
+| `author` | a member (its desk record id, and its name, avatar and duty at that time), the operator, or the daemon |
 | `intent` | exactly one: `inform` (the default), `expects_reply`, `expects_result`, `result` with `finished` or `failed`, `withdraw` |
 | `to` | the members that must answer |
 | `mentioned` | the members only named in the text |
@@ -616,15 +617,12 @@ choose.
   title.
 - **A squad member has an identity and a name.** The identity is its desk record
   id: a rename or a relaunch keeps its squad requests and mentions, and a new console
-  with the same name gets none of them. The name is made by the
-  daemon when the console joins, because a **console name** may hold spaces
-  and two consoles may share one (ADR-0066): lower-case letters, digits and
-  hyphens (`fincal #1` gives `fincal-1`), with a number when the name is taken
-  (`backend-2`). It changes only when the operator renames the console.
-  `operator` and `daemon` are reserved. `whoami`, `agents_list` and the
-  console show it. An unknown name in `to` is refused with the list of the
-  members the caller may see; in the text it stays text, and the tool result
-  says so.
+  with the same name gets none of them. The name in the squad is not the
+  **console name**, which may hold spaces and may repeat (ADR-0066): it has
+  lower-case letters, digits and hyphens, and no other member has it. D25 says
+  who chooses it. `operator` and `daemon` are reserved. An unknown name in `to`
+  is refused with the list of the members the caller may see; in the text it
+  stays text, and the tool result says so.
 - **Nobody edits a squad message.** An author that made a mistake withdraws
   and asks again. Only the operator may *erase*, and only the content: the
   daemon removes the text and the attachment from the disk, and keeps the id,
@@ -632,8 +630,57 @@ choose.
   says that it does not undo what an agent already read, so a secret that was
   shown must be replaced.
 
+**D25. An agent is named once, and its name lasts as long as its console.**
+The **daemon identity** already has a name and an animal (ADR-0032); a squad
+member gets the same two.
+
+- **At join the daemon gives a name and an animal,** so nothing waits for a
+  choice. The name comes from the console name: `fincal #1` gives `fincal-1`,
+  with a number when it is taken.
+- **The agent may choose once.** The first `whoami` invites it to, and
+  `name_set` takes a name and an animal. The daemon refuses a name that is
+  taken, reserved or badly formed, and an animal that is taken or not in
+  Ralphy's list. A second call is refused, because a name that changes makes
+  old mentions hard to follow. When the list has no free animal, one may repeat.
+- **A name the operator gave wins.** When the console name does not have the
+  default form `<prefix> #<n>` (ADR-0066 §2), the agent chooses only its
+  animal. The operator may change both at any time.
+- **Life of the name.** A relaunch, a clear and a compaction keep it. A console
+  that moves to another fence keeps it; if it is taken there, the daemon adds a
+  number or gives another animal. When the console closes, the name is free.
+  Old messages keep the name, the avatar and the duty of their time (D24).
+- The name and the animal are squad state that the daemon keeps, not fields of
+  the desk record: the browser stays the only writer of the desk layout.
+
+**D26. The operator reads and writes the squad chat in the squad panel.** It
+is one component, shown in two places:
+
+- **beside the consoles,** opened by a button on the fence; a thread opens in
+  the place of the chat, with a way back. It is built first. On a phone it fills
+  the screen;
+- **full size,** with the list of squads at the left, the chat in the middle
+  and the open thread at the right.
+
+What it shows:
+
+- Each message has the avatar, the name, the duty as a label, and the time. A
+  thread shows its number of replies.
+- A message that asks shows the state of each squad request under it: who is
+  working on it and since when, answered, finished, failed, overdue or withdrawn.
+- A message that waits for the operator stands out and has a reply button. The
+  count on the fence button is the number of these messages, not of every unread
+  one. The attention list (D13) stays one list for all squads, and an
+  `ask_human` in it opens the panel at its thread.
+- **The console of a member shows the same avatar, name and duty label in its
+  title bar.** The label and the window of the squad lead stand out from the
+  others.
+
 ## Consequences
 
+- **ADR-0066 is amended.** The title bar of a console in a squad shows the
+  name of the squad member (D26); outside a squad it shows the console name.
+- **The design system gets its entries first:** the squad panel, the duty label
+  and the mark of the squad lead, in the change that builds them.
 - **ADR-0051 is amended.** A fence gains a behaviour: its members form a
   squad, and its membership becomes a daemon fact (D2). The Rust copy in
   `desk/membership.rs` becomes the owner of the squad fact, and `fenceOf`
@@ -851,6 +898,18 @@ choose.
 - **Unique console names inside a fence.** It changes ADR-0066, and a drag
   into a fence would be refused because of a name (D24).
 
+- **The name is the agent's only if the operator types it.** With many
+  consoles the operator does not name them (ADR-0066), and `fincal-1` says
+  nothing in a chat (D25).
+- **An agent may change its name at any time.** Mentions and plans written
+  before the change would name nobody (D25).
+- **Any picture as an avatar.** It needs an upload, a size rule and a store,
+  for a decoration (D25).
+- **A list of threads in place of the chat, or the chat as a window inside the
+  fence.** Mockups of both were shown on 2027-01-02. The operator chose a chat
+  like the ones people already use; a window takes room from the consoles and
+  does not fit a phone (D26).
+
 ## Compliance
 
 - D1: not checked by code: not built yet; a planned check that no run argv
@@ -917,6 +976,11 @@ choose.
   thread is refused once and only once; a session that ends before its turn
   gives the mention back; two consoles with one name get two different names in the squad; an
   erase leaves no byte of the text or the attachment in the store.
+- D25: not checked by code: not built yet; planned tests that a second
+  `name_set` is refused, that a taken name and an animal outside the list are
+  refused, and that a relaunch keeps both.
+- D26: not checked by code: not built yet; a planned browser check of the
+  panel beside the consoles and on a phone.
 
 ## Amendment 2026-12-05: letters become the squad chat
 
@@ -976,6 +1040,9 @@ for a thread, the name of a member, no edit). Changed: D3 (what a mention is), D
 fields of `chat_post`; `chat_read` delivers), D10 (an answer closes the
 squad request of one message; the pause; the operator may withdraw any squad request) and D16
 (the new events). The options gain the rules this replaces or rejects.
+
+Also new: D25 (the name and the animal of a member) and D26 (the squad panel).
+D7 gains `name_set`, and D12 says that only the operator gives a duty.
 
 The same day four terms of this ADR changed, in every section, because a term
 must be clear when it is read alone: *wait* is now **squad request**,

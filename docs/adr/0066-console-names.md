@@ -3,6 +3,9 @@
 Status: **accepted** (2026-09-27). Decided in the discussion of issue #478,
 after a check of each decision against the code.
 
+Amended by ADR-0076 (proposed: in a squad, the title bar shows the name of the
+squad member).
+
 A console has no name. Its title is built as
 `agent · checkout · repo · environment` (`wb-console.js`
 `sessionPresentation`). Two Claude consoles on the same repo therefore have

@@ -615,8 +615,8 @@ yet. (ADR-0076)
 _Avoid_: team, group, board (the Board panel shows issues).
 
 **Squad member**:
-One agent console in a **squad**. Inside the squad the daemon gives it a
-short name that no other member has, such as `backend-2`. Not built yet.
+One agent console in a **squad**. It has a name that no other member has, an
+animal as its avatar, and a **duty**. Not built yet.
 (ADR-0076)
 _Avoid_: participant, user, handle.
 
