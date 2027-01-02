@@ -14,6 +14,11 @@
           "memory": null,
           "more": 0,
           "reason": "not-on-this-machine",
+          "removes": [
+            "containers",
+            "volumes",
+            "networks"
+          ],
           "runs_here": true,
           "state": "not-supported",
           "version": null
@@ -78,6 +83,11 @@
           "limited": false,
           "memory": 16729772032,
           "more": 0,
+          "removes": [
+            "containers",
+            "volumes",
+            "networks"
+          ],
           "runs_here": true,
           "shell": {
             "program": "wslc",
@@ -111,6 +121,11 @@
           "limited": false,
           "memory": 16700000000,
           "more": 0,
+          "removes": [
+            "containers",
+            "volumes",
+            "networks"
+          ],
           "runs_here": true,
           "shell": {
             "state": "ready"
@@ -127,6 +142,11 @@
           "limited": false,
           "memory": null,
           "more": 0,
+          "removes": [
+            "containers",
+            "volumes",
+            "networks"
+          ],
           "runs_here": true,
           "state": "stopped",
           "version": null

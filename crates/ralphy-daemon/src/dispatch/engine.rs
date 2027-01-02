@@ -17,6 +17,16 @@ pub enum EngineAction {
     VolumeSizes,
     /// Nothing brings back what it removes.
     Remove(TargetKind),
+    /// Of a removal that the daemon runs, or ran.
+    Removal(RemovalAct),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RemovalAct {
+    /// No new step begins.
+    Cancel,
+    /// No page shows what it left any more.
+    Close,
 }
 
 impl Verb {
@@ -37,6 +47,8 @@ pub(crate) enum EngineTask {
     Reveal(ObjectId),
     VolumeSizes,
     Remove(RemovalTarget, Vec<ConfirmedItem>),
+    /// The removal by its number.
+    Removal(RemovalAct, String),
 }
 
 /// The engine that an Engine verb names, and what it names there, each part in its
@@ -66,6 +78,10 @@ impl EngineTarget {
                 let target = kind.target(text("target")?)?;
                 let items = confirmed(&target, payload.get("items")?)?;
                 EngineTask::Remove(target, items)
+            }
+            EngineAction::Removal(act) => {
+                let number = ulid::Ulid::from_string(text("number")?).ok()?;
+                EngineTask::Removal(act, number.to_string())
             }
         };
         Some(Self {

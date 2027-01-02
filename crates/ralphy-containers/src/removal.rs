@@ -1,4 +1,4 @@
-//! The removal of a container, a compose project or an image (ADR-0105 D10, D16):
+//! The removal of containers, a compose project, images, volumes or networks (ADR-0105 D10, D16):
 //! first a plan of what goes, then the removal of what the operator confirmed.
 //! No call here uses force, and none is a prune: a refusal of the engine is final.
 
@@ -6,13 +6,14 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
+use crate::TunnelCommand;
 use crate::{Engine, EngineCause, EngineError, EngineKind, EngineText, FoundEngine};
-use crate::{IsEnding, TunnelCommand};
 
 mod alike;
 mod blocked;
 mod containers;
 mod facts;
+mod halt;
 mod plan;
 mod progress;
 mod run;
@@ -21,7 +22,8 @@ mod steps;
 mod volumes;
 
 use facts::Facts;
-pub use progress::RemovalProgress;
+pub use halt::{Halt, HaltNow};
+pub use progress::{NamedItem, RemovalProgress};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -41,10 +43,16 @@ impl ItemKind {
 pub enum RemovalTarget {
     /// By its ID.
     Container(String),
+    /// By their IDs.
+    Containers(Vec<String>),
     /// By the exact value of its label.
     Project(String),
     /// By its ID, with no `sha256:`.
     Image(String),
+    /// By their names.
+    Volumes(Vec<String>),
+    /// By their IDs.
+    Networks(Vec<String>),
 }
 
 /// Why an item is not offered, or was kept.
@@ -65,6 +73,8 @@ pub enum KeptWhy {
     GoesWithImage,
     /// A stop removes the container, and nothing says which volumes go then.
     VolumesUnknown,
+    /// Every engine of this kind has this network.
+    BuiltIn,
     /// Its name is none that a call may hold.
     OddName,
     /// It has a name by digest in another repository.
@@ -87,6 +97,8 @@ pub enum KeptWhy {
     NoTime,
     /// The daemon stopped before its turn.
     Stopping,
+    /// The operator stopped the removal before its turn.
+    Cancelled,
 }
 
 /// One object of a plan.
@@ -202,21 +214,20 @@ impl FoundEngine {
         engine.removal_plan(facts.kind, target).await
     }
 
-    /// Removes what `progress` holds of `target`, one after the other within `limit`, and
-    /// writes there what became of each. An error says that nothing was begun. The caller
-    /// runs one removal at a time on an engine: two can remove more than was confirmed.
+    /// Removes what `progress` holds of `target`, one after the other, and writes there what
+    /// became of each. `limit` is for the whole; each call has its own without it. An error
+    /// says that nothing was begun. The caller runs one removal at a time on an engine: two
+    /// can remove more than was confirmed.
     pub async fn remove(
         &self,
         target: &RemovalTarget,
         progress: &RemovalProgress,
-        limit: Duration,
-        is_ending: IsEnding<'_>,
+        limit: Option<Duration>,
+        halt: HaltNow<'_>,
     ) -> Result<(), EngineError> {
         let (engine, facts) = self.answered().ok_or(EngineCause::NotReachable)?;
         let on = (facts.kind, self.program());
-        engine
-            .remove(on, target, progress, (limit, is_ending))
-            .await
+        engine.remove(on, target, progress, (limit, halt)).await
     }
 }
 
@@ -227,7 +238,16 @@ impl Engine {
         kind: EngineKind,
         target: &RemovalTarget,
     ) -> Result<RemovalPlan, EngineError> {
-        let seen = self.seen(kind, target, &ItemKind::EVERY, Facts::default());
+        // The histories of the images take the longest, and only an image needs them.
+        let asked: &[ItemKind] = match target {
+            RemovalTarget::Volumes(_) => &[ItemKind::Volume],
+            RemovalTarget::Networks(_) => &[ItemKind::Network],
+            RemovalTarget::Container(_)
+            | RemovalTarget::Containers(_)
+            | RemovalTarget::Project(_)
+            | RemovalTarget::Image(_) => &ItemKind::EVERY,
+        };
+        let seen = self.seen(kind, target, asked, Facts::default());
         Ok(plan::plan(&seen.await?, target))
     }
 
@@ -238,7 +258,7 @@ impl Engine {
         (kind, program): (EngineKind, Option<&TunnelCommand>),
         target: &RemovalTarget,
         progress: &RemovalProgress,
-        (limit, is_ending): (Duration, IsEnding<'_>),
+        (limit, halt): (Option<Duration>, HaltNow<'_>),
     ) -> Result<(), EngineError> {
         let run = run::Run {
             engine: self,
@@ -246,7 +266,7 @@ impl Engine {
             program,
             target,
             progress,
-            is_ending,
+            halt,
         };
         run.within(limit).await
     }

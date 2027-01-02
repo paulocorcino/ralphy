@@ -11,7 +11,7 @@
   inset: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-rows: auto auto auto auto minmax(0, 1fr);
   container: containers / inline-size;
 }
 .containers-tab {
@@ -34,8 +34,44 @@
   min-width: 12rem;
   max-width: 28rem;
 }
-.containers-off {
+.containers-removals {
   grid-area: 2 / 1 / auto / -1;
+}
+.containers-picked {
+  display: contents;
+}
+.containers-several-lines {
+  grid-area: 3 / 1 / auto / -1;
+}
+.containers-several {
+  min-height: calc(var(--space-4) * 2 + 1.8rem);
+}
+.containers-several .spacer {
+  flex: 1;
+}
+.containers-several-count {
+  color: var(--text-strong);
+  font-size: var(--fs-md);
+}
+.containers-several-failure {
+  margin: 0;
+  color: var(--danger);
+}
+.containers-removing {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+  padding: var(--space-3) var(--space-6);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--fs-md);
+  color: var(--text-muted);
+}
+.containers-removing-text {
+  flex: 1;
+  min-width: 0;
+}
+.containers-off {
+  grid-area: 4 / 1 / auto / -1;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -47,13 +83,13 @@
   margin: 0;
 }
 .containers-note {
-  grid-area: 2 / 1 / auto / -1;
+  grid-area: 4 / 1 / auto / -1;
   margin: 0;
   padding: var(--space-4) var(--space-6);
   color: var(--text-muted);
 }
 .containers-list {
-  grid-area: 3 / 1;
+  grid-area: 5 / 1;
   min-height: 0;
   overflow: auto;
   container: containers-list / inline-size;
@@ -96,6 +132,12 @@ button.container-row {
 }
 .container-row.selected {
   box-shadow: inset 2px 0 0 var(--console-text);
+}
+.container-row.going > * {
+  opacity: 0.55;
+}
+.container-row.going .container-status {
+  color: var(--live);
 }
 .containers-count {
   margin-left: auto;
@@ -311,7 +353,7 @@ button.container-row {
 
 /* The Images, Volumes and Networks lists. */
 .containers-object-list {
-  grid-area: 3 / 1;
+  grid-area: 5 / 1;
   min-height: 0;
   overflow: auto;
   container: containers-objects / inline-size;
@@ -327,10 +369,14 @@ button.container-row {
   grid-template-columns: minmax(8rem, 2fr) 5rem 6rem minmax(8rem, 2fr);
 }
 .volumes :is(.containers-object-head, .containers-object-row) {
-  grid-template-columns: minmax(8rem, 2fr) 5rem minmax(8rem, 2fr) 5rem;
+  grid-template-columns: minmax(8rem, 2fr) 5rem minmax(8rem, 1.4fr) 5rem;
 }
 .networks :is(.containers-object-head, .containers-object-row) {
-  grid-template-columns: minmax(8rem, 2fr) 5rem minmax(8rem, 2fr) 6rem;
+  grid-template-columns: minmax(8rem, 2fr) 5rem minmax(8rem, 1.4fr) 9rem;
+}
+/* Under a group, as the rows of the containers. */
+:is(.volumes, .networks) :is(.containers-object-head, .containers-object-row) {
+  padding-left: 3.5rem;
 }
 .containers-object-head {
   font-size: var(--fs-2xs);
@@ -368,8 +414,15 @@ button.container-row {
 .containers-object-name.muted {
   color: var(--text-muted);
 }
-.containers-object-cell .chip {
+.containers-object-row.going > * {
+  opacity: 0.55;
+}
+:is(.containers-object-cell, .containers-object-name) .chip {
   margin-right: var(--space-2);
+}
+/* Inline, its border is cut: the cell hides what is over its line. */
+.containers-object-cell .badge {
+  display: inline-block;
 }
 :is(.containers-object-head, .containers-object-row) > .right {
   text-align: right;
@@ -381,10 +434,13 @@ button.container-row {
   color: var(--text-muted);
 }
 
-/* A narrow list keeps the name and one number. */
+/* A narrow list keeps the name and one cell. */
 @container containers-objects (max-width: 560px) {
   .containers-object-list :is(.containers-object-head, .containers-object-row) {
     grid-template-columns: minmax(0, 1fr) 6rem;
+  }
+  :is(.volumes, .networks) :is(.containers-object-head, .containers-object-row) {
+    padding-left: 2.75rem;
   }
   .containers-object-head > span:not(.kept),
   .containers-object-cell:not(.kept) {
@@ -392,7 +448,35 @@ button.container-row {
   }
 }
 
-/* The "⋯" of a compose project is beside its row: a button cannot hold a button. */
+/* A row with a checkbox before its button, in space that is free without it. */
+.containers-tick-line {
+  position: relative;
+}
+.ticking .containers-tick-line {
+  user-select: none;
+}
+.containers-tick {
+  position: absolute;
+  top: 50%;
+  left: var(--space-5);
+  z-index: 1;
+  transform: translateY(-50%);
+  opacity: 0;
+}
+.containers-tick-line:hover .containers-tick,
+.containers-tick:is(:focus-visible, :checked, :indeterminate),
+.ticking .containers-tick {
+  opacity: 1;
+}
+.ticking .containers-tick:disabled {
+  opacity: 0.5;
+}
+@media (any-pointer: coarse) {
+  .containers-tick:not(:checked, :indeterminate, :focus-visible) {
+    opacity: 0.55;
+  }
+}
+/* Remove of a compose project is beside its row: a button cannot hold a button. */
 .container-engine-line,
 .container-group-line {
   display: flex;
@@ -404,23 +488,16 @@ button.container-row {
   min-width: 0;
 }
 .container-engine-info,
-.container-group-more,
-.containers-more {
+.container-group-remove,
+.containers-remove {
   flex: none;
 }
 .container-engine-info,
-.container-group-more {
+.container-group-remove {
   margin-right: var(--space-6);
 }
 .containers-object-bar {
   padding: var(--space-4) var(--space-6) 0;
-}
-.dropdown.containers-menu {
-  position: fixed;
-  min-width: 190px;
-}
-.containers-menu .menu-item.danger {
-  color: var(--danger);
 }
 
 /* The removal and the pull dialogs (docs/design-system/modal.md). */
@@ -457,6 +534,17 @@ button.container-row {
   padding: var(--space-2) 0;
   overflow-wrap: anywhere;
   cursor: pointer;
+}
+.containers-removal-line {
+  display: flex;
+  align-items: start;
+  gap: var(--space-4);
+}
+.containers-removal-line > .containers-removal-row {
+  flex: 1;
+}
+.containers-removal-row.in-kind {
+  padding-left: var(--space-8);
 }
 .containers-removal-row.stays {
   color: var(--text-muted);

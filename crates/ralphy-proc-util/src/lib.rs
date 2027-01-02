@@ -38,6 +38,16 @@ pub use stop::{exit_on_stop_signal, send_stop_signal, stop_within, stoppable_gro
 // ADR-0093 D3, D4.
 pub const GUARD_CONSOLE_ENV: &str = "RALPHY_GUARD_CONSOLE";
 
+/// Set to `1` by `ralphy run` when the repo lets the agent of a run push.
+/// Every `ralphy` process but the guard hook removes it when it starts.
+// ADR-0093 D7.
+pub const RUN_PUSH_ENV: &str = "RALPHY_RUN_AGENT_PUSH";
+
+/// Whether the repo of this run lets the agent push.
+pub fn run_agent_may_push() -> bool {
+    std::env::var_os(RUN_PUSH_ENV).is_some_and(|v| v == "1")
+}
+
 /// What an operator reads who still names an agent that was replaced. The CLI
 /// and the daemon give the same text.
 // ADR-0086 D19, ADR-0114 D15.

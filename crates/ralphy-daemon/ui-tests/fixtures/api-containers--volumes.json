@@ -12,6 +12,11 @@
           "limited": false,
           "memory": 16729772032,
           "more": 0,
+          "removes": [
+            "containers",
+            "volumes",
+            "networks"
+          ],
           "runs_here": true,
           "state": "ready",
           "version": "25.0.3",
@@ -77,6 +82,11 @@
           "limited": false,
           "memory": 16729772032,
           "more": 0,
+          "removes": [
+            "containers",
+            "volumes",
+            "networks"
+          ],
           "runs_here": true,
           "state": "ready",
           "version": "25.0.3",

@@ -12,8 +12,18 @@ import type {
   EngineKind,
   EngineReason,
 } from "./wb-containers-wire.d.ts";
-import { elsewhere, hasNoEngine, hostKey, lastListText, placed } from "./wb-containers-hosts.ts";
+import {
+  elsewhere,
+  goingIn,
+  hasNoEngine,
+  hostKey,
+  lastListText,
+  placed,
+  tickKey,
+} from "./wb-containers-hosts.ts";
 import type { Elsewhere, Heard, Placed } from "./wb-containers-hosts.ts";
+import { offered } from "./wb-containers-actions.ts";
+import type { Operation } from "./wb-containers-actions.ts";
 import { loadKey } from "./wb-containers-load.ts";
 import type { RowLine } from "./wb-containers-sparks.ts";
 import { WBFleet } from "./wb-fleet.ts";
@@ -39,6 +49,11 @@ export type RowView = {
   status: string;
   statusTitle: string;
   dot: "running" | "warn" | "failed" | "idle";
+  /** Whether a removal takes the container now. */
+  going: boolean;
+  /** The key of its checkbox, or "" when it has none. */
+  tick: string;
+  offers: Operation[];
   tone: "" | "warn" | "failed";
 };
 
@@ -49,12 +64,18 @@ export type GroupView = {
   icon: string;
   count: string;
   rows: RowView[];
+  /** The keys of the checkboxes of its rows. */
+  ticks: string[];
 };
 
 export type EngineView = {
   key: string;
   /** The ID of the engine, which a read of one of its containers names. */
   id: string | null;
+  /** Whether its daemon removes several containers at one time. */
+  removes: boolean;
+  /** Whether a removal runs on it. */
+  removing: boolean;
   name: string;
   system: "Linux" | "Windows";
   icon: string;
@@ -185,7 +206,14 @@ function statusTitle({ status, created }: ContainerEntry): string {
 type Loads = Map<string, ContainerLoad>;
 
 /** What the rows of an engine take their load from. */
-type Source = { daemon: string; engine: string | null; cpus: number; loads: Loads };
+type Source = {
+  daemon: string;
+  engine: string | null;
+  cpus: number;
+  loads: Loads;
+  /** The containers that a removal takes now. */
+  going: Set<string>;
+};
 
 /** The load cells of a row; a container that does not run has none. */
 function loadCells(entry: ContainerEntry, source: Source) {
@@ -203,15 +231,20 @@ function loadCells(entry: ContainerEntry, source: Source) {
 
 function rowOf(entry: ContainerEntry, source: Source): RowView {
   const dot = markOf(entry);
+  const going = source.going.has(entry.id);
+  const { daemon, engine } = source;
   return {
     key: entry.id,
     name: entry.name ?? entry.id.slice(0, 12),
     title: entry.image ?? "",
     ...loadCells(entry, source),
     ports: portsText(entry.ports),
-    status: statusText(entry),
+    status: going ? "Removing…" : statusText(entry),
     statusTitle: statusTitle(entry),
     dot,
+    going,
+    tick: going || engine === null ? "" : tickKey("containers", daemon, engine, entry.id),
+    offers: offered(entry.state),
     tone: dot === "warn" || dot === "failed" ? dot : "",
   };
 }
@@ -254,13 +287,15 @@ type Grouped = { engine: string; shown: Shown; source: Source };
 function groupOf(project: string, all: ContainerEntry[], from: Grouped): GroupView {
   const { engine, shown, source } = from;
   const compose = project !== "";
+  const rows = all.filter((e) => shown(e)).map((e) => rowOf(e, source));
   return {
     key: `${engine}/${project}`,
     name: compose ? project : "Single containers",
     compose,
     icon: compose ? "bi-stack" : "bi-box",
     count: compose ? `${runningOf(all)} / ${all.length} running` : String(all.length),
-    rows: all.filter((e) => shown(e)).map((e) => rowOf(e, source)),
+    rows,
+    ticks: rows.flatMap(({ tick }) => (tick === "" ? [] : [tick])),
   };
 }
 
@@ -296,7 +331,13 @@ function reasonOf(engine: EngineAnswer, groups: GroupView[], query: string): str
 function sourceOf(daemon: string, engine: EngineAnswer, frame?: ContainersLoad): Source {
   const sampled = frame?.engines.find((one) => one.id === engine.id)?.containers ?? [];
   const loads = new Map(sampled.map((load) => [load.id, load]));
-  return { daemon, engine: engine.id, cpus: engine.cpus ?? 1, loads };
+  return {
+    daemon,
+    engine: engine.id,
+    cpus: engine.cpus ?? 1,
+    loads,
+    going: goingIn(engine, "container"),
+  };
 }
 
 function engineOf(engine: EngineAnswer, from: Grouped, query: string): EngineView {
@@ -307,6 +348,8 @@ function engineOf(engine: EngineAnswer, from: Grouped, query: string): EngineVie
   return {
     key,
     id: engine.id,
+    removes: engine.removes?.includes("containers") === true,
+    removing: engine.removing !== undefined,
     ...KINDS[engine.kind],
     tags: [engine.experimental ? "experimental" : "", engine.limited ? "limited" : ""].filter(
       (tag) => tag !== "",

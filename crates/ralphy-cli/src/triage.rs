@@ -32,7 +32,7 @@ const NEEDS_INFO_LABEL: &str = "needs-info";
 pub(crate) struct TriageArgs {
     /// Any folder inside the repo.
     #[arg(long, default_value = ".")]
-    repo: std::path::PathBuf,
+    pub(crate) repo: std::path::PathBuf,
 
     /// The agent that sorts the issues. It must be logged in. Default: the
     /// first logged-in agent, in the order `ralphy init` uses.

@@ -3,7 +3,7 @@
 mod all;
 mod class;
 
-use super::{EngineAction, TargetKind};
+use super::{EngineAction, RemovalAct, TargetKind};
 
 /// The effect class of a verb (ADR-0036 §2): `Native` runs in-daemon,
 /// `Observe`/`Query` read state, `Spawn` launches a detached `ralphy` child,
@@ -392,6 +392,11 @@ impl Verb {
             "engine.container.restart" => Some(EngineAction::Operate(Restart)),
             "engine.container.reveal" => Some(EngineAction::Reveal),
             "engine.volume.size" => Some(EngineAction::VolumeSizes),
+            "engine.containers.remove" => Some(EngineAction::Remove(TargetKind::Containers)),
+            "engine.volumes.remove" => Some(EngineAction::Remove(TargetKind::Volumes)),
+            "engine.networks.remove" => Some(EngineAction::Remove(TargetKind::Networks)),
+            "engine.removal.cancel" => Some(EngineAction::Removal(RemovalAct::Cancel)),
+            "engine.removal.close" => Some(EngineAction::Removal(RemovalAct::Close)),
             "engine.container.remove" => Some(EngineAction::Remove(TargetKind::Container)),
             "engine.compose.remove" => Some(EngineAction::Remove(TargetKind::Project)),
             "engine.image.remove" => Some(EngineAction::Remove(TargetKind::Image)),

@@ -43,14 +43,14 @@ fn hooked_console(
     manager: &Arc<SessionManager>,
     dir: &std::path::Path,
 ) -> (SessionId, Attachment, Arc<ManagedSession>, PathBuf) {
-    hooked_command(manager, dir, None)
+    hooked_command(manager, dir, ("claude", None))
 }
 
-/// [`hooked_console`] whose shell runs `command`.
+/// [`hooked_console`] of `agent`, whose shell runs `command`.
 fn hooked_command(
     manager: &Arc<SessionManager>,
     dir: &std::path::Path,
-    command: Option<&str>,
+    (agent, command): (&str, Option<&str>),
 ) -> (SessionId, Attachment, Arc<ManagedSession>, PathBuf) {
     let files = crate::agent_state::StatusFiles::for_session(dir, 1);
     let status = files.status.clone();
@@ -59,7 +59,7 @@ fn hooked_command(
     let (id, att) = manager
         .spawn_attached(
             "owner/r".to_owned(),
-            "claude".to_owned(),
+            agent.to_owned(),
             "agent".to_owned(),
             None,
             None,
@@ -463,7 +463,7 @@ async fn the_status_files_are_removed_at_console_end() {
     let dir = tempfile::tempdir().expect("temp dir");
     let status = crate::agent_state::StatusFiles::for_session(dir.path(), 1).status;
     append(&status, &claude_line("UserPromptSubmit"));
-    let (_id, mut att, sess, _) = hooked_command(&manager, dir.path(), Some("exit 0"));
+    let (_id, mut att, sess, _) = hooked_command(&manager, dir.path(), ("claude", Some("exit 0")));
     assert!(
         sess.poll_status(SystemTime::now(), None),
         "the tail read the file"

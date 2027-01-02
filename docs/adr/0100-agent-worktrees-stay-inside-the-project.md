@@ -153,7 +153,7 @@ hold work. When the run or the console ends, the collector removes it if it
 is finished (D8, D9): a tree that holds no work is not kept. In a console,
 the same finding is a notice on the attention list, not a failure, and the
 notice says when the tree is already removed (amended 2027-01-01). For a
-Claude or Codex console, D15 blocks the command first, so
+Claude, Codex or Grok Build console, D15 blocks the command first, so
 the notice is left for the vendors with no guard and for a command the
 guard misses.
 
@@ -208,7 +208,7 @@ in the repo settings, not in this menu.
 
 **D13.** A console with no repo (the `"~"` label, a peer console in the home
 folder) has no comparison: there is no project root. The guard of D15 still
-runs in a Claude or Codex console there, and with no primary it refuses
+runs in a Claude, Codex or Grok Build console there, and with no primary it refuses
 every `add` (amended 2026-12-10).
 
 **D14.** Detection lives in `ralphy-core`, which owns git and the run. The
@@ -216,7 +216,7 @@ guard rule lives in `ralphy-cli`. The vendor matcher lives in each adapter
 that has a hook. The console comparison is called by `ralphy-daemon` at
 console start and end. No vendor name appears in the core.
 
-**D15.** A Claude or Codex console runs the guard on `PreToolUse` with
+**D15.** A Claude, Codex or Grok Build console runs the guard on `PreToolUse` with
 `--scope worktree` (amended 2026-12-10). In that scope the guard judges only
 the rule of D4 and `EnterWorktree`; every other call runs, so a console keeps
 the commands ADR-0093 D6 leaves to the operator. The denial tells the agent

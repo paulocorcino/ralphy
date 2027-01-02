@@ -39,16 +39,13 @@ Same in every mode.
 
 ## States
 
-| State   | What the code does                                                                                                 |
-| ------- | ------------------------------------------------------------------------------------------------------------------ |
-| Default | Fixed at the bottom center, `z-index: 3000`, `--surface-hi`, `--border-focus`, radius `6px`, `--font-ui` `0.85rem` |
-| Action  | `.wb-toast-action`: outlined, `--text-strong`; hover `--surface`                                                   |
-| Close   | `.wb-toast-close`: `--text-muted`; hover `--text`                                                                  |
-| Focus   | The browser outline: the buttons do not use `all: unset`                                                           |
-| Others  | Not used                                                                                                           |
-
-The toast is the only chrome element in `--font-ui`; the rest of the
-chrome is monospace.
+| State   | What the code does                                                                                                   |
+| ------- | -------------------------------------------------------------------------------------------------------------------- |
+| Default | Fixed at the bottom center, `z-index: 3000`, `--surface-hi`, `--border-focus`, radius `6px`, `--font-mono` `--fs-md` |
+| Action  | `.wb-toast-action`: outlined, `--text-strong`; hover `--surface`                                                     |
+| Close   | `.wb-toast-close`: `--text-muted`; hover `--text`                                                                    |
+| Focus   | The browser outline: the buttons do not use `all: unset`                                                             |
+| Others  | Not used                                                                                                             |
 
 ## Files
 

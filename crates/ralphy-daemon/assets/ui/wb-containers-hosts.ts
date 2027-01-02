@@ -2,6 +2,7 @@
    Projects sidebar, the last list of each, and an engine that two hosts reach
    (ADR-0105 D9). Pure: no Alpine and no page. */
 import { ageText } from "./wb-attention.ts";
+import type { ReportedItem } from "./wb-containers-removal-wire.d.ts";
 import type { DaemonContainers, EngineAnswer } from "./wb-containers-wire.d.ts";
 import type { Group } from "./wb-fleet.ts";
 
@@ -65,3 +66,33 @@ export function noEngineAnywhere(rows: DaemonContainers[]): boolean {
     ({ state, engines }) => (state === "on" || state === "off") && engines.length === 0,
   );
 }
+
+export const RUNS = "A removal is running on this engine.";
+
+type At = { daemon: string | null; engine: string };
+/** An engine that has an ID, of a host that answered. */
+export type Here = At & { row: EngineAnswer; group: Group | null };
+
+export const engineKey = ({ daemon, engine }: At) => `${daemon ?? ""} ${engine}`;
+
+/** The engines that a removal can be on. */
+export function enginesOf(daemons: DaemonContainers[], groups: Group[]): Here[] {
+  return placed(daemons, groups).flatMap(({ row: { daemon, engines }, group }) =>
+    engines.flatMap((row) => (row.id === null ? [] : [{ daemon, engine: row.id, row, group }])),
+  );
+}
+
+/** The engine that `at` names, in the last list. */
+export const engineIn = (daemons: DaemonContainers[], at: At | null) =>
+  enginesOf(daemons, []).find((one) => at !== null && engineKey(one) === engineKey(at))?.row;
+
+/** The IDs of the objects of one kind that wait for their end in a removal of `engine`. */
+export const goingIn = (engine: EngineAnswer | undefined, kind: ReportedItem["kind"]) =>
+  new Set((engine?.removing?.left ?? []).filter((i) => i.kind === kind).map((i) => i.id));
+
+/** What a row of the lists that can be ticked is. */
+export type TickKind = "containers" | "volumes" | "networks";
+
+/** `host` is the key of a host: "local" for a daemon with no identity. */
+export const tickKey = (kind: TickKind, host: string, engine: string, id: string) =>
+  `${kind} ${host} ${engine} ${id}`;

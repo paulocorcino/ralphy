@@ -1,13 +1,7 @@
     <div class="containers-removal" x-data="wbContainersRemoval"
-         @workbench:containers-menu.window="openMenu($event.detail)"
-         @workbench:containers-remove.window="openDialog($event.detail.target)"
-         @workbench:menus-close.window="closeMenu()">
-    <div class="dropdown containers-menu" role="menu" x-show="menu.open" :style="menuPlace()" @click.outside="closeMenu()" x-cloak>
-      <button class="menu-item danger containers-menu-remove" type="button" role="menuitem" x-ref="removalMenuItem" @click="chooseRemove()">
-        <svg x-icon="'trash-2'"></svg>
-        <span x-text="menu.label"></span>
-      </button>
-    </div>
+         @workbench:containers-listed.window="listed($event.detail)"
+         @workbench:containers-removal-show.window="openResult($event.detail)"
+         @workbench:containers-remove.window="openDialog($event.detail.target)">
     <div class="modal-scrim" x-cloak x-bind="$store.modals.scrim('removalOpen', () => close())">
       <div class="modal containers-removal-modal" role="alertdialog" aria-modal="true" :aria-label="title()">
         <div class="modal-head">
@@ -45,24 +39,30 @@
             <span class="more-detail" x-effect="more($el, engineText)"></span>
           </div>
           <div x-show="planShown()">
-            <p class="containers-removal-lead" x-text="lead()"></p>
+            <p class="containers-removal-lead" x-show="lead()" x-text="lead()"></p>
             <p class="containers-removal-folders" x-show="severalFolders">Its containers come from different folders.</p>
             <template x-for="row in rows()" :key="row.key">
-              <label class="containers-removal-row" :class="row.classes">
-                <input type="checkbox" :checked="row.ticked" :disabled="rowOff(row)" @change="toggle(row)">
-                <span class="containers-removal-name" x-text="row.label"></span>
-                <span class="containers-removal-note" x-text="row.note"></span>
-              </label>
-            </template>
-            <div class="containers-removal-data" x-show="dataRows().length">
-              <p class="containers-removal-danger"><i class="bi bi-exclamation-circle" aria-hidden="true"></i> Named volumes</p>
-              <p class="containers-removal-lost">The data of a removed volume is lost.</p>
-              <template x-for="row in dataRows()" :key="row.key">
+              <div class="containers-removal-line">
                 <label class="containers-removal-row" :class="row.classes">
-                  <input type="checkbox" :checked="row.ticked" :disabled="rowOff(row)" @change="toggle(row)">
+                  <input type="checkbox" :checked="row.ticked" :disabled="rowOff(row)" @change="toggle(row)" x-effect="drawBox($el, row)">
                   <span class="containers-removal-name" x-text="row.label"></span>
                   <span class="containers-removal-note" x-text="row.note"></span>
                 </label>
+                <button type="button" class="btn containers-removal-all" x-show="row.fold" @click="unfold(row)" x-text="row.fold"></button>
+              </div>
+            </template>
+            <div class="containers-removal-data" x-show="dataRows().length">
+              <p class="containers-removal-danger"><i class="bi bi-exclamation-circle" aria-hidden="true"></i> <span x-text="dataTitle()"></span></p>
+              <p class="containers-removal-lost">The data of a removed volume is lost.</p>
+              <template x-for="row in dataRows()" :key="row.key">
+                <div class="containers-removal-line">
+                  <label class="containers-removal-row" :class="row.classes">
+                    <input type="checkbox" :checked="row.ticked" :disabled="rowOff(row)" @change="toggle(row)" x-effect="drawBox($el, row)">
+                    <span class="containers-removal-name" x-text="row.label"></span>
+                    <span class="containers-removal-note" x-text="row.note"></span>
+                  </label>
+                  <button type="button" class="btn containers-removal-all" x-show="row.fold" @click="unfold(row)" x-text="row.fold"></button>
+                </div>
               </template>
             </div>
           </div>

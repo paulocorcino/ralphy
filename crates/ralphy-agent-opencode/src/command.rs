@@ -4,7 +4,7 @@
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-use ralphy_adapter_support::DENIED_FORGE_WRITES;
+use ralphy_adapter_support::denied_forge_writes;
 use ralphy_proc_util::opencode::{LocatedOpenCode, OpenCodeMajor};
 use tracing::info;
 
@@ -166,7 +166,7 @@ const DENIED_WORKTREE_COMMANDS: [&str; 9] = [
 /// `OpenCode` joins that list with the operator's own plugins.
 fn opencode_config(skills_dir: Option<&Path>, plugin: Option<&Path>) -> String {
     let mut bash = serde_json::Map::new();
-    for words in DENIED_FORGE_WRITES {
+    for words in denied_forge_writes() {
         let command = words.join(" ");
         bash.insert(format!("{command} *"), "deny".into());
         bash.insert(command, "deny".into());

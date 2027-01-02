@@ -22,7 +22,10 @@ import { wbContainersObjects } from "./wb-containers-objects.ts";
 import { wbContainersOrigin } from "./wb-containers-origin.ts";
 import { wbContainersPull } from "./wb-containers-pull.ts";
 import { containersRail } from "./wb-containers-rail.ts";
+import { wbContainersRemoving } from "./wb-containers-removing.ts";
 import { wbContainersRemoval } from "./wb-containers-removal.ts";
+import { wbContainersSeveral } from "./wb-containers-several.ts";
+import { containerTicksStore } from "./wb-containers-ticks-store.ts";
 import { containersSetting } from "./wb-containers-setting.ts";
 import { wbContainersStats } from "./wb-containers-stats.ts";
 import { automaticSleep } from "./wb-automatic-sleep.ts";
@@ -178,6 +181,8 @@ Alpine.store("vault", vaultStore({ messages }));
 Alpine.store("machine", machineStore({ messages }));
 // The updates of hosts, which the daemon does.
 Alpine.store("hostUpdates", hostUpdatesStore());
+// The ticked rows of the Containers tab: its lists and its bar read them.
+Alpine.store("containerTicks", containerTicksStore());
 // Each name is the `x-data` of one element in `index.html`.
 Alpine.data("shell", shell);
 Alpine.data("wbSettingsDialog", settingsDialog);
@@ -200,6 +205,8 @@ Alpine.data("wbContainersObjectDetail", wbContainersObjectDetail);
 Alpine.data("wbContainersPull", wbContainersPull);
 Alpine.data("wbContainersRail", containersRail);
 Alpine.data("wbContainersRemoval", wbContainersRemoval);
+Alpine.data("wbContainersRemoving", wbContainersRemoving);
+Alpine.data("wbContainersSeveral", wbContainersSeveral);
 Alpine.data("wbContainersSetting", containersSetting);
 Alpine.data("wbAutomaticSleep", automaticSleep);
 Alpine.data("wbAutomaticStart", automaticStart);

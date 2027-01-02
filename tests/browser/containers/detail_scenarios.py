@@ -272,7 +272,7 @@ def words_of(buttons):
 
 
 def offered(page):
-    return words_of(page.locator(".containers-detail-actions > :visible:not(.containers-more)"))
+    return words_of(page.locator(".containers-detail-actions > :visible:not(.containers-remove)"))
 
 
 def scenario_operations(page, check, shots):

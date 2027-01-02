@@ -86,6 +86,10 @@ pub(crate) fn get(ws: &Workspace, json: bool) -> Result<()> {
     print_str("files.encoding", s.files.encoding);
     print_number("files.upload_max_mb", s.files.upload_max_mb);
     print_number("runs.keep", s.runs.keep);
+    match s.runs.agent_push_i_understand_the_risk {
+        Some(b) => outln!("runs.agent_push_i_understand_the_risk = {b}"),
+        None => outln!("runs.agent_push_i_understand_the_risk: not set"),
+    }
     match s.worktree.allow_outside {
         Some(b) => outln!("worktree.allow_outside = {b}"),
         None => outln!("worktree.allow_outside: not set"),
@@ -158,6 +162,7 @@ pub(super) fn config_json(ws: &Workspace) -> Result<serde_json::Value> {
         "files.encoding": s.files.encoding,
         "files.upload_max_mb": s.files.upload_max_mb,
         "runs.keep": s.runs.keep,
+        "runs.agent_push_i_understand_the_risk": s.runs.agent_push_i_understand_the_risk,
         "worktree.allow_outside": s.worktree.allow_outside,
         "worktree.copy": names_json(s.worktree.copy),
         "worktree.share": names_json(s.worktree.share),

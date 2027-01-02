@@ -10,21 +10,19 @@ export const HEX = "a".repeat(64);
 export const PARENT = "9".repeat(64);
 export const NET = "7".repeat(64);
 export const IMAGE = "1".repeat(64);
-// A button at `bottom` of the page. `focused` counts how often it gets the focus.
-export const anchorAt = (bottom) => {
-  const anchor = { focused: 0, focus: () => (anchor.focused += 1), getBoundingClientRect: () => ({ top: bottom - 24, bottom, right: 300 }) };
-  return anchor;
+// A button of the page. `focused` counts how often it gets the focus.
+export const buttonOf = () => {
+  const button = { focused: 0, focus: () => (button.focused += 1) };
+  return button;
 };
-export const anchor = anchorAt(40);
 
 // The removal component on `page`, hearing what its part hears.
 export function dialogOn(page) {
   const focused = [];
   page.shell.state.$refs.removalCancel = { focus: () => focused.push("cancel") };
-  page.shell.state.$refs.removalMenuItem = { focus: () => focused.push("menu") };
   const magics = { $nextTick: (fn) => Promise.resolve().then(fn), $refs: page.shell.state.$refs };
   const removal = loadComponent("wbContainersRemoval", { from: page.shell, magics }).scope;
-  listen(page.window, PART.split('class="dropdown')[0], removal);
+  listen(page.window, PART.split('class="modal-scrim')[0], removal);
   const toasts = [];
   page.shell.state.$store.modals.toast = (text) => toasts.push(text);
   const sent = [];
@@ -54,7 +52,7 @@ export function dialogOn(page) {
   return { removal, sent, toasts, focused, on, click, confirmOff, rows, tick, summary, open };
 }
 
-// The page with the pane of the container shop-db-1, its "⋯" menu clicked, and the dialog.
+// The page with the pane of the container shop-db-1, its Remove clicked, and the dialog.
 export async function openOnContainer(t, plan) {
   const page = await openPage(t);
   await page.select("shop-db-1");
@@ -62,9 +60,8 @@ export async function openOnContainer(t, plan) {
   const { id } = fixture("api-containers-detail");
   page.plan = plan ?? containerPlan(id);
   const more = async () => {
-    runIn(withLocals(page.pane, { $el: anchor }), binding(PANE, "containers-more", "@click.stop"));
+    runIn(withLocals(page.pane, { $el: buttonOf() }), binding(PANE, "containers-remove", "@click"));
     await flush();
-    await dialog.click("containers-menu-remove");
   };
   return { page, id, more, ...dialog };
 }

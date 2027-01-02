@@ -301,3 +301,30 @@ fn a_grok_tool_call_is_judged_by_the_rules_of_its_claude_tool() {
     }
     assert_ne!(decide("not JSON"), GuardDecision::Allow);
 }
+
+#[test]
+fn a_grok_console_is_refused_only_a_worktree_outside_the_project() {
+    let (dir, _ctx) = repo();
+    // (command, denied)
+    let rows = [
+        ("git worktree add ../x", true),
+        ("git worktree add .claude/worktrees/x", false),
+        ("git push", false),
+        ("grok login", false),
+    ];
+    for (command, denied) in rows {
+        let payload = json!({
+            "tool_name": "run_terminal_command",
+            "tool_input": { "command": command },
+            "cwd": dir.path(),
+        });
+        let env = HookEnv {
+            tool_dir: String::new(),
+            temp_dir: String::new(),
+            workflow: WorkflowRules::Apply,
+            scope: GuardScope::Worktree,
+        };
+        let got = grok::decide(&payload.to_string(), None, env);
+        assert_eq!(got != GuardDecision::Allow, denied, "{command}: {got:?}");
+    }
+}

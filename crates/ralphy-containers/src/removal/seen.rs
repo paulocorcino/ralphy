@@ -49,11 +49,12 @@ impl Seen {
 fn is_part(one: &ContainerSummary, target: &RemovalTarget) -> bool {
     match target {
         RemovalTarget::Container(id) => one.id.as_ref() == Some(id),
+        RemovalTarget::Containers(ids) => one.id.as_ref().is_some_and(|id| ids.contains(id)),
         RemovalTarget::Project(name) => {
             let labels = one.labels.as_ref();
             labels.and_then(|labels| labels.get(COMPOSE_PROJECT)) == Some(name)
         }
-        RemovalTarget::Image(_) => false,
+        RemovalTarget::Image(_) | RemovalTarget::Volumes(_) | RemovalTarget::Networks(_) => false,
     }
 }
 

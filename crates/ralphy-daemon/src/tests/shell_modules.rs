@@ -117,12 +117,24 @@ pub(super) const SHELL_FAMILY: &[(&str, &str)] = &[
         include_str!("../../assets/ui/wb-containers-removal.ts"),
     ),
     (
+        "wb-containers-removing.ts",
+        include_str!("../../assets/ui/wb-containers-removing.ts"),
+    ),
+    (
         "wb-containers-setting.ts",
         include_str!("../../assets/ui/wb-containers-setting.ts"),
     ),
     (
+        "wb-containers-several.ts",
+        include_str!("../../assets/ui/wb-containers-several.ts"),
+    ),
+    (
         "wb-containers-stats.ts",
         include_str!("../../assets/ui/wb-containers-stats.ts"),
+    ),
+    (
+        "wb-containers-ticks-store.ts",
+        include_str!("../../assets/ui/wb-containers-ticks-store.ts"),
     ),
     (
         "wb-containers.ts",

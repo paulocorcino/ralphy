@@ -7,11 +7,13 @@ use std::process::{Command, Output};
 use anyhow::{bail, Context, Result};
 
 mod branches;
+mod push_block;
 pub(crate) use branches::ref_exists;
 pub use branches::{
     branch_is_off_head, default_branch, local_branches, local_branches_held, merged_branches,
     LocalBranch,
 };
+pub use push_block::{push_block, without_push_block, PUSH_BLOCK_ENV};
 
 /// Run a git command and hand back the raw [`Output`]. Crate-internal because
 /// `git()`'s trimming would corrupt byte-exact payloads (see [`crate::blob`]).

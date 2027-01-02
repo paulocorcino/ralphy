@@ -12,8 +12,8 @@ use std::time::Instant;
 
 use anyhow::{Context, Result};
 use ralphy_adapter_support::{
-    run_exec_session, run_plan_session, ExecCfg, HeadlessCall, HeadlessRun, IssueBudget, PlanCfg,
-    PROMPT_EXECUTE,
+    execute_charter, run_exec_session, run_plan_session, ExecCfg, HeadlessCall, HeadlessRun,
+    IssueBudget, PlanCfg,
 };
 use ralphy_core::{git, plan, Agent, Execution, Issue, Outcome, Plan, PlanLimit, Workspace};
 use tracing::info;
@@ -34,7 +34,7 @@ mod usage;
 pub use auth::{list_models, probe_grok_login, GrokLogin, GROK_AUTH_ERROR_MSG};
 pub use model::price_key;
 pub use outcome::is_usage_limit;
-pub use plan_usage::console_reset;
+pub use plan_usage::{console_reset, read_quota};
 pub use settings::GrokSettings;
 pub use tasks::{consolidate_knowledge, diagnose_repo, draft_issues, triage_issues};
 
@@ -42,9 +42,9 @@ use command::Install;
 use outcome::GrokFold;
 use start::{Setup, Started};
 
-/// `false`: a headless call has no way to attach an image (ADR-0114, the row
-/// of ADR-0042 D15).
-pub const ACCEPTS_IMAGES: bool = false;
+/// Grok Build reads an image by its path in the prompt, in a folder outside the
+/// project too (measured with 2.0.31 and `grok-4.7`).
+pub const ACCEPTS_IMAGES: bool = true;
 
 /// Why a write to a `String` is not handled.
 const WRITE_TO_STRING: &str = "a write to a String does not fail";
@@ -307,7 +307,7 @@ impl Agent for GrokAgent {
                 auth_msg: GROK_AUTH_ERROR_MSG,
             },
             || {
-                self.call(Phase::Execute, ws, PROMPT_EXECUTE, |model, effort| {
+                self.call(Phase::Execute, ws, &execute_charter(), |model, effort| {
                     ralphy_core::emit::executing("grok", 0, model, effort, "");
                 })
             },

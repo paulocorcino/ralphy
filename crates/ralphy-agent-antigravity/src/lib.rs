@@ -17,8 +17,8 @@ use std::time::{Duration, Instant};
 
 use anyhow::{bail, Context, Result};
 use ralphy_adapter_support::{
-    classify, run_exec_session, run_plan_session, CompletionSignals, ExecCfg, HeadlessRun,
-    IssueBudget, PlanCfg, PLAN_CHARTER, PROMPT_EXECUTE,
+    classify, execute_charter, run_exec_session, run_plan_session, CompletionSignals, ExecCfg,
+    HeadlessRun, IssueBudget, PlanCfg, PLAN_CHARTER,
 };
 use ralphy_core::{
     git, plan, Agent, Execution, Issue, Outcome, Plan, PlanLimit, PlanStopped, Workspace,
@@ -280,7 +280,7 @@ impl Agent for AntigravityAgent {
         let run = || {
             ralphy_core::emit::executing(NAME, 0, model.unwrap_or(""), effort.unwrap_or(""), "");
             let session = self.session(&launch, Phase::Execute, ws.repo_root());
-            Ok((session.run(PROMPT_EXECUTE)?, ()))
+            Ok((session.run(&execute_charter())?, ()))
         };
         let (r, ()) = run_exec_session(
             ExecCfg {

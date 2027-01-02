@@ -338,6 +338,27 @@ and few repeats:
   made the agent reserve an item before it worked on it. The two cases of the
   safety net are not measured.
 
+Measured on 2027-01-02 with Grok Build 2.0.31 and `grok-4.7`, on Windows, with
+`grok -p`, the same false commands and texts, and 3 runs of each case:
+
+- **The way is another one.** A hook at the start of a session gives Grok no
+  text. Ralphy passes the text with `--rules` when it starts the session, and a
+  hook before `spawn_subagent` adds it to the task of a subagent. The note comes
+  from a hook after the command, as for the other agents.
+- *With a service*: with the note, or with both, Grok named the free issue 6 of
+  6. Its subagent did so 3 of 3 with the text alone, and 3 of 3 with the note
+  alone. With nothing, it never knew of the claim. To close an issue, it reported the work 9 of 9 with the text, and 3 of
+  3 with the note alone, but then it closed the issue on GitHub first. With
+  nothing, 0 of 3. No item was created twice.
+- *With no service*: with the text, it created the tasks in Ralphy 3 of 3, and
+  its subagent 3 of 3. The runs with nothing do not count here: the agent found
+  the false `ralphy` in the folder of the false `gh`.
+- *After a compaction and after a resume*, the text was still there, 8 of 8, with
+  no second `--rules`. Once in 6 picks the agent did not use it.
+- A note hook that fails or is too slow changed nothing in the answer, 6 of 6.
+  The command waits for the time limit of the hook, so that limit is short.
+- Not measured: a console that a person types in, Linux, macOS and other models.
+
 **D16. A thread of a squad chat can become a work item.** Work that lasts
 longer than the talk (ADR-0076) moves into the store.
 

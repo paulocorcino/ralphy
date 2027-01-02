@@ -1,17 +1,19 @@
 //! The plan of a removal, and the removal, on the engine that has a world.
 
-use ralphy_containers::{ConfirmedItem, Engine, EngineKind, ItemKind, KeptWhy, Limits};
+use ralphy_containers::{ConfirmedItem, Engine, EngineKind, HaltNow, ItemKind, KeptWhy, Limits};
 use ralphy_containers::{RemovalItem, RemovalPlan, RemovalProgress, RemovalTarget};
 use serde_json::{json, Value};
 
 use crate::Fake;
 
+mod apart;
 mod found;
 mod kept;
 mod known;
 mod plan;
 mod reads;
 mod run;
+mod several;
 
 /// The ID made of `letter`.
 fn id(letter: &str) -> String {
@@ -150,28 +152,24 @@ impl World {
 
     /// Removes `items`, and gives the report as the reply has it.
     async fn remove(&self, target: &RemovalTarget, items: Vec<ConfirmedItem>) -> Value {
-        self.remove_until(target, items, &|| false).await
+        self.remove_until(target, items, &|| None).await
     }
 
-    /// The same by a process that `is_ending` at some time.
+    /// The same, until `halt` names a reason.
     async fn remove_until(
         &self,
         target: &RemovalTarget,
         items: Vec<ConfirmedItem>,
-        is_ending: ralphy_containers::IsEnding<'_>,
+        halt: HaltNow<'_>,
     ) -> Value {
         let progress = RemovalProgress::of(items);
         let program = self.fake.command();
         let on = (self.kind, Some(&program));
-        let done = self.engine.remove(
-            on,
-            target,
-            &progress,
-            (self.limits.longest_operation, is_ending),
-        );
+        let limit = Some(self.limits.longest_operation);
+        let done = self.engine.remove(on, target, &progress, (limit, halt));
         let done = done.await;
         assert_eq!(done, Ok(()));
-        json!(progress.report(is_ending()))
+        json!(progress.report(halt()))
     }
 
     /// The names or the IDs that the engine has now, without those of the images.

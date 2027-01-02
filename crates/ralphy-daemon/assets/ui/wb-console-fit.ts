@@ -39,6 +39,34 @@ export type FitDeps = {
   watching?: () => boolean;
 };
 
+// The width the fit addon keeps free for the scrollbar (@xterm/addon-fit 0.11.0).
+const SCROLLBAR_PX = 14;
+
+const px = (value: string) => Math.trunc(Number(value.replace("px", ""))) || 0;
+
+// The columns that fit at the measured character width, or null before xterm
+// measured one. The addon divides by the cell of the renderer in use, and WebGL
+// rounds that cell down (font 15: 8 px, 8.245 px with DOM), so a change of
+// renderer would resize the PTY. ConPTY then repaints its screen over the lines
+// xterm wrapped again, and the console shows lines twice.
+function columnsOf(term: XtermTerminal): number | null {
+  const char = term._core?._charSizeService?.width ?? 0;
+  const parent = term.element.parentElement;
+  if (!(char > 0) || !parent) return null;
+  const own = getComputedStyle(term.element);
+  const padding = px(own.paddingLeft) + px(own.paddingRight);
+  const free = px(getComputedStyle(parent).width) - padding - SCROLLBAR_PX;
+  return Math.max(2, Math.floor(free / char));
+}
+
+// Fits the terminal to its body: one grid for a body, whatever draws it.
+export function fitGrid(term: XtermTerminal, fitAddon: XtermFitAddon) {
+  const proposed = fitAddon.proposeDimensions();
+  if (!proposed || Number.isNaN(proposed.rows) || Number.isNaN(proposed.cols)) return;
+  const cols = columnsOf(term) ?? proposed.cols;
+  if (term.rows !== proposed.rows || term.cols !== cols) term.resize(cols, proposed.rows);
+}
+
 export function createFit({ term, body, fitAddon, socket, covered, focused, watching }: FitDeps) {
   let frame: number | null = null;
   // A request was skipped: the next allowed fit runs it.
@@ -87,7 +115,7 @@ export function createFit({ term, body, fitAddon, socket, covered, focused, watc
     }
     pending = false;
     try {
-      fitAddon.fit();
+      fitGrid(term, fitAddon);
     } catch {}
     // The grid did not change, so `onResize` did not send.
     if (owed) send();

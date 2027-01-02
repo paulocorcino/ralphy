@@ -14,6 +14,7 @@
           "more": 0,
           "networks": [
             {
+              "built_in": false,
               "containers": [
                 {
                   "id": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
@@ -34,6 +35,7 @@
                   "status": "Up 2 hours"
                 }
               ],
+              "created": 1793613600,
               "driver": "bridge",
               "id": "7777777777777777777777777777777777777777777777777777777777777777",
               "name": "shop_default",
@@ -43,6 +45,7 @@
               ]
             },
             {
+              "built_in": false,
               "containers": [
                 {
                   "id": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
@@ -51,6 +54,7 @@
                   "status": "Up 2 hours"
                 }
               ],
+              "created": 1793613600,
               "driver": "bridge",
               "id": "8888888888888888888888888888888888888888888888888888888888888888",
               "name": "lab",
@@ -60,13 +64,20 @@
               ]
             },
             {
+              "built_in": true,
               "containers": [],
+              "created": 1793613600,
               "driver": "host",
               "id": "9999999999999999999999999999999999999999999999999999999999999999",
               "name": "host",
               "project": null,
               "subnets": []
             }
+          ],
+          "removes": [
+            "containers",
+            "volumes",
+            "networks"
           ],
           "runs_here": true,
           "state": "ready",
@@ -89,6 +100,7 @@
           "more": 0,
           "networks": [
             {
+              "built_in": false,
               "containers": [
                 {
                   "id": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
@@ -109,6 +121,7 @@
                   "status": "Up 2 hours"
                 }
               ],
+              "created": 1793613600,
               "driver": "bridge",
               "id": "7777777777777777777777777777777777777777777777777777777777777777",
               "name": "shop_default",
@@ -118,6 +131,7 @@
               ]
             },
             {
+              "built_in": false,
               "containers": [
                 {
                   "id": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
@@ -126,6 +140,7 @@
                   "status": "Up 2 hours"
                 }
               ],
+              "created": 1793613600,
               "driver": "bridge",
               "id": "8888888888888888888888888888888888888888888888888888888888888888",
               "name": "lab",
@@ -135,13 +150,20 @@
               ]
             },
             {
+              "built_in": true,
               "containers": [],
+              "created": 1793613600,
               "driver": "host",
               "id": "9999999999999999999999999999999999999999999999999999999999999999",
               "name": "host",
               "project": null,
               "subnets": []
             }
+          ],
+          "removes": [
+            "containers",
+            "volumes",
+            "networks"
           ],
           "runs_here": true,
           "state": "ready",

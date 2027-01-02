@@ -14,6 +14,8 @@ import type { AlpineMagics } from "./wb-alpine.ts";
 import { apiFetch } from "./wb-api.ts";
 import { programOf } from "./wb-containers-actions.ts";
 import { queryOf } from "./wb-containers-facts.ts";
+import { engineIn, RUNS } from "./wb-containers-hosts.ts";
+import { COMPOSE_MAKES } from "./wb-containers-removal-view.ts";
 import {
   iconOf,
   objectNotice,
@@ -31,6 +33,24 @@ import type { DaemonContainers, ObjectDetailReply } from "./wb-containers-wire.d
 import { sendDocument, sendWindow } from "./wb-events.ts";
 import { drawMoreDetail } from "./wb-more-detail.ts";
 
+/** The removal of the one object `target`. `isComposed`: a compose project made it. */
+function removalOf(target: ObjectSelection, size: number | null, isComposed: boolean) {
+  const { kind, daemon, engine, id, name, where: place } = target;
+  const at = { daemon, engine, id, place };
+  switch (kind) {
+    case "images":
+      return { ...at, kind: "image" as const, name };
+    case "volumes":
+      return { ...at, kind, name: `volume ${name}`, sizes: size === null ? {} : { [id]: size } };
+    case "networks":
+      return { ...at, kind, name: `network ${name}`, lead: isComposed ? COMPOSE_MAKES : "" };
+    default: {
+      const unknown: never = kind;
+      return unknown;
+    }
+  }
+}
+
 const noPane = (): ObjectPane | null => null;
 
 type Reading = {
@@ -40,7 +60,7 @@ type Reading = {
   reply: ObjectDetailReply | null;
 };
 type Paned = { target: ObjectSelection | null; pane(): ObjectPane | null };
-type Removing = { inUse(): boolean };
+type Removing = { removeOff(): boolean };
 
 export function wbContainersObjectDetail() {
   // Counts the selections: a reply about another object is not shown.
@@ -145,8 +165,8 @@ export function wbContainersObjectDetail() {
     tables(this: AlpineMagics & Paned) {
       return this.pane()?.tables ?? [];
     },
-    isImage(this: AlpineMagics & Paned) {
-      return this.target?.kind === "images" && this.pane() !== null;
+    actionsShown(this: AlpineMagics & Paned) {
+      return this.pane() !== null;
     },
     /** The first tag of the image, which "Pull again" pulls, or "". */
     pullable() {
@@ -155,6 +175,9 @@ export function wbContainersObjectDetail() {
     },
     pullMissing() {
       return programOf(this.daemons, this.target?.daemon, this.target?.engine) ?? "";
+    },
+    pullTitle() {
+      return this.pullMissing() || "Pull again";
     },
     pullOff() {
       return this.pullMissing() !== "";
@@ -165,24 +188,48 @@ export function wbContainersObjectDetail() {
       const { daemon, engine } = this.target;
       sendDocument(document, "workbench:containers-pull", { daemon, engine, reference });
     },
-    /** The containers that use the image, by name, or "". */
+    /** The containers that use the object, by name, or "". */
     users() {
-      const image = this.reply?.state === "ready" ? this.reply.image : undefined;
-      return (image?.containers ?? []).map((one) => containerName(one)).join(", ");
+      if (this.reply?.state !== "ready") return "";
+      const { image, volume, network } = this.reply;
+      const users = (image ?? volume ?? network)?.containers ?? [];
+      return [...new Set(users.map((one) => containerName(one)))].join(", ");
     },
     inUse() {
       return this.users() !== "";
     },
-    usersTitle() {
-      return this.inUse() ? `Used by ${this.users()}` : "";
+    removing() {
+      return engineIn(this.daemons, this.target)?.removing !== undefined;
     },
-    removeImage(this: AlpineMagics & Paned & Removing) {
+    removeShown() {
+      return this.target?.builtIn === false;
+    },
+    /** Whether the daemon of the object has no verb that removes it. */
+    isTooOld() {
       const { target } = this;
-      if (target === null || this.inUse()) return;
-      const { daemon, engine, id, where } = target;
+      if (target === null || target.kind === "images") return false;
+      return engineIn(this.daemons, target)?.removes?.includes(target.kind) !== true;
+    },
+    hasEngine() {
+      return engineIn(this.daemons, this.target) !== undefined;
+    },
+    removeOff() {
+      return this.inUse() || this.removing() || !this.hasEngine() || this.isTooOld();
+    },
+    removeTitle() {
+      if (this.inUse()) return `Used by ${this.users()}`;
+      if (!this.hasEngine()) return "This engine is no longer here.";
+      if (this.isTooOld()) return "Update Ralphy on this computer to remove this.";
+      return this.removing() ? RUNS : "Remove…";
+    },
+    remove(this: AlpineMagics & Paned & Reading & Removing, button: HTMLElement) {
+      const { target, reply, size } = this;
+      if (target === null || this.removeOff()) return;
       const name = this.pane()?.name ?? target.name;
-      const image = { kind: "image" as const, daemon, engine, id, name, place: where };
-      sendWindow(window, "workbench:containers-remove", { target: image });
+      const network = reply?.state === "ready" ? reply.network : undefined;
+      button.focus();
+      const asked = removalOf({ ...target, name }, size, network?.compose != null);
+      sendWindow(window, "workbench:containers-remove", { target: asked });
     },
     leftOut(this: AlpineMagics & Paned) {
       return this.pane()?.truncated === true;

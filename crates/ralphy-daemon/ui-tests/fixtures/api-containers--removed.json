@@ -1,0 +1,30 @@
+{
+  "items": [
+    {
+      "id": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "kind": "container",
+      "name": "web"
+    },
+    {
+      "id": "shop_data",
+      "kind": "volume",
+      "name": "shop_data"
+    }
+  ],
+  "kept": [
+    {
+      "id": "shop_data",
+      "kind": "volume",
+      "why": "changed"
+    }
+  ],
+  "number": "<number>",
+  "removed": [
+    {
+      "id": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "kind": "container"
+    }
+  ],
+  "target": "containers",
+  "unknown": []
+}

@@ -94,7 +94,7 @@ def choose_image(case, name):
     open_list(case.page, "images")
     case.within(case.want["seconds"], "the image is listed", True, lambda: name in image_names(case.page))
     objects.choose(case.page, name)
-    return case.page.locator(".containers-remove-image")
+    return case.page.locator(".containers-remove-object")
 
 
 def volume_label(name):
@@ -126,8 +126,7 @@ def step_remove(case):
     case.within(case.want["seconds"], "its row comes by itself", 1, lambda: cycle.row(page, name).count())
     before = case.objects.lists()
     tabs.pick(page, name)
-    page.locator(".containers-more").click()
-    page.locator(".containers-menu-remove").click()
+    page.locator(".containers-remove").click()
     wanted = {
         (True, f"Container {name}"), (True, volume_label(anon)), (False, volume_label(kept)),
         (False, f"Network {net}"), (False, f"Image {tag}"),
@@ -147,9 +146,12 @@ def step_remove(case):
     case.check("the last line", f"Will be removed: container {name}, 1 anonymous volume{last}.", said)
     compare(case, before, {})
     case.shot("remove-container")
-    case.removed.append(("engine.container.remove", name))
+    case.removed.append(("engine.containers.remove", name))
     confirm(case)
-    case.within(case.want["seconds"], "the row goes", 0, lambda: cycle.row(page, name).count())
+    # The dialog closes before the stop, which takes its whole 10 s here.
+    case.within(60, "the row goes", 0, lambda: cycle.row(page, name).count())
+    lines = page.locator(".containers-removing")
+    case.within(60, "no line of the removal stays", 0, lines.count)
     compare(case, before, {"containers": {made["Id"]}, "volumes": {anon, *more}})
 
 
@@ -171,8 +173,7 @@ def step_project(case):
     open_list(page, "containers")
     case.within(case.want["seconds"], "its rows come by themselves", 2, lambda: sum(cycle.row(page, n).count() for n in names))
     before = case.objects.lists()
-    page.locator(".container-group-line", has_text=project).locator(".container-group-more").click()
-    page.locator(".containers-menu-remove").click()
+    page.locator(".container-group-line", has_text=project).locator(".container-group-remove").click()
     wanted = {
         *((True, f"Container {name}") for name in names), (True, f"Network {net}"),
         (False, volume_label(data)), (False, f"Image {case.engine.facts_of_image(image)['RepoTags'][0]}"),

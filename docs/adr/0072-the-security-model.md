@@ -38,6 +38,8 @@ Amended 2026-12-10: the trust zone of a peer daemon: it reaches the vault verbs 
 
 Amended 2026-12-31: D1, a changed `events.url` never takes the saved token with it (ADR-0019 §10).
 
+Amended 2027-01-02: D6, git settings in the environment stop the push of an unattended agent, whatever text starts it.
+
 ## Context
 
 Ralphy runs AI agents with shell access on the operator's machine, serves an
@@ -847,3 +849,52 @@ clear-text rule of D2 to the request it receives (ADR-0092 D10b).
 - D4: the target of `file.upload` may be inside `.ralphy` (ADR-0036,
   amendment of 2026-12-22). `.git` is still refused under every spelling.
   Every other write keeps the denylist of `.git` and `.ralphy`.
+
+## Amendment 2027-01-02 — D6: a push is stopped by git settings, not only by text
+
+**The gap** (#1683). The guard reads the text of a command. It lets a push
+pass when the text does not spell it out: `a=push; git $a origin main`,
+`git $(echo push) origin main`, the same in PowerShell, and a small program
+that starts `git`.
+
+**D6, added: a command that starts unattended agents puts a push block in its
+own environment, before it starts any of them.** The commands are `run`,
+`triage`, `init` and `consolidate`. Every child inherits the block: the agent,
+its tools, and the verify gate. The guard and the vendor deny rules stay.
+
+1. **The block is a git setting.** `url.<blocked>.pushInsteadOf` replaces the
+   start of each address of another machine (`https://`, `http://`, `ssh://`,
+   `git://`, `git@`) with a scheme that git has no helper for. Each remote of
+   the repo also gets a rule with its whole address: git uses the longest
+   match, so that rule wins over a `pushInsteadOf` of the operator. A
+   `pushurl` gets `insteadOf`, the only rule git reads for it.
+2. **It travels in `GIT_CONFIG_PARAMETERS`**, the variable of `git -c`. Git
+   does not document its format. The documented `GIT_CONFIG_COUNT` needs
+   variables with `KEY` in their name; a vendor CLI that hides such names
+   would leave the count alone, and then every `git` fails.
+3. **What works stays** (D6a): a fetch, a clone, a push to a local folder, and
+   the `gh` commands that find the repo from its remotes.
+4. **Ralphy's own push is not touched.** `ralphy sync push` is another
+   process, started by the operator. A daemon that an agent of a run starts
+   removes the block when it starts.
+
+Measured on 2027-01-02 with git 2.50.1 on Windows and 2.34.1 on WSL: a shell
+substitution and a Python program that starts `git` stop before git opens a
+connection.
+
+**Accepted:** the block is a protection against a mistake, as the guard is. An
+agent that removes the variable on purpose can push. So can one that pushes to
+an address that is no remote of the repo and that starts with a host alias, or
+with an address that the operator's own `pushInsteadOf` names. A `pushurl` that
+is also the start of a fetch address gets no block, because the rule would
+break the fetch.
+
+**Not taken.** Comparing the branches of the remote before and after an item
+prevents nothing, needs the network, and reports the push of another person.
+Refusing a `git` whose subcommand is not a plain word leaves the program case
+open.
+
+A repo may turn the block off for its runs (ADR-0093 D7).
+
+Compliance: checked by `crates/ralphy-core/src/git/push_block/tests.rs` and
+`crates/ralphy-cli/src/agent_push.rs`.

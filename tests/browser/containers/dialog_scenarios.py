@@ -29,8 +29,7 @@ def shut(page, modal):
 def of_container(page, check, shots, prefix):
     page.locator(".containers-lists .seg-btn", has_text="Containers").click()
     tabs.pick(page, CONTAINER)
-    page.locator(".containers-more").click()
-    page.locator(".containers-menu-remove").click()
+    page.locator(".containers-remove").click()
     page.locator(".containers-removal-row").first.wait_for(state="visible", timeout=30000)
     focused = page.evaluate("() => document.activeElement.className")
     check(f"aa {prefix}the dialog starts on Cancel", "containers-removal-cancel" in focused, focused)
@@ -61,21 +60,14 @@ def made_up(ident, name):
 def of_long_list(page, check, shots, prefix):
     page.locator(".containers-lists .seg-btn", has_text="Containers").click()
     tabs.pick(page, CONTAINER)
-    dots = page.locator(".containers-more")
-    dots.click()
-    page.wait_for_function("() => document.activeElement.classList.contains('containers-menu-remove')", timeout=5000)
-    page.keyboard.press("Escape")
-    page.locator(".containers-menu-remove").wait_for(state="hidden", timeout=5000)
-    back = dots.evaluate("(button) => document.activeElement === button")
-    check(f"dd {prefix}Escape closes the menu, and its button has the focus", back)
+    remove = page.locator(".containers-remove")
 
     def plan(route):
         ident = parse_qs(urlsplit(route.request.url).query)["id"][0]
         route.fulfill(status=200, content_type="application/json", body=json.dumps(made_up(ident, CONTAINER)))
 
     page.route("**/api/containers/removal?*", plan)
-    dots.click()
-    page.locator(".containers-menu-remove").click()
+    remove.click()
     volumes = page.locator(".containers-removal-data .containers-removal-row input")
     volumes.first.wait_for(state="visible", timeout=30000)
     objects.shot(page, shots, f"{prefix}remove-long-top")
@@ -88,7 +80,10 @@ def of_long_list(page, check, shots, prefix):
     check(f"dd {prefix}the last line is in view beside a list that scrolls", scrolls and seen, f"{scrolls} {box} {foot}")
     check(f"dd {prefix}it says how many named volumes go", "5 named volumes (" in said.inner_text(), said.inner_text())
     objects.shot(page, shots, f"{prefix}remove-long")
-    shut(page, ".containers-removal-modal")
+    page.keyboard.press("Escape")
+    page.locator(".containers-removal-modal").wait_for(state="hidden", timeout=5000)
+    back = remove.evaluate("(button) => document.activeElement === button")
+    check(f"dd {prefix}Escape closes the dialog, and its button has the focus", back)
     page.unroute("**/api/containers/removal?*")
     close = page.locator(".containers-detail .containers-detail-close")
     if close.is_visible():
@@ -96,8 +91,7 @@ def of_long_list(page, check, shots, prefix):
 
 
 def of_project(page, check, shots, prefix):
-    page.locator(".container-group-line", has_text=PROJECT).locator(".container-group-more").click()
-    page.locator(".containers-menu-remove").click()
+    page.locator(".container-group-line", has_text=PROJECT).locator(".container-group-remove").click()
     page.locator(".containers-removal-row").first.wait_for(state="visible", timeout=30000)
     title = page.locator(".containers-removal-modal .modal-title").inner_text()
     check(f"bb {prefix}the project has its dialog", title == f"Remove project {PROJECT}", title)

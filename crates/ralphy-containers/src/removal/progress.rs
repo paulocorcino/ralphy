@@ -3,9 +3,9 @@
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use super::{ConfirmedItem, ItemKind, KeptItem, KeptWhy};
-use super::{RemovalReport, ReportedItem, UnknownItem};
-use crate::EngineText;
+use super::{ConfirmedItem, Halt, ItemKind, KeptItem, KeptWhy};
+use super::{RemovalItem, RemovalReport, ReportedItem, UnknownItem};
+use crate::{EngineError, EngineText};
 
 /// How the turn of an item ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -41,6 +41,27 @@ impl From<super::blocked::Blocked> for Kept {
     }
 }
 
+/// A confirmed item with the name that the engine gave it.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct NamedItem {
+    pub kind: ItemKind,
+    pub id: String,
+    /// `None` before the first read, and for one that was not there.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+
+impl Kept {
+    /// Why an item is kept when the engine could not be read before its step.
+    pub(super) fn not_read(error: &EngineError) -> Self {
+        Self {
+            text: error.text().cloned(),
+            used_by: error.container().map(str::to_owned).into_iter().collect(),
+            ..KeptWhy::NotRead.into()
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Standing {
     Waiting,
@@ -54,6 +75,7 @@ enum Standing {
 #[derive(Debug)]
 struct Entry {
     item: ConfirmedItem,
+    name: Option<String>,
     now: Standing,
     /// The removal stopped this container.
     stopped: bool,
@@ -69,6 +91,18 @@ impl Entry {
     fn is(&self, kind: ItemKind, id: &str) -> bool {
         (self.item.kind, self.item.id.as_str()) == (kind, id)
     }
+
+    fn has_ended(&self) -> bool {
+        matches!(self.now, Standing::Ended(_))
+    }
+
+    fn named(&self) -> NamedItem {
+        NamedItem {
+            kind: self.item.kind,
+            id: self.item.id.clone(),
+            name: self.name.clone(),
+        }
+    }
 }
 
 /// The confirmed items of one removal, in the order of the request.
@@ -79,6 +113,7 @@ impl RemovalProgress {
     pub fn of(items: Vec<ConfirmedItem>) -> Self {
         let entry = |item| Entry {
             item,
+            name: None,
             now: Standing::Waiting,
             stopped: false,
             tags_gone: Vec::new(),
@@ -156,14 +191,50 @@ impl RemovalProgress {
         }
     }
 
+    /// Names the containers that `name_of` knows, until the plan names every item.
+    pub fn name_containers(&self, name_of: impl Fn(&str) -> Option<String>) {
+        for entry in self.entries().iter_mut() {
+            if entry.item.kind == ItemKind::Container {
+                entry.name = name_of(&entry.item.id);
+            }
+        }
+    }
+
+    /// Keeps the names of the plan.
+    pub(super) fn name(&self, plan: &[RemovalItem]) {
+        for entry in self.entries().iter_mut() {
+            let planned = plan.iter().find(|one| entry.is(one.kind, &one.id));
+            if let Some(one) = planned {
+                entry.name = Some(one.name.clone());
+            }
+        }
+    }
+
+    /// Every item, in the order of the request.
+    pub fn items(&self) -> Vec<NamedItem> {
+        self.entries().iter().map(Entry::named).collect()
+    }
+
+    /// The items whose turn did not end yet.
+    pub fn left(&self) -> Vec<NamedItem> {
+        let entries = self.entries();
+        let left = entries.iter().filter(|entry| !entry.has_ended());
+        left.map(Entry::named).collect()
+    }
+
+    /// The removal failed with `error` before its first change, so every item is kept.
+    pub fn not_begun(&self, error: &EngineError) {
+        for entry in self.entries().iter_mut() {
+            if !entry.has_ended() {
+                entry.now = Standing::Ended(Outcome::Kept(Kept::not_read(error)));
+            }
+        }
+    }
+
     /// What is known now. An item that was begun and has no end is unknown, and one that
-    /// had no turn is kept: the daemon `is_ending`, or the time ended.
-    pub fn report(&self, is_ending: bool) -> RemovalReport {
-        let rest = if is_ending {
-            KeptWhy::Stopping
-        } else {
-            KeptWhy::NoTime
-        };
+    /// had no turn is kept: for the `halt`, or because the time ended.
+    pub fn report(&self, halt: Option<Halt>) -> RemovalReport {
+        let rest = halt.map_or(KeptWhy::NoTime, KeptWhy::from);
         let mut report = RemovalReport::default();
         for entry in self.entries().iter() {
             report.gone_too.extend_from_slice(&entry.gone_too);

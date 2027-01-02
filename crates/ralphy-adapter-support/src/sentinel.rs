@@ -1,5 +1,7 @@
 //! Agent-protocol constants + done/blocked sentinel parsing.
 
+use std::borrow::Cow;
+
 /// The completion sentinel every Ralphy execution charter tells the agent to
 /// emit — the single source of truth for the literal (the prose in
 /// `assets/prompts/prompt.execute.md` must match). Detection stays in the
@@ -34,6 +36,33 @@ pub const EXEC_CHARTER: &str = concat!(
 /// depth reaches the workspace root from this crate's `src/`, the same depth the
 /// adapters used.
 pub const PROMPT_EXECUTE: &str = include_str!("../../../assets/prompts/prompt.execute.md");
+
+/// The two places where [`PROMPT_EXECUTE`] forbids a push, and what they say
+/// in a run whose repo lets the agent push (ADR-0093 D7).
+const PUSH_RULES: [(&str, &str); 2] = [
+    (
+        "- NEVER run `git push`, `git reset --hard`",
+        "- Run `git push` only when the issue asks for it, only for the current\n  \
+         branch, and never with force.\n- NEVER run `git reset --hard`",
+    ),
+    ("never push, switch, or open", "never switch, or open"),
+];
+
+/// The execution charter of this run: [`PROMPT_EXECUTE`], with the push rule
+/// that the repo chose.
+pub fn execute_charter() -> Cow<'static, str> {
+    charter(ralphy_proc_util::run_agent_may_push())
+}
+
+fn charter(may_push: bool) -> Cow<'static, str> {
+    if !may_push {
+        return Cow::Borrowed(PROMPT_EXECUTE);
+    }
+    let text = PROMPT_EXECUTE.to_owned();
+    Cow::Owned(PUSH_RULES.iter().fold(text, |text, (forbids, allows)| {
+        text.replace(forbids, allows)
+    }))
+}
 
 /// Returns `true` when `text` contains the [`DONE_SENTINEL`] token, as
 /// defined by `assets/prompts/prompt.execute.md`.
@@ -88,6 +117,18 @@ mod tests {
     #[test]
     fn prompt_execute_names_the_done_sentinel() {
         assert!(PROMPT_EXECUTE.contains(DONE_SENTINEL));
+    }
+
+    /// The charter does not forbid what the repo allows, and the default
+    /// charter is the file as it is.
+    #[test]
+    fn the_charter_follows_the_push_choice_of_the_repo() {
+        assert_eq!(charter(false), PROMPT_EXECUTE);
+        let open = charter(true);
+        for (forbids, allows) in PUSH_RULES {
+            assert!(PROMPT_EXECUTE.contains(forbids), "{forbids}");
+            assert!(!open.contains(forbids) && open.contains(allows), "{allows}");
+        }
     }
 
     #[test]

@@ -65,7 +65,7 @@ measured.
 | ADR-0035 says the console window ground is `#000000`; the code uses `#0c0a08`, now the token `--window-bg` | `06-consoles.css`                                                                           |
 | `var(--surface-2, …)` and `var(--mono, …)` read tokens that do not exist; the fallback always wins         | `04-canvas.css:418`, `11-appended.css:149`, `:172`                                          |
 | 5 declarations spell the monospace stack instead of `var(--font-mono)`, one of them a shorter stack        | `01-base.css:134`, `06-consoles.css:970`, `07-viewers.css:166`, `:795`, `08-modals.css:610` |
-| The toast is the only chrome element in `--font-ui`                                                        | `13-notes.css:1196`                                                                         |
+| Fixed: the toast is in `--font-mono`, as the rest of the chrome                                            |                                                                                             |
 | The command block sizes in `px`; the chrome sizes in `rem`                                                 | `12-spend.css:980`                                                                          |
 | Fixed in step 5: the kbd hint in a menu head had no box; one `.kbd` rule now                               | `05-workspace.css:644`                                                                      |
 

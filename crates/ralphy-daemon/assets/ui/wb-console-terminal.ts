@@ -21,7 +21,7 @@ import * as WBConsoleSession from "./wb-console-session.ts";
 import { wireTouch } from "./wb-console-touch.ts";
 import { wirePaste } from "./wb-console-paste.ts";
 import { wirePress } from "./wb-console-press.ts";
-import { createFit } from "./wb-console-fit.ts";
+import { createFit, fitGrid } from "./wb-console-fit.ts";
 import { placeOf } from "./wb-console-probe.ts";
 import { terminalGpu } from "./wb-console-gpu.ts";
 import { announceDetach, detachSocket } from "./wb-console-terminal-socket.ts";
@@ -127,7 +127,7 @@ export function createTerminal(deps: TerminalDeps) {
     }
     const touch = wireTouch({ term, body, stage, workspace, cancelSlide, opts, probe });
     const { setSelecting, stopFling, stopScroll } = touch;
-    fitAddon.fit();
+    fitGrid(term, fitAddon);
 
     // The image paste, OSC 52 and the right button: wb-console-paste.ts.
     const { dropImage } = wirePaste({

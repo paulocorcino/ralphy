@@ -63,6 +63,11 @@
           "limited": false,
           "memory": 16729772032,
           "more": 0,
+          "removes": [
+            "containers",
+            "volumes",
+            "networks"
+          ],
           "runs_here": true,
           "shell": {
             "program": "wslc",
@@ -105,6 +110,11 @@
           "limited": false,
           "memory": 16700000000,
           "more": 0,
+          "removes": [
+            "containers",
+            "volumes",
+            "networks"
+          ],
           "runs_here": true,
           "shell": {
             "program": "podman",

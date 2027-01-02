@@ -215,8 +215,8 @@ impl Engine {
         rest.min(stop.saturating_add(self.limits().after_stop))
     }
 
-    /// Stops the container `id`, which is removed next. The limit of the whole removal
-    /// ends it.
+    /// Stops the container `id`, which is removed next, within the longest time of an
+    /// operation.
     pub(crate) async fn stop_to_remove(
         &self,
         kind: EngineKind,

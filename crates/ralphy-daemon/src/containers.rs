@@ -26,12 +26,12 @@ mod origin;
 mod pull;
 mod reader;
 mod removal;
+mod removals;
 mod said;
 mod setting;
 mod shell;
 #[cfg(test)]
 mod tests;
-mod turns;
 mod values;
 
 pub(crate) use ending::Ending;
@@ -49,6 +49,7 @@ pub(crate) use one::{LogEnd, OneRead};
 pub(crate) use operate::{NotDone, Why};
 pub(crate) use removal::confirmed;
 pub use removal::TargetKind;
+use removals::EngineView;
 pub(crate) use said::with_engine_text;
 pub(crate) use setting::set_enabled;
 use setting::Setting;
@@ -77,7 +78,7 @@ pub(crate) struct Containers {
     /// The last read of each of these peers.
     peer_reads: fleet::PeerReads,
     ending: Ending,
-    turns: turns::Turns,
+    removals: removals::Removals,
 }
 
 /// Which search a read uses.
@@ -94,9 +95,9 @@ pub(crate) enum Search {
 #[derive(Debug, serde::Serialize)]
 #[serde(tag = "state", content = "engines", rename_all = "lowercase")]
 pub(crate) enum View {
-    On(Vec<EngineAnswer>),
+    On(Vec<EngineView>),
     /// The operator turned the view off: no engine was called.
-    Off([EngineAnswer; 0]),
+    Off([EngineView; 0]),
 }
 
 /// The search of the daemon that starts now. Its engine tunnels carry an ID that
@@ -133,7 +134,7 @@ impl Containers {
             peers,
             peer_reads: fleet::PeerReads::default(),
             ending,
-            turns: turns::Turns::default(),
+            removals: removals::Removals::default(),
         })
     }
 
@@ -206,7 +207,12 @@ impl Containers {
         let answers = self.rows(which).await?.into_iter().map(followed::Row::read);
         let answers = join_all(answers).await;
         self.names.keep(&answers);
-        Ok(View::On(answers))
+        Ok(self.view(answers))
+    }
+
+    fn view(&self, answers: Vec<EngineAnswer>) -> View {
+        let answers = answers.into_iter();
+        View::On(answers.map(|answer| self.removals.with(answer)).collect())
     }
 
     /// The engines of one read.

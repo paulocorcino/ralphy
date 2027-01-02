@@ -79,7 +79,8 @@ fn read_out(
         )),
         CliAgent::Antigravity => Some(read_antigravity(cwd)),
         CliAgent::Copilot => Some(read_copilot(cwd)),
-        CliAgent::Grok | CliAgent::Kimi | CliAgent::OpenCode => None,
+        CliAgent::Grok => Some(read_grok(cwd)),
+        CliAgent::Kimi | CliAgent::OpenCode => None,
     }
 }
 
@@ -96,6 +97,11 @@ fn read_antigravity(cwd: &Path) -> Result<QuotaReading, QuotaFailure> {
 fn read_copilot(cwd: &Path) -> Result<QuotaReading, QuotaFailure> {
     let program = ralphy_proc_util::locate_program("copilot").ok_or(QuotaFailure::NotInstalled)?;
     ralphy_agent_copilot::read_quota(&program, cwd, READ_LIMIT)
+}
+
+fn read_grok(cwd: &Path) -> Result<QuotaReading, QuotaFailure> {
+    let program = ralphy_proc_util::grok::locate_grok().ok_or(QuotaFailure::NotInstalled)?;
+    ralphy_agent_grok::read_quota(&program, cwd, READ_LIMIT)
 }
 
 /// The line for `agent`, read at `now`; `read` is the read-out of an agent.

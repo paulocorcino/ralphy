@@ -80,8 +80,10 @@ export function objectNotice(reply: ObjectDetailReply, kind: ObjectKind): string
 
 const day = (seconds: number | null) => (seconds === null ? "" : fullTime(seconds * 1000));
 
-const usedText = (count: number) =>
-  count === 0 ? "" : `Used by ${count} ${count === 1 ? "container" : "containers"}`;
+const UNUSED_VOLUME = "No container uses it. The engine does not say which one did.";
+
+const usedText = (count: number, otherwise = "") =>
+  count === 0 ? otherwise : `Used by ${count} ${count === 1 ? "container" : "containers"}`;
 
 const fact = (label: string, text: string, file: ProjectFile | null = null): PaneFact => ({
   label,
@@ -193,7 +195,7 @@ function volumePane(volume: VolumeDetail, size: number | null, files: Files): Ob
       volume.compose?.project ?? "",
       volume.created === null ? "" : `created ${day(volume.created)}`,
     ],
-    used: usedText(new Set(volume.containers.map((one) => one.id)).size),
+    used: usedText(new Set(volume.containers.map((one) => one.id)).size, UNUSED_VOLUME),
     dockerfile: null,
     facts: [
       ...(volume.mount_point === null ? [] : [fact("Mount point", volume.mount_point)]),
@@ -238,7 +240,7 @@ function networkPane(network: NetworkDetail, files: Files): ObjectPane {
       network.subnets.join(", "),
       network.gateway === null ? "" : `gateway ${network.gateway}`,
     ],
-    used: "",
+    used: usedText(network.containers.length, "No container uses it."),
     dockerfile: null,
     facts: [
       fact("Internal", network.internal ? "yes · no outside network" : "no"),

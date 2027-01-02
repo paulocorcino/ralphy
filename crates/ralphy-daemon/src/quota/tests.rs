@@ -247,6 +247,7 @@ fn a_reading_older_than_45_minutes_is_not_shown() {
     let reading = Reading {
         taken_at,
         limits: vec![limit(None, Window::Weekly, 40.0, None)],
+        refused: None,
     };
     let old = later(taken_at, mins(45) + SignedDuration::from_secs(1));
     assert_eq!(fold(&reading, old), None);
@@ -263,6 +264,7 @@ fn a_window_past_its_reset_is_dropped() {
             limit(None, Window::Weekly, 70.0, Some("2026-12-11T11:59:59Z")),
             limit(None, Window::FiveHour, 20.0, Some("2026-12-11T14:00:00Z")),
         ],
+        refused: None,
     };
     let shown = fold(&reading, now).expect("the 5-hour window is still good");
     let windows: Vec<Window> = shown.limits.iter().map(|l| l.window).collect();
@@ -280,6 +282,7 @@ fn the_ring_shows_the_highest_weekly_limit() {
     let reading = |limits| Reading {
         taken_at: now,
         limits,
+        refused: None,
     };
     let weekly = reading(vec![
         limit(Some("flash"), Window::Weekly, 30.0, None),
@@ -312,6 +315,7 @@ fn the_five_hour_mark_follows_only_the_ring_group() {
             limit(Some("flash"), Window::Weekly, 20.0, None),
             limit(Some("flash"), Window::FiveHour, 100.0, None),
         ],
+        refused: None,
     };
     let other_full = fold(&reading(99.0), now).expect("a reading").ring;
     assert!(

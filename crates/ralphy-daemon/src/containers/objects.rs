@@ -65,7 +65,7 @@ impl Containers {
         }
         let rows = self.rows(which).await?.into_iter();
         let answers = join_all(rows.map(|row| row.read_listed(what))).await;
-        Ok(View::On(answers))
+        Ok(self.view(answers))
     }
 
     /// The object `id` of the kind `what` of `engine` now, with the projects of

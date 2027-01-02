@@ -1,0 +1,33 @@
+        <div class="containers-picked" x-data="wbContainersSeveral"
+             @workbench:containers-listed.window="listed($event.detail)"
+             @workbench:containers-removal-begun.window="begun($event.detail)">
+          <div class="containers-bar containers-several" role="group" aria-label="Selected rows" x-show="$store.containerTicks.isTicking()">
+            <strong class="containers-several-count" role="status" x-text="count()"></strong>
+            <template x-for="a in actions()" :key="a.operation">
+              <button type="button" class="btn containers-several-act" :disabled="isBusy()" @click="act(a.operation)">
+                <svg x-icon="a.icon" aria-hidden="true"></svg> <span x-text="a.label"></span></button>
+            </template>
+            <button type="button" class="btn danger containers-several-remove" :disabled="removeOff()" :title="removeTitle()"
+                    @click="remove($el)"><svg x-icon="'trash-2'" aria-hidden="true"></svg> <span x-text="removeLabel()"></span></button>
+            <span class="spacer"></span>
+            <button type="button" class="head-act containers-several-clear" title="Clear the selection" aria-label="Clear the selection"
+                    @click="clear()"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+          </div>
+          <div class="containers-several-lines">
+            <div class="containers-removing containers-several-progress" x-show="isBusy()">
+              <span class="containers-removing-text" role="status" x-text="progress()"></span>
+            </div>
+            <div class="containers-removing containers-several-failed" x-show="failures.length">
+              <div class="containers-removing-text" role="alert">
+                <template x-for="f in failures" :key="f.key">
+                  <div class="more-line">
+                    <p class="containers-several-failure" x-text="f.text"></p>
+                    <span class="more-detail" x-effect="more($el, f.engineText)"></span>
+                  </div>
+                </template>
+              </div>
+              <button type="button" class="head-act containers-several-close" title="Close" aria-label="Close"
+                      @click="closeFailures()"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+            </div>
+          </div>
+        </div>

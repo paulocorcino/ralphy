@@ -1,4 +1,4 @@
-        <div class="containers-object-list" x-data="wbContainersObjects" x-show="shown()" :class="listClass()"
+        <div class="containers-object-list" x-data="wbContainersObjects" x-show="shown()" :class="listClass()" x-effect="offerTicks()"
              @workbench:containers-list.window="show($event.detail)"
              @workbench:containers-listed.window="listed($event.detail)"
              @workbench:containers-operated.window="operated()"
@@ -28,16 +28,42 @@
                 <p class="containers-reason containers-object-reason" x-text="s.reason"></p>
                 <span class="more-detail" x-effect="more($el, s.engineText)"></span>
               </div>
-              <template x-for="r in s.rows" :key="r.key">
-                <button type="button" class="containers-object-row" :class="rowClass(s, r)" @click="select(s, r)">
-                  <span class="containers-object-name" :class="r.tone" x-text="r.name" :title="r.title"></span>
-                  <template x-for="c in r.cells" :key="c.key">
-                    <span class="containers-object-cell" :class="c.classes">
-                      <span class="containers-object-text" x-text="c.text"></span>
-                      <template x-for="chip in c.chips" :key="chip.key"><span class="chip" x-text="chip.text"></span></template>
-                    </span>
-                  </template>
-                </button>
+              <template x-for="g in s.groups" :key="g.key">
+                <div>
+                  <div class="container-group-line containers-tick-line" x-show="g.label">
+                    <input type="checkbox" class="containers-tick" x-show="g.ticks.length" x-effect="$store.containerTicks.drawGroup($el, g.ticks)"
+                           :disabled="$store.containerTicks.isGroupOff(g.ticks)" :title="$store.containerTicks.groupTitle(g.ticks)"
+                           :aria-label="$store.containerTicks.label(g.label)" @click="$store.containerTicks.pressGroup(g.ticks, $el)">
+                    <button type="button" class="container-group containers-object-group" :aria-expanded="opened(g.key)" @click="toggle(g.key)">
+                      <i class="bi" :class="foldIcon(g.key)"></i>
+                      <i class="bi" :class="g.icon"></i>
+                      <span x-text="g.label"></span>
+                      <span class="container-group-count" x-text="g.rows.length"></span>
+                    </button>
+                  </div>
+                  <div x-show="opened(g.key)">
+                    <template x-for="r in g.rows" :key="r.key">
+                      <div class="containers-tick-line">
+                      <input type="checkbox" class="containers-tick" x-show="r.tick" :checked="$store.containerTicks.isOn(r.tick)"
+                             :disabled="$store.containerTicks.isOff(r.tick)" :title="$store.containerTicks.title(r.tick)"
+                             :aria-label="$store.containerTicks.label(r.name)" @click="$store.containerTicks.press(r.tick, $event)">
+                      <button type="button" class="containers-object-row" :class="rowClass(s, r)" @click="select(s, r)">
+                        <span class="containers-object-name" :class="r.tone" :title="r.title">
+                          <span class="containers-object-text" x-text="r.name"></span>
+                          <template x-for="tag in r.tags" :key="tag"><span class="chip" x-text="tag"></span></template>
+                        </span>
+                        <template x-for="c in r.cells" :key="c.key">
+                          <span class="containers-object-cell" :class="c.classes">
+                            <span class="containers-object-text" x-text="c.text"></span>
+                            <span class="badge tone-warn" x-show="c.badge" x-text="c.badge"></span>
+                            <template x-for="chip in c.chips" :key="chip.key"><span class="chip" x-text="chip.text"></span></template>
+                          </span>
+                        </template>
+                      </button>
+                      </div>
+                    </template>
+                  </div>
+                </div>
               </template>
             </div>
           </template>

@@ -313,6 +313,7 @@ fn every_registry_key_is_handled_by_all_subcommands() {
             "verify.require_verify_gate"
             | "queue.trust_all_comments"
             | "worktree.allow_outside"
+            | "runs.agent_push_i_understand_the_risk"
             | "remote_control"
             | "claude.console_name"
             | "claude.console_classic_screen"

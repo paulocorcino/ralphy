@@ -301,6 +301,10 @@
   background: var(--surface-hi);
   color: var(--text);
 }
+/* The one that removes something. */
+.head-act.danger:hover:not(:disabled) {
+  color: var(--danger);
+}
 
 /* #317 rail view */
 /* The sidebar now holds two sibling views the rail switches between. Each owns

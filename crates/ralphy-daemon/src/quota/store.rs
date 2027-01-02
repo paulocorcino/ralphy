@@ -29,6 +29,8 @@ struct Stored {
 struct StoredReading {
     taken_at: String,
     limits: Vec<StoredLimit>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    refused_at: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -84,6 +86,9 @@ fn reading(stored: StoredReading) -> Option<Reading> {
     Some(Reading {
         taken_at: ralphy_time::parse_rfc3339(&stored.taken_at).ok()?.0,
         limits,
+        refused: stored
+            .refused_at
+            .and_then(|text| Some(ralphy_time::parse_rfc3339(&text).ok()?.0)),
     })
 }
 
@@ -130,6 +135,7 @@ fn stored_reading(reading: &Reading) -> StoredReading {
                 resets_at: l.resets_at.map(ralphy_time::secs_z),
             })
             .collect(),
+        refused_at: reading.refused.map(ralphy_time::secs_z),
     }
 }
 

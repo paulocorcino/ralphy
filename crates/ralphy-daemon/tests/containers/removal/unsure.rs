@@ -2,49 +2,6 @@
 
 use super::*;
 
-/// Limits where a removal has 5 s, and 3.5 s of them for its turn.
-fn hasty() -> Limits {
-    Limits {
-        longest_operation: Duration::from_millis(5_000),
-        after_stop: Duration::from_millis(1_500),
-        ..Limits::default()
-    }
-}
-
-#[tokio::test]
-async fn the_wait_for_a_turn_is_part_of_the_time_of_a_removal() {
-    let mut world = world(1_500);
-    let mut slow = world["containers"][0].clone();
-    slow["Id"] = json!(id("d"));
-    slow["Names"] = json!(["/slow"]);
-    slow["StopMs"] = json!(4_000);
-    slow["Inspect"]["Config"]["StopTimeout"] = json!(5);
-    world["containers"] = json!([world["containers"][0], slow]);
-    let fake = in_world(Fake::new("docker", "1.44"), &world);
-    let daemon = limited(&fake, &hasty());
-    let stop = format!("POST /v1.44/containers/{}/stop", id("c"));
-    let remove = async |letter: &str| {
-        let payload = asked(&id(letter), &[item("container", &id(letter))]);
-        daemon.command(CONTAINER, payload, None).await.1
-    };
-    let then = async {
-        wait_until("the first one stops it", || fake.count(&stop) == 1).await;
-        remove("d").await
-    };
-    let (one, two) = tokio::join!(remove("c"), then);
-    assert_eq!(
-        one["removed"],
-        json!([item("container", &id("c"))]),
-        "{one}"
-    );
-    // Its stop takes less than 5 s, but more than what the wait left of them.
-    assert_eq!(
-        two["unknown"],
-        json!([item("container", &id("d"))]),
-        "{two}"
-    );
-}
-
 #[tokio::test]
 async fn volumes_that_could_not_be_looked_for_are_in_the_reply() {
     let mut world = world(0);

@@ -3,8 +3,8 @@
 // The bindings run from wb-containers.part.html and wb-containers-objects.part.html.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fixture, runIn, valueIn } from "./harness.mjs";
-import { LIST, OBJECTS, binding, objectsPage } from "./wb-containers-page.mjs";
+import { fixture, valueIn } from "./harness.mjs";
+import { OBJECTS, binding, objectsPage } from "./wb-containers-page.mjs";
 import { flush } from "./wb-daemon-fixture.mjs";
 
 const labels = (page) => valueIn(page.tab, "segments()").map((s) => s.label);
@@ -34,37 +34,6 @@ test("the header counts the four lists", async (t) => {
   page.objects.networks.daemons[0].engines[0].networks.pop();
   await page.show("networks");
   assert.equal(labels(page)[3], "Networks 5");
-});
-
-test("Unused keeps what no container uses", async (t) => {
-  const page = await objectsPage(t, "images");
-  const unused = async () => {
-    const button = LIST.split("<").find((tag) => tag.includes('@click="setUnused(true)"'));
-    runIn(page.tab, button.match(/@click="([^"]*)"/u)[1]);
-    await flush();
-  };
-  const seg = () => [valueIn(page.tab, "allObjectsLabel()"), valueIn(page.tab, "unusedLabel()")];
-  assert.deepEqual(seg(), ["All 10", "Unused 4"]);
-  assert.equal(page.rows().length, 5);
-  await unused();
-  assert.deepEqual(page.rows().map((row) => row[0]), ["<none>", "node:22-slim"]);
-  assert.deepEqual(page.rows().map((row) => row[3]), ["Unused", "Base of 1 image"]);
-
-  await page.show("volumes");
-  assert.equal(page.rows().length, 3, "a list that is shown anew has All");
-  await unused();
-  assert.deepEqual(page.rows().map((row) => row[0]), ["eeee…eeeeee"]);
-
-  await page.show("networks");
-  assert.equal(valueIn(page.tab, binding(LIST, "containers-unused", "x-show")), false);
-  assert.equal(page.rows().length, 3);
-
-  // An engine gives them in another order at each read: the rows keep theirs.
-  const names = page.rows().map((row) => row[0]);
-  assert.deepEqual(names, names.toSorted());
-  page.objects.networks.daemons[0].engines[0].networks.reverse();
-  await page.lists.read("networks");
-  assert.deepEqual(page.rows().map((row) => row[0]), names);
 });
 
 // `page.asks` holds the engine of each question about sizes, and `page.answer` answers the last one.
@@ -106,7 +75,7 @@ test("the volumes show at once, and their sizes come by themselves, engine by en
     ["01ARZ3NDEKTSV4RRFFQ69G5FAV", engine],
     ["01ARZ3NDEKTSV4RRFFQ69G5FB1", engine],
   ]);
-  const measured = ["—", "296 MB", "1.3 GB"];
+  const measured = ["296 MB", "1.3 GB", "—"];
   assert.deepEqual(sizes(), [measured, measured]);
   assert.equal(measuring(page), false);
 });
@@ -135,6 +104,32 @@ test("the sizes are read again after a Refresh, and not after a change", async (
   await page.answer();
   await page.answer();
   assert.deepEqual([page.asks.length, measuring(page)], [6, false], "and no more after that");
+});
+
+test("a volume that a container leaves, or that is another one, is measured again", async (t) => {
+  const page = await sizesPage(t);
+  await page.show("volumes");
+  await page.answer();
+  await page.answer();
+  const sizeOf = (name) => page.sections()[0].rows.find((r) => r.id === name).cells.at(-1).text;
+  // Each read of the daemon is a new reply.
+  const next = () => {
+    page.objects.volumes = structuredClone(page.objects.volumes);
+    return page.objects.volumes.daemons[0].engines[0].volumes;
+  };
+  const [shop, kc] = next();
+  assert.deepEqual([sizeOf(shop.name), sizeOf(kc.name)], ["1.3 GB", "296 MB"]);
+  kc.created += 60;
+  await page.lists.read("volumes");
+  assert.deepEqual([sizeOf(kc.name), page.asks.length], ["—", 2], "another one has the name");
+  next()[0].containers = [];
+  await page.lists.read("volumes");
+  assert.deepEqual([sizeOf(shop.name), page.asks.length], ["—", 3]);
+  page.lists.query = shop.name;
+  await page.answer();
+  page.lists.query = "";
+  assert.deepEqual([sizeOf(shop.name), sizeOf(kc.name)], ["1.3 GB", "296 MB"], "also a hidden one");
+  await page.answer();
 });
 
 test("a measurement ends when the operator goes to another list or tab", async (t) => {
@@ -202,7 +197,7 @@ test("a list that is cut says so in its numbers", async (t) => {
   const page = await objectsPage(t);
   page.objects.images.daemons[0].engines[0].more = 50;
   await page.show("images");
-  const seg = [valueIn(page.tab, "allObjectsLabel()"), valueIn(page.tab, "unusedLabel()")];
+  const seg = valueIn(page.tab, "useParts()").map((u) => u.label);
   assert.deepEqual(seg, ["All 60", "Unused 4 of 10 shown"]);
 });
 

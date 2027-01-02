@@ -10,6 +10,7 @@ use regex::Regex;
 use serde_json::Value;
 
 use super::{decide_hook_input, read_payload, GuardDecision, HookEnv};
+use crate::cli::GuardScope;
 
 /// The Claude tool whose rules judge the shell: Grok Build runs `PowerShell` on
 /// Windows.
@@ -33,7 +34,8 @@ pub(super) fn decide(raw: &str, fallback_cwd: Option<&Path>, env: HookEnv) -> Gu
     };
     let command = payload.pointer("/tool_input/command");
     let command = command.and_then(Value::as_str).unwrap_or_default();
-    if OWN_COMMAND.is_match(command) {
+    // A console is the operator's own.
+    if env.scope == GuardScope::All && OWN_COMMAND.is_match(command) {
         let reason = "a run does not change the sign-in or the version of Grok Build";
         return GuardDecision::Deny(reason.into());
     }

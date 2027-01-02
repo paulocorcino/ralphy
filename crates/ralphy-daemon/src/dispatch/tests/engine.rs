@@ -36,8 +36,13 @@ fn every_engine_verb_is_under_the_engine_name_space() {
         "engine.container.reveal",
         "engine.container.start",
         "engine.container.stop",
+        "engine.containers.remove",
         "engine.image.remove",
+        "engine.networks.remove",
+        "engine.removal.cancel",
+        "engine.removal.close",
         "engine.volume.size",
+        "engine.volumes.remove",
     ];
     assert_eq!(engine, wanted);
 }

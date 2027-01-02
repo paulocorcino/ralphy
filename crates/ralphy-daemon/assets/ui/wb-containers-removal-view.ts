@@ -9,9 +9,12 @@ import type {
   ReportedItem,
 } from "./wb-containers-removal-wire.d.ts";
 import { sizeText } from "./wb-containers-facts.ts";
-import { volumeName } from "./wb-containers-objects-view.ts";
+import { isUnnamed } from "./wb-containers-objects-groups.ts";
+import { sinceText, volumeName } from "./wb-containers-objects-view.ts";
 
-export type TargetKind = "container" | "project" | "image";
+export type TargetKind = "container" | "containers" | "project" | "image" | "volumes" | "networks";
+
+export const COMPOSE_MAKES = "Compose makes it again when the project starts.";
 
 /** What a removal is of, with the names of where it is. */
 export type RemovalTarget = {
@@ -19,11 +22,16 @@ export type RemovalTarget = {
   /** `null` for this daemon when it has no identity. */
   daemon: string | null;
   engine: string;
-  /** The ID of the container or of the image, or the name of the project. */
+  /** The ID of the container or of the image, or the name of the project. The IDs of the
+   * containers or of the networks, or the names of the volumes, with a `,` between them. */
   id: string;
   name: string;
   /** The host and the engine. */
   place: string;
+  /** The measured sizes of the volumes, by name. */
+  sizes?: Record<string, number>;
+  /** What the operator must know first, in place of the usual line. */
+  lead?: string;
 };
 
 /** What the operator ticked or unticked, by `keyOfItem`. */
@@ -32,7 +40,12 @@ export type Ticks = Record<string, boolean>;
 /** `classes`: a row that stays, whatever the operator ticks, looks like none that is free. */
 export type Row = {
   key: string;
+  /** What many rows of its kind are called in one line, or "" for a row that has its own. */
+  many: string;
+  name: string;
   label: string;
+  /** It is a volume with a name, which has a choice. */
+  named: boolean;
   note: string;
   ticked: boolean;
   locked: boolean;
@@ -53,17 +66,21 @@ const KIND_NAMES: Partial<Record<string, string>> = {
 } satisfies Record<RemovalItem["kind"], string>;
 const isKnown = ({ kind }: ReportedItem) => KIND_NAMES[kind] !== undefined;
 
-const HEX = /^[0-9a-f]{64}$/u;
-
 /** The thing that the operator asked to remove: it always goes when it can. */
 function isOwn({ kind, id }: RemovalTarget, item: RemovalItem): boolean {
   switch (kind) {
     case "container":
       return item.kind === "container" && item.id === id;
+    case "containers":
+      return item.kind === "container" && id.split(",").includes(item.id);
     case "project":
       return item.kind === "container";
     case "image":
       return item.kind === "image" && item.id === id;
+    case "volumes":
+      return item.kind === "volume";
+    case "networks":
+      return item.kind === "network";
     default: {
       const unknown: never = kind;
       return unknown;
@@ -76,9 +93,18 @@ const keepsData = (item: RemovalItem) =>
   item.kind === "volume" &&
   item.goes_with === undefined &&
   !item.selected &&
-  (item.offered || !HEX.test(item.name));
+  (item.offered || !isUnnamed(item.name));
 
-type Asked = { target: RemovalTarget; items: RemovalItem[]; ticks: Ticks };
+export type Asked = {
+  target: RemovalTarget;
+  items: RemovalItem[];
+  ticks: Ticks;
+  now: number;
+};
+
+/** Whether `item` is in the red box. A volume that is the target is there, if it goes. */
+const isInBox = (item: RemovalItem, { target }: Asked) =>
+  target.kind === "volumes" ? item.offered : keepsData(item);
 
 /** Whether the engine takes `item` along with a ticked one. */
 function goesAlong(item: RemovalItem, asked: Asked): boolean {
@@ -95,7 +121,7 @@ function isTicked(item: RemovalItem, asked: Asked): boolean {
 }
 
 /** The first three names, and how many more there are. */
-const some = (names: string[]) =>
+export const some = (names: string[]) =>
   names.length > 3
     ? `${names.slice(0, 3).join(", ")} and ${names.length - 3} more`
     : names.join(", ");
@@ -106,16 +132,17 @@ function imageNames({ tags = [], id }: RemovalItem, join: (names: string[]) => s
 
 const everyName = (names: string[]) => names.join(", ");
 
-function labelOf(item: RemovalItem): string {
-  const name = item.kind === "image" ? imageNames(item, everyName) : volumeName(item.name);
-  return `${KIND_NAMES[item.kind] ?? "Object"} ${name}`;
-}
+const shownName = (item: RemovalItem) =>
+  item.kind === "image" ? imageNames(item, everyName) : volumeName(item.name);
+
+const labelOf = (item: RemovalItem) => `${KIND_NAMES[item.kind] ?? "Object"} ${shownName(item)}`;
 
 const WHY: Partial<Record<string, (by: string) => string>> = {
   "used-by": (by) => `used by ${by}`,
   "built-on": (by) => `other images are built on it: ${by}`,
   "needed-by": (by) => `${by} needs it`,
   "pod-infra": () => "part of a pod",
+  "built-in": () => "every engine has it",
   "goes-with-container": () => "goes with the container",
   "goes-with-image": () => "goes with the image",
   "volumes-unknown": () => "its volumes are not known",
@@ -130,6 +157,7 @@ const WHY: Partial<Record<string, (by: string) => string>> = {
   "no-program": () => "the program of the engine is missing",
   "no-time": () => "there was not enough time",
   stopping: () => "Ralphy is stopping",
+  cancelled: () => "you stopped the removal",
 } satisfies Record<KeptWhy, (by: string) => string>;
 
 const whyText = (why: KeptWhy, usedBy: string[] | undefined) =>
@@ -144,22 +172,54 @@ function reasonOf(item: RemovalItem): string {
 }
 
 /** What the operator must know of a volume with no name. */
-function unnamedText(item: RemovalItem, ticked: boolean): string {
-  if (item.kind !== "volume" || !HEX.test(item.name)) return "";
+function unnamedText(item: RemovalItem, ticked: boolean, isTarget: boolean): string {
+  if (item.kind !== "volume" || !isUnnamed(item.name)) return "";
+  // The red box says that its data is lost.
+  if (isTarget) return "No name.";
   if (keepsData(item)) return "No name. Who made it is not known.";
   return ticked ? "No name. Its data is lost." : "No name.";
 }
 
-function noteOf(item: RemovalItem, target: RemovalTarget, ticked: boolean): string {
-  const free = item.kind === "image" && item.offered && !isOwn(target, item);
+/** The size and the age of a volume that is the target: what helps to decide. */
+function volumeFacts({ id, created }: RemovalItem, { target, now }: Asked): string[] {
+  if (target.kind !== "volumes") return [];
+  const made = created === undefined ? Number.NaN : Date.parse(created);
+  const size = target.sizes?.[id];
+  return [
+    size === undefined ? "" : sizeText(size),
+    Number.isNaN(made) ? "" : sinceText(made / 1000, now),
+  ];
+}
+
+function noteOf(item: RemovalItem, asked: Asked, ticked: boolean): string {
+  const isTarget = isOwn(asked.target, item);
+  const free = item.kind === "image" && item.offered && !isTarget;
   return [
     item.size === undefined ? "" : sizeText(item.size),
+    ...volumeFacts(item, asked),
     reasonOf(item),
-    unnamedText(item, ticked),
+    unnamedText(item, ticked, isTarget),
     free ? "no other container uses it" : "",
   ]
     .filter((part) => part !== "")
     .join(" · ");
+}
+
+const MANY: Partial<Record<string, string>> = {
+  container: "containers",
+  network: "networks",
+  image: "images",
+} satisfies Record<Exclude<RemovalItem["kind"], "volume">, string>;
+
+/** A row that stays, and a volume that may hold data of somebody, have a line of their own. */
+function manyOf(item: RemovalItem, { target }: Asked, stays: boolean): string {
+  if (stays) return "";
+  if (item.kind === "volume") {
+    // Nobody knows who made such a volume, and its own row says so.
+    const isDoubt = target.kind !== "volumes" && keepsData(item);
+    return isUnnamed(item.name) && !isDoubt ? "volumes with no name" : "";
+  }
+  return MANY[item.kind] ?? "";
 }
 
 function rowOf(item: RemovalItem, asked: Asked): Row {
@@ -167,18 +227,21 @@ function rowOf(item: RemovalItem, asked: Asked): Row {
   const locked = !item.offered || !isKnown(item) || isOwn(asked.target, item);
   return {
     key: keyOfItem(item),
+    many: manyOf(item, asked, locked && !ticked),
+    name: shownName(item),
     label: labelOf(item),
-    note: noteOf(item, asked.target, ticked),
+    named: item.kind === "volume" && !isUnnamed(item.name) && !locked,
+    note: noteOf(item, asked, ticked),
     ticked,
     locked,
     classes: locked && !ticked ? "stays" : "",
   };
 }
 
-/** The rows of the dialog: those of the named volumes are in their own box. */
+/** The rows of the dialog: those of the volumes that hold data are in their own box. */
 export function rowsOf(asked: Asked): { plain: Row[]; data: Row[] } {
   const rows = (data: boolean) =>
-    asked.items.filter((item) => keepsData(item) === data).map((item) => rowOf(item, asked));
+    asked.items.filter((item) => isInBox(item, asked) === data).map((item) => rowOf(item, asked));
   return { plain: rows(false), data: rows(true) };
 }
 
@@ -186,7 +249,12 @@ const counted = (count: number, one: string) => `${count} ${count === 1 ? one : 
 
 /** "container api, 1 anonymous volume", from what is ticked. A long list is a number, so that
  * this line stays in view. */
-function goingText(going: RemovalItem[]): string {
+function goingText(going: RemovalItem[], target: RemovalTarget): string {
+  if (target.kind === "volumes" || target.kind === "networks") {
+    const one = target.kind === "volumes" ? "volume" : "network";
+    const [only, ...others] = going.map((item) => shownName(item));
+    return others.length === 0 ? `${one} ${only ?? ""}` : counted(going.length, one);
+  }
   const of = (kind: RemovalItem["kind"]) => going.filter((item) => item.kind === kind);
   const numbered = (items: RemovalItem[], one: string) =>
     items.length === 0 ? "" : counted(items.length, one);
@@ -227,7 +295,14 @@ export function canConfirm(asked: Asked): boolean {
 }
 
 export function summaryText(asked: Asked): string {
-  return canConfirm(asked) ? `${goingText(goingOf(asked))}.` : "";
+  if (!canConfirm(asked)) return "";
+  const going = goingOf(asked);
+  // With many containers the row of one that stays can be out of view.
+  const own = asked.items.filter((item) => isOwn(asked.target, item));
+  const stays = own.filter((item) => !going.includes(item)).length;
+  const isSeveral = asked.target.kind === "containers" && stays > 0;
+  const rest = isSeveral ? ` ${counted(stays, "container")} will stay.` : "";
+  return `${goingText(going, asked.target)}.${rest}`;
 }
 
 /** Why nothing can be removed, when the page is the reason. */
@@ -246,8 +321,11 @@ export function verbItems(asked: Asked) {
 
 export const VERBS = {
   container: "engine.container.remove",
+  containers: "engine.containers.remove",
   project: "engine.compose.remove",
   image: "engine.image.remove",
+  volumes: "engine.volumes.remove",
+  networks: "engine.networks.remove",
 } as const;
 
 export type KeptLine = { key: string; text: string; engineText: string };

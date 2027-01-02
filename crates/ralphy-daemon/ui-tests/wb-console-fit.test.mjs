@@ -4,13 +4,13 @@
 // commands the socket sends.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createFit } from "../assets/ui/wb-console-fit.ts";
+import { createFit, fitGrid } from "../assets/ui/wb-console-fit.ts";
 import { fakeClassList } from "./harness.mjs";
 
 let onResize = () => {};
 
-// The page globals `createFit` reaches, and a console built on them. `fit`
-// of the fake addon grows the grid by one column, as a new body size would.
+// The page globals `createFit` reaches, and a console built on them. The fake
+// addon proposes one more column each time, as a new body size would.
 function fakeConsole({ covered = false, focused = false, watching = false, width = 800, height = 600 } = {}) {
   const frames = [];
   const observers = [];
@@ -35,6 +35,7 @@ function fakeConsole({ covered = false, focused = false, watching = false, width
   // Each `term.resize(cols, rows)` call, as `[cols, rows]`.
   const termResizes = [];
   const term = {
+    element: { parentElement: null },
     rows: 24,
     cols: 80,
     onResize: (cb) => {
@@ -48,10 +49,7 @@ function fakeConsole({ covered = false, focused = false, watching = false, width
     },
   };
   const fitAddon = {
-    fit() {
-      term.cols += 1;
-      onResize({ rows: term.rows, cols: term.cols });
-    },
+    proposeDimensions: () => ({ rows: term.rows, cols: term.cols + 1 }),
   };
   const body = { clientWidth: width, clientHeight: height, classList: fakeClassList() };
   const classes = body.classList.classes;
@@ -208,5 +206,38 @@ test("a watcher that gets no session size fits as before", () => {
     assert.equal(c.resizes(), 1);
   } finally {
     c.restore();
+  }
+});
+
+// The fit addon of a 1552 px wide body whose renderer draws cells of `cell` px.
+const proposedAt = (cell) => ({
+  proposeDimensions: () => ({ rows: 40, cols: Math.floor(1552 / cell) }),
+});
+
+// Measured in Chromium at font 15: the character is 8.245 px wide, and the cell
+// is 8.245 px with the DOM renderer and 8 px with WebGL.
+test("a change of renderer keeps the column count", () => {
+  const saved = globalThis.getComputedStyle;
+  const parent = { style: { width: "1566px" } };
+  const element = { style: { paddingLeft: "0px", paddingRight: "0px" }, parentElement: parent };
+  globalThis.getComputedStyle = (el) => el.style;
+  try {
+    const resized = [];
+    const term = {
+      element,
+      rows: 24,
+      cols: 80,
+      _core: { _charSizeService: { width: 8.245 } },
+      resize(cols, rows) {
+        resized.push([cols, rows]);
+        Object.assign(term, { cols, rows });
+      },
+    };
+    fitGrid(term, proposedAt(8.245));
+    fitGrid(term, proposedAt(8));
+    fitGrid(term, proposedAt(8.245));
+    assert.deepEqual(resized, [[188, 40]]);
+  } finally {
+    globalThis.getComputedStyle = saved;
   }
 });

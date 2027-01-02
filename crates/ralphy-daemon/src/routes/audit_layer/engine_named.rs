@@ -15,6 +15,8 @@ pub(crate) struct EngineNamed {
     tags: Vec<String>,
     volumes: Vec<String>,
     images: Vec<String>,
+    networks: Vec<String>,
+    containers: Vec<String>,
     items: Option<RemovedCounts>,
 }
 
@@ -26,6 +28,8 @@ impl EngineNamed {
             tags: Vec::new(),
             volumes: Vec::new(),
             images: Vec::new(),
+            networks: Vec::new(),
+            containers: Vec::new(),
             items: None,
         }
     }
@@ -44,6 +48,7 @@ impl EngineNamed {
         if !matches!(target, RemovalTarget::Image(_)) {
             self.images = listed(of(ItemKind::Image).map(|item| &item.id));
         }
+        self.networks = listed(of(ItemKind::Network).map(|item| &item.id));
         let count = |kind| of(kind).count();
         self.items = Some(RemovedCounts {
             container: count(ItemKind::Container),
@@ -54,12 +59,20 @@ impl EngineNamed {
         self
     }
 
+    /// The names of the containers, when the verb is of several.
+    pub(crate) fn with_containers(mut self, names: &[String]) -> Self {
+        self.containers = listed(names.iter());
+        self
+    }
+
     pub(super) fn write_in(self, event: &mut Event) {
         event.engine = Some(self.engine);
         event.target = Some(self.target);
         event.tags = self.tags;
         event.volumes = self.volumes;
         event.images = self.images;
+        event.networks = self.networks;
+        event.containers = self.containers;
         event.items = self.items;
     }
 }

@@ -40,6 +40,7 @@ ring, a number, a `›` mark and an inline details block.
 | Used 80 to 99 % | `.quota-ring.is-warn` | `--warn` | the percentage |
 | Used 100 % | `.quota-ring.is-spent` | `--danger`, full | `100` |
 | 5-hour window full (D16) | `.quota-ring.is-full` | `--danger` | the weekly percentage |
+| The vendor refuses calls | `.quota-ring.is-full` | `--danger` | the percentage the vendor gives |
 | No reading that is still good | `.quota-ring.is-empty` | none (track only) | `-` in `--text-muted` |
 
 - `.is-full` adds a clock at the bottom right corner of the ring: the icon
@@ -72,6 +73,8 @@ ring, a number, a `›` mark and an inline details block.
   name is in the first column (`chat`, `completions`), and the ring's group
   is bold there. Anywhere else, such a window is named `Other`.
 - A limit with no use, or with no true reset time, has no reset text (D18).
+- When the vendor refuses calls, a line `.quota-refused` after the limits says
+  `Usage limit reached`, in `--danger`, the whole width of the block.
 - The last line, under a `--border` line: `Read <age> ago`, in
   `--text-muted`.
 - Every fact is in the block. None is only in a tooltip (D9).

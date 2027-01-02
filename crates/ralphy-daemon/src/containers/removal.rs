@@ -1,47 +1,82 @@
-//! The removal of a container, a compose project or an image (ADR-0105 D10, D16): the
+//! The removal of containers, a compose project, an image, volumes or networks (ADR-0105
+//! D10, D16): the
 //! shape of what a page confirms, its plan, and the removal.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use ralphy_containers::{ConfirmedItem, EngineCause, EngineError, ImageReference, ItemKind};
-use ralphy_containers::{RemovalPlan, RemovalProgress, RemovalReport, RemovalTarget};
+use ralphy_containers::{RemovalPlan, RemovalReport, RemovalTarget};
 use serde_json::Value;
-use tokio::time::Instant;
 
-use super::turns;
-use super::{Containers, Ending, EngineKey, NotDone, ObjectId, OneRead, Why};
+use super::followed::Row;
+use super::removals::Turn;
+use super::{Containers, EngineKey, NotDone, ObjectId, OneRead, Why};
 
 /// The most items that one removal takes, and the most tags of one of them.
 const MOST_ITEMS: usize = 500;
 const MOST_TAGS: usize = 100;
+/// The most containers, volumes or networks that one removal is of.
+const MOST_TARGETS: usize = 100;
 /// The longest name of a compose project.
 const LONGEST_PROJECT: usize = 255;
 /// The longest time that an engine writes for a volume.
 const LONGEST_CREATED: usize = 64;
 
 /// What a removal is of.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum TargetKind {
     Container,
+    /// Each by its ID.
+    Containers,
     Project,
     Image,
+    /// Each by its name.
+    Volumes,
+    /// Each by its ID.
+    Networks,
 }
 
 impl TargetKind {
+    /// What the daemon removes with no page that waits.
+    pub(super) const OWNED: &[Self] = &[Self::Containers, Self::Volumes, Self::Networks];
+
+    pub(crate) fn is_owned(self) -> bool {
+        Self::OWNED.contains(&self)
+    }
+
     pub(crate) fn as_str(self) -> &'static str {
         match self {
             Self::Container => "container",
+            Self::Containers => "containers",
             Self::Project => "project",
             Self::Image => "image",
+            Self::Volumes => "volumes",
+            Self::Networks => "networks",
         }
     }
 
-    /// The target `id`, or `None` for a text that no such target has.
+    pub(crate) fn of(target: &RemovalTarget) -> Self {
+        match target {
+            RemovalTarget::Container(_) => Self::Container,
+            RemovalTarget::Containers(_) => Self::Containers,
+            RemovalTarget::Project(_) => Self::Project,
+            RemovalTarget::Image(_) => Self::Image,
+            RemovalTarget::Volumes(_) => Self::Volumes,
+            RemovalTarget::Networks(_) => Self::Networks,
+        }
+    }
+
+    /// The target `id`, or `None` for a text that no such target has. Several IDs have a
+    /// `,` between them.
     pub(crate) fn target(self, id: &str) -> Option<RemovalTarget> {
         let whole = || Some(ObjectId::parse(id)?.as_str().to_owned());
         match self {
             Self::Container => Some(RemovalTarget::Container(whole()?)),
+            Self::Containers => several(id, ObjectId::parse).map(RemovalTarget::Containers),
+            Self::Volumes => several(id, ObjectId::volume_name).map(RemovalTarget::Volumes),
+            Self::Networks => several(id, ObjectId::parse).map(RemovalTarget::Networks),
             Self::Image => Some(RemovalTarget::Image(whole()?)),
             Self::Project => {
                 let fits = (1..=LONGEST_PROJECT).contains(&id.len());
@@ -50,6 +85,16 @@ impl TargetKind {
             }
         }
     }
+}
+
+/// The IDs in `text`, each one there once.
+fn several(text: &str, parse: fn(&str) -> Option<ObjectId>) -> Option<Vec<String>> {
+    let ids = text.split(',').take(MOST_TARGETS + 1);
+    let ids: Vec<String> = ids
+        .map(|id| Some(parse(id)?.as_str().to_owned()))
+        .collect::<Option<_>>()?;
+    let different: std::collections::HashSet<&String> = ids.iter().collect();
+    (ids.len() <= MOST_TARGETS && different.len() == ids.len()).then_some(ids)
 }
 
 /// The items that a page confirmed for `target`, each one in its shape and there once.
@@ -77,8 +122,13 @@ fn is_of(target: &RemovalTarget, item: &ConfirmedItem) -> bool {
     };
     let is_part = match target {
         RemovalTarget::Container(id) => item.kind != ItemKind::Container || item.id == *id,
+        RemovalTarget::Containers(ids) => {
+            item.kind != ItemKind::Container || ids.contains(&item.id)
+        }
         RemovalTarget::Project(_) => true,
         RemovalTarget::Image(_) => item.kind == ItemKind::Image,
+        RemovalTarget::Volumes(names) => item.kind == ItemKind::Volume && names.contains(&item.id),
+        RemovalTarget::Networks(ids) => item.kind == ItemKind::Network && ids.contains(&item.id),
     };
     let tags = &item.tags;
     let has_tags = tags.is_empty() || item.kind == ItemKind::Image;
@@ -111,8 +161,11 @@ impl Containers {
         });
         Ok(match read.await? {
             OneRead::Ready(plan) if plan.items.is_empty() => match target {
-                RemovalTarget::Container(_) => OneRead::NoContainer,
-                RemovalTarget::Project(_) | RemovalTarget::Image(_) => OneRead::NoObject,
+                RemovalTarget::Container(_) | RemovalTarget::Containers(_) => OneRead::NoContainer,
+                RemovalTarget::Project(_)
+                | RemovalTarget::Image(_)
+                | RemovalTarget::Volumes(_)
+                | RemovalTarget::Networks(_) => OneRead::NoObject,
             },
             read @ (OneRead::Ready(_)
             | OneRead::NoContainer
@@ -123,45 +176,80 @@ impl Containers {
         })
     }
 
-    /// Removes what is confirmed of `target` in `engine`, after the removals there that came
-    /// before it. An error says that nothing was begun.
+    /// Removes what is confirmed of `target` in `engine`. An error says that nothing was
+    /// begun, also because another removal runs there.
     pub(crate) async fn remove(
         &self,
         engine: &EngineKey,
         target: &RemovalTarget,
         items: &[ConfirmedItem],
     ) -> Result<RemovalReport, NotDone> {
+        let (row, turn) = self.turn(engine, target, items).await?;
+        let progress = Arc::clone(turn.progress());
+        let target = target.clone();
+        // A page that goes away drops this call, and a half removal helps nobody.
+        let limit = Some(self.search.limits().longest_operation);
+        let done = tokio::spawn(async move {
+            let done = to_its_end(&row, &target, &turn, limit).await;
+            (done, turn.halt())
+        });
+        let (done, halt) = done.await.unwrap_or_else(|stopped| {
+            tracing::warn!(%stopped, "a removal stopped");
+            (Ok(()), None)
+        });
+        done.map_err(nothing_sent)?;
+        Ok(progress.report(halt))
+    }
+
+    /// Begins to remove what is confirmed of `target` in `engine`, and gives the number of
+    /// this removal. Each read of the engines says how far it is, and then what it left.
+    pub(crate) async fn begin_removal(
+        &self,
+        engine: &EngineKey,
+        target: &RemovalTarget,
+        items: &[ConfirmedItem],
+    ) -> Result<String, NotDone> {
+        let (row, turn) = self.turn(engine, target, items).await?;
+        let (number, target) = (turn.number().to_owned(), target.clone());
+        tokio::spawn(async move {
+            if let Err(error) = to_its_end(&row, &target, &turn, None).await {
+                turn.progress().not_begun(&error);
+            }
+        });
+        Ok(number)
+    }
+
+    async fn turn(
+        &self,
+        engine: &EngineKey,
+        target: &RemovalTarget,
+        items: &[ConfirmedItem],
+    ) -> Result<(Row, Turn), NotDone> {
         self.may_begin()?;
         let (row, _) = self.reached(engine).await?;
-        let turn = self.turns.of(engine);
-        let limits = self.search.limits();
-        let until = Instant::now() + limits.longest_operation;
-        // What is left after the wait is for the removal itself.
-        let turn_until = until - limits.after_stop.min(limits.longest_operation);
-        let (engine, target) = (engine.as_str().to_owned(), target.clone());
-        let progress = Arc::new(RemovalProgress::of(items.to_vec()));
-        let (ending, known) = (self.ending.clone(), self.feed.known());
-        // A page that goes away drops this call, and a half removal helps nobody.
-        let task = Arc::clone(&progress);
-        let done = tokio::spawn(async move {
-            let _turn = turns::take(turn, turn_until, ending.clone()).await?;
-            let done = to_its_end(row.found(), &target, (&task, until), ending).await;
-            for volume in task.report(false).gone_too {
-                tracing::warn!(
-                    engine,
-                    volume,
-                    "a volume whose name starts with that of a removed one is gone too"
-                );
-            }
-            known.send_modify(|known| known.change(Some(engine)));
-            done.map_err(nothing_sent)
-        });
-        let done = done.await.unwrap_or_else(|stopped| {
-            tracing::warn!(%stopped, "a removal stopped");
-            Ok(())
-        });
-        done?;
-        Ok(progress.report(self.ending.has_begun()))
+        let heard = (self.ending.clone(), self.feed.known());
+        let turn = self.removals.begin(engine, (target, items), heard)?;
+        // The list of the page has them before the first read of the removal.
+        turn.progress()
+            .name_containers(|id| self.name_of(&ObjectId::parse(id)?));
+        Ok((row, turn))
+    }
+
+    /// Begins no new step of the removal `number`: what began goes to its end.
+    pub(crate) fn cancel_removal(&self, engine: &EngineKey, number: &str) {
+        self.removals.cancel(engine, number);
+        self.changed(engine);
+    }
+
+    /// Forgets what the removal `number` left: no page shows it any more.
+    pub(crate) fn close_removal(&self, engine: &EngineKey, number: &str) {
+        self.removals.close(engine, number);
+        self.changed(engine);
+    }
+
+    fn changed(&self, engine: &EngineKey) {
+        let engine = Some(engine.as_str().to_owned());
+        self.feed.known().send_modify(|known| known.change(engine));
     }
 }
 
@@ -174,20 +262,33 @@ fn nothing_sent(error: EngineError) -> NotDone {
 }
 
 /// The removal, also while the daemon stops, but not longer than the stop waits. What is
-/// cut then stays in `progress` as begun.
+/// cut then stays in its progress as begun.
 async fn to_its_end(
-    engine: &ralphy_containers::FoundEngine,
+    row: &Row,
     target: &RemovalTarget,
-    (progress, until): (&RemovalProgress, Instant),
-    ending: Ending,
+    turn: &Turn,
+    limit: Option<Duration>,
 ) -> Result<(), EngineError> {
-    let is_ending = || ending.has_begun();
-    if is_ending() {
+    if turn.ending().has_begun() {
         return Err(EngineCause::Ending.into());
     }
-    let limit = until.saturating_duration_since(Instant::now());
-    let removing = Box::pin(engine.remove(target, progress, limit, &is_ending));
-    let done = ending.clone().or_cut(removing).await;
+    let halt = || turn.halt();
+    let removing = Box::pin(row.found().remove(target, turn.progress(), limit, &halt));
+    let removing = async {
+        tokio::select! {
+            done = removing => done,
+            () = turn.tell_each_end() => Ok(()),
+        }
+    };
+    let done = turn.ending().clone().or_cut(removing).await;
+    let engine = turn.engine();
+    for volume in turn.progress().report(None).gone_too {
+        tracing::warn!(
+            engine,
+            volume,
+            "a volume whose name starts with that of a removed one is gone too"
+        );
+    }
     done.unwrap_or_else(|| {
         tracing::warn!("the stop of the daemon cut a removal");
         Ok(())
@@ -244,6 +345,17 @@ mod tests {
             assert_eq!(of(container, items.clone()), None, "{items}");
         }
         assert_eq!(of(TargetKind::Image, json!([volume])), None);
+        let network = json!({ "kind": "network", "id": id });
+        let alone = json!({ "kind": "volume", "id": id });
+        assert_eq!(of(TargetKind::Networks, json!([network])), Some(1));
+        assert_eq!(of(TargetKind::Volumes, json!([alone])), Some(1));
+        for (kind, items) in [
+            (TargetKind::Networks, json!([alone])),
+            (TargetKind::Volumes, json!([network])),
+            (TargetKind::Volumes, json!([alone, volume])),
+        ] {
+            assert_eq!(of(kind, items.clone()), None, "{kind:?} {items}");
+        }
         assert_eq!(TargetKind::Container.target("shop-db-1"), None);
         assert_eq!(TargetKind::Project.target("a\nb"), None);
         assert_eq!(TargetKind::Project.target(""), None);

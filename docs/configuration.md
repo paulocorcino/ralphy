@@ -71,6 +71,7 @@ These apply to every agent.
 | `verify.timeout_minutes` | — | whole number, at least 1 | `90` | How many minutes the verify gate may take. |
 | `worktree.allow_outside` | — | `true` \| `false` | `false` | Let an agent make a worktree outside the project folder. |
 | `runs.keep` | — | non-negative integer | `50` | How many run folders under `.ralphy/runs/` a run keeps. At the start of `ralphy run`, older folders are deleted. **`0` keeps every folder.** A folder renamed so its name is not a plain date-time stamp is never deleted. |
+| `runs.agent_push_i_understand_the_risk` | — | `true` \| `false` | `false` | **Danger.** Let the agent of a run push with git when the issue asks for it. The push leaves your computer before the verify gate checks the work. When off, Ralphy blocks every push of the agent to another machine, also from a script; a push to a local folder still works. The agent still cannot switch branches or write pull requests. |
 | `worktree.copy` | — | a list of gitignored paths, separated by commas | `[]` | Copied from the primary tree into each new worktree (`ralphy worktree add`, the picker). Files or directories; warn-only. See [daemon.md → Worktrees](./daemon.md#worktrees). |
 | `worktree.share` | — | a list of gitignored directories, separated by commas | `[]` | Linked (junction on Windows, symlink elsewhere) into each new worktree — the mode for `node_modules`. Never falls back to a copy; warn-only. |
 

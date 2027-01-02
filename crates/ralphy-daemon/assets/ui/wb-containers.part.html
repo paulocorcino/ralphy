@@ -5,7 +5,7 @@
                  @workbench:containers-tally.window="counted($event.detail)"
                  @workbench:containers-list-read.window="listRead($event.detail)"
                  @workbench:containers-operated.window="operated()">
-          <header class="containers-bar">
+          <header class="containers-bar" x-show="$store.containerTicks.none()">
             <div class="seg seg-sm containers-lists" role="group" aria-label="Which list" x-show="listShown()">
               <template x-for="s in segments()" :key="s.list">
                 <button class="seg-btn" :class="{ on: list === s.list }" :aria-pressed="list === s.list"
@@ -18,11 +18,11 @@
               <button class="seg-btn" :class="{ on: filter === 'all' }" :aria-pressed="filter === 'all'"
                       @click="setFilter('all')" x-text="allLabel()"></button>
             </div>
-            <div class="seg seg-sm containers-unused" role="group" aria-label="Which objects" x-show="unusedShown()">
-              <button class="seg-btn" :class="{ on: !unused }" :aria-pressed="!unused"
-                      @click="setUnused(false)" x-text="allObjectsLabel()"></button>
-              <button class="seg-btn" :class="{ on: unused }" :aria-pressed="unused"
-                      @click="setUnused(true)" x-text="unusedLabel()"></button>
+            <div class="seg seg-sm containers-unused" role="group" aria-label="Which objects" x-show="usesShown()">
+              <template x-for="u in useParts()" :key="u.use">
+                <button class="seg-btn" :class="{ on: use === u.use }" :aria-pressed="use === u.use"
+                        @click="setUse(u.use)" x-text="u.label"></button>
+              </template>
             </div>
             <input class="text-field containers-search" type="search" x-model="query" x-show="listShown()"
                    @input="tellList()" :placeholder="searchHint()" :aria-label="searchHint()" />
@@ -34,13 +34,32 @@
                     title="Refresh" aria-label="Refresh containers"><svg x-icon="'refresh-cw'"></svg></button>
           </header>
 
+          <div class="containers-removals" x-data="wbContainersRemoving"
+               @workbench:containers-listed.window="listed($event.detail)"
+               @workbench:containers-removal-begun.window="begun($event.detail)">
+            <template x-for="r in running()" :key="r.key">
+              <div class="containers-removing">
+                <span class="containers-removing-text" role="status" x-text="r.text"></span>
+                <button type="button" class="btn containers-removing-stop" :disabled="r.cancelled" @click="cancel(r)" x-text="r.stop"></button>
+              </div>
+            </template>
+            <template x-for="l in left()" :key="l.key">
+              <div class="containers-removing containers-removal-left">
+                <span class="containers-removing-text" role="status" x-text="l.text"></span>
+                <button type="button" class="btn containers-left-show" @click="show(l)">Show</button>
+                <button type="button" class="head-act containers-left-close" title="Close" aria-label="Close"
+                        @click="close(l)"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+              </div>
+            </template>
+          </div>
+
           <div class="containers-off" x-show="off()">
             <p>The containers view is off.</p>
             <button class="btn containers-open-setting" @click="openSetting()">Open settings</button>
           </div>
           <p class="containers-note" x-show="note()" x-text="note()"></p>
 
-          <div class="containers-list" x-show="containersShown()">
+          <div class="containers-list" x-show="containersShown()" x-effect="offerTicks()" :class="$store.containerTicks.mode()">
             <div class="containers-head" aria-hidden="true">
               <span>Name</span><span>CPU</span><span class="containers-head-memory">Memory</span>
               <span class="containers-head-ports">Ports</span><span class="containers-head-status">Status</span>
@@ -87,7 +106,10 @@
                       </div>
                       <template x-for="g in e.groups" :key="g.key">
                         <div>
-                          <div class="container-group-line">
+                          <div class="container-group-line containers-tick-line">
+                            <input type="checkbox" class="containers-tick" x-show="g.ticks.length" x-effect="$store.containerTicks.drawGroup($el, g.ticks)"
+                                   :disabled="$store.containerTicks.isGroupOff(g.ticks)" :title="$store.containerTicks.groupTitle(g.ticks)"
+                                   :aria-label="$store.containerTicks.label(g.name)" @click="$store.containerTicks.pressGroup(g.ticks, $el)">
                             <button class="container-group" :aria-expanded="opened(g.key)" @click="toggle(g.key)">
                               <i class="bi" :class="foldIcon(g.key)"></i>
                               <i class="bi" :class="g.icon"></i>
@@ -95,12 +117,16 @@
                               <span class="chip" x-show="g.compose">compose</span>
                               <span class="container-group-count" x-text="g.count"></span>
                             </button>
-                            <button type="button" class="head-act container-group-more" x-show="g.compose"
-                                    title="More actions" aria-label="More actions" aria-haspopup="menu"
-                                    @click.stop="openMenu(h, e, g)"><svg x-icon="'ellipsis'"></svg></button>
+                            <button type="button" class="head-act danger container-group-remove" x-show="g.compose"
+                                    :disabled="e.removing" :title="removeTitle(e)" :aria-label="removeTitle(e)"
+                                    @click="askRemove(h, e, g)"><svg x-icon="'trash-2'" aria-hidden="true"></svg></button>
                           </div>
                           <div x-show="opened(g.key)">
                             <template x-for="c in g.rows" :key="c.key">
+                              <div class="containers-tick-line">
+                              <input type="checkbox" class="containers-tick" x-show="c.tick" :checked="$store.containerTicks.isOn(c.tick)"
+                                     :disabled="$store.containerTicks.isOff(c.tick)" :title="$store.containerTicks.title(c.tick)"
+                                     :aria-label="$store.containerTicks.label(c.name)" @click="$store.containerTicks.press(c.tick, $event)">
                               <button type="button" class="container-row" :class="rowClass(h, e, c)" @click="select(h, e, c)">
                                 <span class="container-dot" :class="c.dot" aria-hidden="true"></span>
                                 <span class="container-name" x-text="c.name" :title="c.title"></span>
@@ -112,6 +138,7 @@
                                 <span class="container-ports" x-text="c.ports" :title="c.ports"></span>
                                 <span class="container-status" :class="c.tone" x-text="c.status" :title="c.statusTitle"></span>
                               </button>
+                              </div>
                             </template>
                           </div>
                         </div>

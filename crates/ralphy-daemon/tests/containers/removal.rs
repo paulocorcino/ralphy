@@ -15,6 +15,8 @@ use crate::operations::audit_lines;
 use crate::peers::{main_daemon, peer, PEER};
 use crate::{later, Daemon, Fake, DAEMON_ID};
 
+mod apart;
+mod owned;
 mod unsure;
 
 const CONTAINER: &str = "engine.container.remove";
@@ -296,39 +298,34 @@ fn limited(engine: &Fake, limits: &Limits) -> Daemon {
 
 #[tokio::test]
 async fn one_removal_at_a_time_runs_on_an_engine() {
+    let fake = engine(1_000);
+    let daemon = Daemon::of(&fake, AuthState::localhost());
     let stop = format!("POST /v1.44/containers/{}/stop", id("c"));
     let first = asked(&id("c"), &[item("container", &id("c"))]);
     let second = asked("shop", &[volume("shop_data")]);
-    let short = Limits {
-        longest_operation: Duration::from_millis(4_000),
-        after_stop: Duration::from_millis(3_500),
-        ..Limits::default()
+    let then = async {
+        wait_until("the first one stops it", || fake.count(&stop) == 1).await;
+        let (_, two) = daemon.command(PROJECT, second.clone(), None).await;
+        let row = daemon.containers().await["daemons"][0]["engines"][0].clone();
+        // The refusal came while the first one still ran.
+        assert_eq!(row["removing"]["target"], "container", "{row}");
+        two
     };
-    for (limits, stop_ms, is_late) in [(Limits::default(), 1_000, false), (short, 2_000, true)] {
-        let fake = engine(stop_ms);
-        let daemon = limited(&fake, &limits);
-        let then = async {
-            wait_until("the first one stops it", || fake.count(&stop) == 1).await;
-            daemon.command(PROJECT, second.clone(), None).await.1
-        };
-        let ((_, one), two) = tokio::join!(daemon.command(CONTAINER, first.clone(), None), then);
-        assert_eq!(
-            one["removed"],
-            json!([item("container", &id("c"))]),
-            "{one}"
-        );
-        if is_late {
-            let code = &two["failure"]["code"];
-            assert_eq!(code, "containers-removal-runs", "{two}");
-        } else {
-            // The container is gone when the second one looks who uses the volume.
-            assert_eq!(
-                two["removed"],
-                json!([item("volume", "shop_data")]),
-                "{two}"
-            );
-        }
-    }
+    let ((_, one), two) = tokio::join!(daemon.command(CONTAINER, first, None), then);
+    let gone = json!([item("container", &id("c"))]);
+    assert_eq!(one["removed"], gone, "{one}");
+    let code = &two["failure"]["code"];
+    assert_eq!(code, "containers-removal-runs", "{two}");
+
+    // Its end lets the next one begin, and its reply has what it left.
+    let row = daemon.containers().await["daemons"][0]["engines"][0].clone();
+    assert_eq!((row.get("removing"), row.get("removed")), (None, None));
+    let (_, two) = daemon.command(PROJECT, second, None).await;
+    assert_eq!(
+        two["removed"],
+        json!([item("volume", "shop_data")]),
+        "{two}"
+    );
 }
 
 #[tokio::test]

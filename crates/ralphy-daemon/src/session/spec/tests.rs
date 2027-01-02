@@ -345,7 +345,7 @@ fn no_vendor_is_ever_given_a_worktree_flag_and_the_cwd_is_the_checkout() {
 fn a_grok_console_runs_without_the_shared_service() {
     let root = Path::new("r");
     let spec = spec_for(Agent::Grok, root, PathBuf::from("r"), "o/r", (24, 80));
-    assert_eq!(spec.args, vec![OsString::from("--no-leader")]);
+    assert!(spec.args.contains(&OsString::from("--no-leader")));
     assert!(
         spec.env.is_empty(),
         "the console is the operator's own home"

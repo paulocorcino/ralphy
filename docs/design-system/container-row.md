@@ -48,14 +48,29 @@ From `wb-containers.part.html`:
   [More detail](./more-detail.md) beside it has the text of the engine.
 - **Group row:** a chevron, the compose project with the chip `compose` and
   `4 / 4 running`, or `Single containers` with its count. A click folds it.
-  A compose group has a `⋯` icon button (`.container-group-more`) beside it,
-  with `Remove project…`.
+  A compose group has the trash icon (`.container-group-remove`) beside it,
+  `Remove project…`.
 - **Container row:** a dot, the name, CPU, memory, the published ports, and
   the status.
   A click opens its [detail pane](./detail-pane.md).
   An exited container shows its code and, in the words of the engine, when it
   ended: `Exited (1) · 2 days ago`. The title of the status gives when the
   container was made. Every name is text, never markup.
+  A container that a removal takes (`.going`) is dimmed, and its status is
+  `Removing…` in `--live`. Its pane offers no operation.
+
+## The removal lines
+
+`.containers-removing`, under the header of the tab and over the four lists, from
+`wb-containers-removing.ts`. Every open page shows the same lines.
+
+- **It runs:** the engine, `Removing 30 containers · 12 left`, and the button
+  `Stop removing`. After a click it is disabled and says `Stopping…`.
+- **It left something:** the engine, `28 removed, 2 kept`, the button `Show`, which opens
+  the [removal dialog](./modal.md) with the reasons, and a close icon. Closing it
+  closes it on every page.
+- **All is gone:** no line. A page that saw the removal shows a [Toast](./toast.md):
+  `Removed 30 containers.`
 
 ## The other lists
 
@@ -76,10 +91,21 @@ a name and three cells, under a header for the engine of one host, which is
 | List     | Name                             | Cells                                                                 |
 | -------- | -------------------------------- | --------------------------------------------------------------------- |
 | Images   | First tag, or `<none>`, `+1`     | Size, age, the containers as chips, or `Base of 2 images` or `Unused` |
-| Volumes  | Name; a name of 64 digits is cut | Driver, the containers as chips or `Unused`, size or `—`              |
-| Networks | Name                             | Driver, subnets, number of containers                                 |
+| Volumes  | Name; a name of 64 digits is cut | Age, the containers as chips or the badge `Unused`, size or `—`       |
+| Networks | Name                             | Age, the containers as chips or the badge `Unused`, subnets           |
 
 - The name of an object that nothing uses is muted.
+- After the name of a volume or a network, a chip names its compose project, and
+  another one its driver when that is not `local` or `bridge`.
+- **Groups:** the volumes and the networks are under `.container-group` rows that
+  fold: `In use`, `Unused, with a name` and `Unused, no name`, or `In use`, `Unused`
+  and `Made by the engine`. An empty group is not drawn. The oldest is first, not
+  the largest: the sizes come later, and a row must not move under the pointer.
+  The networks of an older daemon that nothing uses are under `Not in use, or made
+  by the engine`.
+- **Filter:** `All`, `In use` and `Unused` in the header, for the images only `All` and
+  `Unused`. A network of the engine is in neither of the last two.
+- A row that a removal takes is dimmed, and says `Removing…` in place of who uses it.
 - The sizes of the volumes are read by themselves when the list first shows, and
   again after a Refresh. The list shows at once; under it a line names the engine
   it waits for.
@@ -88,8 +114,31 @@ a name and three cells, under a header for the engine of one host, which is
 - Up to 480px of the tab, each container of a network is a
   [card](./card.md) in the pane: its name, then `IP`, `Aliases` and
   `Published` as a key and value list, with no sideways scroll.
-- A list up to 560px keeps the name and one number: the size, or the number of
-  containers.
+- A list up to 560px keeps the name and one cell: the size, or the age of a
+  network.
+
+## Several rows
+
+A row that can be ticked is in a `.containers-tick-line` with a
+[checkbox](./checkbox-switch.md) `.containers-tick` before its button, in the free space at
+the left. A click on the row still opens its pane. A container has one while no removal takes
+it. A volume or a network has one only when it is unused and its daemon removes it.
+
+- The checkbox shows under the pointer, with the focus, when it is ticked, and on every
+  row while one is ticked (`.ticking` on the list). On a touch screen it always shows, at
+  `opacity: 0.55`.
+- The checkbox of a group ticks its rows. A click with Shift ticks the rows between, and
+  none of a folded group. At most 100 are ticked: then the others are disabled, with the
+  title `100 is the most at one time.`
+- **Bar** (`.containers-bar.containers-several`, `wb-containers-several.part.html`): it takes
+  the place of the filters while a row is ticked. The count, with the size of the volumes
+  when each one is known; a `.btn` for each operation that the state of a ticked container
+  offers, with its number (`Start 30`); `.btn.danger` `Remove 32…`; and `x` at the right,
+  which clears the ticks. When the rows cannot be removed together, Remove is disabled and
+  its title says why.
+- **Lines** under the bar, with the look of the removal lines: `Restarting 4 of 9… Keep this
+  page open.`, and at the end each container that the operation failed on, in `--danger`, with
+  [More detail](./more-detail.md).
 
 ## The hosts
 
@@ -145,5 +194,7 @@ when the page had one. It never says that the host has no container.
 - `styles/15-containers.css`
 - `wb-containers.part.html`, `wb-containers.ts`, `wb-containers-view.ts`
 - `wb-containers-objects.part.html`, `wb-containers-object-detail.part.html`,
-  `wb-containers-objects.ts`, `wb-containers-objects-view.ts`,
+  `wb-containers-objects.ts`, `wb-containers-objects-view.ts`, `wb-containers-objects-groups.ts`,
   `wb-containers-object-detail.ts`, `wb-containers-object-pane.ts`, `wb-containers-sizes.ts`
+- `wb-containers-several.part.html`, `wb-containers-several.ts`, `wb-containers-ticks.ts`,
+  `wb-containers-ticks-store.ts`

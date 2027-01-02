@@ -11,8 +11,8 @@
 //! or of the peer that `daemon` names; with `kind`, one object of that kind.
 //! `GET /api/containers/origin`, with the same query, answers where a container
 //! comes from and what it reaches.
-//! `GET /api/containers/removal?daemon=&engine=&target=container|project|image&id=`
-//! answers what a removal of that target can take.
+//! `GET /api/containers/removal?daemon=&engine=&target=container|containers|project|image&id=`
+//! answers what a removal of that target can take. Several IDs have a `,` between them.
 
 use std::path::PathBuf;
 use std::sync::Arc;

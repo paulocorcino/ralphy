@@ -29,6 +29,7 @@
             "window": "five_hour"
           }
         ],
+        "refused": false,
         "ring": {
           "five_hour_full": false,
           "group": null,
@@ -40,6 +41,11 @@
     },
     {
       "agent": "copilot",
+      "reading": null,
+      "reading_now": false
+    },
+    {
+      "agent": "grok",
       "reading": null,
       "reading_now": false
     }

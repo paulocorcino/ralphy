@@ -442,7 +442,7 @@ fn debug_config_of_2x_shows_the_deny_map() {
     let config: serde_json::Value = serde_json::from_slice(&out.stdout).expect("JSON");
     let mut denied = Vec::new();
     denied_resources(&config, &mut denied);
-    for words in DENIED_FORGE_WRITES {
+    for words in ralphy_adapter_support::DENIED_FORGE_WRITES {
         let bare = words.join(" ");
         assert!(denied.contains(&bare), "{bare}: {denied:?}");
         assert!(

@@ -94,17 +94,26 @@ impl WorktreeSettings {
     }
 }
 
-/// How many run folders a repo keeps (`runs.keep`): `None` means
-/// [`crate::DEFAULT_RUNS_KEEP`], `Some(0)` keeps every folder.
+/// The `runs.*` keys: what a repo decides for each of its runs.
 #[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RunsSettings {
+    /// How many run folders the repo keeps: `None` means
+    /// [`crate::DEFAULT_RUNS_KEEP`], `Some(0)` keeps every folder.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keep: Option<u64>,
+    /// The agent of a run may run `git push` (ADR-0093 D7); off when unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent_push_i_understand_the_risk: Option<bool>,
 }
 
 impl RunsSettings {
     pub fn is_empty(&self) -> bool {
-        self.keep.is_none()
+        self.keep.is_none() && self.agent_push_i_understand_the_risk.is_none()
+    }
+
+    /// Whether the agent of a run may push.
+    pub fn agent_push(&self) -> bool {
+        self.agent_push_i_understand_the_risk.unwrap_or(false)
     }
 }
 
@@ -170,7 +179,7 @@ pub struct Settings {
     /// empty so a saved file keeps its pre-carry-over shape.
     #[serde(default, skip_serializing_if = "WorktreeSettings::is_empty")]
     pub worktree: WorktreeSettings,
-    /// Run folder retention (`runs.keep`). Omitted when unset so a saved file
+    /// The choices for each run (`runs.*`). Omitted when unset so a saved file
     /// keeps its shape.
     #[serde(default, skip_serializing_if = "RunsSettings::is_empty")]
     pub runs: RunsSettings,

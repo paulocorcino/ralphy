@@ -24,11 +24,13 @@ import { component, emptyRecord } from "./wb-alpine.ts";
 import type { AlpineMagics } from "./wb-alpine.ts";
 import { apiFetch } from "./wb-api.ts";
 import { countsReader } from "./wb-containers-counts.ts";
-import { heardAt, noEngineAnywhere } from "./wb-containers-hosts.ts";
+import { heardAt, noEngineAnywhere, RUNS } from "./wb-containers-hosts.ts";
 import type { Heard } from "./wb-containers-hosts.ts";
-import { segmentsOf, unusedLabels } from "./wb-containers-objects-view.ts";
+import type { UseFilter } from "./wb-containers-objects-groups.ts";
+import { segmentsOf, useSegments } from "./wb-containers-objects-view.ts";
 import type { ListName, Tally } from "./wb-containers-objects-view.ts";
 import { readsInTurn } from "./wb-containers-reads.ts";
+import { containerTicks } from "./wb-containers-ticks.ts";
 import { loadHistory } from "./wb-containers-sparks.ts";
 import { allOff, counts, hostLoadText, hostsView } from "./wb-containers-view.ts";
 import type { EngineView, Filter, GroupView, HostView, RowView } from "./wb-containers-view.ts";
@@ -46,6 +48,7 @@ import type { ProjectsStore } from "./wb-projects-store.ts";
 const TAB = "containers";
 const UNREAD = "Could not read the containers.";
 const everyContainer = (): Filter => "all";
+const everyUse = (): UseFilter => "all";
 const containersList = (): ListName => "containers";
 /** How long a hidden page keeps its channel: a short look at another app ends nothing. */
 const HIDDEN_CLOSE_MS = 30000;
@@ -64,9 +67,15 @@ export type Selection = {
 };
 
 /** The name of a host as the sidebar writes it, with that of its daemon when it has one. */
-function hostName(projects: ProjectsStore, group: Group, daemonName: string): string {
+export function hostName(projects: ProjectsStore, group: Group, daemonName: string): string {
   const label = projects.groupHostPrefix(group) + projects.groupLabel(group);
   return [label, daemonName].filter(Boolean).join(" ");
+}
+
+/** The host and the engine, as the removal dialog names them. */
+function placeIn(projects: ProjectsStore, { group, daemonName }: HostView, e: EngineView): string {
+  const host = group === null ? "" : hostName(projects, group, daemonName);
+  return [host, `${e.name} ${e.system}`].filter(Boolean).join(" · ");
 }
 
 export function wbContainers(history = loadHistory()) {
@@ -105,8 +114,8 @@ export function wbContainers(history = loadHistory()) {
     query: "",
     /** Which list shows. */
     list: containersList(),
-    /** Only the images or the volumes that no container uses. */
-    unused: false,
+    /** Which objects show: all, those in use, or those that nothing uses. */
+    use: everyUse(),
     /** The numbers of the list that shows, which its component tells. */
     tally: null as Tally | null,
     /** The numbers of images, volumes and networks of each engine. */
@@ -254,29 +263,26 @@ export function wbContainers(history = loadHistory()) {
     showList(list: ListName) {
       if (list === this.list) return;
       this.list = list;
-      this.unused = false;
+      this.use = "all";
       this.query = "";
       this.deselect();
       this.tellList();
     },
     tellList() {
-      const { list, unused, query } = this;
-      sendWindow(window, "workbench:containers-list", { list, unused, query });
+      const { list, use, query } = this;
+      sendWindow(window, "workbench:containers-list", { list, use, query });
     },
     counted(tally: Tally) {
       this.tally = tally;
     },
-    unusedShown() {
-      return this.listShown() && (this.list === "images" || this.list === "volumes");
+    usesShown() {
+      return this.listShown() && this.list !== "containers";
     },
-    allObjectsLabel() {
-      return unusedLabels(this.tally, this.list).all;
+    useParts() {
+      return useSegments(this.tally, this.list);
     },
-    unusedLabel() {
-      return unusedLabels(this.tally, this.list).unused;
-    },
-    setUnused(unused: boolean) {
-      this.unused = unused;
+    setUse(use: UseFilter) {
+      this.use = use;
       this.tellList();
     },
     searchHint() {
@@ -294,6 +300,15 @@ export function wbContainers(history = loadHistory()) {
       const groups = this.$store.projects.fleetGroups();
       const facts = { groups, loads: this.loads, heard: this.heard, now: this.now };
       return hostsView(this.daemons ?? [], this.filter, this.query, facts);
+    },
+    // Run by `x-effect`: after each read, and after a change of the filter or of the search.
+    offerTicks(
+      this: AlpineMagics & Listed & { hosts(): HostView[]; opened(key: string): boolean },
+    ) {
+      if (this.list !== "containers") return;
+      const placeOf = (h: HostView, e: EngineView) => placeIn(this.$store.projects, h, e);
+      const isOpen = (key: string) => this.opened(key);
+      this.$store.containerTicks.offer(containerTicks(this.hosts(), { isOpen, placeOf }));
     },
     hostLoad(this: AlpineMagics, { group, silent }: HostView) {
       return hostLoadText(silent || group === null ? null : this.$store.machine.entryOf(group));
@@ -349,20 +364,21 @@ export function wbContainers(history = loadHistory()) {
       };
       tellSelected(this.selected);
     },
-    /** The "⋯" of the row of a compose project: the whole project is its target. */
-    openMenu(this: AlpineMagics & { $el: HTMLElement }, h: HostView, e: EngineView, g: GroupView) {
-      if (e.id === null) return;
-      const { group, daemonName } = h;
-      const host = group === null ? "" : hostName(this.$store.projects, group, daemonName);
+    removeTitle: ({ removing }: EngineView) => (removing ? RUNS : "Remove project…"),
+    /** Remove on the row of a compose project: the whole project is its target. */
+    askRemove(this: AlpineMagics & { $el: HTMLElement }, h: HostView, e: EngineView, g: GroupView) {
+      if (e.id === null || e.removing) return;
       const target = {
         kind: "project" as const,
         daemon: h.key === "local" ? null : h.key,
         engine: e.id,
         id: g.name,
         name: g.name,
-        place: [host, `${e.name} ${e.system}`].filter(Boolean).join(" · "),
+        place: placeIn(this.$store.projects, h, e),
       };
-      sendWindow(window, "workbench:containers-menu", { target, anchor: this.$el });
+      // Not every browser gives a button the focus at a click, and the dialog gives it back.
+      this.$el.focus();
+      sendWindow(window, "workbench:containers-remove", { target });
     },
     deselect() {
       this.selected = null;
@@ -371,7 +387,7 @@ export function wbContainers(history = loadHistory()) {
     rowClass(h: HostView, e: EngineView, c: RowView) {
       const at = this.selected;
       const same = at?.id === c.key && at.engine === e.id && (at.daemon ?? "local") === h.key;
-      return same ? "selected" : "";
+      return [same ? "selected" : "", c.going ? "going" : ""].filter(Boolean).join(" ");
     },
     more: drawMoreDetail,
     openSetting() {
@@ -385,6 +401,7 @@ export function wbContainers(history = loadHistory()) {
 type Selecting = { selected: Selection | null };
 
 type Listed = {
+  list: ListName;
   daemons: DaemonContainers[] | null;
   filter: Filter;
   query: string;

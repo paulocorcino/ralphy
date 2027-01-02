@@ -401,9 +401,6 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.worktrees-modal .head-act.danger:hover {
-  color: var(--danger);
-}
 .worktrees-modal .head-act:disabled {
   opacity: 0.45;
   cursor: default;
@@ -1780,10 +1777,7 @@ body.locked .runs {
   width: 100%;
   min-width: 0;
 }
-/* An icon action of a vault row: a `.head-act`; the one that deletes turns red. */
-.vault-modal .head-act.danger:hover {
-  color: var(--danger);
-}
+/* An icon action of a vault row: a `.head-act`. */
 .vault-modal .head-act:disabled {
   opacity: 0.45;
   cursor: default;

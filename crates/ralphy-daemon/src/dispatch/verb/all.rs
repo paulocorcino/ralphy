@@ -3,7 +3,7 @@
 use ralphy_containers::ContainerOperation::{Restart, Start, Stop};
 
 use super::Verb;
-use crate::dispatch::{EngineAction, TargetKind};
+use crate::dispatch::{EngineAction, RemovalAct, TargetKind};
 
 impl Verb {
     /// Every verb in the registry, for exhaustive round-trips.
@@ -111,5 +111,10 @@ impl Verb {
         Verb::Engine(EngineAction::Remove(TargetKind::Container)),
         Verb::Engine(EngineAction::Remove(TargetKind::Project)),
         Verb::Engine(EngineAction::Remove(TargetKind::Image)),
+        Verb::Engine(EngineAction::Remove(TargetKind::Containers)),
+        Verb::Engine(EngineAction::Remove(TargetKind::Volumes)),
+        Verb::Engine(EngineAction::Remove(TargetKind::Networks)),
+        Verb::Engine(EngineAction::Removal(RemovalAct::Cancel)),
+        Verb::Engine(EngineAction::Removal(RemovalAct::Close)),
     ];
 }

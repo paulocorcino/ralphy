@@ -38,6 +38,8 @@ spike): D4, D10, D15, D16 and D21; and after a review of the removal (G8 to G11
 of the spike): D10, D16 and D21; and, as a decision of the operator, D16 (a volume on
 Podman whose name is the start of another one is offered). Revised 2026-12-29:
 D21 (the sizes of the volumes come by themselves, and how a log is drawn).
+Revised 2027-01-02, as a decision of the operator: D10, D16 and D21 (the daemon owns a
+removal of containers).
 
 ## Context
 
@@ -363,6 +365,44 @@ three lists: `removed`, `kept` with the reason of each, and `unknown`.
 - A restart that the stop of the daemon cuts after the stop of the container says
   `left_stopped`.
 
+*Amendment of 2027-01-02: an **engine removal** belongs to the daemon.* An operator
+removes many containers at one time and does not wait in front of the dialog, and a page
+that is loaded again, or another device, must see what goes.
+
+- `engine.containers.remove` takes 1 to 100 containers, with their IDs in one `target` and
+  a `,` between them. An ID twice is refused. `engine.volumes.remove` and
+  `engine.networks.remove` take volumes by their names and networks by their IDs in the
+  same way, and each item that they confirm is one of the target. Each verb answers at once with a number, and the
+  daemon removes them to the end. `engine.container.remove` stays for a page or a daemon
+  that is older.
+- Each read of the engines says with `removes` what its daemon removes this way, with
+  `removing` what goes now, and with `removed` what the last engine removal left. These fields are
+  optional, so the peer protocol does not change. A caller with a bearer gets the first
+  one only, as it may not read a plan.
+- `removing` also names a removal of a project or an image, whose verb still answers at the
+  end and leaves no `removed`; one from before stays.
+- `engine.removal.cancel` begins no new step. What has begun goes to its end: a container
+  that was asked to stop is removed. The rest is kept with the reason `cancelled`.
+  `engine.removal.close` forgets what a removal left, for every page. Both name the number,
+  and one that is over changes nothing. Their audit line has that number as its target;
+  the engine and the time name the removal, because only one runs on an engine.
+- The daemon keeps this in memory. When it stops, the rest stays and the result is lost:
+  the list shows what is there.
+- The audit line of a removal also has the ID of each confirmed network (`networks`), and
+  that of several containers the name of each (`containers`).
+
+*Amendment of 2027-01-02: several rows of the list.* The page ticks rows, at most 100.
+
+- Start, Stop and Restart of several are one verb for each container, four at a time. The
+  page sends them, so a page that closes sends no more. What was not done is named and keeps
+  its tick. Stop and Restart of two or more ask first. Each container
+  is looked at again before its verb: one that lost its tick, or whose state offers the
+  operation no more, is left out.
+- A removal of several is one plan and one engine removal, of one engine. So a volume that
+  only these containers share can go, and one that another container uses stays.
+- A row that the list does not show any more, after a search, a filter or a read, loses its
+  tick: nothing is done to a row that the operator cannot find. A folded group keeps its ticks.
+
 **D11. An Engine verb for a peer is relayed** on the peer link, through
 `/api/peer/command`, as the registry verbs are (ADR-0036 amendment of
 2026-09-30). The control is the peer's bearer token: a peer daemon is
@@ -529,6 +569,21 @@ carry the label of the compose project, so it works when the compose file is
 gone. An image that a container uses cannot be removed: the view names the
 containers, and offers no force.
 
+*Amendment of 2027-01-02, as a decision of the operator: a volume and a network can be the
+target.* What a removed container leaves was in the lists, and nothing could remove it.
+
+- Their plan has only what is named. One that a container uses, also a stopped one, is not
+  offered, and its row names the containers. The check right before each call is the same.
+- A network that the engine made is never offered (`built-in`). The list says which ones
+  these are, so that they are not shown as unused. On Windows, a network with a driver that
+  Docker offers to nobody counts as one too, such as `Default Switch`: read in the source,
+  not measured.
+- A container that the engine does not list, as Docker Desktop can hide those of its
+  extensions, is not named. The engine refuses a volume that it uses. It does not refuse a
+  network when that container is stopped.
+- No engine records who used a volume before. The page says `Unused`, and never that it is
+  safe to remove.
+
 *Amendment of 2026-12-28, after the measurements of part G.* Nothing brings back
 what a removal takes. So in doubt an object is kept, and the reply says why.
 
@@ -588,10 +643,14 @@ what a removal takes. So in doubt an object is kept, and the reply says why.
   while that `DELETE` is unanswered and its volume is still listed, a second removal of the
   volume can take the one whose name starts with it. That comparison ignores the case, and `_` is any character, because later
   releases ask their database that way.
+- **Several containers** have one plan, as the containers of a project. So a volume or a
+  network that only they use is offered, and one that another container uses, also a stopped
+  one, is not.
 - **A project** is matched by the exact value of its label. The networks that the
   engine made for itself are in no plan.
-- **One removal at a time** runs on an engine in a daemon. A second one waits up to 40 s
-  of its 50 s, and then says that nothing was removed.
+- **One removal at a time** runs on an engine in a daemon. A second one is refused at once
+  and says that nothing was removed (amended 2027-01-02: before, it waited up to 40 s). The
+  page offers no other one on that engine while one runs.
 - **The removal** goes in the order containers, networks, volumes, images. Before
   each step the daemon reads again what this step decides on, and keeps an item that
   changed, that got a new user, or that was not confirmed. It never uses force,
@@ -790,8 +849,10 @@ nor "Copy address".
 - a start and an exec have 20 s; a stop and a restart have the stop time of the
   container and 10 s more, and at most 50 s in all, below the 60 s in which the
   page gets a reply; a start that comes after a stop has at least 10 s of them;
-- a removal has 50 s for all its steps, and up to 40 s of them for its turn (D16); an
-  item whose step did not begin is kept.
+- a removal whose verb answers at the end has 50 s for all its steps; an
+  item whose step did not begin is kept. An engine removal (D10) has no limit for the
+  whole: each of its calls has its own, and the stop of a container has at most 50 s;
+- an engine removal is of at most 100 containers, volumes or networks.
   It has at most 500 items, and an image at most 100 tags (D10);
 - at most four pulls run at the same time in a daemon (D15);
 - the stop of the daemon waits 5 s for the operations that run (D10);
@@ -1007,7 +1068,9 @@ Measured on 2026-12-27 (spike results, B2):
   `each_object_is_looked_at_again_before_it_goes`
   (`crates/ralphy-containers/tests/engine/removal/`), and
   `each_removal_writes_one_audit_line` and `one_removal_at_a_time_runs_on_an_engine`
-  (`crates/ralphy-daemon/tests/containers/removal.rs`).
+  (`crates/ralphy-daemon/tests/containers/removal.rs`), and for an engine removal
+  `crates/ralphy-daemon/tests/containers/removal/owned.rs`, and for the volumes and the
+  networks `apart.rs` in both folders.
 - D21: not checked by code: each limit is a named constant, reviewed in the
   PR.
 - D3, D7: checked by tests through the fake of D23.

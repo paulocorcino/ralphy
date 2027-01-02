@@ -16,6 +16,7 @@ import type { UploadsStore } from "./wb-uploads-store.ts";
 import type { VaultStore } from "./wb-vault-store.ts";
 import type { MachineStore } from "./wb-machine-store.ts";
 import type { HostUpdatesStore } from "./wb-host-updates-store.ts";
+import type { ContainerTicksStore } from "./wb-containers-ticks-store.ts";
 
 /** The Alpine magics a component or `shell()` calls. */
 export interface AlpineMagics {
@@ -34,6 +35,7 @@ export interface AlpineMagics {
     vault: VaultStore;
     machine: MachineStore;
     hostUpdates: HostUpdatesStore;
+    containerTicks: ContainerTicksStore;
   };
 }
 

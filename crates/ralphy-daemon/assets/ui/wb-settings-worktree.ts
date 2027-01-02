@@ -28,6 +28,16 @@ export const GIT_SECTIONS: Section[] = [
           "With “new”, each run creates an afk/run-… branch. With “current”, runs commit on the " +
           "current branch.",
       },
+      {
+        key: "runs.agent_push_i_understand_the_risk",
+        label: "Let the agent push in runs",
+        type: "toggle",
+        default: false,
+        help:
+          "The agent of a run may push with git when the issue asks for it. The push can come " +
+          "before the work is checked. When off, Ralphy blocks it. Applies to runs started after " +
+          "the change.",
+      },
     ],
   },
   {
