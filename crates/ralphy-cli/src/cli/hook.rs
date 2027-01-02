@@ -27,8 +27,8 @@ pub(crate) enum HookCommand {
     /// Record how long each check command took.
     Post,
     /// Record what the agent is doing in `$RALPHY_STATUS_FILE`, so the ADE
-    /// can show it. Prints `{}` for Claude, an allow decision for Antigravity
-    /// and nothing for the other agents, and always exits 0.
+    /// can show it. Prints `{}` for Claude and Copilot and nothing for the
+    /// other agents, and always exits 0.
     // ADR-0059, ADR-0085 D6.
     Status {
         /// The agent whose hook runs this. Without it, `claude`, so a settings

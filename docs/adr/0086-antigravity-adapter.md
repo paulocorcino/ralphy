@@ -29,8 +29,8 @@ What shapes the decisions:
   OpenAI, with the effort in the id (spike §4).
 - It has a usable headless contract: the prompt on stdin, an NDJSON stream
   with one terminal `result` line, and a structured error line (spike §1–§3).
-- Its hooks work, and a pre-tool hook fails closed, but a hook is a shell
-  string only, and no hook event comes before the first prompt (spike,
+- Its hooks work, and a pre-tool hook failed closed until `agy` 1.5.25 (see
+  the amendment of 2027-01-02), but a hook is a shell string only, and no hook event comes before the first prompt (spike,
   _Hooks and integrations_).
 - Some of its behavior cannot be turned off: a background updater (turned
   off later, D11), built-in skills, and the reading of the repository's own
@@ -734,6 +734,35 @@ never reads or moves the owner's token; the risk of the vendor's section 6
 (a suspended account) is the account owner's. Rejected: an opt-in switch
 with a warning, and an API-key mode; either can come later if the vendor
 changes its terms or acts on them.
+
+## Amendment 2027-01-02 — D9: a guard that fails lets the tool run
+
+Changes D9, reason 1. Measured on `agy` 1.6.7 on Windows, in print mode, one
+run of each case, with a false hook on all six events:
+
+| Answer of the `PreToolUse` hook | The tool |
+| --- | --- |
+| `{"decision":"deny"}` with exit 0 | denied |
+| empty, `{}` or `{"decision":"allow"}` | runs |
+| exit 1, exit 2, or text that is not JSON | **runs**, with an error in the log |
+
+- **The guard no longer fails closed.** The `agy` changelog says so for 1.5.25:
+  a user hook that fails to run lets the tool run. From 1.5.30, `{}` allows the
+  tool too. Reason 1 was true for the version it was measured on.
+- **So the proof turn is the whole protection of an unattended session.** It
+  shows that the hooks file was read and that `ralphy` starts, before the task.
+  This is the rule that Claude Code already has (ADR-0072, amendment of
+  2026-10-28). A guard that fails later in the session, for example because the
+  binary was removed or the hook took too long, does not stop the tool.
+- **Input the guard cannot read is still denied**, because the guard answers
+  `deny` with exit 0.
+- **The state hook answers nothing.** It answered `{"decision":"allow"}` on every
+  event, and `agy` logged an error for `SessionStart`, `PreInvocation`,
+  `PostToolUse` and `PostInvocation`, where the field does not exist. An empty
+  answer gives no error on any event, and it also let the tool run on the
+  version of #784. A `deny` of the guard wins beside it, in both orders.
+
+Not measured: Linux and macOS, and a hook that takes too long.
 
 ## Consequences
 

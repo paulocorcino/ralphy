@@ -205,14 +205,18 @@ pub(crate) fn run_status_hook(vendor: HookVendor, event: Option<&str>) {
 
 /// What `hook status` prints so the vendor runs the tool. Claude gets `{}`
 /// (ADR-0085 D6): its permission hook with an empty stdout fails closed.
-/// Antigravity runs a `PreToolUse` tool on `{"decision":"allow"}` and ignores
-/// a decision on its other events (ADR-0086 D9). Copilot gets `{}`, the reply
-/// measured on Copilot CLI 1.0.124. Every other vendor gets nothing.
+/// Copilot gets `{}`, the reply measured on Copilot CLI 1.0.124. Every other
+/// vendor gets nothing. For Antigravity that is the one reply that fits all six
+/// events: agy 1.6.7 logs an error for a `decision` on four of them, and a
+/// version before 1.5.30 denies a tool on `{}` (ADR-0086 D9).
 pub(crate) fn status_reply(vendor: HookVendor) -> &'static str {
     match vendor {
         HookVendor::Claude | HookVendor::Copilot => "{}",
-        HookVendor::Antigravity => r#"{"decision":"allow"}"#,
-        HookVendor::Codex | HookVendor::Grok | HookVendor::Kimi | HookVendor::OpenCode => "",
+        HookVendor::Antigravity
+        | HookVendor::Codex
+        | HookVendor::Grok
+        | HookVendor::Kimi
+        | HookVendor::OpenCode => "",
     }
 }
 

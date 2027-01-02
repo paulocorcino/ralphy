@@ -57,7 +57,8 @@ pub(crate) fn hooks_file(root: &Path) -> PathBuf {
 }
 
 /// The hooks file: the guard first on every tool, then the status hook on the
-/// six events. A `PreToolUse` handler that fails denies the tool (D9).
+/// six events. From agy 1.5.25 on, a guard that fails lets the tool run, so the
+/// proof turn is what shows that the guard can start (D9).
 fn hooks_document(ralphy: &Path) -> Result<Value> {
     let handler = |args: &[&str]| -> Result<Value> {
         let command = ralphy_proc_util::antigravity::hook_command(ralphy, args)?;

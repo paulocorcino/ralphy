@@ -306,13 +306,12 @@ fn the_status_hook_reads_agy_camel_case_fields() {
     assert_eq!(start["tool_name"], Value::Null);
 }
 
-/// agy runs a `PreToolUse` tool only on `{"decision":"allow"}` or an empty
-/// stdout, and ignores a decision on its other events; the reply is printed
-/// before the payload is read, so it is the same for every event.
+/// The reply is printed before the payload is read, so it is the same for every
+/// event. An empty one is the only reply agy takes on all six (agy 1.6.7), and
+/// it runs the tool in every version.
 #[test]
-fn the_status_hook_never_denies_an_agy_tool() {
-    let reply: Value = serde_json::from_str(status_reply(HookVendor::Antigravity)).unwrap();
-    assert_eq!(reply, serde_json::json!({ "decision": "allow" }));
+fn the_status_hook_gives_agy_no_decision() {
+    assert_eq!(status_reply(HookVendor::Antigravity), "");
     assert_eq!(status_reply(HookVendor::Claude), "{}");
     assert_eq!(status_reply(HookVendor::Copilot), "{}");
     assert_eq!(status_reply(HookVendor::Codex), "");
