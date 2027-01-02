@@ -82,8 +82,48 @@ transcripts, not from what an agent said. Each case ran three times.
 - An agent marked its answer to a plain operator message as `finished`; the
   server refused it (3 of 3 in the trial runs, with no charter on the intents).
 
+In the real task below the false server already had the two rules that answer the
+first and third point: a correction and a withdraw start a turn. No run needed them.
+
+## A real task (model: Sonnet, three runs for each side)
+
+A small Python billing package broke most of 15 written rules. The operator's text
+gave only the goal: make the code follow the rules, with tests. 24 hidden checks gave
+the score: 4 of 24 before the work, 24 of 24 for a reference solution.
+
+- **Squad:** a lead, a builder and a reviewer, three sessions, by the CLI.
+- **Control:** one Claude as the lead, told to use its own sub-agents, one that
+  builds and one that reviews.
+
+| Mean of three runs | Squad | Own sub-agents |
+| --- | --- | --- |
+| Hidden checks | 24 of 24, each run | 24 of 24, each run |
+| Seconds | 206 (182 to 227) | 345 (319 to 391) |
+| Tokens, weighted by price | 310,000 | 378,000 |
+| Output tokens | 22,700 | 37,000 |
+| Permission questions, all runs | 7 | 14 |
+| Messages of the operator after the goal | 0 | 0 |
+
+The weights are 1 for input, 1.25 for a cache write, 0.1 for a cache read and 5
+for output.
+
+- **The task does not separate the two on quality:** both reached the top score.
+- The squad was faster in each run. Three runs, one task and a different number of
+  commands in each run do not prove that it always is.
+- **There was no conversation.** In each run the lead gave the work to the builder,
+  then to the reviewer, and reported. Nobody asked a question or objected, and the
+  builder and the reviewer never wrote to each other, although they could. In one run
+  the lead sent two findings of the reviewer back to the builder.
+- The lead and the reviewer changed no file with an edit tool, by the charter alone.
+- No request stayed open, no squad stopped, and no permission question came from
+  the `squad` command.
+
+So the squad carries delegation between separate consoles at no extra cost here.
+What a *talk* between agents adds is still not shown: the rules were complete and one
+agent could do all of the work.
+
 ## Not measured
 
-- Real work with a lead, a builder and a reviewer against one Claude with
-  sub-agents; Linux and macOS; other vendors; a compaction in the middle of a turn;
+- Work where each agent knows something that the others need, or where the operator
+  changes the goal; Linux and macOS; other vendors; a compaction in the middle of a turn;
   a restart of the daemon while a hook waits; more than 15 minutes idle.

@@ -764,6 +764,9 @@ too large to build at once.
 - **When to stop:** the first version is compared with one Claude that uses its
   own sub-agents on the same task. If it is not better for the operator, the
   rest is not built.
+  First comparison, 2027-01-02, three runs for each side: the same result, in less time, but
+  the agents only delegated and did not talk. It does not decide yet; a task where the
+  agents need each other's knowledge must.
 
 ## Consequences
 
