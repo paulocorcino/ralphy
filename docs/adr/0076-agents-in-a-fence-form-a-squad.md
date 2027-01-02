@@ -143,11 +143,13 @@ a turn for an idle member:
    member in `to` (D24);
 2. the answer that closes a **squad request** the member opened. When the
    message asked several members, the alert comes with the last answer, or at
-   once with a `failed` result;
+   once with a `failed` result. A later message of that member that answers the same
+   request is a **correction**, and alerts the author too (D10);
 3. any mention by the operator, because a person who writes waits for a reaction;
 4. a new session of a member that has an open squad request on it, or an
    unread message of this list;
-5. an *urgent* message that mentions it, and a squad message the daemon
+5. a *withdraw* of a squad request on it, so that it stops early;
+6. an *urgent* message that mentions it, and a squad message the daemon
    writes (D10, D11).
 
 So a mention between agents that only informs costs no turn.
@@ -344,6 +346,15 @@ list (D24); any other mention opens none. *Expects a reply* is for a question;
   that is kept in the thread, and the tool result tells the member that the
   squad request was withdrawn. It is not refused: it may be the only news that work
   exists on a branch.
+- **A result can be corrected.** A member that changes finished work after its
+  *result* posts again with `reply_to` set to the message that asked. The squad request stays
+  closed, the author is alerted, and the panel shows the correction under the
+  result. Measured 2027-01-02: in 5 of 6 runs a member finished, then followed a
+  message of the operator and changed its work, and the lead was not woken.
+- **A withdraw undoes nothing.** A member that already did the work does not remove
+  it by itself: it says what it did, and the author decides. Measured 2027-01-02: the
+  withdraw came after the work in 5 of 6 runs, and 3 of those members deleted
+  their file without being asked.
 - **When a squad request is overdue.** The daemon has one deadline setting, 10
   minutes by default. A squad request is *overdue* when it is open and its member
   has not been `working` for one deadline. While the member is `working`
@@ -730,9 +741,11 @@ D1 to D26 are the whole design. An independent review on 2027-01-02 found it
 too large to build at once.
 
 - **The first version:** two Claude consoles in one fence on one machine, by
-  one way in (the CLI, unless the spike below shows that MCP is better), with
-  `whoami`, `list`, `read` and `post`; the message shape of D24; causes 1 to 4 of D5;
-  one door for the squad alert; a name and an animal given by the daemon; one lead, and
+  one way in, the CLI, with
+  `whoami`, `list`, `read` and `post`; the message shape of D24; causes 1 to 5 of D5;
+  one door for the squad alert, the `asyncRewake` hook of Claude; a charter that says to run
+  `ralphy squad` alone in its command line, because an allow rule does not match a
+  line that joins it to other commands; a name and an animal given by the daemon; one lead, and
   a duty as a plain file; the squad panel beside the consoles, with the age of
   each open squad request.
 - **Later, each with its own reason to start:** the second way in, the other
@@ -979,6 +992,11 @@ too large to build at once.
 - **Unique console names inside a fence.** It changes ADR-0066, and a drag
   into a fence would be refused because of a name (D24).
 
+- **MCP as the only way in of the first version.** In the same dialogs it gave the
+  same result as the CLI, with fewer permission questions (7 against 14), but it needs
+  the MCP host first (D6, D27).
+- **A Claude channel as the door.** It took an alert into an open turn and the agent
+  ignored it, and a channel of our own needs a development flag (D27).
 - **Only the lead is told that its squad requests are done** (this ADR before
   2027-01-02). Another member that asked and ended its turn was never woken.
 - **Type the squad alert when a timer says that the turn is over** (this ADR before
@@ -1137,7 +1155,7 @@ Also new: D25 (the name and the animal of a member) and D26 (the squad panel).
 D7 gains `name_set`. D12 says that only the operator gives a duty, and gains
 the templates, the edit for one squad and the reserved lead.
 
-After an independent review the same day: D5 (five causes start a turn; an
+After an independent review the same day: D5 (six causes start a turn; an
 answer and the operator are two of them; nothing is typed while a question may
 be open; no second timer), D3 and D7 (an answer reaches the one that asked),
 D8 (*inactive*), D10 (a plain mention never makes a squad stalled), D11 (every
