@@ -220,7 +220,7 @@ prices.
 | D12 skills in the repo folder | changed: the `reviewer` skill goes in Ralphy's home, and nothing in the repo |
 | D13 limit with no reset, no retry | changed, D10: a reset when the vendor gives one |
 | D14 two names, three places | changed, D2 |
-| D15 no images | same: the listed model takes none. Measured again in #1674 |
+| D15 no images | changed: the model reads an image by its path, also outside the project. Measured on 2027-01-02 with `grok-4.7` (#1674) |
 | D16 overlay slots | same slots, in `overlay.grok.md` |
 | D17 scratch config per run | changed, D5: one home per OS user |
 | D18 debug log off | dropped: the variable does nothing now |
@@ -278,3 +278,31 @@ identity of a shared file name), 0044, 0060, 0072 (D6, the form of the proof),
 - D10: checked by tests of the usage reply, with the setting on and off.
 - D5, no copy of the sign-in file: not checked by code: reviewed in the PR.
 - D1, D15: checked by the tests of the removed name.
+
+## Build note — 2027-01-02, the rows of Claude Code that were left (#1674)
+
+Measured with Grok Build 2.0.31 on Windows. They do not change D1 to D15.
+
+- **Worktree guard in a console: built.** The plugin of the consoles runs
+  `hook guard --vendor grok --scope worktree` on the shell tool (ADR-0100
+  D15). The sign-in rule of D14 stays for runs only: a console is the
+  operator's.
+- **Images in triage: built.** `grok-4.7` read an image by its path, in a
+  folder outside the project.
+- **Image pasted in a console: works, no code needed.** The path that the ADE
+  pastes is read with the file tool.
+- **Line ends of pasted text: work, no code needed.** The page sends CR, and
+  the two lines arrive as two lines. With LF they became one word.
+- **Context limit of a console: not possible now.** The setting is
+  `[session] auto_compact_threshold_percent`. `GROK_CONFIG` takes only a list
+  of sections, and `session` is not one of them (vendor documentation). The
+  other way is to write the operator's own settings file, which Ralphy does
+  not do.
+- **Screen of a console: the default stays.** `--minimal` lets the text scroll
+  back, but the vendor calls it experimental, and it also changes the mode of
+  the next `grok` that the operator opens. The operator can type `/minimal`.
+- **Model of the subagents of a console: no key.** A subagent runs on the
+  model of its parent, and another model works on request.
+- **Model by the complexity of the plan: not now.** The Premium plan lists more
+  than one model of the vendor, and the Free plan lists one. Their prices were
+  not compared.

@@ -20,7 +20,7 @@ fn accepts_images_reflects_crate_consts() {
     assert!(Agent::Claude.accepts_images());
     assert!(Agent::Codex.accepts_images());
     assert!(Agent::Copilot.accepts_images());
-    assert!(!Agent::Grok.accepts_images());
+    assert!(Agent::Grok.accepts_images());
     assert!(!Agent::Kimi.accepts_images());
     assert!(!Agent::OpenCode.accepts_images());
     assert!(Agent::Antigravity.accepts_images());

@@ -127,8 +127,8 @@ break the cross-adapter neutrality the plan artifact needs (there is no
 planner→executor handoff here). The selected adapter is known before the fetch
 (`select_triage_agent` precedes it), so:
 
-- The adapter declares `accepts_images` in its contract (Claude, Codex: yes;
-  OpenCode until it gains vision: no) — a capability on the adapter, never a
+- The adapter declares `accepts_images` in its contract (Claude, Codex, Grok
+  Build: yes; OpenCode until it gains vision: no) — a capability on the adapter, never a
   hardcoded `match` in the CLI, so a future vision adapter is a bool in its own
   crate.
 - If the selected adapter cannot read images, they are **not fetched** —

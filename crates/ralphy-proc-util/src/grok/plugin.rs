@@ -132,7 +132,14 @@ mod tests {
         let file: Value = serde_json::from_str(&text).expect("JSON");
         let hooks = file["hooks"].as_object().expect("events");
         assert_eq!(hooks.len(), STATUS_EVENTS.len());
-        let entry = |args: &[&str]| json!({ "type": "command", "command": "/it's here/ralphy", "args": args, "timeout": 10 });
+        let entry = |args: &[&str]| {
+            json!({
+                "type": "command",
+                "command": "/it's here/ralphy",
+                "args": args,
+                "timeout": 10,
+            })
+        };
         let guard = ["hook", "guard", "--vendor", "grok", "--scope", "worktree"];
         let tool = json!([
             { "hooks": [entry(&["hook", "status", "grok"])] },
