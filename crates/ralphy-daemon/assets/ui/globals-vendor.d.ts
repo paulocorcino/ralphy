@@ -18,9 +18,11 @@ interface XtermTerminal {
   parser: {
     registerOscHandler(ident: number, handler: (data: string) => boolean): XtermDisposable;
   };
-  /** xterm's private core: only the scrollbar's visibility is read through it
-   *  (`showScrollbarWhileNeeded`, wb-console-terminal.ts). */
+  /** xterm's private core: only the scrollbar's visibility
+   *  (`showScrollbarWhileNeeded`, wb-console-terminal.ts) and the measured
+   *  character width (`columnsOf`, wb-console-fit.ts) are read through it. */
   _core?: {
+    _charSizeService?: { width: number };
     _viewport?: { _scrollableElement?: { updateOptions(options: { vertical: number }): void } };
   };
   open(parent: HTMLElement): void;
@@ -55,7 +57,7 @@ interface XtermAddon {
 
 /** The fit addon (`vendor/xterm-addon-fit.js`). */
 interface XtermFitAddon extends XtermAddon {
-  fit(): void;
+  proposeDimensions(): { rows: number; cols: number } | undefined;
 }
 
 /** The WebGL renderer addon (`vendor/xterm-addon-webgl.js`). */
