@@ -449,9 +449,10 @@ match, and it is `false` for Antigravity. An Antigravity console is silent
 only when the start check of A3 failed.
 
 Accepted cost: an Antigravity console whose status hook fails shows no
-warning and no state. Its guard is in the same hooks file and fails closed
-(ADR-0086 D9), so a hook program that cannot start denies every tool, and
-the operator sees that in the console.
+warning and no state. Until `agy` 1.5.25 its guard failed closed, so a hook
+program that could not start denied every tool, and the operator saw that in
+the console. From that version the tools run and nothing shows the failure
+(ADR-0086, amendment of 2027-01-02); only the start check of A3 finds it.
 
 Rejected: starting the clock at the first Enter. The answer to the trust
 question is an Enter too.

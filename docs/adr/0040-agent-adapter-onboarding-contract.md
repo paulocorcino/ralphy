@@ -564,7 +564,9 @@ for it), so an unattended `agy` session runs the shell form. This is allowed
 for `agy` alone, because both of these hold:
 
 1. **The guard fails closed.** A `PreToolUse` hook that fails, or answers
-   anything but `{"decision":"allow"}`, denies the tool.
+   anything but `{"decision":"allow"}`, denies the tool. *(No longer true from
+   `agy` 1.5.25: a hook that fails lets the tool run. The exception now rests on
+   item 2 alone, as ADR-0086, amendment of 2027-01-02, records.)*
 2. **The proof turn closes rule 5.** Before the task, the adapter sends one
    fixed message with no task and waits up to 30 seconds for that session's
    `SessionStart` line in its status file. Without the line, the session
