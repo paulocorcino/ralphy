@@ -311,6 +311,11 @@ so each later write on that line lands one column off. OSC 52 is written by hand
 `wb-console-paste.ts` (`term.parser.registerOscHandler(52, …)`) instead
 of with `@xterm/addon-clipboard`.
 
+The column count does not come from the fit addon: `fitGrid`
+(`wb-console-fit.ts`) divides by the width of the character, which is the same
+with both renderers. It reads `_core._charSizeService.width`, so check it after
+a bump.
+
 After a bump, check the four upstream behaviours the console depends on:
 `parser.registerOscHandler`, `attachCustomKeyEventHandler`, the `contextmenu` →
 `rightClickHandler` path (it moves the hidden textarea under the pointer with

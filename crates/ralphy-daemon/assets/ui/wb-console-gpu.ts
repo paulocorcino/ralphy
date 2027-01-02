@@ -198,10 +198,8 @@ export function createGpuBudget(deps: GpuBudgetDeps) {
 // hold a context (`rebalanceGpu`, wb-console-gpu.ts) and calls `useGpu`/`dropGpu`.
 // `terminalGpu(term)` holds the addon of one terminal; `wb-console-terminal.ts`
 // calls it once per terminal (#621).
-// The two renderers measure a different cell (Chromium at 1600 px: 8 px with
-// WebGL, 8.24 px with DOM), so the grid fitted under one renderer overflows the
-// body under the other. `switched` runs after each change of renderer, for a
-// refit: a change with no resize of the body is reported by nothing else.
+// `switched` runs after each change of renderer, for a refit: no other event
+// reports one. The refit keeps the column count (`fitGrid`, wb-console-fit.ts).
 export function terminalGpu(term: XtermTerminal, switched: () => void) {
   let webgl: XtermWebglAddon | null = null;
   // The canvases the addon added, so `dropGpu` asks only them for a context:

@@ -282,8 +282,7 @@ test("a fast page socket handshake keeps the 15 s delay", () => {
 });
 
 // --- terminalGpu: one terminal's WebGL addon -----------------------------------
-// The two renderers measure a different cell, so a grid fitted under one
-// overflows the body under the other: each change of renderer asks for a refit.
+// Each change of renderer asks for a refit: no other event reports one.
 
 test("terminalGpu asks for a refit when the renderer changes, and only then", () => {
   const saved = { WebglAddon: globalThis.WebglAddon, navigator: Object.getOwnPropertyDescriptor(globalThis, "navigator") };

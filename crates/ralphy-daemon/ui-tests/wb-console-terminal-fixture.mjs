@@ -128,7 +128,7 @@ export function fakePage() {
     Terminal: FakeTerminal,
     FitAddon: {
       FitAddon: class {
-        fit() {}
+        proposeDimensions() {}
       },
     },
     WebLinksAddon: {
