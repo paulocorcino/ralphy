@@ -116,7 +116,8 @@ where this ADR says so (D10, D11), and marks it as the daemon's. A reply to a sq
 **mention** names a member; only a mention sends that member a **squad
 alert** (D5), and a squad message with no mention alerts nobody. A mention is a name
 in the `to` list of `chat_post` or the name of a **squad member** written as
-`@name` in the text (D24). Inside a fence, a
+`@name` in the text (D24). A reply also mentions the author of the message it
+answers, so an answer always reaches the one that asked. Inside a fence, a
 vendor's own messaging between sessions is turned off in both directions
 where the vendor allows it (Claude: a permission deny rule on `SendMessage`
 and `crossSessionInbound: "refuse"` in the per-console settings), and so are
@@ -136,9 +137,20 @@ Ralphy writes, saying that a squad message mentions the agent and which
 tool reads it. **A plain mention never starts a turn.** It alerts a
 `working` member when its turn ends, and an idle member not at all: the
 member reads it with its next squad alert or its next turn. Only these start
-a turn for an idle member: a message that asks (*expects a reply* or *expects a
-result*) that has the member in `to` (D24), an *urgent* message that mentions
-it, and a squad message the daemon writes (D10, D11). So a mention that only informs costs no turn.
+a turn for an idle member:
+
+1. a message that asks (*expects a reply* or *expects a result*) and has the
+   member in `to` (D24);
+2. the answer that closes a **squad request** the member opened. When the
+   message asked several members, the alert comes with the last answer, or at
+   once with a `failed` result;
+3. any mention by the operator, because a person who writes waits for a reaction;
+4. a new session of a member that has an open squad request on it, or an
+   unread message of this list;
+5. an *urgent* message that mentions it, and a squad message the daemon
+   writes (D10, D11).
+
+So a mention between agents that only informs costs no turn.
 It goes in by the vendor's documented way: a hook reply for Claude; for
 OpenCode, the state plugin Ralphy gives at launch (ADR-0085), which calls
 `session.prompt` on its own session with `delivery: "queue"` (measured
@@ -153,10 +165,12 @@ typed squad alert (D19). For Codex either `codex queue` on a Ralphy-started app-
 daemon or a Stop hook `block` (the live test of E6 chooses). Ralphy starts
 no vendor server for a squad alert.
 
-- **When it is sent.** A squad alert never interrupts work by default: for a
-  `working` receiver it waits until the turn ends; for a receiver that is
-  `done` or `waiting`, the squad alert of a marked message or of a message of
-  the daemon starts a new turn, and a plain mention alerts nobody. The
+- **"Can it take an alert" is not "is it working".** A squad alert never
+  interrupts work by default: for a receiver in a turn it waits until the turn
+  ends. A member whose turn ended and that only has a task in the background,
+  such as a development server, is shown as `working` (ADR-0085 E3), and can
+  take an alert. A member that is `waiting` has a question of its vendor open:
+  the alert is kept until the operator answers it. The
   author may mark a squad
   message *urgent*; an urgent squad alert goes in between two tool calls, only
   where the vendor has that door (Claude `PostToolUse`). Elsewhere an urgent
@@ -164,20 +178,24 @@ no vendor server for a squad alert.
   (D15).
 - **A typed squad alert is the floor.** A vendor with no hook and no server
   gets the squad alert typed into its PTY: the fixed text, then Enter as a
-  second write. It is typed only when all hold: the agent is settled (its
-  own state when it has one, which wins; else a quiet screen for a few
-  seconds), the input line holds no operator draft, and the operator has not
-  typed in that console for a few seconds. Otherwise the daemon keeps it and
-  tries again later. Claude, OpenCode and Codex keep their documented doors.
-- **A lost turn end does not block.** Each turn has a timer; when it fires
-  without an end event, the daemon takes the turn as ended.
+  second write. It is typed only when all hold: the agent is `done` by an
+  event of its vendor that says the turn ended, the input line holds no
+  operator draft, and the operator has not typed in that console for a few
+  seconds. Otherwise the daemon keeps it and tries again later. **It is never
+  typed while the member is `waiting` or `unknown`:** the Enter could accept a
+  permission question that is open on the screen. A vendor with no such event
+  gets no typed alert, and the squad panel says so. Claude, OpenCode and Codex
+  keep their documented doors.
+- **A lost turn end does not block.** There is no timer of its own here: a
+  `working` state that gets too old becomes `unknown` (ADR-0059 §6), and the
+  pending alert may then go in by a documented door, never by typing.
 - **One squad alert covers everything unread.** There is no second one while one
   is pending. It stops being pending when the member calls `chat_read`,
-  when its turn ends, or when the timer of that turn fires.
+  when its turn ends, or when its state becomes `unknown`.
 - **A mention gets at most two squad alerts:** the first and one more try. Then the
   daemon stops. A squad request that the message opened is overdue at once, with the
   reason "did not read the message" (D10); a plain mention stays `unread`,
-  and the *stalled* rule of D10 finds it. A new session of the member starts
+  which the squad panel shows and nothing else acts on. A new session of the member starts
   the count again. The alert after a usage limit (D10) does not count.
 
 **D6. Agents reach the daemon through one squad route, by MCP or by the
@@ -215,7 +233,8 @@ CLI, with a console token.** The daemon serves MCP over HTTP, and
   agent for a shell approval (measured 2026-12-05): Claude
   `Bash(ralphy squad:*)` and `PowerShell(ralphy squad *)`; OpenCode
   `"ralphy squad *": "allow"` (needs `--standalone`); Copilot
-  `--allow-tool='shell(ralphy:*)'`; `agy` `command(ralphy squad)`. Codex
+  `--allow-tool='shell(ralphy:*)'`, which also lets it run every other
+  `ralphy` command, so a narrower rule must be found before Copilot joins; `agy` `command(ralphy squad)`. Codex
   runs it inside its sandbox without asking, and reaches the loopback.
 - **The console token.** Each agent console in a fence gets one when its
   session starts. It names the console by its stable desk record id, not by
@@ -257,7 +276,7 @@ squad. A new tool is a decision. The console operation tool of D14 is
 separate and has its own rule.
 
 - **`chat_read` with no argument returns only the unread squad messages
-  that mention the caller, each with its id and its thread,** and marks them
+  that mention the caller or answer it, each with its id and its thread,** and marks them
   `delivered` (D24). It also says which of them the caller owes an answer. It
   is what a squad alert asks for. Asked for a thread, or for the chat from a
   cursor, it returns that, paged and capped. An agent never pays for the
@@ -291,7 +310,10 @@ member is *launching* until the daemon receives its first MCP call or its
 first state event; then it is *joined*. If that does not happen, it is
 *degraded* and shows why (an untrusted hook, a refused MCP server, a server
 that did not start). A moved-out console is *left*; a closed one is
-*ended*. At join the daemon records the vendor's session id, which is the
+*ended*. A console whose session ended and may come back (ADR-0083) is
+*inactive*: it keeps its name, its mentions and its squad requests, and gets one
+squad alert when it returns (D5). A console with an open squad request on it is
+not deactivated for being idle. At join the daemon records the vendor's session id, which is the
 address for that vendor's squad alert and the key for a later resume.
 
 **D9. Agent state has one fold and one kind of source: a file the vendor
@@ -352,8 +374,8 @@ list (D24); any other mention opens none. *Expects a reply* is for a question;
   author already knows.
 - **The state of a fence is the first of these that holds:** *needs
   operator* (a member waits for the operator); *active* (a member is
-  `working`); *stalled* (a squad request is overdue, or an unread mention is older
-  than the deadline); *can't tell* (a member is `unknown` or *degraded*);
+  `working`); *stalled* (a squad request is overdue; an unread mention
+  that only informs never makes a squad stalled); *can't tell* (a member is `unknown` or *degraded*);
   *idle*. So a member that is *degraded* or `unknown` does not hide a
   stalled squad, and *can't tell* is never shown as *idle*.
 
@@ -371,10 +393,8 @@ more deadline, or has no lead, the daemon opens an **attention request**.
   `--disallowed-tools`), as a backstop. Measured 2026-12-06: told "fix it
   now", a lead on each of the six vendors delegated with `chat_post` and
   changed no file, by the charter alone.
-- **The lead hears when its squad requests are done.** When the last open squad request
-  the lead opened closes, the lead gets one squad alert, so it does not
-  poll its members. A `failed` result and an overdue squad request do not wait for
-  the last one: each alerts at once (D10).
+- **Every author hears when its squad request is done,** the lead and any other
+  member, by rule 2 of D5. So nobody polls.
 - **The lead asks the operator for what it may not do.** The lead cannot
   start a console, end one, or start a **run**. Its charter tells it to ask
   with `ask_human` (D7): for a new member, naming the duty, the vendor and
@@ -443,8 +463,9 @@ bytes written at several widths and cut at any byte.
 **D15. A fence has a budget.** The daemon limits squad messages per fence
 per hour and the length of a thread, and refuses `chat_post` past either
 limit, with the reason. Messages of the operator and of the daemon do not
-count. A reply marked *result* or *withdraw* (D10) is never refused by
-these limits: a refused result would leave its squad request open for ever.
+count. A message that closes a squad request (a reply, a *result* or a
+*withdraw*) is never refused by these limits: the squad request would stay open
+for ever.
 
 **D16. The squad chat is an append-only JSONL log of events, one file per
 fence, in the daemon store.** One writer, the daemon. No database in this
@@ -455,6 +476,10 @@ decision.
   with how it closed (a reply, a result and its mark, or withdrawn). "Read"
   is a line, never an edit of an older line. The one rewrite of an older
   line, apart from compaction, is the erase of D24.
+- **The format can grow.** Each line has a version, and a daemon that rewrites
+  the file keeps the fields it does not know. A "delivered" line holds the id of
+  the session it was delivered to. A squad request is known by its message and
+  its member.
 - **At boot** the daemon folds the file into the open state: unread
   mentions, open squad requests and the attention requests that come from them.
 - **Compaction, not blind rotation.** When a file passes its size cap, the
@@ -475,7 +500,11 @@ plugin (ADR-0085 D2), and so does the squad alert (D5).
 doors of its own that any process of the same OS user can use (Claude's
 messaging between sessions outside a fence, `codex queue`, an OpenCode
 server that the user starts). The ADE and the docs say so.
-The squad is a way to work together, not a sandbox.
+The squad is a way to work together, not a sandbox. The same is true of the
+operator's name: with the default policy on loopback, any process of the same
+OS user can call the routes of the ADE (ADR-0072), so an agent that tries can
+post as the operator. The squad routes never mark a message as the operator's;
+only `require-login` or `require-token` closes the other way.
 
 **D19. The v1 vendors are Claude, OpenCode, Codex, Copilot and Antigravity
 (`agy`), joined in that order, then Cursor once its S3 and S4 are
@@ -574,6 +603,13 @@ process cannot take new arguments or a new environment.
 - A console moved out of a fence loses its scope at once: its token is
   refused (D6). The settings given at launch, such as Claude's deny rules,
   stay until the next launch, and the console shows that.
+- **A member is a console that was launched in the fence and is still in it.**
+  So a drag never makes a second lead: the daemon refuses the duty at the
+  relaunch, and the operator gives another.
+- Access ends at once; the rest waits some seconds, because a window crosses a
+  border while it is dragged. When the move lasts, the member is *left*, and the
+  daemon withdraws the squad requests it opened, because nobody would read the
+  answers.
 - The daemon never relaunches a console by itself when it moves.
 
 **D24. A squad message has one fixed shape and never changes; the states
@@ -623,6 +659,8 @@ choose.
   for the end of a turn, the next squad tool call of the same session marks
   it read. There is no *handled* state: whether work was done is the squad request's
   fact.
+- **A message may cite a work item, and a thread may create one** (ADR-0112
+  D16). No squad tool is added for it, and no field is reserved now.
 - **A thread has no stored state and no close action.** It is *open* while it
   has an open squad request or a mention that is not `read`; else it is *quiet*. A
   squad request is taken back by *withdraw*, so there is one way to end it. A thread has no
@@ -658,7 +696,7 @@ member gets the same two.
   default form `<prefix> #<n>` (ADR-0066 §2), the agent chooses only its
   animal. The operator may change both at any time.
 - **Life of the name.** A relaunch, a clear and a compaction keep it. A console
-  that moves to another fence keeps it; if it is taken there, the daemon adds a
+  that moves to another fence and is relaunched there keeps it; if it is taken there, the daemon adds a
   number or gives another animal. When the console closes, the name is free.
   Old messages keep the name, the avatar and the duty of their time (D24).
 - The name and the animal are squad state that the daemon keeps, not fields of
@@ -686,6 +724,31 @@ What it shows:
 - **The console of a member shows the same avatar, name and duty label in its
   title bar.** The label and the window of the squad lead stand out from the
   others.
+
+**D27. The first version is small, and the rest waits for what it teaches.**
+D1 to D26 are the whole design. An independent review on 2027-01-02 found it
+too large to build at once.
+
+- **The first version:** two Claude consoles in one fence on one machine, by
+  one way in (the CLI, unless the spike below shows that MCP is better), with
+  `whoami`, `list`, `read` and `post`; the message shape of D24; causes 1 to 4 of D5;
+  one door for the squad alert; a name and an animal given by the daemon; one lead, and
+  a duty as a plain file; the squad panel beside the consoles, with the age of
+  each open squad request.
+- **Later, each with its own reason to start:** the second way in, the other
+  vendors (D19), peers (D22), the deadline with its pause, the *stalled* rule and
+  the message of D11, *urgent*, attachments, compaction and erase,
+  *through the lead* (D21), `name_set` (D25), the templates and the edit for one squad
+  (D12), the refusal of a thread that moved (D24), `ask_human` as its own tool,
+  the console operation tool (D14), and the full-size panel (D26).
+- **The pause and the *stalled* rule are decided again with real use,** before
+  the deadline is built. The review would replace both with one rule for each
+  squad request: its author first, then the operator.
+- **Before any code:** a spike that wakes an idle, interactive Claude, and that
+  compares the ways in. It was never measured.
+- **When to stop:** the first version is compared with one Claude that uses its
+  own sub-agents on the same task. If it is not better for the operator, the
+  rest is not built.
 
 ## Consequences
 
@@ -914,6 +977,12 @@ What it shows:
 - **Unique console names inside a fence.** It changes ADR-0066, and a drag
   into a fence would be refused because of a name (D24).
 
+- **Only the lead is told that its squad requests are done** (this ADR before
+  2027-01-02). Another member that asked and ended its turn was never woken.
+- **Type the squad alert when a timer says that the turn is over** (this ADR before
+  2027-01-02). The turn may be waiting for a permission (D5).
+- **Build all of D1 to D26, then look.** Too much would be fixed before one
+  real conversation (D27).
 - **The name is the agent's only if the operator types it.** With many
   consoles the operator does not name them (ADR-0066), and `fincal-1` says
   nothing in a chat (D25).
@@ -942,7 +1011,9 @@ What it shows:
 - D4: not checked by code: not built yet; a test that the squad alert text and
   the hook replies never contain a squad message's text will pin it.
 - D5: not checked by code: the vendor ways in need live CLIs; the squad alert
-  text will be one constant.
+  text will be one constant. Planned behaviour tests: an answer alerts its
+  asker, a member that is `waiting` or `unknown` gets nothing typed, and a
+  background task does not hold an alert.
 - D6: not checked by code: not built yet; planned tests that every squad
   route refuses a request without a console token on a loopback bind, that
   a console token is refused on every other route, and that no run argv or
@@ -999,6 +1070,7 @@ What it shows:
   refused, and that a relaunch keeps both.
 - D26: not checked by code: not built yet; a planned browser check of the
   panel beside the consoles and on a phone.
+- D27: not checked by code: manual, the scope is reviewed in each PR.
 
 ## Amendment 2026-12-05: letters become the squad chat
 
@@ -1062,6 +1134,14 @@ squad request of one message; the pause; the operator may withdraw any squad req
 Also new: D25 (the name and the animal of a member) and D26 (the squad panel).
 D7 gains `name_set`. D12 says that only the operator gives a duty, and gains
 the templates, the edit for one squad and the reserved lead.
+
+After an independent review the same day: D5 (five causes start a turn; an
+answer and the operator are two of them; nothing is typed while a question may
+be open; no second timer), D3 and D7 (an answer reaches the one that asked),
+D8 (*inactive*), D10 (a plain mention never makes a squad stalled), D11 (every
+author hears), D15, D16 (a format that can grow), D18 (the operator's name on
+loopback), D23 (who is a member) and D27 (the first version). A thread can
+become a work item by ADR-0112 D16.
 
 The same day four terms of this ADR changed, in every section, because a term
 must be clear when it is read alone: *wait* is now **squad request**,
