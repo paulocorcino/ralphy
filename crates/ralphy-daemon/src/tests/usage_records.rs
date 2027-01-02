@@ -233,6 +233,7 @@ fn every_store_at(dir: &Path) -> StorePaths {
         kimi_owned_home: at(),
         copilot_db: at(),
         cursor_dir: at(),
+        grok_home: at(),
         antigravity_root: at(),
         ..Default::default()
     }

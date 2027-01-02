@@ -241,6 +241,13 @@ pub fn cursor_dir_path() -> anyhow::Result<PathBuf> {
     Ok(PathBuf::from(home).join(".cursor"))
 }
 
+/// The operator's own Grok Build home, where the sessions of the consoles are.
+/// The runs are in the home Ralphy owns (ADR-0114 D11).
+pub fn grok_home_path() -> anyhow::Result<PathBuf> {
+    ralphy_proc_util::grok::operator_home()
+        .ok_or_else(|| anyhow::anyhow!("no home directory resolved for the Grok Build sessions"))
+}
+
 /// The Antigravity store: the root Ralphy owns for every `agy` it starts, in the
 /// Ralphy folder (`RALPHY_DAEMON_DIR` when set; ADR-0086 D8).
 pub fn antigravity_root_path() -> anyhow::Result<PathBuf> {

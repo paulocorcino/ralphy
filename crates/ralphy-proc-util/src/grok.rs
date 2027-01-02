@@ -95,12 +95,17 @@ fn owned_home_with(daemon_dir: Option<OsString>, home: Option<PathBuf>) -> Resul
 /// `auth.json` in their Grok Build home. Ralphy gives this path to the vendor
 /// and never opens the file.
 pub fn operator_auth_file() -> Option<PathBuf> {
-    let set = |name| std::env::var_os(name).map(PathBuf::from);
-    set(AUTH_PATH_ENV).or_else(|| {
-        set(HOME_ENV)
-            .or_else(|| crate::home_dir().map(|home| home.join(".grok")))
-            .map(|home| home.join("auth.json"))
-    })
+    std::env::var_os(AUTH_PATH_ENV)
+        .map(PathBuf::from)
+        .or_else(|| operator_home().map(|home| home.join("auth.json")))
+}
+
+/// The operator's own home of Grok Build: what their [`HOME_ENV`] names, else
+/// `~/.grok`.
+pub fn operator_home() -> Option<PathBuf> {
+    std::env::var_os(HOME_ENV)
+        .map(PathBuf::from)
+        .or_else(|| crate::home_dir().map(|home| home.join(".grok")))
 }
 
 #[cfg(test)]

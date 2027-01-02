@@ -5,7 +5,7 @@
 //!
 //! This slice ships the **Claude** ([`claude`]), **Codex** ([`codex`]),
 //! **`OpenCode`** ([`opencode`]), **Kimi** ([`kimi`]), **Copilot**
-//! ([`copilot`]), **Cursor** ([`cursor`]), and
+//! ([`copilot`]), **Cursor** ([`cursor`]), **Grok Build** ([`grok`]) and
 //! **Antigravity** ([`antigravity`]) modules. The one-module-per-vendor shape
 //! (§7) leaves room for more to follow. The [`kimi`]
 //! module carries a tokscale-derived (`junhoyeo/tokscale`, MIT) parser — that
@@ -23,6 +23,7 @@ pub mod claude;
 pub mod codex;
 pub mod copilot;
 pub mod cursor;
+pub mod grok;
 pub mod kimi;
 pub mod memo;
 pub mod opencode;
@@ -35,6 +36,7 @@ pub use claude::scan_claude;
 pub use codex::scan_codex;
 pub use copilot::{scan_copilot, session_reasoning_effort, session_tokens};
 pub use cursor::scan_cursor;
+pub use grok::scan_grok;
 pub use kimi::scan_kimi;
 pub use memo::FileMemo;
 pub use opencode::scan_opencode;
@@ -162,6 +164,16 @@ pub struct KimiScan<'a> {
 #[derive(Debug)]
 pub struct CursorScan<'a> {
     pub cursor_dir: &'a Path,
+    pub run_session_ids: &'a HashSet<String>,
+    pub repos: &'a [RegisteredRepo],
+    pub since: Option<&'a str>,
+}
+
+/// Everything the Grok Build scan reads: `home` is the folder that `GROK_HOME`
+/// names, under which the scan reads `agent-host/sessions/<id>/`.
+#[derive(Debug)]
+pub struct GrokScan<'a> {
+    pub home: &'a Path,
     pub run_session_ids: &'a HashSet<String>,
     pub repos: &'a [RegisteredRepo],
     pub since: Option<&'a str>,
