@@ -359,6 +359,27 @@ Measured on 2027-01-02 with Grok Build 2.0.31 and `grok-4.7`, on Windows, with
   The command waits for the time limit of the hook, so that limit is short.
 - Not measured: a console that a person types in, Linux, macOS and other models.
 
+**D16. A thread of a squad chat can become a work item.** Work that lasts
+longer than the talk (ADR-0076) moves into the store.
+
+- The operator does it from the thread in the ADE, and an agent with
+  `ralphy workitem`, as anywhere else. A question or a notice stays in the chat.
+- A new issue or feature starts as a `draft` and needs its approval (D8). A task
+  under an approved issue needs none (D10).
+- **The item keeps its origin:** the squad, the thread and who created it. It is
+  a way back to the talk, not a part of the text.
+- **The item is understood without the chat.** The decision is written in its
+  own text, because the chat is dropped after some days.
+- The thread shows the item with its state, read from the store each time. The
+  chat keeps the `uid`, never a copy of the state.
+- **The chat never ends an item.** A **squad request** says if a member
+  answered; an item says if the work is done (D11). A `finished` in the chat
+  changes no item. When the two disagree, the item is right.
+- An agent may approve an item that it created (D14). The list and the thread
+  show that it was the same agent.
+
+It is built after the first squad chat works and after the first slice below.
+
 ## Consequences
 
 - **ADR-0111 changes.** D13 says that the queue keeps one source, the forge:
@@ -367,8 +388,8 @@ Measured on 2027-01-02 with Grok Build 2.0.31 and `grok-4.7`, on Windows, with
   rejected option "an engine that keeps tasks, attempts and messages in its
   own store" is reversed in part: the store keeps tasks and attempts, but no
   messages, and the gate still checks the result. D14 of that ADR puts every
-  issue the coordinator creates in the queue: here an issue or a feature needs
-  an approval, which the coordinator may give (D14).
+  issue the lead creates in the queue: here an issue or a feature needs
+  an approval, which the lead may give (D14).
 - **ADR-0045 changes for a managed project.** There, a blocker closed by hand
   is satisfied; here it is not, without a proof (D11).
 - **Close-on-green changes for a managed project.** A run no longer closes the
@@ -462,7 +483,7 @@ Measured on 2027-01-02 with Grok Build 2.0.31 and `grok-4.7`, on Windows, with
 - Triage of a feature, which changes ADR-0018.
 - Shared resources with slots and a time window, waiting for a published
   version, a stable name for who does an item, and the commands of the
-  coordinator: the second slice.
+  lead: the second slice.
 - The status view and the timeline.
 
 ## Compliance
@@ -493,6 +514,8 @@ Measured on 2027-01-02 with Grok Build 2.0.31 and `grok-4.7`, on Windows, with
   put back have a required column for who did it.
 - D15: to be checked by a test for each agent with a hook: a hook that fails
   leaves the session and the answer of the command as they were.
+- D16: not checked by code: not built yet; a planned test that a *result* in
+  the chat changes no item.
 
 ## First slice
 
