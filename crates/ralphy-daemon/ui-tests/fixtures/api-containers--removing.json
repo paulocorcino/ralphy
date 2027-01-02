@@ -1,0 +1,29 @@
+{
+  "cancelled": false,
+  "items": [
+    {
+      "id": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "kind": "container",
+      "name": "web"
+    },
+    {
+      "id": "shop_data",
+      "kind": "volume",
+      "name": "shop_data"
+    }
+  ],
+  "left": [
+    {
+      "id": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "kind": "container",
+      "name": "web"
+    },
+    {
+      "id": "shop_data",
+      "kind": "volume",
+      "name": "shop_data"
+    }
+  ],
+  "number": "<number>",
+  "target": "containers"
+}

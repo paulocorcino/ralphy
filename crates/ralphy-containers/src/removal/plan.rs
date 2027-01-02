@@ -34,7 +34,7 @@ pub(super) fn plan(seen: &Seen, target: &RemovalTarget) -> RemovalPlan {
     }
     RemovalPlan {
         items,
-        several_folders: folders(&own) > 1,
+        several_folders: project_of(target).is_some() && folders(&own) > 1,
     }
 }
 
@@ -169,7 +169,9 @@ fn networks(
 fn project_of(target: &RemovalTarget) -> Option<&String> {
     match target {
         RemovalTarget::Project(name) => Some(name),
-        RemovalTarget::Container(_) | RemovalTarget::Image(_) => None,
+        RemovalTarget::Container(_) | RemovalTarget::Containers(_) | RemovalTarget::Image(_) => {
+            None
+        }
     }
 }
 

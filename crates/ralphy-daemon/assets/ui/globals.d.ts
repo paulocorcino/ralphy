@@ -149,6 +149,9 @@ interface DaemonReplies {
   "engine.volume.size": import("./wb-containers-wire.d.ts").VolumeSizesReply;
   /** What the operator confirmed, and what became of each item. */
   "engine.container.remove": import("./wb-containers-removal-wire.d.ts").RemovalReply;
+  "engine.containers.remove": import("./wb-containers-removal-wire.d.ts").RemovalStarted;
+  "engine.removal.cancel": DaemonReply;
+  "engine.removal.close": DaemonReply;
   "engine.compose.remove": import("./wb-containers-removal-wire.d.ts").RemovalReply;
   "engine.image.remove": import("./wb-containers-removal-wire.d.ts").RemovalReply;
   /** The values that the detail of a container marks; refused on a plain connection. */
@@ -393,6 +396,12 @@ interface WindowEventMap {
   "workbench:containers-remove": CustomEvent<{
     target: import("./wb-containers-removal-view.ts").RemovalTarget;
   }>;
+  /** The daemon began a removal that this page asked for. */
+  "workbench:containers-removal-begun": CustomEvent<import("./wb-containers-removing.ts").Begun>;
+  /** Show in the removal dialog what a removal left. */
+  "workbench:containers-removal-show": CustomEvent<
+    import("./wb-containers-removing-view.ts").LeftLine
+  >;
   /** Open the dialog that pulls an image. */
   "workbench:containers-pull-open": CustomEvent<null>;
   /** Whether the Containers tab keeps its channel. */

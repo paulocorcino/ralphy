@@ -2,6 +2,8 @@
    and `ralphy-containers` write it. A field that a later daemon adds is
    optional, so an older peer is still read. */
 
+import type { EngineRemoved, EngineRemoving, RemovedKind } from "./wb-containers-removal-wire.d.ts";
+
 export type EngineKind = "docker-linux" | "docker-windows" | "podman" | "wsl-containers";
 
 export type EngineState =
@@ -95,6 +97,10 @@ export type EngineAnswer = {
   shell?: ShellOffer;
   /** Whether the machine of its daemon runs it. */
   runs_here?: boolean;
+  /** What its daemon removes with no page that waits; a daemon that is too old gives none. */
+  removes?: RemovedKind[];
+  removing?: EngineRemoving;
+  removed?: EngineRemoved;
   /** Only of a read of `kind=counts`. */
   counts?: ListCounts;
   /** Only of a read of that list; a daemon that is too old gives none. */

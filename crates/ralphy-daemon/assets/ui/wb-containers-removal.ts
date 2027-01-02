@@ -6,7 +6,9 @@
    shows the plan that the daemon gave when it opened and sends back what is ticked
    there; only "Read again", after a failure, reads a new one. A removal that runs goes
    on when the dialog closes: its end is then a toast, and the dialog shows it once more
-   when it opens for the same target.
+   when it opens for the same target. A daemon that says so in `removes` runs a removal of a
+   container itself: the dialog closes when it begins, and `wb-containers-removing.ts` tells
+   the rest and asks this dialog to show what it left.
    `wb-containers-removal-view.ts` writes what the dialog shows.
 
    `main.ts` registers it as `wbContainersRemoval` (ADR-0075 D5).
@@ -37,8 +39,12 @@ import type {
   RemovalItem,
   RemovalPlanReply,
   RemovalReply,
+  RemovalStarted,
 } from "./wb-containers-removal-wire.d.ts";
+import { engineIn } from "./wb-containers-hosts.ts";
+import type { LeftLine } from "./wb-containers-removing-view.ts";
 import { stateText } from "./wb-containers-view.ts";
+import type { DaemonContainers } from "./wb-containers-wire.d.ts";
 import { sendWindow } from "./wb-events.ts";
 import { WBFail } from "./wb-fail.ts";
 import { drawMoreDetail } from "./wb-more-detail.ts";
@@ -103,6 +109,8 @@ type Answer = { cause: string | null; outcome: Outcome | null; engineText: strin
 type Ended = Sent & { answer: Answer };
 type Dialog = {
   removalOpen: boolean;
+  daemons: DaemonContainers[];
+  isResult: boolean;
   target: RemovalTarget | null;
   items: RemovalItem[] | null;
   ticks: Ticks;
@@ -125,6 +133,12 @@ function answerOf(items: RemovalItem[], reply: RemovalReply | null): Answer {
   return { cause, outcome, engineText: reply?.engine_text ?? "" };
 }
 
+/** The daemon of a container may remove it by itself; an older one answers at the end. */
+function verbOf(daemons: DaemonContainers[], target: RemovalTarget) {
+  const isOwned = engineIn(daemons, target)?.removes?.includes("containers") === true;
+  return target.kind === "container" && isOwned ? "engine.containers.remove" : VERBS[target.kind];
+}
+
 export function wbContainersRemoval() {
   // Only the plan that was asked last is shown, and none under a dialog that opened later.
   let asked = 0;
@@ -134,6 +148,10 @@ export function wbContainersRemoval() {
   const ended = new Map<string, Ended>();
   return component([], {
     removalOpen: false,
+    /** The last list, which says what each daemon removes by itself. */
+    daemons: [] as DaemonContainers[],
+    /** Whether the dialog only shows what a removal left. */
+    isResult: false,
     target: noTarget(),
     /** The plan of the daemon, or `null` while it is read and when there is none. */
     items: noItems(),
@@ -148,6 +166,9 @@ export function wbContainersRemoval() {
     engineText: "",
     more: drawMoreDetail,
 
+    listed({ daemons }: { daemons: DaemonContainers[] }) {
+      this.daemons = daemons;
+    },
     openDialog(this: AlpineMagics & Dialog & Opening, target: RemovalTarget) {
       asked += 1;
       const key = keyOfTarget(target);
@@ -159,12 +180,28 @@ export function wbContainersRemoval() {
       this.ticks = sent?.ticks ?? {};
       this.running = runs.has(key);
       this.show(last?.answer ?? NO_ANSWER_YET);
+      this.isResult = false;
+      this.open();
+      if (sent === undefined) void this.readPlan(target);
+    },
+    open(this: AlpineMagics & Dialog & Opening) {
       this.notice = "";
       this.severalFolders = false;
       this.removalOpen = true;
       // Enter on Cancel removes nothing.
       void this.$nextTick(() => this.$refs["removalCancel"]?.focus());
-      if (sent === undefined) void this.readPlan(target);
+    },
+    openResult(this: AlpineMagics & Dialog & Opening, { place, items, reply, ...at }: LeftLine) {
+      // A plan that is still read is for another dialog.
+      asked += 1;
+      const { daemon, engine, number: id } = at;
+      this.target = { kind: "container", daemon, engine, id, name: "", place };
+      this.items = items;
+      this.ticks = {};
+      this.running = false;
+      this.isResult = true;
+      this.show(answerOf(items, reply));
+      this.open();
     },
     show(this: Dialog, { cause, outcome, engineText }: Answer) {
       this.failure = cause ?? "";
@@ -198,6 +235,7 @@ export function wbContainersRemoval() {
     },
     title() {
       if (this.target === null) return "";
+      if (this.isResult) return "What the removal left";
       return `Remove ${TITLES[this.target.kind].one}${this.target.name}`;
     },
     place() {
@@ -282,16 +320,29 @@ export function wbContainersRemoval() {
       this.running = true;
       const { daemon, engine, id } = target;
       const payload = { daemon, engine, target: id, items: verbItems(asking) };
-      let reply: RemovalReply | null = null;
+      const verb = verbOf(this.daemons, target);
+      let reply: RemovalStarted | null = null;
       try {
-        reply = await window.WBDaemon.observe(VERBS[target.kind], payload);
+        reply = await window.WBDaemon.observe(verb, payload);
       } catch {
         reply = null;
       }
       runs.delete(key);
+      if (reply?.started !== undefined) {
+        this.begun(target, reply.started);
+        return;
+      }
       // The numbers of the header and the lists of the objects are read again.
       sendWindow(window, "workbench:containers-operated");
       this.take(target, { items, ticks }, reply);
+    },
+    /** The daemon removes `target` by itself. */
+    begun(this: Dialog, target: RemovalTarget, number: string) {
+      const { daemon, engine } = target;
+      sendWindow(window, "workbench:containers-removal-begun", { daemon, engine, number });
+      if (this.target === null || keyOfTarget(this.target) !== keyOfTarget(target)) return;
+      this.running = false;
+      this.removalOpen = false;
     },
     /** Show what became of the removal of `target`, or say it in a toast. */
     take(
@@ -322,9 +373,11 @@ export function wbContainersRemoval() {
 type Opening = {
   notice: string;
   severalFolders: boolean;
+  open(): void;
   show(answer: Answer): void;
   readPlan(target: RemovalTarget): Promise<void>;
 };
 type Confirming = {
+  begun(target: RemovalTarget, number: string): void;
   take(target: RemovalTarget, sent: Sent, reply: RemovalReply | null): void;
 };

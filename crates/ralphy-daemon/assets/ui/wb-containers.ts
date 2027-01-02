@@ -24,7 +24,7 @@ import { component, emptyRecord } from "./wb-alpine.ts";
 import type { AlpineMagics } from "./wb-alpine.ts";
 import { apiFetch } from "./wb-api.ts";
 import { countsReader } from "./wb-containers-counts.ts";
-import { heardAt, noEngineAnywhere } from "./wb-containers-hosts.ts";
+import { heardAt, noEngineAnywhere, RUNS } from "./wb-containers-hosts.ts";
 import type { Heard } from "./wb-containers-hosts.ts";
 import { segmentsOf, unusedLabels } from "./wb-containers-objects-view.ts";
 import type { ListName, Tally } from "./wb-containers-objects-view.ts";
@@ -64,7 +64,7 @@ export type Selection = {
 };
 
 /** The name of a host as the sidebar writes it, with that of its daemon when it has one. */
-function hostName(projects: ProjectsStore, group: Group, daemonName: string): string {
+export function hostName(projects: ProjectsStore, group: Group, daemonName: string): string {
   const label = projects.groupHostPrefix(group) + projects.groupLabel(group);
   return [label, daemonName].filter(Boolean).join(" ");
 }
@@ -349,9 +349,10 @@ export function wbContainers(history = loadHistory()) {
       };
       tellSelected(this.selected);
     },
+    removeTitle: ({ removing }: EngineView) => (removing ? RUNS : "Remove project…"),
     /** Remove on the row of a compose project: the whole project is its target. */
     askRemove(this: AlpineMagics & { $el: HTMLElement }, h: HostView, e: EngineView, g: GroupView) {
-      if (e.id === null) return;
+      if (e.id === null || e.removing) return;
       const { group, daemonName } = h;
       const host = group === null ? "" : hostName(this.$store.projects, group, daemonName);
       const target = {
@@ -373,7 +374,7 @@ export function wbContainers(history = loadHistory()) {
     rowClass(h: HostView, e: EngineView, c: RowView) {
       const at = this.selected;
       const same = at?.id === c.key && at.engine === e.id && (at.daemon ?? "local") === h.key;
-      return same ? "selected" : "";
+      return [same ? "selected" : "", c.going ? "going" : ""].filter(Boolean).join(" ");
     },
     more: drawMoreDetail,
     openSetting() {

@@ -34,6 +34,7 @@ import {
   word,
 } from "./wb-containers-facts.ts";
 import { publishedPorts } from "./wb-containers-network.ts";
+import { engineIn, goingIn, RUNS } from "./wb-containers-hosts.ts";
 import { revealValues } from "./wb-containers-reveal.ts";
 import type {
   ContainerDetail,
@@ -210,8 +211,10 @@ export function wbContainersDetail() {
     current() {
       return this.target === null ? null : (this.doing[keyOf(this.target)] ?? null);
     },
+    /** Whether an operation runs on the container, or a removal takes it. */
     working() {
-      return this.current() !== null;
+      const isGoing = goingIn(engineIn(this.daemons, this.target)).has(this.target?.id ?? "");
+      return this.current() !== null || isGoing;
     },
     actions() {
       return actionsOf(this.detail?.state ?? null, this.current());
@@ -242,8 +245,14 @@ export function wbContainersDetail() {
     canRemove() {
       return this.detail !== null;
     },
+    removing() {
+      return engineIn(this.daemons, this.target)?.removing !== undefined;
+    },
+    removeTitle() {
+      return this.removing() ? RUNS : "Remove…";
+    },
     askRemove(button: HTMLElement) {
-      if (this.target === null) return;
+      if (this.target === null || this.removing()) return;
       // Not every browser gives a button the focus at a click, and the dialog gives it back.
       button.focus();
       const { daemon, engine, id, host, engineName } = this.target;

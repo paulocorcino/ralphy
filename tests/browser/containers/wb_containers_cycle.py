@@ -155,7 +155,7 @@ class Board:
 
 
 def open_page(browser, base):
-    page = browser.new_context(viewport={"width": 1440, "height": 900}).new_page()
+    page = browser.new_context(viewport={"width": 1440, "height": 900}, locale="en-GB").new_page()
     page.set_default_timeout(15000)
     errors, frames = errors_of(page), cycle.watch(page)
     page.goto(base)

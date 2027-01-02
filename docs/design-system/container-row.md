@@ -56,6 +56,21 @@ From `wb-containers.part.html`:
   An exited container shows its code and, in the words of the engine, when it
   ended: `Exited (1) · 2 days ago`. The title of the status gives when the
   container was made. Every name is text, never markup.
+  A container that a removal takes (`.going`) is dimmed, and its status is
+  `Removing…` in `--live`. Its pane offers no operation.
+
+## The removal lines
+
+`.containers-removing`, under the header of the tab and over the four lists, from
+`wb-containers-removing.ts`. Every open page shows the same lines.
+
+- **It runs:** the engine, `Removing 30 containers · 12 left`, and the button
+  `Stop removing`. After a click it is disabled and says `Stopping…`.
+- **It left something:** the engine, `28 removed, 2 kept`, the button `Show`, which opens
+  the [removal dialog](./modal.md) with the reasons, and a close icon. Closing it
+  closes it on every page.
+- **All is gone:** no line. A page that saw the removal shows a [Toast](./toast.md):
+  `Removed 30 containers.`
 
 ## The other lists
 

@@ -49,8 +49,8 @@ pub use program::Programs;
 pub use pull::PullRefused;
 pub use reference::ImageReference;
 pub use removal::{
-    ConfirmedItem, ItemKind, KeptItem, KeptWhy, RemovalItem, RemovalPlan, RemovalProgress,
-    RemovalReport, RemovalTarget, ReportedItem, UnknownItem,
+    ConfirmedItem, Halt, HaltNow, ItemKind, KeptItem, KeptWhy, NamedItem, RemovalItem, RemovalPlan,
+    RemovalProgress, RemovalReport, RemovalTarget, ReportedItem, UnknownItem,
 };
 pub use said::EngineText;
 pub use search::{EngineSearch, Found, LateEngine, SearchFailed, TriedAddress};

@@ -34,6 +34,25 @@
                     title="Refresh" aria-label="Refresh containers"><svg x-icon="'refresh-cw'"></svg></button>
           </header>
 
+          <div class="containers-removals" x-data="wbContainersRemoving"
+               @workbench:containers-listed.window="listed($event.detail)"
+               @workbench:containers-removal-begun.window="begun($event.detail)">
+            <template x-for="r in running()" :key="r.key">
+              <div class="containers-removing">
+                <span class="containers-removing-text" role="status" x-text="r.text"></span>
+                <button type="button" class="btn containers-removing-stop" :disabled="r.cancelled" @click="cancel(r)" x-text="r.stop"></button>
+              </div>
+            </template>
+            <template x-for="l in left()" :key="l.key">
+              <div class="containers-removing containers-removal-left">
+                <span class="containers-removing-text" role="status" x-text="l.text"></span>
+                <button type="button" class="btn containers-left-show" @click="show(l)">Show</button>
+                <button type="button" class="head-act containers-left-close" title="Close" aria-label="Close"
+                        @click="close(l)"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+              </div>
+            </template>
+          </div>
+
           <div class="containers-off" x-show="off()">
             <p>The containers view is off.</p>
             <button class="btn containers-open-setting" @click="openSetting()">Open settings</button>
@@ -96,7 +115,7 @@
                               <span class="container-group-count" x-text="g.count"></span>
                             </button>
                             <button type="button" class="head-act danger container-group-remove" x-show="g.compose"
-                                    title="Remove project…" aria-label="Remove project…"
+                                    :disabled="e.removing" :title="removeTitle(e)" :aria-label="removeTitle(e)"
                                     @click="askRemove(h, e, g)"><svg x-icon="'trash-2'" aria-hidden="true"></svg></button>
                           </div>
                           <div x-show="opened(g.key)">

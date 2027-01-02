@@ -14,7 +14,7 @@
             <div class="containers-detail-actions" x-show="isImage()">
               <button type="button" class="head-act containers-pull-again" x-show="pullable()" :disabled="pullOff()"
                       :title="pullTitle()" aria-label="Pull again" @click="pullAgain()"><svg x-icon="'cloud-download'" aria-hidden="true"></svg></button>
-              <button type="button" class="head-act danger containers-remove-image" :disabled="inUse()"
+              <button type="button" class="head-act danger containers-remove-image" :disabled="removeOff()"
                       :title="removeTitle()" aria-label="Remove…" @click="removeImage($el)"><svg x-icon="'trash-2'" aria-hidden="true"></svg></button>
             </div>
           </header>

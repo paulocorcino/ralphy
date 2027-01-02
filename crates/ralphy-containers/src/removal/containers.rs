@@ -22,7 +22,7 @@ impl Run<'_> {
     pub(super) async fn containers(&self, mut seen: Seen) -> Facts {
         loop {
             let waiting = self.progress.waiting(ItemKind::Container);
-            if waiting.is_empty() || (self.is_ending)() {
+            if waiting.is_empty() || (self.halt)().is_some() {
                 return seen.facts;
             }
             let round = next_round(&seen, &waiting);
@@ -112,7 +112,7 @@ impl Run<'_> {
             if let Some(outcome) = self.gone_by_its_stop(seen, item, one).await {
                 return outcome;
             }
-            if (self.is_ending)() {
+            if self.is_ending() {
                 return Outcome::Kept(KeptWhy::Stopping.into());
             }
         }

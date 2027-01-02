@@ -146,9 +146,12 @@ def step_remove(case):
     case.check("the last line", f"Will be removed: container {name}, 1 anonymous volume{last}.", said)
     compare(case, before, {})
     case.shot("remove-container")
-    case.removed.append(("engine.container.remove", name))
+    case.removed.append(("engine.containers.remove", name))
     confirm(case)
-    case.within(case.want["seconds"], "the row goes", 0, lambda: cycle.row(page, name).count())
+    # The dialog closes before the stop, which takes its whole 10 s here.
+    case.within(60, "the row goes", 0, lambda: cycle.row(page, name).count())
+    lines = page.locator(".containers-removing")
+    case.within(60, "no line of the removal stays", 0, lines.count)
     compare(case, before, {"containers": {made["Id"]}, "volumes": {anon, *more}})
 
 

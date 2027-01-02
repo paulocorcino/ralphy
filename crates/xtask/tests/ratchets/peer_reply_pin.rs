@@ -76,13 +76,18 @@ const PEER_REPLY_TYPES: &[(&str, &str)] = &[
     ("wb-containers-wire.d.ts", "VolumeMount"),
     ("wb-containers-wire.d.ts", "VolumeSize"),
     ("wb-containers-wire.d.ts", "VolumeSizesReply"),
+    ("wb-containers-removal-wire.d.ts", "EngineRemoved"),
+    ("wb-containers-removal-wire.d.ts", "EngineRemoving"),
     ("wb-containers-removal-wire.d.ts", "KeptItem"),
     ("wb-containers-removal-wire.d.ts", "KeptWhy"),
     ("wb-containers-removal-wire.d.ts", "LeftItem"),
+    ("wb-containers-removal-wire.d.ts", "NamedItem"),
     ("wb-containers-removal-wire.d.ts", "RemovalItem"),
     ("wb-containers-removal-wire.d.ts", "RemovalKind"),
     ("wb-containers-removal-wire.d.ts", "RemovalPlanReply"),
     ("wb-containers-removal-wire.d.ts", "RemovalReply"),
+    ("wb-containers-removal-wire.d.ts", "RemovalStarted"),
+    ("wb-containers-removal-wire.d.ts", "RemovedKind"),
     ("wb-containers-removal-wire.d.ts", "ReportedItem"),
     ("wb-console-frames.ts", "FramePayload"),
     ("wb-console-frames.ts", "SessionFrame"),
@@ -216,7 +221,10 @@ const NOT_PEER_REPLIES: &[(&str, &str, &str)] = &[
 /// had the plan, so its reasons change with no raise. `alike_unchecked` of a removal, and
 /// `container` of a removal and of a read that failed, are optional: without them the page has no
 /// line about the volumes with a similar name, and names no container.
-const PEER_REPLY_PIN: (u32, u64) = (7, 0x39d3_d4de_ee4a_016d);
+/// `removes`, `removing` and `removed` of an engine are optional: with no `removes` the page
+/// sends the verb whose answer is the end of the removal. An older peer refuses the verbs of an
+/// engine removal as unknown, and the page does not send them to it.
+const PEER_REPLY_PIN: (u32, u64) = (7, 0xfc40_a0ba_4e94_3d10);
 
 /// Where `PEER_PROTOCOL_VERSION` is, from the repo root.
 const PEER_RS: &str = "crates/ralphy-daemon/src/peer.rs";

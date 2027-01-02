@@ -274,7 +274,7 @@
     "containers-removal-runs": {
       "cause": "another removal runs on this engine",
       "remedy": "Nothing was removed.",
-      "note": "One removal at a time runs on an engine. This one waited up to 40 seconds for its turn, and the other one still ran. Nothing was asked of the engine."
+      "note": "One removal at a time runs on an engine. Nothing was asked of the engine for this one."
     },
     "containers-engine-not-reachable": {
       "cause": "the engine does not answer",

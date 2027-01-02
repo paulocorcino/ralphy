@@ -289,7 +289,7 @@ def step_operations(case):
     case.check("the start time is the new one of the engine", int(began.timestamp()), now)
     case.check("it is later than the first one", f"> {first}", now, now > first)
     view(page, "Overview")
-    case.check("Overview shows it", f"{here.day} {here:%b %Y, %H:%M}", fact(page, "Started"))
+    case.check("Overview shows it", f"{here:%d/%m/%Y, %H:%M}", fact(page, "Started"))
     if not usable:
         # So that the steps after this one say something of their own.
         case.engine.recover(name)

@@ -1,4 +1,6 @@
     <div class="containers-removal" x-data="wbContainersRemoval"
+         @workbench:containers-listed.window="listed($event.detail)"
+         @workbench:containers-removal-show.window="openResult($event.detail)"
          @workbench:containers-remove.window="openDialog($event.detail.target)">
     <div class="modal-scrim" x-cloak x-bind="$store.modals.scrim('removalOpen', () => close())">
       <div class="modal containers-removal-modal" role="alertdialog" aria-modal="true" :aria-label="title()">

@@ -12,7 +12,14 @@ import type {
   EngineKind,
   EngineReason,
 } from "./wb-containers-wire.d.ts";
-import { elsewhere, hasNoEngine, hostKey, lastListText, placed } from "./wb-containers-hosts.ts";
+import {
+  elsewhere,
+  goingIn,
+  hasNoEngine,
+  hostKey,
+  lastListText,
+  placed,
+} from "./wb-containers-hosts.ts";
 import type { Elsewhere, Heard, Placed } from "./wb-containers-hosts.ts";
 import { loadKey } from "./wb-containers-load.ts";
 import type { RowLine } from "./wb-containers-sparks.ts";
@@ -39,6 +46,8 @@ export type RowView = {
   status: string;
   statusTitle: string;
   dot: "running" | "warn" | "failed" | "idle";
+  /** Whether a removal takes the container now. */
+  going: boolean;
   tone: "" | "warn" | "failed";
 };
 
@@ -55,6 +64,8 @@ export type EngineView = {
   key: string;
   /** The ID of the engine, which a read of one of its containers names. */
   id: string | null;
+  /** Whether a removal runs on it. */
+  removing: boolean;
   name: string;
   system: "Linux" | "Windows";
   icon: string;
@@ -185,7 +196,14 @@ function statusTitle({ status, created }: ContainerEntry): string {
 type Loads = Map<string, ContainerLoad>;
 
 /** What the rows of an engine take their load from. */
-type Source = { daemon: string; engine: string | null; cpus: number; loads: Loads };
+type Source = {
+  daemon: string;
+  engine: string | null;
+  cpus: number;
+  loads: Loads;
+  /** The containers that a removal takes now. */
+  going: Set<string>;
+};
 
 /** The load cells of a row; a container that does not run has none. */
 function loadCells(entry: ContainerEntry, source: Source) {
@@ -203,15 +221,17 @@ function loadCells(entry: ContainerEntry, source: Source) {
 
 function rowOf(entry: ContainerEntry, source: Source): RowView {
   const dot = markOf(entry);
+  const going = source.going.has(entry.id);
   return {
     key: entry.id,
     name: entry.name ?? entry.id.slice(0, 12),
     title: entry.image ?? "",
     ...loadCells(entry, source),
     ports: portsText(entry.ports),
-    status: statusText(entry),
+    status: going ? "Removing…" : statusText(entry),
     statusTitle: statusTitle(entry),
     dot,
+    going,
     tone: dot === "warn" || dot === "failed" ? dot : "",
   };
 }
@@ -296,7 +316,7 @@ function reasonOf(engine: EngineAnswer, groups: GroupView[], query: string): str
 function sourceOf(daemon: string, engine: EngineAnswer, frame?: ContainersLoad): Source {
   const sampled = frame?.engines.find((one) => one.id === engine.id)?.containers ?? [];
   const loads = new Map(sampled.map((load) => [load.id, load]));
-  return { daemon, engine: engine.id, cpus: engine.cpus ?? 1, loads };
+  return { daemon, engine: engine.id, cpus: engine.cpus ?? 1, loads, going: goingIn(engine) };
 }
 
 function engineOf(engine: EngineAnswer, from: Grouped, query: string): EngineView {
@@ -307,6 +327,7 @@ function engineOf(engine: EngineAnswer, from: Grouped, query: string): EngineVie
   return {
     key,
     id: engine.id,
+    removing: engine.removing !== undefined,
     ...KINDS[engine.kind],
     tags: [engine.experimental ? "experimental" : "", engine.limited ? "limited" : ""].filter(
       (tag) => tag !== "",

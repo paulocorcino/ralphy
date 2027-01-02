@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use ralphy_containers::{EngineKind, ItemKind, Limits, RemovalTarget};
+use ralphy_containers::{EngineKind, Halt, ItemKind, Limits, RemovalTarget};
 use serde_json::json;
 
 use super::{confirmed, confirmed_image, container, id, image, kept, removed};
@@ -291,7 +291,9 @@ async fn what_is_not_known_is_said() {
 
     // A daemon that stops begins nothing.
     let engine = World::of(&super::world(), DOCKER).await;
-    let report = engine.remove_until(&web(), items, &|| true).await;
+    let report = engine
+        .remove_until(&web(), items, &|| Some(Halt::Ending))
+        .await;
     assert!(
         kept(&report).iter().all(|row| row.1 == "stopping"),
         "{report}"

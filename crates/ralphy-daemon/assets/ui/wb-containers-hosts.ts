@@ -65,3 +65,26 @@ export function noEngineAnywhere(rows: DaemonContainers[]): boolean {
     ({ state, engines }) => (state === "on" || state === "off") && engines.length === 0,
   );
 }
+
+export const RUNS = "A removal is running on this engine.";
+
+type At = { daemon: string | null; engine: string };
+/** An engine that has an ID, of a host that answered. */
+export type Here = At & { row: EngineAnswer; group: Group | null };
+
+export const engineKey = ({ daemon, engine }: At) => `${daemon ?? ""} ${engine}`;
+
+/** The engines that a removal can be on. */
+export function enginesOf(daemons: DaemonContainers[], groups: Group[]): Here[] {
+  return placed(daemons, groups).flatMap(({ row: { daemon, engines }, group }) =>
+    engines.flatMap((row) => (row.id === null ? [] : [{ daemon, engine: row.id, row, group }])),
+  );
+}
+
+/** The engine that `at` names, in the last list. */
+export const engineIn = (daemons: DaemonContainers[], at: At | null) =>
+  enginesOf(daemons, []).find((one) => at !== null && engineKey(one) === engineKey(at))?.row;
+
+/** The IDs of the containers that wait for their end in a removal of `engine`. */
+export const goingIn = (engine: EngineAnswer | undefined) =>
+  new Set((engine?.removing?.left ?? []).filter((i) => i.kind === "container").map((i) => i.id));
