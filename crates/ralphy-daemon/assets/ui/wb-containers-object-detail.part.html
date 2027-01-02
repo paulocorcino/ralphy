@@ -12,10 +12,10 @@
             <p class="containers-detail-place" x-text="place()"></p>
             <p class="containers-detail-note containers-object-used" x-show="used()" x-text="used()"></p>
             <div class="containers-detail-actions" x-show="isImage()">
-              <button type="button" class="btn containers-pull-again" x-show="pullable()" :disabled="pullOff()"
-                      :title="pullMissing()" @click="pullAgain()"><i class="bi bi-cloud-download" aria-hidden="true"></i> Pull again</button>
-              <button type="button" class="btn danger containers-remove-image" :disabled="inUse()"
-                      :title="usersTitle()" @click="removeImage()"><i class="bi bi-trash3" aria-hidden="true"></i> Remove</button>
+              <button type="button" class="head-act containers-pull-again" x-show="pullable()" :disabled="pullOff()"
+                      :title="pullTitle()" aria-label="Pull again" @click="pullAgain()"><svg x-icon="'cloud-download'" aria-hidden="true"></svg></button>
+              <button type="button" class="head-act danger containers-remove-image" :disabled="inUse()"
+                      :title="removeTitle()" aria-label="Remove…" @click="removeImage($el)"><svg x-icon="'trash-2'" aria-hidden="true"></svg></button>
             </div>
           </header>
           <div class="more-line" x-show="notice">

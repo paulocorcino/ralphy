@@ -48,8 +48,8 @@ From `wb-containers.part.html`:
   [More detail](./more-detail.md) beside it has the text of the engine.
 - **Group row:** a chevron, the compose project with the chip `compose` and
   `4 / 4 running`, or `Single containers` with its count. A click folds it.
-  A compose group has a `⋯` icon button (`.container-group-more`) beside it,
-  with `Remove project…`.
+  A compose group has the trash icon (`.container-group-remove`) beside it,
+  `Remove project…`.
 - **Container row:** a dot, the name, CPU, memory, the published ports, and
   the status.
   A click opens its [detail pane](./detail-pane.md).

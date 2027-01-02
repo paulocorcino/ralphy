@@ -392,7 +392,7 @@ button.container-row {
   }
 }
 
-/* The "⋯" of a compose project is beside its row: a button cannot hold a button. */
+/* Remove of a compose project is beside its row: a button cannot hold a button. */
 .container-engine-line,
 .container-group-line {
   display: flex;
@@ -404,23 +404,16 @@ button.container-row {
   min-width: 0;
 }
 .container-engine-info,
-.container-group-more,
-.containers-more {
+.container-group-remove,
+.containers-remove {
   flex: none;
 }
 .container-engine-info,
-.container-group-more {
+.container-group-remove {
   margin-right: var(--space-6);
 }
 .containers-object-bar {
   padding: var(--space-4) var(--space-6) 0;
-}
-.dropdown.containers-menu {
-  position: fixed;
-  min-width: 190px;
-}
-.containers-menu .menu-item.danger {
-  color: var(--danger);
 }
 
 /* The removal and the pull dialogs (docs/design-system/modal.md). */

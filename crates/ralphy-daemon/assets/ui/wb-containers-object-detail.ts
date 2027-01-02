@@ -156,6 +156,9 @@ export function wbContainersObjectDetail() {
     pullMissing() {
       return programOf(this.daemons, this.target?.daemon, this.target?.engine) ?? "";
     },
+    pullTitle() {
+      return this.pullMissing() || "Pull again";
+    },
     pullOff() {
       return this.pullMissing() !== "";
     },
@@ -173,14 +176,15 @@ export function wbContainersObjectDetail() {
     inUse() {
       return this.users() !== "";
     },
-    usersTitle() {
-      return this.inUse() ? `Used by ${this.users()}` : "";
+    removeTitle() {
+      return this.inUse() ? `Used by ${this.users()}` : "Remove…";
     },
-    removeImage(this: AlpineMagics & Paned & Removing) {
+    removeImage(this: AlpineMagics & Paned & Removing, button: HTMLElement) {
       const { target } = this;
       if (target === null || this.inUse()) return;
       const { daemon, engine, id, where } = target;
       const name = this.pane()?.name ?? target.name;
+      button.focus();
       const image = { kind: "image" as const, daemon, engine, id, name, place: where };
       sendWindow(window, "workbench:containers-remove", { target: image });
     },

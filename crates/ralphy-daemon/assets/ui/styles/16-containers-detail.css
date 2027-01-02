@@ -49,10 +49,12 @@
   padding: 0 var(--space-3);
   font-size: var(--fs-sm);
 }
+.containers-detail-actions .head-act:disabled,
 .containers-detail .head-act:disabled {
   opacity: 0.5;
   cursor: default;
 }
+.containers-detail-actions .head-act:disabled:hover,
 .containers-detail .head-act:disabled:hover {
   background: transparent;
 }

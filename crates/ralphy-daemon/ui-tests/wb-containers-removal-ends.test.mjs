@@ -3,8 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fixture, runIn, valueIn } from "./harness.mjs";
-import { LIST, binding, openPage, withLocals } from "./wb-containers-page.mjs";
-import { HEX, IMAGE, PART, anchorAt, containerPlan, dialogOn, openOnContainer, planned, targetOf } from "./wb-containers-removal-page.mjs";
+import { binding, openPage, withLocals } from "./wb-containers-page.mjs";
+import { HEX, IMAGE, PART, containerPlan, dialogOn, openOnContainer, planned, targetOf } from "./wb-containers-removal-page.mjs";
 import { flush } from "./wb-daemon-fixture.mjs";
 
 const planOf = (target) => ({ state: "ready", items: [planned("container", target.id, target.name, { selected: true })] });
@@ -237,27 +237,4 @@ test("a volume whose maker is not known is with the named ones", async (t) => {
   assert.equal(d.rows("dataRows()")[0], "[ ] Volume aaaa…aaaaaa · No name. Who made it is not known.");
   for (const { label } of valueIn(d.removal, "dataRows()")) d.tick(label);
   assert.equal(d.summary(), "container shop-db-1, 5 named volumes (aaaa…aaaaaa, d1, d2 and 2 more).");
-});
-
-test("the menu takes the focus, gives it back, and stays on the screen", async (t) => {
-  const page = await openPage(t);
-  const d = dialogOn(page);
-  const [{ h, e, g }] = valueIn(page.tab, "hosts()").flatMap((host) =>
-    host.engines.flatMap((engine) => engine.groups.filter((one) => one.compose).map((one) => ({ h: host, e: engine, g: one }))),
-  );
-  const click = async (anchor) => {
-    runIn(withLocals(page.tab, { h, e, g, $el: anchor }), binding(LIST, "container-group-more", "@click.stop"));
-    await flush();
-    const { top, bottom } = valueIn(d.removal, "menuPlace()");
-    return { top, bottom };
-  };
-  // The page of the harness is 900 px high.
-  const middle = anchorAt(400);
-  assert.deepEqual(await click(middle), { top: "404px", bottom: "auto" });
-  assert.deepEqual([middle.focused, d.focused], [1, ["menu"]]);
-  assert.deepEqual(await click(anchorAt(852)), { top: "856px", bottom: "auto" });
-  const last = anchorAt(853);
-  assert.deepEqual(await click(last), { top: "auto", bottom: "75px" });
-  await d.click("containers-menu-remove");
-  assert.equal(last.focused, 2, "the dialog closes to the button, not to the hidden menu");
 });

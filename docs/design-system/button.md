@@ -11,6 +11,8 @@ Layer: element (atom). Made of: an optional [icon](./icon.md) and a text.
 - Use a [Dropdown menu](./dropdown.md) item for an action inside a menu.
 - Use a [Segmented control](./segmented-control.md) to choose one value of
   a small set.
+- Use an icon button, `.head-act`, in the header of a pane: see
+  [Detail pane](./detail-pane.md#icon-buttons).
 - Use `.modal-x` (see [Modal](./modal.md)) to close a modal.
 
 ## Reference markup
