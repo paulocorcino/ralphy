@@ -20,6 +20,7 @@ pub(super) fn fields(vendor: HookVendor, value: &Value) -> Map<String, Value> {
         HookVendor::Codex => codex(value),
         HookVendor::Antigravity => antigravity(value),
         HookVendor::Copilot => copilot(value),
+        HookVendor::Grok => grok(value),
         HookVendor::Kimi => kimi(value),
         // The OpenCode plugin writes its own lines.
         HookVendor::OpenCode => None,
@@ -88,6 +89,21 @@ fn copilot(value: &Value) -> Option<Failure> {
     }
     let message = value.get("error")?.get("message")?.as_str()?;
     ralphy_agent_copilot::is_usage_limit(message).then_some(Failure::Limit(None))
+}
+
+/// Grok Build sends `StopFailure` in place of `Stop`. A busy server has the
+/// class of a limit too, so the text decides. It names no reset.
+fn grok(value: &Value) -> Option<Failure> {
+    let text = |name: &str| value.get(name).and_then(Value::as_str);
+    if text("hook_event_name") != Some("StopFailure") {
+        return None;
+    }
+    let message = text("errorDetails").unwrap_or_default();
+    Some(if ralphy_agent_grok::is_usage_limit(message) {
+        Failure::Limit(None)
+    } else {
+        Failure::Error
+    })
 }
 
 /// Kimi sends `StopFailure` in place of `Stop`, with the type and the text of

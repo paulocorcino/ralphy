@@ -438,6 +438,12 @@ pub const CODEX_STATUS_EVENTS: [&str; 10] = [
     "SubagentStop",
 ];
 
+/// The command of a vendor that starts a hook program with no shell.
+pub(crate) fn without_shell(exe: &Path, args: &[&str]) -> HookCommand {
+    let (major, minor, patch) = EXEC_FORM_FROM;
+    hook_for_version(Some(&format!("{major}.{minor}.{patch}")), exe, args)
+}
+
 /// The command `ralphy doctor` runs to check the Copilot hook: the program
 /// and the arguments a Copilot console's plugin runs, without a shell.
 pub fn copilot_check_hook(exe: &Path) -> HookCommand {

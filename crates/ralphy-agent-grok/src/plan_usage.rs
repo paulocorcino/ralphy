@@ -2,6 +2,7 @@
 //! (ADR-0114 D10).
 
 use std::path::Path;
+use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use ralphy_core::ResetAt;
@@ -29,7 +30,21 @@ pub(crate) struct UsedUp {
 /// Read the plan of the account. `None` when some of it is left, or when the
 /// read-out fails: a broken read-out does not stop a queue.
 pub(crate) fn used_up(install: &Install, cwd: &Path) -> Option<UsedUp> {
-    let mut cmd = crate::command::isolated(install, cwd);
+    read(crate::command::isolated(install, cwd))
+}
+
+/// When the plan of a console that reached its limit starts again, read with
+/// the operator's own setup. `None` when the vendor does not say it.
+pub fn console_reset() -> Option<ResetAt> {
+    let mut cmd = Command::new(ralphy_proc_util::grok::locate_grok()?);
+    cmd.env("GROK_DISABLE_AUTOUPDATER", "1")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    read(cmd)?.reset
+}
+
+fn read(mut cmd: Command) -> Option<UsedUp> {
     cmd.args(["usage", "--json"]);
     let out = match ralphy_adapter_support::run_headless(cmd, "", READ_LIMIT) {
         Ok(out) => out.stdout,

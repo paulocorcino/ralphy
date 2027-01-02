@@ -108,11 +108,14 @@ const LIMIT_WORDS: [&str; 3] = ["usage limit", "rate limit", "quota"];
 /// The sentence of a usage limit in the log of a call.
 pub(crate) fn limit_sentence(log: &str) -> Option<&str> {
     let error = vendor_error(log)?;
+    is_usage_limit(error).then_some(error)
+}
+
+/// Whether the vendor's error text says that the plan is used up. A busy
+/// server has the same error class, and another text.
+pub fn is_usage_limit(error: &str) -> bool {
     let lower = error.to_lowercase();
-    LIMIT_WORDS
-        .iter()
-        .any(|word| lower.contains(word))
-        .then_some(error)
+    LIMIT_WORDS.iter().any(|word| lower.contains(word))
 }
 
 /// The note of a limit stop: the vendor's words, and the commits it left.

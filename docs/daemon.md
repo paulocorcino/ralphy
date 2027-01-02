@@ -168,6 +168,18 @@ returns. An interrupt (Esc, Ctrl-C) fires no hook, so a green dot after one
 stays green until it ages hollow or you send the next prompt. Consoles of a
 vendor without hooks show no dot.
 
+A **Grok Build** console loads the hooks from
+`<store>/grok-console-plugin`, one folder for every console, which stays when a
+console ends. Two cases have no state, and the console says why:
+
+- **You did not trust the folder.** Grok Build runs no hook there. It asks for
+  the trust only when you have hooks of your own, for example in
+  `~/.claude/settings.json`. In the other case, run `grok --trust` in the folder
+  one time. Know what it does: the hooks and the MCP servers of that repository
+  can run too. So Ralphy never does it for you.
+- **The conversation began outside Ralphy** and you opened it with `/resume`. It
+  keeps the hooks it began with. A new conversation (`/new`) shows its state.
+
 ## Release watch
 
 The daemon asks GitHub what has been published, every six hours and once at

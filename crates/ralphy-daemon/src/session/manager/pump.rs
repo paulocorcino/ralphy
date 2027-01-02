@@ -159,10 +159,16 @@ impl ManagedSession {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .read_lines();
-        self.agent_status
+        let outside = status.open.as_ref().is_some_and(|open| {
+            let mut open = open.lock().unwrap_or_else(PoisonError::into_inner);
+            open.outside(&lines, now)
+        });
+        let mut state = self
+            .agent_status
             .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .on_tick(&lines, now, start_failure)
+            .unwrap_or_else(PoisonError::into_inner);
+        state.set_outside(outside);
+        state.on_tick(&lines, now, start_failure)
     }
 }
 

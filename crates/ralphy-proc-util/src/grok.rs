@@ -8,8 +8,13 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 
+mod plugin;
 mod product;
 
+pub use plugin::{
+    console_check_hook, console_plugin_dir, hook_entry, prepare_console_plugin, write_plugin,
+    PLUGIN_DIR_FLAG,
+};
 pub use product::{check_product, ProductError};
 
 /// The program that the vendor's own commands start.

@@ -560,6 +560,10 @@ Codex 0.175.0 and later refuse to start when a `-c hooks.<Event>` names an
 event they do not know. Codex 0.173.0, 0.175.0, 0.177.4 and 0.179.0 all start
 with `PostModelRequest`.
 
+Since 2027-01-01 Grok Build has the place of Cursor (ADR-0114 D13). Version
+2.0.31 sends `StopFailure` in place of `Stop`, with the text in `errorDetails`
+(measured at a real limit), and the reset comes in a second line.
+
 Decisions:
 
 - **F1. A new fold rule: a failed turn is `done`.** Its cause is `limit` or

@@ -96,3 +96,22 @@ async fn no_sessions_reply_carries_the_vendor_session_id() {
     assert!(!attention_body.contains(VENDOR), "{attention_body}");
     manager.close(id);
 }
+
+/// The `done` of the conversation before is not the state of the one the
+/// window shows now.
+#[test]
+fn a_conversation_that_sends_no_line_hides_the_state_until_it_is_left() {
+    let mut status = AgentStatus::new(1, Some(HookVendor::Grok), None);
+    let start = vec![r#"{"event":"SessionStart","session_id":"s","ts":"t"}"#.to_owned()];
+    assert!(status.on_tick(&start, SystemTime::UNIX_EPOCH, None));
+    let shown = |status: &AgentStatus| status.shown_at(SystemTime::UNIX_EPOCH).expect("a block");
+    assert_eq!(shown(&status).state.as_deref(), Some("done"));
+
+    status.set_outside(true);
+    assert!(status.on_tick(&[], SystemTime::UNIX_EPOCH, None));
+    assert_eq!(shown(&status).state, None);
+
+    status.set_outside(false);
+    assert!(status.on_tick(&[], SystemTime::UNIX_EPOCH, None));
+    assert_eq!(shown(&status).state.as_deref(), Some("done"));
+}

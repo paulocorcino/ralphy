@@ -2,6 +2,7 @@
 //! and tool of the lead. A run has neither, so the adapter's copy has none.
 
 use super::{Cause, Fold, MapFn, Observed, Shown, Signal, State, StatusLine, WaitKind};
+use crate::agent_state::grok::{Before, Prompted, LIMIT_RESET};
 use crate::agent_state::kimi::AgentCalls;
 use crate::agent_state::Stopped;
 
@@ -18,6 +19,8 @@ pub(super) struct Said {
     resets_at: Option<String>,
     /// The subagent calls that run in a Kimi console.
     agent_calls: AgentCalls,
+    /// The conversation of a Grok Build console that got the last prompt.
+    prompted: Prompted,
 }
 
 impl Fold {
@@ -57,7 +60,7 @@ impl Fold {
                 self.said.model.clone_from(&line.model);
             }
             let signal = map(line);
-            if signal == Some(Signal::LimitReached) {
+            if signal == Some(Signal::LimitReached) || line.event == LIMIT_RESET {
                 self.said.resets_at.clone_from(&line.resets_at);
             }
             self.said.tool = next_tool(self.said.tool.take(), line, signal.as_ref());
@@ -68,6 +71,20 @@ impl Fold {
     /// Whether `line` ends the turn of a Kimi subagent, not the lead's.
     pub(crate) fn ends_a_subagent(&mut self, line: &StatusLine) -> bool {
         self.said.agent_calls.ends_a_subagent(line)
+    }
+
+    /// Whether a Grok Build `line` changes no state. A prompt makes its
+    /// conversation the lead.
+    pub(crate) fn skips_grok_line(&mut self, line: &StatusLine) -> bool {
+        let asks = self.waiting() == Some(WaitKind::Question);
+        match self.said.prompted.read(line, asks) {
+            Before::Nothing => false,
+            Before::Skip => true,
+            Before::Lead(session) => {
+                self.lead = session;
+                false
+            }
+        }
     }
 
     /// The model the lead named last.

@@ -99,6 +99,8 @@ struct Writer {
 struct StatusTail {
     files: crate::agent_state::StatusFiles,
     tail: Mutex<crate::agent_state::Tail>,
+    /// The open conversations of a Grok Build window.
+    open: Option<Mutex<crate::agent_state::grok::OpenSessions>>,
 }
 
 impl ManagedSession {

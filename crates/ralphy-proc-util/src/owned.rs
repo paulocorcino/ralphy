@@ -1,7 +1,9 @@
-//! Where a home folder that Ralphy owns for one vendor lives.
+//! The folders that Ralphy owns for one vendor: where they are, and how a file
+//! in them is written while a console reads it.
 
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::io::Write;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 
@@ -21,4 +23,23 @@ pub(crate) fn folder(
     let owned = ralphy.join(name);
     std::path::absolute(&owned)
         .with_context(|| format!("could not make {} an absolute path", owned.display()))
+}
+
+/// Write `text` to `path` only when the file differs, so a console that is
+/// open does not see the file change. The text goes to a file next to it
+/// first, so the vendor never reads half a file.
+pub(crate) fn write_if_changed(path: &Path, text: &str) -> Result<()> {
+    if std::fs::read_to_string(path).is_ok_and(|old| old == text) {
+        return Ok(());
+    }
+    let folder = path
+        .parent()
+        .with_context(|| format!("{} has no folder", path.display()))?;
+    let mut next = tempfile::NamedTempFile::new_in(folder)
+        .with_context(|| format!("creating a file in {}", folder.display()))?;
+    next.write_all(text.as_bytes())
+        .with_context(|| format!("writing the next {}", path.display()))?;
+    next.persist(path)
+        .with_context(|| format!("replacing {}", path.display()))?;
+    Ok(())
 }

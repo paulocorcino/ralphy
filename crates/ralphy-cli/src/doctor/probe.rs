@@ -262,7 +262,10 @@ pub(super) fn hook_command(agent: Agent, cli: &Path) -> Option<hook_form::HookCo
         Agent::Kimi => Some(ralphy_proc_util::kimi::check_hook(&PathBuf::from(
             ralphy_daemon::dispatch::ralphy_exe(),
         ))),
-        Agent::Grok | Agent::OpenCode => None,
+        Agent::Grok => Some(ralphy_proc_util::grok::console_check_hook(&PathBuf::from(
+            ralphy_daemon::dispatch::ralphy_exe(),
+        ))),
+        Agent::OpenCode => None,
     }
 }
 

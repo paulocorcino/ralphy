@@ -24,6 +24,7 @@ use serde_json::Value;
 use crate::cli::HookVendor;
 
 mod failure;
+mod grok;
 pub(crate) mod proof;
 
 /// Captures the reason trailing a `RALPHY_BLOCKED_EXIT` sentinel. Compiled once.
@@ -194,6 +195,12 @@ pub(crate) fn run_status_hook(vendor: HookVendor, event: Option<&str>) {
     if let Err(e) = append_line(Path::new(&path), &line) {
         eoutln!("ralphy hook status: could not append to {path}: {e:#}");
     }
+    if vendor == HookVendor::Grok {
+        let reset = grok::reset_line(&line, ralphy_agent_grok::console_reset);
+        if let Some(Err(e)) = reset.map(|line| append_line(Path::new(&path), &line)) {
+            eoutln!("ralphy hook status: could not append to {path}: {e:#}");
+        }
+    }
 }
 
 /// What `hook status` prints so the vendor runs the tool. Claude gets `{}`
@@ -205,7 +212,7 @@ pub(crate) fn status_reply(vendor: HookVendor) -> &'static str {
     match vendor {
         HookVendor::Claude | HookVendor::Copilot => "{}",
         HookVendor::Antigravity => r#"{"decision":"allow"}"#,
-        HookVendor::Codex | HookVendor::Kimi | HookVendor::OpenCode => "",
+        HookVendor::Codex | HookVendor::Grok | HookVendor::Kimi | HookVendor::OpenCode => "",
     }
 }
 
@@ -235,6 +242,7 @@ pub(crate) fn status_line_for_event(
     let value: Value = serde_json::from_str(payload).unwrap_or(Value::Null);
     let value = match vendor {
         HookVendor::Antigravity => antigravity_fields(&value),
+        HookVendor::Grok => grok::fields(value),
         HookVendor::Kimi => kimi_fields(value),
         HookVendor::Claude | HookVendor::Codex | HookVendor::OpenCode | HookVendor::Copilot => {
             value
@@ -268,7 +276,7 @@ pub(crate) fn status_line_for_event(
 /// counts its `background_tasks`; `agy` says only that it is not fully idle.
 fn background_fields(vendor: HookVendor, value: &Value) -> serde_json::Map<String, Value> {
     match vendor {
-        HookVendor::Claude => claude_background(value),
+        HookVendor::Claude | HookVendor::Grok => claude_background(value),
         HookVendor::Antigravity => antigravity_background(value),
         HookVendor::Codex | HookVendor::Copilot | HookVendor::Kimi | HookVendor::OpenCode => {
             serde_json::Map::new()
@@ -342,6 +350,7 @@ fn question(vendor: HookVendor, value: &Value) -> Option<&str> {
         HookVendor::Claude | HookVendor::Kimi => "AskUserQuestion",
         HookVendor::Codex => "request_user_input",
         HookVendor::OpenCode => "question",
+        HookVendor::Grok => grok::QUESTION_TOOL,
         HookVendor::Antigravity | HookVendor::Copilot => return None,
     };
     if value.get("tool_name").and_then(Value::as_str) != Some(asks) {
@@ -352,7 +361,11 @@ fn question(vendor: HookVendor, value: &Value) -> Option<&str> {
         .get("questions")?
         .as_array()?
         .first()?
-        .get("question")?
+        .get(if vendor == HookVendor::Grok {
+            "prompt"
+        } else {
+            "question"
+        })?
         .as_str()
 }
 
