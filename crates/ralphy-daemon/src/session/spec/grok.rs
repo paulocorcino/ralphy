@@ -1,5 +1,5 @@
-//! The Grok Build console: its own service, and the plugin folder with the
-//! status hooks (ADR-0114 D13).
+//! The Grok Build console: its own service, the id of its
+//! conversation, and the plugin folder with the status hooks (ADR-0114 D13).
 
 use std::path::{Path, PathBuf};
 
@@ -7,6 +7,7 @@ use ralphy_proc_util::grok::{
     console_plugin_dir, prepare_console_plugin, NO_LEADER, PLUGIN_DIR_FLAG,
 };
 
+use super::conversation::open_conversation;
 use super::SessionSpec;
 use crate::agent_state::StatusFiles;
 
@@ -16,6 +17,7 @@ use crate::agent_state::StatusFiles;
 pub(super) fn add_grok_launch(spec: &mut SessionSpec, status: Option<StatusFiles>) {
     // Without it, a shared service sends the state of one console to another.
     spec.args.push(NO_LEADER.into());
+    open_conversation(spec);
     let Some(files) = status else {
         return;
     };
@@ -63,10 +65,10 @@ mod tests {
             );
             add_status_hooks(&mut spec, files, &plugin).expect("the hooks");
             let plugin = plugin.as_os_str();
-            assert_eq!(
-                spec.args,
-                [NO_LEADER.as_ref(), PLUGIN_DIR_FLAG.as_ref(), plugin]
-            );
+            assert_eq!(spec.args.first(), Some(&NO_LEADER.into()));
+            assert!(spec
+                .args
+                .ends_with(&[PLUGIN_DIR_FLAG.into(), plugin.into()]));
             let tailed = spec.status.expect("the daemon tails the status file");
             assert!(tailed.status.is_file());
             tailed.remove();

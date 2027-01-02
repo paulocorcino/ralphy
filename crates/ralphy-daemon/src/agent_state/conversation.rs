@@ -61,7 +61,7 @@ enum Step {
 }
 
 /// What `line` of `vendor` says of the conversation, by the measurements of
-/// ADR-0083 (amendments of 2026-12-20, 2026-12-22 and 2027-01-01).
+/// ADR-0083 (amendments of 2026-12-20, 2026-12-22, 2027-01-01 and 2027-01-02).
 fn step(vendor: HookVendor, line: &StatusLine) -> Option<Step> {
     if line.agent_id.is_some() {
         return None;
@@ -83,7 +83,8 @@ fn step(vendor: HookVendor, line: &StatusLine) -> Option<Step> {
             "session.status" => Some(Step::Entered(id)),
             _ => None,
         },
-        HookVendor::Grok | HookVendor::Kimi => None,
+        HookVendor::Grok => grok_step(line, id),
+        HookVendor::Kimi => None,
     }
 }
 
@@ -99,6 +100,16 @@ fn session_step(line: &StatusLine, id: String) -> Option<Step> {
     }
 }
 
+/// Grok Build (2.0.31) names its hooks as Claude Code does, but the
+/// `SessionStart` of a conversation can come after its first prompt, and a
+/// return to a conversation the window still holds sends only the prompt.
+fn grok_step(line: &StatusLine, id: String) -> Option<Step> {
+    match line.event.as_str() {
+        "UserPromptSubmit" => Some(Step::Entered(id)),
+        _ => session_step(line, id),
+    }
+}
+
 /// Whether the turn source of `vendor` reports the conversation, so a console
 /// with no conversation at launch learns it from its lines.
 fn reports_conversation(vendor: HookVendor) -> bool {
@@ -107,8 +118,9 @@ fn reports_conversation(vendor: HookVendor) -> bool {
         | HookVendor::Codex
         | HookVendor::Copilot
         | HookVendor::Antigravity
+        | HookVendor::Grok
         | HookVendor::OpenCode => true,
-        HookVendor::Grok | HookVendor::Kimi => false,
+        HookVendor::Kimi => false,
     }
 }
 
@@ -263,6 +275,33 @@ mod tests {
         assert_eq!(copilot(&lines), Some(("b".to_owned(), true)));
         lines.push(line("SessionStart", "resume", "a"));
         assert_eq!(copilot(&lines), Some(("a".to_owned(), true)));
+    }
+
+    /// Grok Build 2.0.31 can send the first prompt before `SessionStart`, and
+    /// for an id it does not know it opens a new conversation.
+    #[test]
+    fn a_grok_conversation_can_continue_after_its_first_prompt() {
+        let grok = |from: Conversation, lines: &[String]| read(HookVendor::Grok, Some(from), lines);
+        let new = || Conversation::launched("a".to_owned());
+        let can = |id: &str| Some((id.to_owned(), true));
+        let (open, prompt) = (
+            line("SessionStart", "new", "a"),
+            plain("UserPromptSubmit", "a"),
+        );
+        assert_eq!(grok(new(), std::slice::from_ref(&open)), None);
+        assert_eq!(grok(new(), &[open.clone(), prompt.clone()]), can("a"));
+        assert_eq!(grok(new(), &[prompt.clone(), open]), can("a"));
+        let second = [
+            prompt.clone(),
+            plain("UserPromptSubmit", "b"),
+            line("SessionStart", "new", "b"),
+        ];
+        assert_eq!(grok(new(), &second), can("b"));
+        let [one, two, three] = second;
+        assert_eq!(grok(new(), &[one, two, three, prompt]), can("a"));
+        let kept = Conversation::continuing("gone".to_owned());
+        let other = [line("SessionStart", "new", "x")];
+        assert_eq!(grok(kept, &other), Some(("x".to_owned(), false)));
     }
 
     #[test]

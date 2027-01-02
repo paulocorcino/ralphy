@@ -14,17 +14,19 @@ mod antigravity;
 mod claude;
 mod claude_limits;
 mod console;
+mod conversation;
 mod grok;
 mod kimi;
 mod naming;
 use claude::add_claude_launch;
 #[cfg(test)]
 use claude::claude_console_classic_screen;
-pub use claude::{claude_console_named, continue_conversation};
+pub use claude::claude_console_named;
 pub(crate) use console::fixed_spec;
 #[cfg(test)]
 use console::shell_command_args;
 pub use console::{console_cwd, console_spec, peer_console_launcher, peer_console_spec};
+pub use conversation::continue_conversation;
 pub use naming::console_name;
 
 /// A program-neutral description of what to launch inside the PTY. Program +
@@ -127,15 +129,16 @@ impl Agent {
 
     /// Whether a console of this agent can continue its conversation after
     /// its process ends: only an agent whose CLI was measured (ADR-0083 D7,
-    /// as changed on 2026-12-22 and 2027-01-01).
+    /// as changed on 2026-12-22, 2027-01-01 and 2027-01-02).
     pub fn can_continue(self) -> bool {
         match self {
             Agent::Claude
             | Agent::Antigravity
             | Agent::OpenCode
             | Agent::Codex
-            | Agent::Copilot => true,
-            Agent::Grok | Agent::Kimi => false,
+            | Agent::Copilot
+            | Agent::Grok => true,
+            Agent::Kimi => false,
         }
     }
 
@@ -296,7 +299,7 @@ pub fn spec_with_status(
 /// a new one (ADR-0083 D1). The spec of an agent that cannot resume stays as
 /// it is.
 pub fn continue_agent_conversation(agent: Agent, spec: &mut SessionSpec, id: String) {
-    if agent == Agent::Claude {
+    if matches!(agent, Agent::Claude | Agent::Grok) {
         return continue_conversation(spec, id);
     }
     match agent.resume_form() {
