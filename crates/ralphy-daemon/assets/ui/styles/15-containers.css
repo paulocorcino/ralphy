@@ -11,7 +11,7 @@
   inset: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-rows: auto auto auto minmax(0, 1fr);
+  grid-template-rows: auto auto auto auto minmax(0, 1fr);
   container: containers / inline-size;
 }
 .containers-tab {
@@ -37,6 +37,26 @@
 .containers-removals {
   grid-area: 2 / 1 / auto / -1;
 }
+.containers-picked {
+  display: contents;
+}
+.containers-several-lines {
+  grid-area: 3 / 1 / auto / -1;
+}
+.containers-several {
+  min-height: calc(var(--space-4) * 2 + 1.8rem);
+}
+.containers-several .spacer {
+  flex: 1;
+}
+.containers-several-count {
+  color: var(--text-strong);
+  font-size: var(--fs-md);
+}
+.containers-several-failure {
+  margin: 0;
+  color: var(--danger);
+}
 .containers-removing {
   display: flex;
   align-items: center;
@@ -51,7 +71,7 @@
   min-width: 0;
 }
 .containers-off {
-  grid-area: 3 / 1 / auto / -1;
+  grid-area: 4 / 1 / auto / -1;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -63,13 +83,13 @@
   margin: 0;
 }
 .containers-note {
-  grid-area: 3 / 1 / auto / -1;
+  grid-area: 4 / 1 / auto / -1;
   margin: 0;
   padding: var(--space-4) var(--space-6);
   color: var(--text-muted);
 }
 .containers-list {
-  grid-area: 4 / 1;
+  grid-area: 5 / 1;
   min-height: 0;
   overflow: auto;
   container: containers-list / inline-size;
@@ -333,7 +353,7 @@ button.container-row {
 
 /* The Images, Volumes and Networks lists. */
 .containers-object-list {
-  grid-area: 4 / 1;
+  grid-area: 5 / 1;
   min-height: 0;
   overflow: auto;
   container: containers-objects / inline-size;
@@ -428,6 +448,34 @@ button.container-row {
   }
 }
 
+/* A row with a checkbox before its button, in space that is free without it. */
+.containers-tick-line {
+  position: relative;
+}
+.ticking .containers-tick-line {
+  user-select: none;
+}
+.containers-tick {
+  position: absolute;
+  top: 50%;
+  left: var(--space-5);
+  z-index: 1;
+  transform: translateY(-50%);
+  opacity: 0;
+}
+.containers-tick-line:hover .containers-tick,
+.containers-tick:is(:focus-visible, :checked, :indeterminate),
+.ticking .containers-tick {
+  opacity: 1;
+}
+.ticking .containers-tick:disabled {
+  opacity: 0.5;
+}
+@media (any-pointer: coarse) {
+  .containers-tick:not(:checked, :indeterminate, :focus-visible) {
+    opacity: 0.55;
+  }
+}
 /* Remove of a compose project is beside its row: a button cannot hold a button. */
 .container-engine-line,
 .container-group-line {

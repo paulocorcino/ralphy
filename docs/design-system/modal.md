@@ -138,7 +138,8 @@ different folders. Then:
   each volume with a name, and each one with no name when its maker is not known;
   its note says so. No box in it is ticked when the dialog opens. When the dialog is of
   volumes, the box is for them, with the title "Volume" or "Volumes": they are ticked and
-  locked, and the note has their size and age.
+  locked, and the note has their size and age. With two volumes or more that have a name and a
+  choice, `Remove all 2 named volumes` is first in the box, and ticks only those.
 - **Many objects:** more than five of one kind are one line: `99 containers`, the first
   three names and `and 96 more`, and `Show all`, which opens the rows under it. Its
   checkbox ticks them all and has the [third state](./checkbox-switch.md#states). What

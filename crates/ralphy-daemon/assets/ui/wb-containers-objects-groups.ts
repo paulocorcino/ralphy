@@ -20,7 +20,13 @@ export function useOf(item: Item): Use {
 }
 
 /** `label`: "" for a list with no groups. */
-export type RowGroup = { key: string; label: string; icon: string; rows: ObjectRow[] };
+export type RowGroup = {
+  key: string;
+  label: string;
+  icon: string;
+  rows: ObjectRow[];
+  ticks: string[];
+};
 
 type Part = { label: string; has: (row: ObjectRow) => boolean };
 
@@ -51,7 +57,7 @@ const byAge = (a: ObjectRow, b: ObjectRow) =>
 
 /** The groups of `rows` that are not empty. */
 export function groupsOf(list: ObjectKind, key: string, rows: ObjectRow[]): RowGroup[] {
-  if (list === "images") return [{ key: `${key}/images`, label: "", icon: "", rows }];
+  if (list === "images") return [{ key: `${key}/images`, label: "", icon: "", rows, ticks: [] }];
   const { icon, parts } = PARTS[list];
   return parts
     .map(({ label, has }) => ({
@@ -60,5 +66,9 @@ export function groupsOf(list: ObjectKind, key: string, rows: ObjectRow[]): RowG
       icon,
       rows: rows.filter((row) => has(row)).toSorted(byAge),
     }))
-    .filter((group) => group.rows.length > 0);
+    .filter((group) => group.rows.length > 0)
+    .map((group) => ({
+      ...group,
+      ticks: group.rows.flatMap(({ tick }) => (tick === "" ? [] : [tick])),
+    }));
 }

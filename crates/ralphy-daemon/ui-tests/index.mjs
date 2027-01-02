@@ -276,5 +276,7 @@ import "./wb-containers-object-detail.test.mjs";
 import "./wb-containers-removal.test.mjs";
 import "./wb-containers-removal-ends.test.mjs";
 import "./wb-containers-removing.test.mjs";
+import "./wb-containers-ticks-store.test.mjs";
+import "./wb-containers-several.test.mjs";
 import "./wb-containers-pull.test.mjs";
 import "./wb-console-ephemeral.test.mjs";

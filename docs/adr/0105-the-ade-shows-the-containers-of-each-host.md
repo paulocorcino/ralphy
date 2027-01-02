@@ -391,6 +391,18 @@ that is loaded again, or another device, must see what goes.
 - The audit line of a removal also has the ID of each confirmed network (`networks`), and
   that of several containers the name of each (`containers`).
 
+*Amendment of 2027-01-02: several rows of the list.* The page ticks rows, at most 100.
+
+- Start, Stop and Restart of several are one verb for each container, four at a time. The
+  page sends them, so a page that closes sends no more. What was not done is named and keeps
+  its tick. Stop and Restart of two or more ask first. Each container
+  is looked at again before its verb: one that lost its tick, or whose state offers the
+  operation no more, is left out.
+- A removal of several is one plan and one engine removal, of one engine. So a volume that
+  only these containers share can go, and one that another container uses stays.
+- A row that the list does not show any more, after a search, a filter or a read, loses its
+  tick: nothing is done to a row that the operator cannot find. A folded group keeps its ticks.
+
 **D11. An Engine verb for a peer is relayed** on the peer link, through
 `/api/peer/command`, as the registry verbs are (ADR-0036 amendment of
 2026-09-30). The control is the peer's bearer token: a peer daemon is

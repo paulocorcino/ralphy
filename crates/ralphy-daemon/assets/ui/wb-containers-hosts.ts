@@ -89,3 +89,10 @@ export const engineIn = (daemons: DaemonContainers[], at: At | null) =>
 /** The IDs of the objects of one kind that wait for their end in a removal of `engine`. */
 export const goingIn = (engine: EngineAnswer | undefined, kind: ReportedItem["kind"]) =>
   new Set((engine?.removing?.left ?? []).filter((i) => i.kind === kind).map((i) => i.id));
+
+/** What a row of the lists that can be ticked is. */
+export type TickKind = "containers" | "volumes" | "networks";
+
+/** `host` is the key of a host: "local" for a daemon with no identity. */
+export const tickKey = (kind: TickKind, host: string, engine: string, id: string) =>
+  `${kind} ${host} ${engine} ${id}`;

@@ -15,7 +15,10 @@ export type Operation = "start" | "stop" | "restart";
 /** A button of the header; `doing` is on the one whose operation runs. */
 export type Action = { operation: Operation; label: string; icon: string; doing: boolean };
 
-const WORDS: Record<Operation, { label: string; doing: string; icon: string; failed: string }> = {
+export const WORDS: Record<
+  Operation,
+  { label: string; doing: string; icon: string; failed: string }
+> = {
   start: {
     label: "Start",
     doing: "Starting…",
@@ -40,7 +43,7 @@ const LEFT_STOPPED = "The container is stopped and did not start again.";
 const OF_STOPPED: Operation[] = ["start"];
 const OF_RUNNING: Operation[] = ["restart", "stop"];
 
-function offered(state: ContainerState): Operation[] {
+export function offered(state: ContainerState): Operation[] {
   switch (state) {
     case "created":
     case "exited":
@@ -106,7 +109,10 @@ export function shellOf(
 export type NotDone = { cause: string; engineText: string };
 
 /** Do `operation` on the container `target`: `null`, or why it was not done. */
-export async function operate(target: Selection, operation: Operation): Promise<NotDone | null> {
+export async function operate(
+  target: Pick<Selection, "daemon" | "engine" | "id">,
+  operation: Operation,
+): Promise<NotDone | null> {
   const { daemon, engine, id } = target;
   const { failed } = WORDS[operation];
   // A peer that gave no answer may still do it: that is no "could not".

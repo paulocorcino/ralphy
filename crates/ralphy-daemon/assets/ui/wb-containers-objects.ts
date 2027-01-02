@@ -21,6 +21,8 @@ import { measureSizes, sizeKey, sizesByKey, unusedSizes } from "./wb-containers-
 import type { SizeFailure } from "./wb-containers-sizes.ts";
 import { allOff } from "./wb-containers-view.ts";
 import type { DaemonContainers, ObjectKind } from "./wb-containers-wire.d.ts";
+import { objectTicks } from "./wb-containers-ticks.ts";
+import type { ProjectsStore } from "./wb-projects-store.ts";
 import { sendWindow } from "./wb-events.ts";
 import { drawMoreDetail } from "./wb-more-detail.ts";
 
@@ -49,6 +51,13 @@ type Lists = Partial<Record<ObjectKind, DaemonContainers[]>>;
 const TAB = "containers";
 const noList = (): ObjectKind | null => null;
 const noReplies = (): Lists => ({});
+
+/** The host and the engine of a section. */
+function placeIn(projects: ProjectsStore, { group, daemonName, title }: Section): string {
+  const host = group === null ? "" : projects.groupHostPrefix(group) + projects.groupLabel(group);
+  const where = [host, daemonName].filter(Boolean).join(" ");
+  return [where, title].filter(Boolean).join(" · ");
+}
 
 export function wbContainersObjects() {
   // One slow list does not hold back another one.
@@ -157,8 +166,8 @@ export function wbContainersObjects() {
       if (this.error !== "") return this.error;
       return this.daemons() === null && this.list !== null ? `Reading the ${this.list}…` : "";
     },
-    listClass() {
-      return this.list ?? "";
+    listClass(this: AlpineMagics & Listed) {
+      return [this.list ?? "", this.$store.containerTicks.mode()].join(" ").trim();
     },
     heads() {
       return this.list === null ? [] : headsOf(this.list);
@@ -170,17 +179,20 @@ export function wbContainersObjects() {
       const groups = this.$store.projects.fleetGroups();
       return sectionsOf(daemons, { list, use, query, groups, sizes, now });
     },
+    // Run by `x-effect`: after each read, and after a change of the filter or of the search.
+    offerTicks(this: AlpineMagics & Listed & Sectioned & { opened(key: string): boolean }) {
+      if (this.list === null) return;
+      const placeOf = (section: Section) => placeIn(this.$store.projects, section);
+      const isOpen = (key: string) => this.opened(key);
+      this.$store.containerTicks.offer(objectTicks(this.sections(), { isOpen, placeOf }));
+    },
     more: drawMoreDetail,
     select(this: AlpineMagics & Selecting, section: Section, row: ObjectRow) {
-      const { engine, group, daemon, daemonName, title } = section;
+      const { engine, daemon } = section;
       if (engine === null) return;
-      const { projects } = this.$store;
-      const host =
-        group === null ? "" : projects.groupHostPrefix(group) + projects.groupLabel(group);
-      const where = [host, daemonName].filter(Boolean).join(" ");
       const { kind, id, name, created } = row;
       const builtIn = row.use === "built-in";
-      const place = [where, title].filter(Boolean).join(" · ");
+      const place = placeIn(this.$store.projects, section);
       this.target = { kind, daemon, engine, id, name, where: place, created, builtIn };
       this.tell();
     },

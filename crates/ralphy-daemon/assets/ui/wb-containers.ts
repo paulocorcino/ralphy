@@ -30,6 +30,7 @@ import type { UseFilter } from "./wb-containers-objects-groups.ts";
 import { segmentsOf, useSegments } from "./wb-containers-objects-view.ts";
 import type { ListName, Tally } from "./wb-containers-objects-view.ts";
 import { readsInTurn } from "./wb-containers-reads.ts";
+import { containerTicks } from "./wb-containers-ticks.ts";
 import { loadHistory } from "./wb-containers-sparks.ts";
 import { allOff, counts, hostLoadText, hostsView } from "./wb-containers-view.ts";
 import type { EngineView, Filter, GroupView, HostView, RowView } from "./wb-containers-view.ts";
@@ -69,6 +70,12 @@ export type Selection = {
 export function hostName(projects: ProjectsStore, group: Group, daemonName: string): string {
   const label = projects.groupHostPrefix(group) + projects.groupLabel(group);
   return [label, daemonName].filter(Boolean).join(" ");
+}
+
+/** The host and the engine, as the removal dialog names them. */
+function placeIn(projects: ProjectsStore, { group, daemonName }: HostView, e: EngineView): string {
+  const host = group === null ? "" : hostName(projects, group, daemonName);
+  return [host, `${e.name} ${e.system}`].filter(Boolean).join(" · ");
 }
 
 export function wbContainers(history = loadHistory()) {
@@ -294,6 +301,15 @@ export function wbContainers(history = loadHistory()) {
       const facts = { groups, loads: this.loads, heard: this.heard, now: this.now };
       return hostsView(this.daemons ?? [], this.filter, this.query, facts);
     },
+    // Run by `x-effect`: after each read, and after a change of the filter or of the search.
+    offerTicks(
+      this: AlpineMagics & Listed & { hosts(): HostView[]; opened(key: string): boolean },
+    ) {
+      if (this.list !== "containers") return;
+      const placeOf = (h: HostView, e: EngineView) => placeIn(this.$store.projects, h, e);
+      const isOpen = (key: string) => this.opened(key);
+      this.$store.containerTicks.offer(containerTicks(this.hosts(), { isOpen, placeOf }));
+    },
     hostLoad(this: AlpineMagics, { group, silent }: HostView) {
       return hostLoadText(silent || group === null ? null : this.$store.machine.entryOf(group));
     },
@@ -352,15 +368,13 @@ export function wbContainers(history = loadHistory()) {
     /** Remove on the row of a compose project: the whole project is its target. */
     askRemove(this: AlpineMagics & { $el: HTMLElement }, h: HostView, e: EngineView, g: GroupView) {
       if (e.id === null || e.removing) return;
-      const { group, daemonName } = h;
-      const host = group === null ? "" : hostName(this.$store.projects, group, daemonName);
       const target = {
         kind: "project" as const,
         daemon: h.key === "local" ? null : h.key,
         engine: e.id,
         id: g.name,
         name: g.name,
-        place: [host, `${e.name} ${e.system}`].filter(Boolean).join(" · "),
+        place: placeIn(this.$store.projects, h, e),
       };
       // Not every browser gives a button the focus at a click, and the dialog gives it back.
       this.$el.focus();
@@ -387,6 +401,7 @@ export function wbContainers(history = loadHistory()) {
 type Selecting = { selected: Selection | null };
 
 type Listed = {
+  list: ListName;
   daemons: DaemonContainers[] | null;
   filter: Filter;
   query: string;

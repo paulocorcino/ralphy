@@ -5,7 +5,7 @@ import { ageText } from "./wb-attention.ts";
 import { numberKey } from "./wb-containers-counts.ts";
 import type { Numbers } from "./wb-containers-counts.ts";
 import { sizeText } from "./wb-containers-facts.ts";
-import { goingIn, hasNoEngine, hostKey, placed } from "./wb-containers-hosts.ts";
+import { goingIn, hasNoEngine, hostKey, placed, tickKey } from "./wb-containers-hosts.ts";
 import type { Placed } from "./wb-containers-hosts.ts";
 import { sizeKey } from "./wb-containers-sizes.ts";
 import { daemonNameOf, engineKeys, KINDS, noteOf, stateText } from "./wb-containers-view.ts";
@@ -181,6 +181,10 @@ export type ObjectRow = {
   created: number | null;
   /** A removal takes it now. */
   going: boolean;
+  /** The measured size of a volume. */
+  size: number | null;
+  /** The key of its checkbox, or "" when it has none. */
+  tick: string;
   cells: Cell[];
 };
 
@@ -312,6 +316,8 @@ export type Section = {
   title: string;
   reason: string;
   engineText: string;
+  /** Whether a removal runs on the engine. */
+  removing: boolean;
   /** Every row, in the order of `groups`. */
   rows: ObjectRow[];
   groups: RowGroup[];
@@ -356,6 +362,11 @@ function sectionOf(
 ): Section {
   const items = itemsOf(engine, listing.list);
   const shown = (items ?? []).filter(shownBy(listing));
+  const { list } = listing;
+  const canTick =
+    engine.id !== null && list !== "images" && engine.removes?.includes(list) === true;
+  const tickOf = (id: string) =>
+    list === "images" ? "" : tickKey(list, host.daemon ?? "local", engine.id ?? "", id);
   const leaving = goingIn(engine, ONE[listing.list]);
   const rows = shown.map((item) => {
     const [id, use] = [idOf(item), useOf(item)];
@@ -370,6 +381,8 @@ function sectionOf(
       use,
       created: item.row.created ?? null,
       going,
+      size,
+      tick: canTick && use === "unused" && !going ? tickOf(id) : "",
       ...drawn(item, { use, size, going, now: listing.now }),
     };
   });
@@ -384,6 +397,7 @@ function sectionOf(
     title: `${name} ${system}`,
     reason: reasonOf(engine, items, rows.length, listing),
     engineText: engine.engine_text ?? "",
+    removing: engine.removing !== undefined,
     rows: groups.flatMap((group) => group.rows),
     groups,
   };
@@ -397,7 +411,15 @@ function hostSections({ row, group }: Placed, all: Placed[], listing: Listing): 
   const rows = all.map((one) => one.row);
   const note = hasNoEngine(row, rows) ? "No container engine was found." : noteOf(row);
   if (note === "") return sections;
-  const empty = { engine: null, title: "", reason: note, engineText: "", rows: [], groups: [] };
+  const empty = {
+    engine: null,
+    title: "",
+    reason: note,
+    engineText: "",
+    removing: false,
+    rows: [],
+    groups: [],
+  };
   return [{ key, ...host, daemonName: daemonNameOf(group), ...empty }, ...sections];
 }
 

@@ -17,7 +17,7 @@ import { component, emptyRecord } from "./wb-alpine.ts";
 import type { AlpineMagics } from "./wb-alpine.ts";
 import { apiFetch } from "./wb-api.ts";
 import { queryOf } from "./wb-containers-facts.ts";
-import { foldRows, toggled } from "./wb-containers-removal-fold.ts";
+import { boxLines, foldRows, toggled } from "./wb-containers-removal-fold.ts";
 import type { Line } from "./wb-containers-removal-fold.ts";
 import {
   canConfirm,
@@ -38,6 +38,7 @@ import type {
   RemovalStarted,
 } from "./wb-containers-removal-wire.d.ts";
 import { engineIn } from "./wb-containers-hosts.ts";
+import type { TickKind } from "./wb-containers-hosts.ts";
 import type { LeftLine } from "./wb-containers-removing-view.ts";
 import { stateText } from "./wb-containers-view.ts";
 import type { DaemonContainers } from "./wb-containers-wire.d.ts";
@@ -47,6 +48,7 @@ import { drawMoreDetail } from "./wb-more-detail.ts";
 
 const TITLES: Record<TargetKind, { one: string; verb: string; lead: string }> = {
   container: { one: "", verb: "Remove", lead: "A running container is stopped first." },
+  containers: { one: "", verb: "Remove", lead: "Running containers are stopped first." },
   project: {
     one: "project ",
     verb: "Remove project",
@@ -255,7 +257,7 @@ export function wbContainersRemoval() {
     },
     dataRows(this: Dialog): Line[] {
       const asking = askedOf(this);
-      return asking === null ? [] : foldRows(rowsOf(asking).data, this.open);
+      return asking === null ? [] : boxLines(rowsOf(asking).data, this.open);
     },
     dataTitle() {
       if (this.target?.kind !== "volumes") return "Named volumes";
@@ -351,8 +353,10 @@ export function wbContainersRemoval() {
     },
     /** The daemon removes `target` by itself. */
     begun(this: Dialog, target: RemovalTarget, number: string) {
-      const { daemon, engine } = target;
-      sendWindow(window, "workbench:containers-removal-begun", { daemon, engine, number });
+      const { daemon, engine, kind, id } = target;
+      const own: TickKind = kind === "volumes" || kind === "networks" ? kind : "containers";
+      const begun = { daemon, engine, number, kind: own, ids: id.split(",") };
+      sendWindow(window, "workbench:containers-removal-begun", begun);
       if (this.target === null || keyOfTarget(this.target) !== keyOfTarget(target)) return;
       this.running = false;
       this.removalOpen = false;

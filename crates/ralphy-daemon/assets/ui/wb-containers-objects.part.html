@@ -1,4 +1,4 @@
-        <div class="containers-object-list" x-data="wbContainersObjects" x-show="shown()" :class="listClass()"
+        <div class="containers-object-list" x-data="wbContainersObjects" x-show="shown()" :class="listClass()" x-effect="offerTicks()"
              @workbench:containers-list.window="show($event.detail)"
              @workbench:containers-listed.window="listed($event.detail)"
              @workbench:containers-operated.window="operated()"
@@ -30,7 +30,10 @@
               </div>
               <template x-for="g in s.groups" :key="g.key">
                 <div>
-                  <div class="container-group-line" x-show="g.label">
+                  <div class="container-group-line containers-tick-line" x-show="g.label">
+                    <input type="checkbox" class="containers-tick" x-show="g.ticks.length" x-effect="$store.containerTicks.drawGroup($el, g.ticks)"
+                           :disabled="$store.containerTicks.isGroupOff(g.ticks)" :title="$store.containerTicks.groupTitle(g.ticks)"
+                           :aria-label="$store.containerTicks.label(g.label)" @click="$store.containerTicks.pressGroup(g.ticks, $el)">
                     <button type="button" class="container-group containers-object-group" :aria-expanded="opened(g.key)" @click="toggle(g.key)">
                       <i class="bi" :class="foldIcon(g.key)"></i>
                       <i class="bi" :class="g.icon"></i>
@@ -40,6 +43,10 @@
                   </div>
                   <div x-show="opened(g.key)">
                     <template x-for="r in g.rows" :key="r.key">
+                      <div class="containers-tick-line">
+                      <input type="checkbox" class="containers-tick" x-show="r.tick" :checked="$store.containerTicks.isOn(r.tick)"
+                             :disabled="$store.containerTicks.isOff(r.tick)" :title="$store.containerTicks.title(r.tick)"
+                             :aria-label="$store.containerTicks.label(r.name)" @click="$store.containerTicks.press(r.tick, $event)">
                       <button type="button" class="containers-object-row" :class="rowClass(s, r)" @click="select(s, r)">
                         <span class="containers-object-name" :class="r.tone" :title="r.title">
                           <span class="containers-object-text" x-text="r.name"></span>
@@ -53,6 +60,7 @@
                           </span>
                         </template>
                       </button>
+                      </div>
                     </template>
                   </div>
                 </div>

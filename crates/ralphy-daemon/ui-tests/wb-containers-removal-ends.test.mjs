@@ -234,7 +234,11 @@ test("a volume whose maker is not known is with the named ones", async (t) => {
   const named = ["d1", "d2", "d3", "d4"].map((name) => planned("volume", name, name));
   page.plan = { state: "ready", items: [web, planned("volume", HEX, HEX), ...named] };
   await d.open(targetOf("c"));
-  assert.equal(d.rows("dataRows()")[0], "[ ] Volume aaaa…aaaaaa · No name. Who made it is not known.");
-  for (const { label } of valueIn(d.removal, "dataRows()")) d.tick(label);
+  const all = "Remove all 4 named volumes";
+  const nameless = "Volume aaaa…aaaaaa";
+  assert.deepEqual(d.rows("dataRows()").slice(0, 2), [`[ ] ${all}`, `[ ] ${nameless} · No name. Who made it is not known.`]);
+  d.tick(all);
+  assert.equal(d.summary(), "container shop-db-1, 4 named volumes (d1, d2, d3 and 1 more).", "only those with a name");
+  d.tick(nameless);
   assert.equal(d.summary(), "container shop-db-1, 5 named volumes (aaaa…aaaaaa, d1, d2 and 2 more).");
 });

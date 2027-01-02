@@ -12,7 +12,7 @@
 import { component } from "./wb-alpine.ts";
 import type { AlpineMagics } from "./wb-alpine.ts";
 import { engineKey, enginesOf } from "./wb-containers-hosts.ts";
-import type { Here } from "./wb-containers-hosts.ts";
+import type { Here, TickKind } from "./wb-containers-hosts.ts";
 import { endedText, engineName, leftLines, runningLines } from "./wb-containers-removing-view.ts";
 import type { LeftLine, Numbered, RunningLine } from "./wb-containers-removing-view.ts";
 import type { DaemonContainers } from "./wb-containers-wire.d.ts";
@@ -20,8 +20,14 @@ import { hostName } from "./wb-containers.ts";
 import { sendWindow } from "./wb-events.ts";
 import { WBFail } from "./wb-fail.ts";
 
-/** `number` is that of a removal that runs on `engine` of `daemon`. */
-export type Begun = { daemon: string | null; engine: string; number: string };
+/** `number` is that of a removal that runs on `engine` of `daemon`, of the objects `ids`. */
+export type Begun = {
+  daemon: string | null;
+  engine: string;
+  number: string;
+  kind: TickKind;
+  ids: string[];
+};
 /** `listed`: a list had it. Until then an older list can still arrive. */
 type Seen = { number: string; listed: boolean; tells: boolean };
 
@@ -52,7 +58,7 @@ export function wbContainersRemoving() {
   return component([], {
     daemons: [] as DaemonContainers[],
 
-    begun({ daemon, engine, number }: Begun) {
+    begun({ daemon, engine, number }: Pick<Begun, "daemon" | "engine" | "number">) {
       seen.set(engineKey({ daemon, engine }), { number, listed: false, tells: true });
     },
     listed(this: AlpineMagics & Listing, { daemons }: { daemons: DaemonContainers[] }) {
