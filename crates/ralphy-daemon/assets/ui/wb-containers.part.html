@@ -5,7 +5,7 @@
                  @workbench:containers-tally.window="counted($event.detail)"
                  @workbench:containers-list-read.window="listRead($event.detail)"
                  @workbench:containers-operated.window="operated()">
-          <header class="containers-bar">
+          <header class="containers-bar" x-show="$store.containerTicks.none()">
             <div class="seg seg-sm containers-lists" role="group" aria-label="Which list" x-show="listShown()">
               <template x-for="s in segments()" :key="s.list">
                 <button class="seg-btn" :class="{ on: list === s.list }" :aria-pressed="list === s.list"
@@ -59,7 +59,7 @@
           </div>
           <p class="containers-note" x-show="note()" x-text="note()"></p>
 
-          <div class="containers-list" x-show="containersShown()">
+          <div class="containers-list" x-show="containersShown()" x-effect="offerTicks()" :class="$store.containerTicks.mode()">
             <div class="containers-head" aria-hidden="true">
               <span>Name</span><span>CPU</span><span class="containers-head-memory">Memory</span>
               <span class="containers-head-ports">Ports</span><span class="containers-head-status">Status</span>
@@ -106,7 +106,10 @@
                       </div>
                       <template x-for="g in e.groups" :key="g.key">
                         <div>
-                          <div class="container-group-line">
+                          <div class="container-group-line containers-tick-line">
+                            <input type="checkbox" class="containers-tick" x-show="g.ticks.length" x-effect="$store.containerTicks.drawGroup($el, g.ticks)"
+                                   :disabled="$store.containerTicks.isGroupOff(g.ticks)" :title="$store.containerTicks.groupTitle(g.ticks)"
+                                   :aria-label="$store.containerTicks.label(g.name)" @click="$store.containerTicks.pressGroup(g.ticks, $el)">
                             <button class="container-group" :aria-expanded="opened(g.key)" @click="toggle(g.key)">
                               <i class="bi" :class="foldIcon(g.key)"></i>
                               <i class="bi" :class="g.icon"></i>
@@ -120,6 +123,10 @@
                           </div>
                           <div x-show="opened(g.key)">
                             <template x-for="c in g.rows" :key="c.key">
+                              <div class="containers-tick-line">
+                              <input type="checkbox" class="containers-tick" x-show="c.tick" :checked="$store.containerTicks.isOn(c.tick)"
+                                     :disabled="$store.containerTicks.isOff(c.tick)" :title="$store.containerTicks.title(c.tick)"
+                                     :aria-label="$store.containerTicks.label(c.name)" @click="$store.containerTicks.press(c.tick, $event)">
                               <button type="button" class="container-row" :class="rowClass(h, e, c)" @click="select(h, e, c)">
                                 <span class="container-dot" :class="c.dot" aria-hidden="true"></span>
                                 <span class="container-name" x-text="c.name" :title="c.title"></span>
@@ -131,6 +138,7 @@
                                 <span class="container-ports" x-text="c.ports" :title="c.ports"></span>
                                 <span class="container-status" :class="c.tone" x-text="c.status" :title="c.statusTitle"></span>
                               </button>
+                              </div>
                             </template>
                           </div>
                         </div>

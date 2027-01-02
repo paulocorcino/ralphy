@@ -117,6 +117,29 @@ a name and three cells, under a header for the engine of one host, which is
 - A list up to 560px keeps the name and one cell: the size, or the age of a
   network.
 
+## Several rows
+
+A row that can be ticked is in a `.containers-tick-line` with a
+[checkbox](./checkbox-switch.md) `.containers-tick` before its button, in the free space at
+the left. A click on the row still opens its pane. A container has one while no removal takes
+it. A volume or a network has one only when it is unused and its daemon removes it.
+
+- The checkbox shows under the pointer, with the focus, when it is ticked, and on every
+  row while one is ticked (`.ticking` on the list). On a touch screen it always shows, at
+  `opacity: 0.55`.
+- The checkbox of a group ticks its rows. A click with Shift ticks the rows between, and
+  none of a folded group. At most 100 are ticked: then the others are disabled, with the
+  title `100 is the most at one time.`
+- **Bar** (`.containers-bar.containers-several`, `wb-containers-several.part.html`): it takes
+  the place of the filters while a row is ticked. The count, with the size of the volumes
+  when each one is known; a `.btn` for each operation that the state of a ticked container
+  offers, with its number (`Start 30`); `.btn.danger` `Remove 32…`; and `x` at the right,
+  which clears the ticks. When the rows cannot be removed together, Remove is disabled and
+  its title says why.
+- **Lines** under the bar, with the look of the removal lines: `Restarting 4 of 9… Keep this
+  page open.`, and at the end each container that the operation failed on, in `--danger`, with
+  [More detail](./more-detail.md).
+
 ## The hosts
 
 There is one host header for each daemon, in the order and with the names of
@@ -173,3 +196,5 @@ when the page had one. It never says that the host has no container.
 - `wb-containers-objects.part.html`, `wb-containers-object-detail.part.html`,
   `wb-containers-objects.ts`, `wb-containers-objects-view.ts`, `wb-containers-objects-groups.ts`,
   `wb-containers-object-detail.ts`, `wb-containers-object-pane.ts`, `wb-containers-sizes.ts`
+- `wb-containers-several.part.html`, `wb-containers-several.ts`, `wb-containers-ticks.ts`,
+  `wb-containers-ticks-store.ts`

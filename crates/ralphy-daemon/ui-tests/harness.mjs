@@ -17,6 +17,7 @@ import { modalsStore } from "../assets/ui/wb-modals-store.ts";
 import { tabsStore } from "../assets/ui/wb-tabs-store.ts";
 import { uploadsStore } from "../assets/ui/wb-uploads-store.ts";
 import { vaultStore } from "../assets/ui/wb-vault-store.ts";
+import { containerTicksStore } from "../assets/ui/wb-containers-ticks-store.ts";
 import { machineStore } from "../assets/ui/wb-machine-store.ts";
 import { hostUpdatesStore } from "../assets/ui/wb-host-updates-store.ts";
 import { WBSpend } from "../assets/ui/wb-spend.ts";
@@ -70,6 +71,7 @@ export const STORES = {
   vault: vaultStore,
   machine: machineStore,
   hostUpdates: hostUpdatesStore,
+  containerTicks: containerTicksStore,
 };
 
 

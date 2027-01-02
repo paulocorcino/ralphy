@@ -81,7 +81,7 @@ test("more than five objects of one kind are one line, and what stays is first",
   page.plan = { state: "ready", items: [items[0], ...nameless.slice(0, 5), items[1], ...named] };
   await d.open(target);
   assert.equal(d.rows().length, 7, "five have a line each");
-  assert.equal(d.rows("dataRows()").length, 6, "a volume with a name always has its own");
+  assert.equal(d.rows("dataRows()").length, 7, "a volume with a name always has its own");
 
   // Who made these is not known, so each one has its row, which says so.
   const doubtful = nameless.map((item) => ({ ...item, selected: false }));

@@ -12,7 +12,7 @@ import { sizeText } from "./wb-containers-facts.ts";
 import { isUnnamed } from "./wb-containers-objects-groups.ts";
 import { sinceText, volumeName } from "./wb-containers-objects-view.ts";
 
-export type TargetKind = "container" | "project" | "image" | "volumes" | "networks";
+export type TargetKind = "container" | "containers" | "project" | "image" | "volumes" | "networks";
 
 export const COMPOSE_MAKES = "Compose makes it again when the project starts.";
 
@@ -22,8 +22,8 @@ export type RemovalTarget = {
   /** `null` for this daemon when it has no identity. */
   daemon: string | null;
   engine: string;
-  /** The ID of the container or of the image, or the name of the project. The names of the
-   * volumes, or the IDs of the networks, with a `,` between them. */
+  /** The ID of the container or of the image, or the name of the project. The IDs of the
+   * containers or of the networks, or the names of the volumes, with a `,` between them. */
   id: string;
   name: string;
   /** The host and the engine. */
@@ -44,6 +44,8 @@ export type Row = {
   many: string;
   name: string;
   label: string;
+  /** It is a volume with a name, which has a choice. */
+  named: boolean;
   note: string;
   ticked: boolean;
   locked: boolean;
@@ -69,6 +71,8 @@ function isOwn({ kind, id }: RemovalTarget, item: RemovalItem): boolean {
   switch (kind) {
     case "container":
       return item.kind === "container" && item.id === id;
+    case "containers":
+      return item.kind === "container" && id.split(",").includes(item.id);
     case "project":
       return item.kind === "container";
     case "image":
@@ -226,6 +230,7 @@ function rowOf(item: RemovalItem, asked: Asked): Row {
     many: manyOf(item, asked, locked && !ticked),
     name: shownName(item),
     label: labelOf(item),
+    named: item.kind === "volume" && !isUnnamed(item.name) && !locked,
     note: noteOf(item, asked, ticked),
     ticked,
     locked,
@@ -290,7 +295,14 @@ export function canConfirm(asked: Asked): boolean {
 }
 
 export function summaryText(asked: Asked): string {
-  return canConfirm(asked) ? `${goingText(goingOf(asked), asked.target)}.` : "";
+  if (!canConfirm(asked)) return "";
+  const going = goingOf(asked);
+  // With many containers the row of one that stays can be out of view.
+  const own = asked.items.filter((item) => isOwn(asked.target, item));
+  const stays = own.filter((item) => !going.includes(item)).length;
+  const isSeveral = asked.target.kind === "containers" && stays > 0;
+  const rest = isSeveral ? ` ${counted(stays, "container")} will stay.` : "";
+  return `${goingText(going, asked.target)}.${rest}`;
 }
 
 /** Why nothing can be removed, when the page is the reason. */
@@ -309,6 +321,7 @@ export function verbItems(asked: Asked) {
 
 export const VERBS = {
   container: "engine.container.remove",
+  containers: "engine.containers.remove",
   project: "engine.compose.remove",
   image: "engine.image.remove",
   volumes: "engine.volumes.remove",

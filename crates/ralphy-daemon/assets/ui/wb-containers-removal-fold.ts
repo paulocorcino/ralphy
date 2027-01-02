@@ -25,6 +25,7 @@ function kindLine(many: string, rows: Row[], isOpen: boolean): Line {
     key: `many ${many}`,
     many,
     name: "",
+    named: false,
     label: `${rows.length} ${many}`,
     note: isUnnamed && ticked === 0 ? "" : note,
     ticked: ticked === rows.length,
@@ -50,6 +51,18 @@ export function foldRows(rows: Row[], open: Record<string, boolean>): Line[] {
     return line.fold === "Show less" ? [line, ...line.rows.map((row) => inKind(row))] : [line];
   });
   return [...stays.map((row) => lineOf(row)), ...many, ...others.map((row) => lineOf(row))];
+}
+
+/** The lines of the red box: with two volumes or more that have a name, one box for them all. */
+export function boxLines(rows: Row[], open: Record<string, boolean>): Line[] {
+  const named = rows.filter((row) => row.named);
+  const lines = foldRows(rows, open);
+  if (named.length < 2) return lines;
+  const all = kindLine("named volumes", named, false);
+  return [
+    { ...all, label: `Remove all ${named.length} named volumes`, note: "", fold: "" },
+    ...lines,
+  ];
 }
 
 const inKind = (row: Row): Line => ({ ...lineOf(row), classes: `${row.classes} in-kind`.trim() });
