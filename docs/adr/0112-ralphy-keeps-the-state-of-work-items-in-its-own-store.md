@@ -346,8 +346,8 @@ and few repeats:
   rejected option "an engine that keeps tasks, attempts and messages in its
   own store" is reversed in part: the store keeps tasks and attempts, but no
   messages, and the gate still checks the result. D14 of that ADR puts every
-  issue the coordinator creates in the queue: here an issue or a feature needs
-  an approval, which the coordinator may give (D14).
+  issue the lead creates in the queue: here an issue or a feature needs
+  an approval, which the lead may give (D14).
 - **ADR-0045 changes for a managed project.** There, a blocker closed by hand
   is satisfied; here it is not, without a proof (D11).
 - **Close-on-green changes for a managed project.** A run no longer closes the
@@ -441,7 +441,7 @@ and few repeats:
 - Triage of a feature, which changes ADR-0018.
 - Shared resources with slots and a time window, waiting for a published
   version, a stable name for who does an item, and the commands of the
-  coordinator: the second slice.
+  lead: the second slice.
 - The status view and the timeline.
 
 ## Compliance

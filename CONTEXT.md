@@ -102,20 +102,20 @@ _Avoid_: message, note (an ADE **Note** is a different thing).
 A run whose **planner** and **executor** are different **adapters** (ADR-0009).
 _Avoid_: mixed-vendor, planner override.
 
-**Coordinator**:
-The agent job of a whole **run**, beside the **phase roles** of one issue: it decides which **chains** start, what is tried again and what is asked of the operator, and it changes no file. Not built yet. (ADR-0111)
-_Avoid_: lead (a duty in a **fence**), orchestrator (Ralphy itself), tech lead, manager.
+**Lead**:
+The agent that plans and delegates work, and changes no file. The lead of a **run** decides which **chains** start, what is tried again and what is asked of the operator; the lead of a **squad** is the **squad lead**. Not built yet. (ADR-0111, ADR-0076)
+_Avoid_: coordinator, orchestrator (Ralphy itself), tech lead, manager.
 
 **Chain**:
 Queued issues that a run works in series, in one checkout and on one branch, and that become one pull request. Issues linked by `## Blocked by` are always in one chain. Not built yet. (ADR-0111)
 _Avoid_: lane, batch, group, stack.
 
 **Goal**:
-An issue in which the operator says what to build, for the **coordinator** to split into queued issues. Not built yet. (ADR-0111)
+An issue in which the operator says what to build, for the **lead** to split into queued issues. Not built yet. (ADR-0111)
 _Avoid_: epic, objective, PRD.
 
 **Standing rule**:
-An answer or a correction of the operator that the runner wrote down, in the operator's words, so that the **coordinator** decides the same case later without asking. Not built yet. (ADR-0111)
+An answer or a correction of the operator that the runner wrote down, in the operator's words, so that the **lead** decides the same case later without asking. Not built yet. (ADR-0111)
 _Avoid_: memory, lesson, policy.
 
 **Settings**:
@@ -601,14 +601,35 @@ fence gets messages only from the operator. The squad part is not built yet.
 _Avoid_: group, zone, region, container, swimlane, project fence, team.
 
 **Duty**:
-The job the operator gives one agent console in a **fence**, such as lead,
-reviewer or tester. A duty has a _charter_ (the text the agent gets when the
+The job the operator gives one agent console in a **fence**, such as squad
+lead, reviewer or tester. A duty has a _charter_ (the text the agent gets when the
 console starts) and a _description_ (one line the other agents in the fence
 see). A duty belongs to the console, like the **console name**. A fence has
-at most one _lead_, and the lead is the first to hear that the squad is
-stuck. Not built yet.
+at most one **squad lead**. Not built yet.
 _Avoid_: label (a forge label), role (a **phase role** is the unattended
 mode's closed set), persona, mode.
+
+**Squad**:
+The agents whose consoles are in one **fence**, working together. Not built
+yet. (ADR-0076)
+_Avoid_: team, group, board (the Board panel shows issues).
+
+**Squad member**:
+One agent console in a **squad**. Inside the squad the daemon gives it a
+short name that no other member has, such as `backend-2`. Not built yet.
+(ADR-0076)
+_Avoid_: participant, user, handle.
+
+**Squad lead**:
+The **squad member** whose **duty** is to plan and delegate. It is the first
+to hear that the squad is stuck, and a squad has at most one. Not built yet.
+(ADR-0076)
+_Avoid_: coordinator, manager, owner.
+
+**Squad panel**:
+The part of the ADE that shows one **squad**: its members and its **squad
+chat**. Not built yet.
+_Avoid_: timeline, inbox, board.
 
 **Squad chat**:
 The one conversation of a **fence**, kept by the daemon, between its members
@@ -626,47 +647,38 @@ continues its _thread_. Not built yet. (ADR-0076)
 _Avoid_: message without a qualifier (an **operator message** is the ADE's),
 letter, mail, post, note (a **Note** is the operator's document).
 
-**Member name**:
-The short name the daemon gives an agent console in a **squad**, such as
-`backend-2`, so that no two members of one **fence** share it. It comes from
-the **console name**. Not built yet. (ADR-0076)
-_Avoid_: handle, username, alias, console name (may hold spaces and may
-repeat).
-
 **Mention**:
-The **member name** of a member in a **squad message**, as one that must
+The name of a **squad member** in a **squad message**, as one that must
 answer or as one only named in the text. Each mention is unread, delivered or
-read. Not built yet. (ADR-0076)
+read; until then it is an _unread mention_. Not built yet. (ADR-0076)
 _Avoid_: address, tag, ping.
 
-**Wait**:
-What a **squad message** opens for each member that must answer it with a
-reply or a result. It closes on that member's answer, or when the author or
-the operator withdraws it. Not built yet. (ADR-0076)
-_Avoid_: task, assignment, ticket, request (an **attention request** is the
-operator's).
+**Squad request**:
+A reply or a result that one **squad member** owes, opened by a **squad
+message** that asks for it. It closes on that member's answer, or when the
+author or the operator withdraws it. Not built yet. (ADR-0076)
+_Avoid_: wait, task, assignment, ticket, request without a qualifier (an
+**attention request** is the operator's).
 
-**Doorbell**:
+**Squad alert**:
 A fixed text that Ralphy writes into an agent's session to say that a
-**squad message** mentions it. It never carries the message's content. Each vendor
-gets it by its own documented way in (a hook, a queue command, a server
-call), or, with none, typed into its console when the agent is settled.
-Not built yet.
-_Avoid_: notification (the operating system's), ping, nudge (a **nudge** wakes
-a daemon).
+**squad message** mentions it. It never carries the message's content. Not
+built yet. (ADR-0076)
+_Avoid_: doorbell, notification (the operating system's), ping, nudge (a
+**nudge** wakes a daemon).
 
 **Status note**:
 One line an agent in a **fence** keeps about what it is doing now, read by
-the other members and shown on its console. The lead's note is longer: it is
+the other members and shown on its console. The squad lead's note is longer: it is
 the squad's plan. Not built yet. (ADR-0076)
 _Avoid_: presence, announcement, status line (Claude's own), status (the
 agent state).
 
-**Talk policy**:
-Who may see and write to whom inside one **fence**: _open_ (everyone) or
+**Squad rule**:
+Who may see and write to whom inside one **squad**: _open_ (everyone) or
 _through the lead_ (members may mention only the lead). Not built yet.
 (ADR-0076)
-_Avoid_: mode (the **operating mode**), topology, permissions.
+_Avoid_: talk policy, mode (the **operating mode**), topology, permissions.
 
 **Console token**:
 A secret the daemon gives one agent console in a **fence** when its session

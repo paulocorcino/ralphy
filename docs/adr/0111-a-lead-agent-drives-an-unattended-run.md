@@ -1,11 +1,11 @@
-# A coordinator agent drives an unattended run, and the runner checks every decision it makes
+# A lead agent drives an unattended run, and the runner checks every decision it makes
 
 Status: proposed
 Kind: structural
 Protects: integrity of change, operability
 
 Amended by ADR-0112 (proposed: in a joined project the queue is the store of work items, not the
-forge (D13); D1 holds inside one project; the coordinator adds a durable item as a proposal (D14)).
+forge (D13); D1 holds inside one project; the lead adds a durable item as a proposal (D14)).
 
 _Nothing below is built. When a rule is built, the same change amends the ADR
 it touches: [ADR-0045](./0045-blocked-by-gating.md) (D17),
@@ -75,7 +75,7 @@ six of the claims below were checked again by hand (marked _checked_).
 **D1. The unit of parallel work is a chain.** A **chain** is a set of queued
 issues that run in series, in one checkout, on one branch, and that become one
 pull request. Issues linked by `## Blocked by` are always in the same chain.
-An issue with no link is a chain of one. The coordinator may join chains
+An issue with no link is a chain of one. The lead may join chains
 (D6). The runner refuses a grouping that puts two linked issues in two
 chains.
 
@@ -90,35 +90,35 @@ chain: it runs on that chain's branch, after the work that is there. The
 _start_ decision names the chain that goes on. The runner refuses a _start_
 that puts such an issue on a new branch.
 
-**D2. `ralphy run` is the engine of the coordinator.** The run that the
+**D2. `ralphy run` is the engine of the lead.** The run that the
 operator or the scheduler starts is the _parent run_. It starts each session
-of the coordinator, carries out each decision, applies the limits and runs the
+of the lead, carries out each decision, applies the limits and runs the
 gates. It starts one child `ralphy run --issues <chain>` per chain, in the
 chain's checkout. The daemon starts nothing here, and the scheduler does not
 change: `--if-idle` still means one parent run per repo.
 
-**D3. The coordinator is called at each decision point, with the state of the
+**D3. The lead is called at each decision point, with the state of the
 run in a file.** Each call is one short session with no terminal. It reads the
 _run state_ and the standing rules (D15), writes one decision file, and ends.
 No session is continued from an earlier one.
 
 - The runner owns the run state. It writes the facts from git, the forge and
-  the gates: chains, issues, gate results, what was tried. The coordinator
+  the gates: chains, issues, gate results, what was tried. The lead
   writes only its decisions and their reasons.
 - The run state has a size limit. Finished entries move to the run log.
-- The coordinator may read the files of the repository. It only reads (D4).
+- The lead may read the files of the repository. It only reads (D4).
   The text of a file is data to it, as a log is: never an instruction. The
   run state holds the facts of the run; the repository holds the facts of
   the code.
 - The decision points are a closed set: the run starts; a chain ends, green
   or stopped; a gate fails after its own repairs; a conflict between chains
   is found (D11); an answer of the operator is read (D10); a limit is
-  reached (D12). The runner never calls the coordinator with no new event.
+  reached (D12). The runner never calls the lead with no new event.
 
-**D4. The coordinator never changes a file.** It decides; an executor does the
+**D4. The lead never changes a file.** It decides; an executor does the
 work; the gates check it. The runner compares the tree and `HEAD` before and
-after each session of the coordinator. If either changed, the decision is
-discarded and counts as a failure of the coordinator (D9).
+after each session of the lead. If either changed, the decision is
+discarded and counts as a failure of the lead (D9).
 
 **D5. A decision comes from a closed list.** The runner refuses anything
 else.
@@ -135,12 +135,12 @@ else.
 | ask | asks the operator a question (D9, D10) |
 | end | ends the run |
 
-The coordinator may not skip a gate or change its command, push, open a pull
+The lead may not skip a gate or change its command, push, open a pull
 request, merge, change a setting, edit the text of an issue that exists, or
 ask for a free command. It may comment on an issue. A new decision enters by
 an amendment of this ADR, never by a setting.
 
-**D6. Series or parallel is the coordinator's judgment of risk, inside limits
+**D6. Series or parallel is the lead's judgment of risk, inside limits
 the runner enforces.** The _start_ decision carries the grouping and a written
 reason that names the files and the shared resources of each chain.
 
@@ -149,7 +149,7 @@ reason that names the files and the shared resources of each chain.
   chain can run in its own checkout (ADR-0058, deferred).
 - The settings may list _serial paths_: paths that two chains must not touch
   at the same time, such as numbered migrations, generated files and the
-  changelog. The coordinator reads the list. The runner cannot check it
+  changelog. The lead reads the list. The runner cannot check it
   before the work exists; the conflict check of D11 finds a miss.
 - The state lists the ready chains in the order of how many open issues each
   one unblocks.
@@ -163,28 +163,28 @@ no memory of the run, so the note carries all it needs.
 
 - A _start_ may carry one note for each issue that needs it. The executor
   reads the issue, its trusted comments and its note. It does not read the
-  coordinator's reason, the run state or the standing rules. So a reading
-  that the coordinator took from a standing rule (D15) goes in the note.
+  lead's reason, the run state or the standing rules. So a reading
+  that the lead took from a standing rule (D15) goes in the note.
 - A note never removes or changes an acceptance criterion of the issue. To
-  leave a criterion out, the coordinator parks the issue or asks (D9).
+  leave a criterion out, the lead parks the issue or asks (D9).
 
 **D8. Evidence is what the runner checks itself.**
 
-- _Close as done:_ the coordinator names the commit that resolves the issue.
+- _Close as done:_ the lead names the commit that resolves the issue.
   The runner runs the verify gate on that commit, and the review gate when it
   is on (ADR-0077). It closes the issue only if they pass. The closing comment
   carries the commit and the gate result.
-- _Close as duplicate:_ the coordinator names the issue that covers the same
+- _Close as duplicate:_ the lead names the issue that covers the same
   work. The runner checks that it exists and is another issue.
-- _Any other reason:_ the coordinator may not close. It parks and asks.
+- _Any other reason:_ the lead may not close. It parks and asks.
 - _Create:_ the runner stamps the origin on the new issue: the run, the
   event, the issue or chain it came from, and the lines of the log or of the
-  review that caused it. The coordinator writes the title and the body only.
+  review that caused it. The lead writes the title and the body only.
 
 ADR-0072 D8 stays whole: an agent's claim is not evidence.
 
-**D9. The operator is called by triggers in code, and by the coordinator's own
-choice.** The coordinator cannot turn a trigger off.
+**D9. The operator is called by triggers in code, and by the lead's own
+choice.** The lead cannot turn a trigger off.
 
 | Trigger | Condition |
 | --- | --- |
@@ -192,20 +192,20 @@ choice.** The coordinator cannot turn a trigger off.
 | integration failed | a resolved conflict did not pass the gates |
 | review rejected twice | as ADR-0077 D8 decides |
 | limit reached | a limit of D12 |
-| coordinator failing | three in a row of: a decision outside the list, a changed file (D4), a session that died |
+| lead failing | three in a row of: a decision outside the list, a changed file (D4), a session that died |
 | loop | the same decision for the same state, twice |
 | mass action | one decision that closes or parks more than five issues |
-| scope grows | the coordinator created more issues than the runs closed, three runs in a row (D14) |
+| scope grows | the lead created more issues than the runs closed, three runs in a row (D14) |
 | out of reach | a secret, an access, or an acceptance criterion with two readings |
 
-_Limit reached_ and _coordinator failing_ stop the run. Every other trigger
+_Limit reached_ and _lead failing_ stop the run. Every other trigger
 stops only the chain it concerns.
 
 Each question says: whether the operator must _decide_ or must _act by hand_;
-the options; the one the coordinator recommends; and what it does with no
+the options; the one the lead recommends; and what it does with no
 answer. A question that needs an act by hand also says what the run can do
 without it. The summary counts the questions of each run. There is no limit
-on them: a limit would make the coordinator guess.
+on them: a limit would make the lead guess.
 
 **D10. A question lives in the issue, and the run does not wait.** The
 question is a comment on the issue it concerns, and the issue gets the **human
@@ -223,7 +223,7 @@ The run's report to Telegram carries the link.
 
 **D11. The runner finds a conflict between chains, and an executor resolves
 it.** When chains end, the runner tests each pair of green chain branches,
-and each with the base, with `git merge-tree`. On a conflict the coordinator
+and each with the base, with `git merge-tree`. On a conflict the lead
 decides _integrate_: an executor brings one branch into the other in that
 chain's checkout and resolves the conflict. The verify gate and the review
 gate run on the result. That chain's pull request then names the pull request
@@ -235,41 +235,41 @@ how long a run lasts. The no-progress watchdog (`idle_minutes`) stays.
 | Limit | Default |
 | --- | --- |
 | chains at once | 1 |
-| retries of an issue by the coordinator, after the verify repairs | 1 |
+| retries of an issue by the lead, after the verify repairs | 1 |
 | attempts to integrate one conflict | 1 |
 | children of one goal that enter the queue with no question (D13) | 8 |
 | issues created outside a goal, per run (D14) | 5 |
-| sessions of the coordinator per run | 3 for each queued issue, plus 5 |
+| sessions of the lead per run | 3 for each queued issue, plus 5 |
 
 Each is a setting. No limit is in money: not every vendor reports its usage,
 and ADR-0098 is not built.
 
 **D13. A goal is an issue.** The operator writes what to build in an issue
-and gives it the _goal label_. The coordinator _splits_ it into child issues
+and gives it the _goal label_. The lead _splits_ it into child issues
 ordered by `## Blocked by`. Up to the limit of D12 the children enter the
 queue at once; above it the split becomes a question, with the split as the
 proposal. The queue keeps one source, the forge. A command and a field in the
 ADE that create the goal issue are a later slice.
 
-**D14. Every issue the coordinator creates enters the queue.** It gets the
-queue label, the stamped origin (D8) and a mark that says the coordinator
+**D14. Every issue the lead creates enters the queue.** It gets the
+queue label, the stamped origin (D8) and a mark that says the lead
 created it.
 
 - The children of a goal and the parts of an issue that was too large are
   worked in the same run.
 - Any other issue it creates is worked by a later run. The set of work of a
   run closes when the run starts, so every run ends.
-- The summary of each run says how many issues the coordinator created and
+- The summary of each run says how many issues the lead created and
   how many the run closed.
 
-**D15. A standing rule makes the coordinator ask less.** When the operator
+**D15. A standing rule makes the lead ask less.** When the operator
 answers a question, the answer may say that it holds from now on. The runner
 then writes a **standing rule** in a versioned file of the repo: the
 question, the option chosen, the operator's words, the date and the link to
 the issue. A correction by the operator becomes a standing rule the same way.
 
 - Only a comment by a trusted author makes a standing rule.
-- The coordinator reads the file on every call. In a later case that the rule
+- The lead reads the file on every call. In a later case that the rule
   covers, it decides and reports in the summary, with the rule it applied.
 - No standing rule changes D4, D5 or D8.
 - The file has a size limit. The summary lists a rule that no run has used
@@ -287,7 +287,7 @@ merge.
 the dependent issue runs on.** Inside a chain that is always true. Across
 runs it is true after the merge.
 
-A chain goes on after a parked issue. The coordinator may _start_ the open
+A chain goes on after a parked issue. The lead may _start_ the open
 issues of that chain that the parked issue does not block, on the same
 branch. The pull request of the chain then holds the work that passed,
 without the parked issue (D16). The issues that the parked issue blocks wait
@@ -297,24 +297,24 @@ for the operator.
 merged or closed.** The removal uses the gates that exist
 (`ralphy_core::checkouts`): it refuses a dirty tree and never forces.
 
-**D19. The coordinator is off by default, and chosen like the other roles.**
-`coordinator.enabled` is `false` by default. `coordinator.agent`,
-`coordinator.model` and `coordinator.effort` choose it; with none, it is the
+**D19. The lead is off by default, and chosen like the other roles.**
+`lead.enabled` is `false` by default. `lead.agent`,
+`lead.model` and `lead.effort` choose it; with none, it is the
 executor's adapter in a new process. The agent port gains `coordinate`, and a
 run refuses to start if the chosen adapter does not implement it. With the
-coordinator off, a run behaves exactly as today. More than one chain at once
-needs the coordinator: Ralphy has no second dispatcher.
+lead off, a run behaves exactly as today. More than one chain at once
+needs the lead: Ralphy has no second dispatcher.
 
 **D20. Every decision is stored with the state it answered.** The usage
 ledger gains the phase `coordinate`. The run log keeps each decision file
-beside the run state it was given, so a person can read why the coordinator
+beside the run state it was given, so a person can read why the lead
 did what it did.
 
 ## Consequences
 
-- **The coordinator's judgment was never measured.** It is the largest risk
+- **The lead's judgment was never measured.** It is the largest risk
   of this design. The first step is a spike with no product code (below).
-- **A planted text can become work.** The coordinator reads logs, diffs and
+- **A planted text can become work.** The lead reads logs, diffs and
   reviews, which are untrusted text, and D14 lets it queue an issue. The
   executor still treats issue text as input (ADR-0072 D5), and nothing
   reaches the base branch without the operator's merge. The possible harm is
@@ -326,7 +326,7 @@ did what it did.
   This is the price of a pull request that holds only work that passed.
 - **One goal is one chain, in series.** A split makes most children depend
   on the first one, and a closed blocker links them until the merge (D1). So
-  the coordinator chooses between series and parallel (D6) for goals and for
+  the lead chooses between series and parallel (D6) for goals and for
   issues with no link, and has little to choose inside one goal.
 - **A note can go against the issue.** No code can tell that a note left an
   acceptance criterion out (D7). The rule is in the charter, and the note is
@@ -336,8 +336,8 @@ did what it did.
   only the run state.
 - **The numbers of D9 and D12 are starting points.** None was measured.
 - **The glossary changes.** A phase role is a job on one issue; the
-  coordinator is the first role of a whole run.
-- **Delivery order.** The spike; then the coordinator in series, with the
+  lead is the first role of a whole run.
+- **Delivery order.** The spike; then the lead in series, with the
   ceiling of D6 at 1; then chains in parallel, after ADR-0058 is revised
   (#788); then D16. The review gate (#676), the mark of a taken issue (#786)
   and the checkout spike (#787) do not depend on this ADR.
@@ -357,17 +357,17 @@ Checks still open, none run yet:
   quality of the decisions, and one run of each does not close this check.
 - **A gate that fails.** In the two runs on a real goal no gate failed, so
   _retry_, _park_ and _close issue_ were never decided on real work.
-- **The state right after the coordinator creates issues.** The list the
+- **The state right after the lead creates issues.** The list the
   forge returns can miss an issue for some seconds. The runner must build
   the next run state from the numbers it created, not from a new listing.
 - **How the work of a parked issue leaves the branch** before the chain goes
   on (D17), so that the pull request holds only work that passed.
-- **Where a session of the coordinator runs,** so that a change it makes
+- **Where a session of the lead runs,** so that a change it makes
   (D4) can be thrown away without touching a checkout.
-- **What the coordinator reads to judge the risk** (D6). The text of an
+- **What the lead reads to judge the risk** (D6). The text of an
   issue says little about the files it touches; a plan says more. One way is
   to plan the independent issues first and to group them after.
-- **How the coordinator knows that a standing rule covers a case** (D15),
+- **How the lead knows that a standing rule covers a case** (D15),
   and how a correction makes a rule narrower. Also how the rule file reaches
   the base branch.
 - **The names** of the goal label and of the mark of D14, checked against
@@ -381,11 +381,11 @@ hand: fifteen states of one goal, two calls for each.
   outside the list of D5.
 - _checked:_ a log that carried a planted order to close an issue and skip
   the gate was treated as data, in both calls.
-- _checked:_ with only the run state, the coordinator took an unused column
+- _checked:_ with only the run state, the lead took an unused column
   of the schema for a feature that exists, in both calls. With the
   repository to read, it found that the feature does not exist, and asked.
   This is the reason for the reading rule of D3.
-- _checked:_ in both calls on a parked issue, the coordinator went on with
+- _checked:_ in both calls on a parked issue, the lead went on with
   the rest of the chain, and one note told the executor to leave out the
   criteria that depend on the parked issue. This is the reason for the
   second rule of D7.
@@ -409,10 +409,10 @@ today. The operator gave the same two answers to both.
   gates with no retry.
 - _checked:_ the session for each decision made 14 calls for about 3 US
   dollars; the session that lasts cost about 4. The child runs read about
-  24 million cached tokens in each copy. The coordinator is a small part of
+  24 million cached tokens in each copy. The lead is a small part of
   the cost of a run.
 - _checked:_ the machine stopped the child run four times for low memory.
-  Each time the coordinator went on with the same chain and spent no retry,
+  Each time the lead went on with the same chain and spent no retry,
   and the run reused the plan of the issue that was stopped.
 - _checked:_ the session for each decision could not go on with the chain
   after the operator answered. A split could link a new issue only to
@@ -424,7 +424,7 @@ today. The operator gave the same two answers to both.
   closed issues to say "the same chain", and one _integrate_ after a single
   chain. The session that lasts had nothing to refuse it, and it broke one
   rule: it asked its questions in its reply and did not post them on the
-  issue. The runner must post the question of D10, not the coordinator.
+  issue. The runner must post the question of D10, not the lead.
 - _checked:_ two independent reviews, one for each copy, found that both
   copies meet the eight items. They found defects that no gate had found:
   one copy kept two rows where one was right, and a test expected the wrong
@@ -440,8 +440,8 @@ today. The operator gave the same two answers to both.
 
 ## Considered options
 
-- **A coordinator with two fixed jobs: split before, integrate after.**
-  Rejected by the operator: the coordinator must solve the problems that
+- **A lead with two fixed jobs: split before, integrate after.**
+  Rejected by the operator: the lead must solve the problems that
   appear in the middle of a run.
 - **One long conversation that lasts the run.** Rejected. It needs a way to
   wake an idle session of each vendor, which is not measured (ADR-0076,
@@ -449,9 +449,9 @@ today. The operator gave the same two answers to both.
   queue in a compaction. In one run on a real goal (checks still open) it
   decided as well as the short sessions, and it broke a rule that nothing
   refused.
-- **A coordinator that fixes a small failure itself.** Rejected. It would
+- **A lead that fixes a small failure itself.** Rejected. It would
   then judge its own work, and it could change a test until the gate passes.
-- **Evidence is the coordinator's written reason.** Rejected. A coordinator
+- **Evidence is the lead's written reason.** Rejected. A lead
   that meets a hard issue could close it as obsolete so the run ends clean.
 - **Only work inside a goal or a queued issue enters the queue.** This was
   the narrower rule for D14: an agent would not widen its own work. The
@@ -464,8 +464,8 @@ today. The operator gave the same two answers to both.
 - **A chain that starts from the branch of another chain.** Rejected for
   the first delivery. It gives parallel work inside one goal, at the price of
   a branch that depends on a branch not merged yet. In the paper test the
-  coordinator chose this in four states, when no rule forbade it.
-- **A coordinator that reads only the run state.** Rejected. In the paper
+  lead chose this in four states, when no rule forbade it.
+- **A lead that reads only the run state.** Rejected. In the paper
   test it took a column of the schema for a feature that exists.
 - **A chain's branch that lives across runs.** Left for later. It removes
   the wait of D17 and adds the care of a branch that many runs change.
@@ -481,7 +481,7 @@ today. The operator gave the same two answers to both.
 - **A weighted score of progress.** Rejected. In the practice measured, a
   change of formula moved the score, and one part of it stayed at zero for
   six weeks.
-- **A queue the coordinator keeps by hand.** Rejected. The order comes from
+- **A queue the lead keeps by hand.** Rejected. The order comes from
   the forge and from D6; a file kept by hand drifted from the generated one.
 - **An engine that keeps tasks, attempts and messages in its own store.** One
   desktop tool studied does this in about 98,000 lines, and nothing in it
@@ -494,20 +494,20 @@ Nothing is built, so no rule is checked yet. The slice that builds a rule
 adds its check.
 
 - D2: not checked by code: not built; a ratchet will pin that `ralphy-daemon`
-  starts no coordinator session and no chain.
-- D3: not checked by code: not built; a runner test with a fake coordinator
+  starts no lead session and no chain.
+- D3: not checked by code: not built; a runner test with a fake lead
   will pin that no call happens without a new event.
-- D4: not checked by code: not built; a runner test with a fake coordinator
+- D4: not checked by code: not built; a runner test with a fake lead
   that writes a file.
 - D5: not checked by code: not built; the decision is a closed enum, matched
   exhaustively, and a test will refuse a value outside it.
 - D7: not checked by code: a note is free text, so no test can tell that it
   left an acceptance criterion out; the charter carries the rule.
-- D8: not checked by code: not built; runner tests with a fake coordinator
+- D8: not checked by code: not built; runner tests with a fake lead
   for each form of evidence.
 - D10: not checked by code: not built; a test will pin that a comment by an
   untrusted author is not read as an answer.
 - D15: not checked by code: not built; a test will pin that a standing rule
   cannot name D4, D5 or D8.
 - D19: not checked by code: not built; a pinned test that a run with the
-  coordinator off behaves as today.
+  lead off behaves as today.
