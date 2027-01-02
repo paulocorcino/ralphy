@@ -107,9 +107,10 @@ impl SessionManager {
         let conversation = launched.map(|c| self.custody.known(labels.record.as_deref(), c));
         let agent_status = AgentStatus::new(id, spec.status.as_ref().map(|f| f.vendor), unreported)
             .with_conversation(conversation.clone());
-        let status = spec.status.clone().map(|files| StatusTail {
+        let mut status = spec.status.clone().map(|files| StatusTail {
             tail: Mutex::new(crate::agent_state::Tail::new(files.status.clone())),
             files,
+            open: None,
         });
         // The hook files were written before the spawn (the child reads them
         // on start); a spawn that fails leaves nothing to tail and nothing
@@ -123,6 +124,9 @@ impl SessionManager {
                 return Err(e);
             }
         };
+        if let Some(status) = &mut status {
+            status.open = status.files.open_sessions(session.pid()).map(Mutex::new);
+        }
         let output = session.take_output();
         let root = session.root();
         let (tx, _rx) = broadcast::channel(BROADCAST_CAP);

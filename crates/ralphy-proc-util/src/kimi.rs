@@ -4,14 +4,14 @@
 //! so a console gets its own home and its own sign-in (ADR-0085 F6).
 
 use std::ffi::OsString;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
 use anyhow::{Context, Result};
 use toml_edit::{ArrayOfTables, DocumentMut, Item, Table};
 
-use crate::hook_form::{hook_for_version, HookCommand, EXEC_FORM_FROM};
+use crate::hook_form::HookCommand;
+use crate::owned::write_if_changed;
 
 /// The variable that names Kimi's home folder.
 pub const HOME_ENV: &str = "KIMI_CODE_HOME";
@@ -86,9 +86,7 @@ pub fn signed_in(home: &Path) -> bool {
 
 /// The command `ralphy doctor` runs to check the Kimi hook, without a shell.
 pub fn check_hook(exe: &Path) -> HookCommand {
-    let (major, minor, patch) = EXEC_FORM_FROM;
-    let version = format!("{major}.{minor}.{patch}");
-    hook_for_version(Some(&version), exe, &STATUS_HOOK_ARGS)
+    crate::hook_form::without_shell(exe, &STATUS_HOOK_ARGS)
 }
 
 /// `config` with the status hooks of `command`. A hook of an earlier Ralphy
@@ -151,23 +149,6 @@ fn hook_line(exe: &Path) -> Result<String> {
         format!("'{}'", text.replace('\'', r"'\''"))
     };
     Ok(format!("{program} {}", STATUS_HOOK_ARGS.join(" ")))
-}
-
-/// Write `text` to `path` only when the file differs, so a console that is
-/// open does not see the file change. The text goes to a file next to it
-/// first, so Kimi never reads half a file.
-fn write_if_changed(path: &Path, text: &str) -> Result<()> {
-    if std::fs::read_to_string(path).is_ok_and(|old| old == text) {
-        return Ok(());
-    }
-    let folder = path.parent().context("the Kimi file has no folder")?;
-    let mut next = tempfile::NamedTempFile::new_in(folder)
-        .with_context(|| format!("creating a file in {}", folder.display()))?;
-    next.write_all(text.as_bytes())
-        .with_context(|| format!("writing the next {}", path.display()))?;
-    next.persist(path)
-        .with_context(|| format!("replacing {}", path.display()))?;
-    Ok(())
 }
 
 #[cfg(test)]

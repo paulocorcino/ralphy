@@ -83,7 +83,7 @@ fn step(vendor: HookVendor, line: &StatusLine) -> Option<Step> {
             "session.status" => Some(Step::Entered(id)),
             _ => None,
         },
-        HookVendor::Kimi => None,
+        HookVendor::Grok | HookVendor::Kimi => None,
     }
 }
 
@@ -108,7 +108,7 @@ fn reports_conversation(vendor: HookVendor) -> bool {
         | HookVendor::Copilot
         | HookVendor::Antigravity
         | HookVendor::OpenCode => true,
-        HookVendor::Kimi => false,
+        HookVendor::Grok | HookVendor::Kimi => false,
     }
 }
 

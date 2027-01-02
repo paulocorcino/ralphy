@@ -5,7 +5,8 @@
 
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result};
+use anyhow::Result;
+use ralphy_proc_util::grok::{hook_entry, write_plugin};
 use serde_json::{json, Value};
 
 /// The plugin's name, which the vendor prints when a hook blocks a prompt.
@@ -21,44 +22,23 @@ const HOOK_TIMEOUT_SECS: u64 = 30;
 /// Write the plugin whose hooks run `exe` into `dir`, and give its folder.
 pub(crate) fn write(dir: &Path, exe: &Path) -> Result<PathBuf> {
     let plugin = dir.join(NAME);
-    let manifest = json!({ "name": NAME, "version": "1.0.0" });
-    for (file, content) in [
-        (".claude-plugin/plugin.json", manifest),
-        ("hooks/hooks.json", hooks(exe)?),
-    ] {
-        let path = plugin.join(file);
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)
-                .with_context(|| format!("creating {}", parent.display()))?;
-        }
-        std::fs::write(&path, content.to_string())
-            .with_context(|| format!("writing {}", path.display()))?;
-    }
+    write_plugin(&plugin, NAME, &hooks(exe)?)?;
     Ok(plugin)
 }
 
-/// The hooks file, in Claude's nested form: an entry in Cursor's flat form is
-/// never loaded, with no message (measured with 2.0.31).
 fn hooks(exe: &Path) -> Result<Value> {
-    let exe = exe
-        .to_str()
-        .with_context(|| format!("the program path {} is not Unicode", exe.display()))?;
-    let entry = |args: &[&str]| {
-        json!({
-            "type": "command",
-            "command": exe,
-            "args": args,
-            "failClosed": true,
-            "timeout": HOOK_TIMEOUT_SECS,
-        })
+    let entry = |args: &[&str]| -> Result<Value> {
+        let mut entry = hook_entry(exe, args, HOOK_TIMEOUT_SECS)?;
+        entry.insert("failClosed".into(), true.into());
+        Ok(entry.into())
     };
-    Ok(json!({ "hooks": {
-        "UserPromptSubmit": [{ "hooks": [entry(&["hook", "proof"])] }],
+    Ok(json!({
+        "UserPromptSubmit": [{ "hooks": [entry(&["hook", "proof"])?] }],
         "PreToolUse": [{
             "matcher": GUARDED_TOOLS,
-            "hooks": [entry(&["hook", "guard", "--vendor", "grok"])],
+            "hooks": [entry(&["hook", "guard", "--vendor", "grok"])?],
         }],
-    }}))
+    }))
 }
 
 #[cfg(test)]

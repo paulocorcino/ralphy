@@ -232,6 +232,11 @@ impl Session {
         self.contained.as_ref().map(|c| Arc::clone(&c.container))
     }
 
+    /// The id of the console's first process.
+    pub(crate) fn pid(&self) -> Option<u32> {
+        self.pty.as_ref()?.process_id()
+    }
+
     /// End every process of the console. Through its container when it has
     /// one, never by a pid read from a list (ADR-0088 D5).
     fn end_tree(&self, pty: &PtySession) {

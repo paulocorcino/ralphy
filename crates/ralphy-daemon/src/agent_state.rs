@@ -33,6 +33,7 @@ mod codex;
 mod console_hooks;
 pub(crate) mod conversation;
 mod copilot;
+pub(crate) mod grok;
 mod kimi;
 pub(crate) mod opencode;
 mod status_files;
@@ -321,9 +322,9 @@ pub fn state_source(agent: Agent) -> StateSource {
         | Agent::Claude
         | Agent::Codex
         | Agent::Copilot
+        | Agent::Grok
         | Agent::Kimi
         | Agent::OpenCode => StateSource::Hooks,
-        Agent::Grok => StateSource::None,
     }
 }
 
@@ -336,6 +337,8 @@ pub enum HookVendor {
     Codex,
     /// Copilot, which loads the status hooks as a plugin folder.
     Copilot,
+    /// Grok Build, which loads the status hooks as a plugin folder.
+    Grok,
     /// Kimi Code, whose hooks live in the home Ralphy owns (ADR-0085 F6).
     Kimi,
     /// `OpenCode`, whose state plugin writes the lines (ADR-0085 D2).
@@ -352,7 +355,7 @@ impl HookVendor {
             Agent::Antigravity => Some(HookVendor::Antigravity),
             Agent::Copilot => Some(HookVendor::Copilot),
             Agent::Kimi => Some(HookVendor::Kimi),
-            Agent::Grok => None,
+            Agent::Grok => Some(HookVendor::Grok),
         }
     }
 
@@ -370,7 +373,7 @@ impl HookVendor {
             // Any line the map reads is proof of life, a subagent's too, and
             // so is a plugin's first line.
             out.activity |= map(&line).is_some() || self.is_first_line(&line);
-            if self == HookVendor::Kimi && fold.ends_a_subagent(&line) {
+            if self.skips(fold, &line) {
                 continue;
             }
             if let Some(folded) = fold.apply_line(&line, map) {
@@ -378,6 +381,27 @@ impl HookVendor {
             }
         }
         out
+    }
+
+    /// What the operator reads when the console is silent for `reason`.
+    pub(crate) fn silent_reason(self, reason: String) -> String {
+        if self == HookVendor::Grok && reason == CLOCK_REASON {
+            return grok::NOT_TRUSTED_REASON.to_owned();
+        }
+        reason
+    }
+
+    /// Whether `line` must not reach `fold`, which the line alone cannot say.
+    fn skips(self, fold: &mut Fold, line: &StatusLine) -> bool {
+        match self {
+            HookVendor::Kimi => fold.ends_a_subagent(line),
+            HookVendor::Grok => fold.skips_grok_line(line),
+            HookVendor::Antigravity
+            | HookVendor::Claude
+            | HookVendor::Codex
+            | HookVendor::Copilot
+            | HookVendor::OpenCode => false,
+        }
     }
 
     /// The operator wrote to the console at `now` (ADR-0085 D7.5). For a
@@ -398,6 +422,7 @@ impl HookVendor {
             HookVendor::Claude => claude::claude_signal,
             HookVendor::Codex => codex::launched,
             HookVendor::Copilot => copilot::copilot_signal,
+            HookVendor::Grok => grok::grok_signal,
             HookVendor::Kimi => kimi::kimi_signal,
             HookVendor::OpenCode => opencode::opencode_signal,
         }
@@ -413,6 +438,7 @@ impl HookVendor {
             | HookVendor::Claude
             | HookVendor::Codex
             | HookVendor::Copilot
+            | HookVendor::Grok
             | HookVendor::Kimi => false,
         }
     }
@@ -426,6 +452,7 @@ impl HookVendor {
             | HookVendor::Claude
             | HookVendor::Codex
             | HookVendor::Copilot
+            | HookVendor::Grok
             | HookVendor::Kimi => true,
             HookVendor::OpenCode => false,
         }
@@ -438,7 +465,9 @@ impl HookVendor {
     /// console that is not signed in sends none.
     pub(crate) fn silent_by_the_clock(self) -> bool {
         match self {
-            HookVendor::Claude | HookVendor::Codex | HookVendor::OpenCode => true,
+            HookVendor::Claude | HookVendor::Codex | HookVendor::Grok | HookVendor::OpenCode => {
+                true
+            }
             HookVendor::Antigravity | HookVendor::Copilot | HookVendor::Kimi => false,
         }
     }
@@ -446,8 +475,8 @@ impl HookVendor {
     /// Whether the vendor sends an event when the operator grants a
     /// permission (ADR-0085 D7.5): Claude sends `PostToolUse` as the tool
     /// runs, `OpenCode` sends `permission.replied`, Kimi sends
-    /// `PermissionResult`; Codex and Copilot send
-    /// nothing until the tool ends. Antigravity reports no permission wait, so
+    /// `PermissionResult`; Codex, Copilot and Grok Build
+    /// send nothing until the tool ends. Antigravity reports no permission wait, so
     /// none is open.
     fn sends_a_grant(self) -> bool {
         match self {
@@ -455,7 +484,7 @@ impl HookVendor {
             | HookVendor::Claude
             | HookVendor::Kimi
             | HookVendor::OpenCode => true,
-            HookVendor::Codex | HookVendor::Copilot => false,
+            HookVendor::Codex | HookVendor::Copilot | HookVendor::Grok => false,
         }
     }
 }

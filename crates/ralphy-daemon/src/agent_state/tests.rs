@@ -320,30 +320,16 @@ fn console_hooks_name_the_binary_without_the_verbatim_prefix() {
     );
 }
 
-/// Every agent but Grok Build gives a state. The match names every variant, so a
-/// new agent has to choose.
+/// Every agent gives a state. The match names every variant, so a new agent has
+/// to choose.
 // pin: state_source names every agent, so a new agent must choose —
 // a `_ =>` arm gives the same answers today, so only the source shows it.
 #[test]
 fn every_agent_has_a_state_source() {
     for agent in Agent::ALL {
-        let hooked = [
-            Agent::Antigravity,
-            Agent::Claude,
-            Agent::Codex,
-            Agent::Copilot,
-            Agent::Kimi,
-            Agent::OpenCode,
-        ];
-        let want = if hooked.contains(&agent) {
-            StateSource::Hooks
-        } else {
-            StateSource::None
-        };
-        assert_eq!(state_source(agent), want, "{agent:?}");
-        assert_eq!(
+        assert_eq!(state_source(agent), StateSource::Hooks, "{agent:?}");
+        assert!(
             HookVendor::of(agent).is_some(),
-            want == StateSource::Hooks,
             "{agent:?}: a source of hooks has a vendor map"
         );
     }

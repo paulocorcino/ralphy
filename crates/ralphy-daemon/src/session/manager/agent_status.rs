@@ -152,6 +152,8 @@ pub(super) struct AgentStatus {
     conversation: Option<Tracked>,
     /// Text was typed or pasted after the last Enter.
     unsent_text: bool,
+    /// The console shows a conversation that sends no line.
+    outside: bool,
 }
 
 impl AgentStatus {
@@ -178,6 +180,7 @@ impl AgentStatus {
             last_input: None,
             conversation: None,
             unsent_text: false,
+            outside: false,
         }
     }
 
@@ -230,6 +233,12 @@ impl AgentStatus {
         }
     }
 
+    /// Whether the console shows a conversation that sends no line: its state
+    /// is not reported while it does.
+    pub(super) fn set_outside(&mut self, outside: bool) {
+        self.outside = outside;
+    }
+
     /// Fold the `lines` a tick read at `now`: keep the newest transition,
     /// and on ANY folded line refresh the observation's `seen` — a `working`
     /// that keeps producing `PreToolUse` lines is alive, and the staleness
@@ -257,6 +266,7 @@ impl AgentStatus {
         let Some((vendor, fold)) = self.hooks.as_mut() else {
             return false;
         };
+        let vendor = *vendor;
         let start_failure = start_failure.filter(|_| vendor.runs_the_ralphy_program());
         let clock = self.first_input.filter(|_| vendor.silent_by_the_clock());
         let polled = vendor.fold_lines(fold, lines, now);
@@ -274,7 +284,7 @@ impl AgentStatus {
                 obs.seen = now;
             }
         }
-        self.update_silence(now, clock, start_failure);
+        self.update_silence(vendor, now, clock, start_failure);
         let shown_now = self.shown_at(now);
         let changed = self.shown != shown_now;
         self.shown = shown_now;
@@ -316,6 +326,7 @@ impl AgentStatus {
     /// calls this.
     fn update_silence(
         &mut self,
+        vendor: HookVendor,
         now: SystemTime,
         clock: Option<SystemTime>,
         start_failure: Option<&str>,
@@ -326,9 +337,14 @@ impl AgentStatus {
             self.first_line,
             start_failure,
             now,
-        );
+        )
+        .or_else(|| {
+            self.outside
+                .then(|| crate::agent_state::grok::OUTSIDE_REASON.to_owned())
+        });
         match (reason, self.silent.is_some()) {
             (Some(reason), false) => {
+                let reason = vendor.silent_reason(reason);
                 if !std::mem::replace(&mut self.logged_silent, true) {
                     tracing::warn!(session = self.id, "a console became silent: {reason}");
                 }

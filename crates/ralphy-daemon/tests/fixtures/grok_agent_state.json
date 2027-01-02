@@ -1,0 +1,1572 @@
+[
+ {
+  "why": "a prompt, a tool and the end of the turn",
+  "steps": [
+   {
+    "payload": {
+     "hookEventName": "session_start",
+     "sessionId": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "hook_event_name": "SessionStart",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "source": "new"
+    },
+    "line": {
+     "event": "SessionStart",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "source": "new",
+     "ts": "t"
+    },
+    "state": {
+     "state": "done",
+     "detail": null,
+     "cause": "session-boundary"
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "user_prompt_submit",
+     "sessionId": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "hook_event_name": "UserPromptSubmit",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8"
+    },
+    "line": {
+     "event": "UserPromptSubmit",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "ts": "t"
+    },
+    "state": {
+     "state": "working",
+     "detail": null,
+     "cause": null
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "pre_tool_use",
+     "sessionId": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "hook_event_name": "PreToolUse",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "toolName": "run_terminal_command",
+     "toolUseId": "call_5",
+     "tool_name": "run_terminal_command",
+     "tool_use_id": "call_5"
+    },
+    "line": {
+     "event": "PreToolUse",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "tool_name": "run_terminal_command",
+     "tool_use_id": "call_5",
+     "ts": "t"
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "post_tool_use",
+     "sessionId": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "hook_event_name": "PostToolUse",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "toolName": "run_terminal_command",
+     "toolUseId": "call_5",
+     "tool_name": "run_terminal_command",
+     "tool_use_id": "call_5",
+     "durationMs": 996
+    },
+    "line": {
+     "event": "PostToolUse",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "tool_name": "run_terminal_command",
+     "tool_use_id": "call_5",
+     "ts": "t"
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "stop",
+     "sessionId": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "hook_event_name": "Stop",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "reason": "end_turn",
+     "backgroundTasks": []
+    },
+    "line": {
+     "event": "Stop",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "background": 0,
+     "background_subagents": 0,
+     "ts": "t"
+    },
+    "state": {
+     "state": "done",
+     "detail": null,
+     "cause": "turn-end"
+    }
+   }
+  ]
+ },
+ {
+  "why": "a SessionStart after the first prompt, as in 13 of 57 cases",
+  "steps": [
+   {
+    "payload": {
+     "hookEventName": "user_prompt_submit",
+     "sessionId": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "hook_event_name": "UserPromptSubmit",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8"
+    },
+    "line": {
+     "event": "UserPromptSubmit",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "ts": "t"
+    },
+    "state": {
+     "state": "working",
+     "detail": null,
+     "cause": null
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "session_start",
+     "sessionId": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "hook_event_name": "SessionStart",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "source": "new"
+    },
+    "line": {
+     "event": "SessionStart",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "source": "new",
+     "ts": "t"
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "pre_tool_use",
+     "sessionId": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "hook_event_name": "PreToolUse",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "toolName": "run_terminal_command",
+     "toolUseId": "call_5",
+     "tool_name": "run_terminal_command",
+     "tool_use_id": "call_5"
+    },
+    "line": {
+     "event": "PreToolUse",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "tool_name": "run_terminal_command",
+     "tool_use_id": "call_5",
+     "ts": "t"
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "post_tool_use",
+     "sessionId": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "hook_event_name": "PostToolUse",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "toolName": "run_terminal_command",
+     "toolUseId": "call_5",
+     "tool_name": "run_terminal_command",
+     "tool_use_id": "call_5",
+     "durationMs": 996
+    },
+    "line": {
+     "event": "PostToolUse",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "tool_name": "run_terminal_command",
+     "tool_use_id": "call_5",
+     "ts": "t"
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "stop",
+     "sessionId": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "hook_event_name": "Stop",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "reason": "end_turn",
+     "backgroundTasks": []
+    },
+    "line": {
+     "event": "Stop",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "background": 0,
+     "background_subagents": 0,
+     "ts": "t"
+    },
+    "state": {
+     "state": "done",
+     "detail": null,
+     "cause": "turn-end"
+    }
+   }
+  ]
+ },
+ {
+  "why": "a permission: no event when it is granted",
+  "steps": [
+   {
+    "payload": {
+     "hookEventName": "session_start",
+     "sessionId": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "hook_event_name": "SessionStart",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "source": "new"
+    },
+    "line": {
+     "event": "SessionStart",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "source": "new",
+     "ts": "t"
+    },
+    "state": {
+     "state": "done",
+     "detail": null,
+     "cause": "session-boundary"
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "user_prompt_submit",
+     "sessionId": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "hook_event_name": "UserPromptSubmit",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8"
+    },
+    "line": {
+     "event": "UserPromptSubmit",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "ts": "t"
+    },
+    "state": {
+     "state": "working",
+     "detail": null,
+     "cause": null
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "pre_tool_use",
+     "sessionId": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "hook_event_name": "PreToolUse",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "toolName": "run_terminal_command",
+     "toolUseId": "call_5",
+     "tool_name": "run_terminal_command",
+     "tool_use_id": "call_5"
+    },
+    "line": {
+     "event": "PreToolUse",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "tool_name": "run_terminal_command",
+     "tool_use_id": "call_5",
+     "ts": "t"
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "notification",
+     "sessionId": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "hook_event_name": "Notification",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "notificationType": "permission_prompt",
+     "notification_type": "permission_prompt",
+     "message": "Tool permission requested"
+    },
+    "line": {
+     "event": "Notification",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "notification_type": "permission_prompt",
+     "ts": "t"
+    },
+    "state": {
+     "state": "waiting",
+     "detail": "permission",
+     "cause": null
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "post_tool_use",
+     "sessionId": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "hook_event_name": "PostToolUse",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "toolName": "run_terminal_command",
+     "toolUseId": "call_5",
+     "tool_name": "run_terminal_command",
+     "tool_use_id": "call_5",
+     "durationMs": 996
+    },
+    "line": {
+     "event": "PostToolUse",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "tool_name": "run_terminal_command",
+     "tool_use_id": "call_5",
+     "ts": "t"
+    },
+    "state": {
+     "state": "working",
+     "detail": null,
+     "cause": null
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "stop",
+     "sessionId": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "hook_event_name": "Stop",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "reason": "end_turn",
+     "backgroundTasks": []
+    },
+    "line": {
+     "event": "Stop",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "background": 0,
+     "background_subagents": 0,
+     "ts": "t"
+    },
+    "state": {
+     "state": "done",
+     "detail": null,
+     "cause": "turn-end"
+    }
+   }
+  ]
+ },
+ {
+  "why": "a permission that the operator refused",
+  "steps": [
+   {
+    "payload": {
+     "hookEventName": "user_prompt_submit",
+     "sessionId": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "hook_event_name": "UserPromptSubmit",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8"
+    },
+    "line": {
+     "event": "UserPromptSubmit",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "ts": "t"
+    },
+    "state": {
+     "state": "working",
+     "detail": null,
+     "cause": null
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "pre_tool_use",
+     "sessionId": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "hook_event_name": "PreToolUse",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "toolName": "run_terminal_command",
+     "toolUseId": "call_10",
+     "tool_name": "run_terminal_command",
+     "tool_use_id": "call_10"
+    },
+    "line": {
+     "event": "PreToolUse",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "tool_name": "run_terminal_command",
+     "tool_use_id": "call_10",
+     "ts": "t"
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "notification",
+     "sessionId": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "hook_event_name": "Notification",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "notificationType": "permission_prompt",
+     "notification_type": "permission_prompt",
+     "message": "Tool permission requested"
+    },
+    "line": {
+     "event": "Notification",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "notification_type": "permission_prompt",
+     "ts": "t"
+    },
+    "state": {
+     "state": "waiting",
+     "detail": "permission",
+     "cause": null
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "permission_denied",
+     "sessionId": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "hook_event_name": "PermissionDenied",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "toolName": "run_terminal_command",
+     "toolUseId": "call_10",
+     "tool_name": "run_terminal_command",
+     "tool_use_id": "call_10"
+    },
+    "line": {
+     "event": "PermissionDenied",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "tool_name": "run_terminal_command",
+     "tool_use_id": "call_10",
+     "ts": "t"
+    },
+    "state": {
+     "state": "working",
+     "detail": null,
+     "cause": null
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "stop_cancelled",
+     "sessionId": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "hook_event_name": "StopCancelled",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "reason": "permission_rejected"
+    },
+    "line": {
+     "event": "StopCancelled",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "ts": "t"
+    },
+    "state": {
+     "state": "done",
+     "detail": null,
+     "cause": "interrupt"
+    }
+   }
+  ]
+ },
+ {
+  "why": "Ctrl+C in a turn",
+  "steps": [
+   {
+    "payload": {
+     "hookEventName": "user_prompt_submit",
+     "sessionId": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "hook_event_name": "UserPromptSubmit",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8"
+    },
+    "line": {
+     "event": "UserPromptSubmit",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "ts": "t"
+    },
+    "state": {
+     "state": "working",
+     "detail": null,
+     "cause": null
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "stop_cancelled",
+     "sessionId": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "hook_event_name": "StopCancelled",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "reason": "user_interrupt"
+    },
+    "line": {
+     "event": "StopCancelled",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "ts": "t"
+    },
+    "state": {
+     "state": "done",
+     "detail": null,
+     "cause": "interrupt"
+    }
+   }
+  ]
+ },
+ {
+  "why": "a question, with its second signal",
+  "steps": [
+   {
+    "payload": {
+     "hookEventName": "user_prompt_submit",
+     "sessionId": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "hook_event_name": "UserPromptSubmit",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8"
+    },
+    "line": {
+     "event": "UserPromptSubmit",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "ts": "t"
+    },
+    "state": {
+     "state": "working",
+     "detail": null,
+     "cause": null
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "pre_tool_use",
+     "sessionId": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "hook_event_name": "PreToolUse",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "toolName": "ask_user_question",
+     "toolUseId": "call_13",
+     "tool_name": "ask_user_question",
+     "tool_use_id": "call_13",
+     "tool_input": {
+      "title": "Pick",
+      "questions": [
+       {
+        "id": "q1",
+        "prompt": "Which color?",
+        "options": [
+         {
+          "id": "a",
+          "label": "Red"
+         },
+         {
+          "id": "b",
+          "label": "Blue"
+         }
+        ]
+       }
+      ]
+     }
+    },
+    "line": {
+     "event": "PreToolUse",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "tool_name": "ask_user_question",
+     "tool_use_id": "call_13",
+     "question": "Which color?",
+     "ts": "t"
+    },
+    "state": {
+     "state": "waiting",
+     "detail": "Which color?",
+     "cause": null
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "notification",
+     "sessionId": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "hook_event_name": "Notification",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "notificationType": "elicitation_dialog",
+     "notification_type": "elicitation_dialog",
+     "message": "User question requested"
+    },
+    "line": {
+     "event": "Notification",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "notification_type": "elicitation_dialog",
+     "ts": "t"
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "post_tool_use",
+     "sessionId": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "hook_event_name": "PostToolUse",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "toolName": "ask_user_question",
+     "toolUseId": "call_13",
+     "tool_name": "ask_user_question",
+     "tool_use_id": "call_13",
+     "durationMs": 4858
+    },
+    "line": {
+     "event": "PostToolUse",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "tool_name": "ask_user_question",
+     "tool_use_id": "call_13",
+     "ts": "t"
+    },
+    "state": {
+     "state": "working",
+     "detail": null,
+     "cause": null
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "stop",
+     "sessionId": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "hook_event_name": "Stop",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "reason": "end_turn",
+     "backgroundTasks": []
+    },
+    "line": {
+     "event": "Stop",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "background": 0,
+     "background_subagents": 0,
+     "ts": "t"
+    },
+    "state": {
+     "state": "done",
+     "detail": null,
+     "cause": "turn-end"
+    }
+   }
+  ]
+ },
+ {
+  "why": "Ctrl+C at a permission",
+  "steps": [
+   {
+    "payload": {
+     "hookEventName": "user_prompt_submit",
+     "sessionId": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "hook_event_name": "UserPromptSubmit",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8"
+    },
+    "line": {
+     "event": "UserPromptSubmit",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "ts": "t"
+    },
+    "state": {
+     "state": "working",
+     "detail": null,
+     "cause": null
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "pre_tool_use",
+     "sessionId": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "hook_event_name": "PreToolUse",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "toolName": "run_terminal_command",
+     "toolUseId": "call_18",
+     "tool_name": "run_terminal_command",
+     "tool_use_id": "call_18"
+    },
+    "line": {
+     "event": "PreToolUse",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "tool_name": "run_terminal_command",
+     "tool_use_id": "call_18",
+     "ts": "t"
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "notification",
+     "sessionId": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "hook_event_name": "Notification",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "notificationType": "permission_prompt",
+     "notification_type": "permission_prompt",
+     "message": "Tool permission requested"
+    },
+    "line": {
+     "event": "Notification",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "notification_type": "permission_prompt",
+     "ts": "t"
+    },
+    "state": {
+     "state": "waiting",
+     "detail": "permission",
+     "cause": null
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "stop_cancelled",
+     "sessionId": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "hook_event_name": "StopCancelled",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "reason": "permission_cancelled"
+    },
+    "line": {
+     "event": "StopCancelled",
+     "session_id": "55a64889-e84d-4e5d-9718-e7d52a6415d8",
+     "ts": "t"
+    },
+    "state": {
+     "state": "done",
+     "detail": null,
+     "cause": "interrupt"
+    }
+   }
+  ]
+ },
+ {
+  "why": "a shell in the background keeps the agent working",
+  "steps": [
+   {
+    "payload": {
+     "hookEventName": "session_start",
+     "sessionId": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "hook_event_name": "SessionStart",
+     "session_id": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "source": "new"
+    },
+    "line": {
+     "event": "SessionStart",
+     "session_id": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "source": "new",
+     "ts": "t"
+    },
+    "state": {
+     "state": "done",
+     "detail": null,
+     "cause": "session-boundary"
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "user_prompt_submit",
+     "sessionId": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "hook_event_name": "UserPromptSubmit",
+     "session_id": "ff35d19c-b2ba-440a-922e-37900d65ff71"
+    },
+    "line": {
+     "event": "UserPromptSubmit",
+     "session_id": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "ts": "t"
+    },
+    "state": {
+     "state": "working",
+     "detail": null,
+     "cause": null
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "pre_tool_use",
+     "sessionId": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "hook_event_name": "PreToolUse",
+     "session_id": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "toolName": "run_terminal_command",
+     "toolUseId": "call_21",
+     "tool_name": "run_terminal_command",
+     "tool_use_id": "call_21"
+    },
+    "line": {
+     "event": "PreToolUse",
+     "session_id": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "tool_name": "run_terminal_command",
+     "tool_use_id": "call_21",
+     "ts": "t"
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "post_tool_use",
+     "sessionId": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "hook_event_name": "PostToolUse",
+     "session_id": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "toolName": "run_terminal_command",
+     "toolUseId": "call_21",
+     "tool_name": "run_terminal_command",
+     "tool_use_id": "call_21",
+     "durationMs": 155
+    },
+    "line": {
+     "event": "PostToolUse",
+     "session_id": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "tool_name": "run_terminal_command",
+     "tool_use_id": "call_21",
+     "ts": "t"
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "stop",
+     "sessionId": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "hook_event_name": "Stop",
+     "session_id": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "reason": "end_turn",
+     "backgroundTasks": [
+      {
+       "id": "16045",
+       "type": "shell",
+       "status": "running",
+       "description": "scripted step"
+      }
+     ]
+    },
+    "line": {
+     "event": "Stop",
+     "session_id": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "background": 1,
+     "background_subagents": 0,
+     "ts": "t"
+    },
+    "state": {
+     "state": "working",
+     "detail": "1 shell",
+     "cause": null
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "notification",
+     "sessionId": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "hook_event_name": "Notification",
+     "session_id": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "notificationType": "task_complete",
+     "notification_type": "task_complete",
+     "message": "Background task completed: 16045"
+    },
+    "line": {
+     "event": "Notification",
+     "session_id": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "notification_type": "task_complete",
+     "ts": "t"
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "stop",
+     "sessionId": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "hook_event_name": "Stop",
+     "session_id": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "reason": "end_turn",
+     "backgroundTasks": []
+    },
+    "line": {
+     "event": "Stop",
+     "session_id": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "background": 0,
+     "background_subagents": 0,
+     "ts": "t"
+    },
+    "state": {
+     "state": "done",
+     "detail": null,
+     "cause": "turn-end"
+    }
+   }
+  ]
+ },
+ {
+  "why": "a subagent that the agent waits for",
+  "steps": [
+   {
+    "payload": {
+     "hookEventName": "user_prompt_submit",
+     "sessionId": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "hook_event_name": "UserPromptSubmit",
+     "session_id": "ff35d19c-b2ba-440a-922e-37900d65ff71"
+    },
+    "line": {
+     "event": "UserPromptSubmit",
+     "session_id": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "ts": "t"
+    },
+    "state": {
+     "state": "working",
+     "detail": null,
+     "cause": null
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "pre_tool_use",
+     "sessionId": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "hook_event_name": "PreToolUse",
+     "session_id": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "toolName": "spawn_subagent",
+     "toolUseId": "call_27",
+     "tool_name": "spawn_subagent",
+     "tool_use_id": "call_27"
+    },
+    "line": {
+     "event": "PreToolUse",
+     "session_id": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "tool_name": "spawn_subagent",
+     "tool_use_id": "call_27",
+     "ts": "t"
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "subagent_start",
+     "sessionId": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "hook_event_name": "SubagentStart",
+     "session_id": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "subagentId": "de4a351a-bdfe-48c9-9416-bf4a558c3636",
+     "subagentType": "general-purpose",
+     "agent_id": "de4a351a-bdfe-48c9-9416-bf4a558c3636",
+     "agent_type": "general-purpose"
+    },
+    "line": {
+     "event": "SubagentStart",
+     "session_id": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "agent_id": "de4a351a-bdfe-48c9-9416-bf4a558c3636",
+     "ts": "t"
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "user_prompt_submit",
+     "sessionId": "de4a351a-bdfe-48c9-9416-bf4a558c3636",
+     "hook_event_name": "UserPromptSubmit",
+     "session_id": "de4a351a-bdfe-48c9-9416-bf4a558c3636",
+     "subagentType": "general-purpose",
+     "agent_type": "general-purpose"
+    },
+    "line": {
+     "event": "UserPromptSubmit",
+     "session_id": "de4a351a-bdfe-48c9-9416-bf4a558c3636",
+     "agent_id": "de4a351a-bdfe-48c9-9416-bf4a558c3636",
+     "ts": "t"
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "subagent_stop",
+     "sessionId": "de4a351a-bdfe-48c9-9416-bf4a558c3636",
+     "hook_event_name": "SubagentStop",
+     "session_id": "de4a351a-bdfe-48c9-9416-bf4a558c3636",
+     "subagentId": "de4a351a-bdfe-48c9-9416-bf4a558c3636",
+     "subagentType": "general-purpose",
+     "agent_id": "de4a351a-bdfe-48c9-9416-bf4a558c3636",
+     "agent_type": "general-purpose"
+    },
+    "line": {
+     "event": "SubagentStop",
+     "session_id": "de4a351a-bdfe-48c9-9416-bf4a558c3636",
+     "agent_id": "de4a351a-bdfe-48c9-9416-bf4a558c3636",
+     "ts": "t"
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "session_end",
+     "sessionId": "de4a351a-bdfe-48c9-9416-bf4a558c3636",
+     "hook_event_name": "SessionEnd",
+     "session_id": "de4a351a-bdfe-48c9-9416-bf4a558c3636",
+     "reason": "shutdown",
+     "subagentType": "general-purpose",
+     "agent_type": "general-purpose"
+    },
+    "line": {
+     "event": "SessionEnd",
+     "session_id": "de4a351a-bdfe-48c9-9416-bf4a558c3636",
+     "agent_id": "de4a351a-bdfe-48c9-9416-bf4a558c3636",
+     "ts": "t"
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "post_tool_use",
+     "sessionId": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "hook_event_name": "PostToolUse",
+     "session_id": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "toolName": "spawn_subagent",
+     "toolUseId": "call_27",
+     "tool_name": "spawn_subagent",
+     "tool_use_id": "call_27",
+     "durationMs": 1844
+    },
+    "line": {
+     "event": "PostToolUse",
+     "session_id": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "tool_name": "spawn_subagent",
+     "tool_use_id": "call_27",
+     "ts": "t"
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "stop",
+     "sessionId": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "hook_event_name": "Stop",
+     "session_id": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "reason": "end_turn",
+     "backgroundTasks": []
+    },
+    "line": {
+     "event": "Stop",
+     "session_id": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "background": 0,
+     "background_subagents": 0,
+     "ts": "t"
+    },
+    "state": {
+     "state": "done",
+     "detail": null,
+     "cause": "turn-end"
+    }
+   }
+  ]
+ },
+ {
+  "why": "a subagent in the background",
+  "steps": [
+   {
+    "payload": {
+     "hookEventName": "user_prompt_submit",
+     "sessionId": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "hook_event_name": "UserPromptSubmit",
+     "session_id": "ff35d19c-b2ba-440a-922e-37900d65ff71"
+    },
+    "line": {
+     "event": "UserPromptSubmit",
+     "session_id": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "ts": "t"
+    },
+    "state": {
+     "state": "working",
+     "detail": null,
+     "cause": null
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "pre_tool_use",
+     "sessionId": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "hook_event_name": "PreToolUse",
+     "session_id": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "toolName": "spawn_subagent",
+     "toolUseId": "call_33",
+     "tool_name": "spawn_subagent",
+     "tool_use_id": "call_33"
+    },
+    "line": {
+     "event": "PreToolUse",
+     "session_id": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "tool_name": "spawn_subagent",
+     "tool_use_id": "call_33",
+     "ts": "t"
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "subagent_start",
+     "sessionId": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "hook_event_name": "SubagentStart",
+     "session_id": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "subagentId": "018fa2da-7fac-446d-8f03-bc9f6df3bcd1",
+     "subagentType": "general-purpose",
+     "agent_id": "018fa2da-7fac-446d-8f03-bc9f6df3bcd1",
+     "agent_type": "general-purpose"
+    },
+    "line": {
+     "event": "SubagentStart",
+     "session_id": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "agent_id": "018fa2da-7fac-446d-8f03-bc9f6df3bcd1",
+     "ts": "t"
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "post_tool_use",
+     "sessionId": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "hook_event_name": "PostToolUse",
+     "session_id": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "toolName": "spawn_subagent",
+     "toolUseId": "call_33",
+     "tool_name": "spawn_subagent",
+     "tool_use_id": "call_33",
+     "durationMs": 203
+    },
+    "line": {
+     "event": "PostToolUse",
+     "session_id": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "tool_name": "spawn_subagent",
+     "tool_use_id": "call_33",
+     "ts": "t"
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "user_prompt_submit",
+     "sessionId": "018fa2da-7fac-446d-8f03-bc9f6df3bcd1",
+     "hook_event_name": "UserPromptSubmit",
+     "session_id": "018fa2da-7fac-446d-8f03-bc9f6df3bcd1",
+     "subagentType": "general-purpose",
+     "agent_type": "general-purpose"
+    },
+    "line": {
+     "event": "UserPromptSubmit",
+     "session_id": "018fa2da-7fac-446d-8f03-bc9f6df3bcd1",
+     "agent_id": "018fa2da-7fac-446d-8f03-bc9f6df3bcd1",
+     "ts": "t"
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "stop",
+     "sessionId": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "hook_event_name": "Stop",
+     "session_id": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "reason": "end_turn",
+     "backgroundTasks": [
+      {
+       "id": "018fa2da-7fac-446d-8f03-bc9f6df3bcd1",
+       "type": "subagent",
+       "status": "running",
+       "description": "HELLO from the lead. later"
+      }
+     ]
+    },
+    "line": {
+     "event": "Stop",
+     "session_id": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "background": 1,
+     "background_subagents": 1,
+     "ts": "t"
+    },
+    "state": {
+     "state": "working",
+     "detail": "1 subagent",
+     "cause": null
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "subagent_stop",
+     "sessionId": "018fa2da-7fac-446d-8f03-bc9f6df3bcd1",
+     "hook_event_name": "SubagentStop",
+     "session_id": "018fa2da-7fac-446d-8f03-bc9f6df3bcd1",
+     "subagentId": "018fa2da-7fac-446d-8f03-bc9f6df3bcd1",
+     "subagentType": "general-purpose",
+     "agent_id": "018fa2da-7fac-446d-8f03-bc9f6df3bcd1",
+     "agent_type": "general-purpose"
+    },
+    "line": {
+     "event": "SubagentStop",
+     "session_id": "018fa2da-7fac-446d-8f03-bc9f6df3bcd1",
+     "agent_id": "018fa2da-7fac-446d-8f03-bc9f6df3bcd1",
+     "ts": "t"
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "session_end",
+     "sessionId": "018fa2da-7fac-446d-8f03-bc9f6df3bcd1",
+     "hook_event_name": "SessionEnd",
+     "session_id": "018fa2da-7fac-446d-8f03-bc9f6df3bcd1",
+     "reason": "shutdown",
+     "subagentType": "general-purpose",
+     "agent_type": "general-purpose"
+    },
+    "line": {
+     "event": "SessionEnd",
+     "session_id": "018fa2da-7fac-446d-8f03-bc9f6df3bcd1",
+     "agent_id": "018fa2da-7fac-446d-8f03-bc9f6df3bcd1",
+     "ts": "t"
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "stop",
+     "sessionId": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "hook_event_name": "Stop",
+     "session_id": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "reason": "end_turn",
+     "backgroundTasks": []
+    },
+    "line": {
+     "event": "Stop",
+     "session_id": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "background": 0,
+     "background_subagents": 0,
+     "ts": "t"
+    },
+    "state": {
+     "state": "done",
+     "detail": null,
+     "cause": "turn-end"
+    }
+   }
+  ]
+ },
+ {
+  "why": "a new conversation, then back to the one before, which sends no SessionStart",
+  "steps": [
+   {
+    "payload": {
+     "hookEventName": "stop",
+     "sessionId": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "hook_event_name": "Stop",
+     "session_id": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "reason": "end_turn",
+     "backgroundTasks": []
+    },
+    "line": {
+     "event": "Stop",
+     "session_id": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "background": 0,
+     "background_subagents": 0,
+     "ts": "t"
+    },
+    "state": {
+     "state": "done",
+     "detail": null,
+     "cause": "turn-end"
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "session_start",
+     "sessionId": "c72b248e-6d6c-4e45-9662-7646f556be3c",
+     "hook_event_name": "SessionStart",
+     "session_id": "c72b248e-6d6c-4e45-9662-7646f556be3c",
+     "source": "new"
+    },
+    "line": {
+     "event": "SessionStart",
+     "session_id": "c72b248e-6d6c-4e45-9662-7646f556be3c",
+     "source": "new",
+     "ts": "t"
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "user_prompt_submit",
+     "sessionId": "c72b248e-6d6c-4e45-9662-7646f556be3c",
+     "hook_event_name": "UserPromptSubmit",
+     "session_id": "c72b248e-6d6c-4e45-9662-7646f556be3c"
+    },
+    "line": {
+     "event": "UserPromptSubmit",
+     "session_id": "c72b248e-6d6c-4e45-9662-7646f556be3c",
+     "ts": "t"
+    },
+    "state": {
+     "state": "working",
+     "detail": null,
+     "cause": null
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "stop",
+     "sessionId": "c72b248e-6d6c-4e45-9662-7646f556be3c",
+     "hook_event_name": "Stop",
+     "session_id": "c72b248e-6d6c-4e45-9662-7646f556be3c",
+     "reason": "end_turn",
+     "backgroundTasks": []
+    },
+    "line": {
+     "event": "Stop",
+     "session_id": "c72b248e-6d6c-4e45-9662-7646f556be3c",
+     "background": 0,
+     "background_subagents": 0,
+     "ts": "t"
+    },
+    "state": {
+     "state": "done",
+     "detail": null,
+     "cause": "turn-end"
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "user_prompt_submit",
+     "sessionId": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "hook_event_name": "UserPromptSubmit",
+     "session_id": "ff35d19c-b2ba-440a-922e-37900d65ff71"
+    },
+    "line": {
+     "event": "UserPromptSubmit",
+     "session_id": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "ts": "t"
+    },
+    "state": {
+     "state": "working",
+     "detail": null,
+     "cause": null
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "stop",
+     "sessionId": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "hook_event_name": "Stop",
+     "session_id": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "reason": "end_turn",
+     "backgroundTasks": []
+    },
+    "line": {
+     "event": "Stop",
+     "session_id": "ff35d19c-b2ba-440a-922e-37900d65ff71",
+     "background": 0,
+     "background_subagents": 0,
+     "ts": "t"
+    },
+    "state": {
+     "state": "done",
+     "detail": null,
+     "cause": "turn-end"
+    }
+   }
+  ]
+ },
+ {
+  "why": "the usage limit",
+  "steps": [
+   {
+    "payload": {
+     "hookEventName": "session_start",
+     "sessionId": "e0169ff4-9b53-4531-9468-c1702ed24337",
+     "hook_event_name": "SessionStart",
+     "session_id": "e0169ff4-9b53-4531-9468-c1702ed24337",
+     "source": "new"
+    },
+    "line": {
+     "event": "SessionStart",
+     "session_id": "e0169ff4-9b53-4531-9468-c1702ed24337",
+     "source": "new",
+     "ts": "t"
+    },
+    "state": {
+     "state": "done",
+     "detail": null,
+     "cause": "session-boundary"
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "user_prompt_submit",
+     "sessionId": "e0169ff4-9b53-4531-9468-c1702ed24337",
+     "hook_event_name": "UserPromptSubmit",
+     "session_id": "e0169ff4-9b53-4531-9468-c1702ed24337"
+    },
+    "line": {
+     "event": "UserPromptSubmit",
+     "session_id": "e0169ff4-9b53-4531-9468-c1702ed24337",
+     "ts": "t"
+    },
+    "state": {
+     "state": "working",
+     "detail": null,
+     "cause": null
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "notification",
+     "sessionId": "e0169ff4-9b53-4531-9468-c1702ed24337",
+     "hook_event_name": "Notification",
+     "session_id": "e0169ff4-9b53-4531-9468-c1702ed24337",
+     "notificationType": "agent_error",
+     "notification_type": "agent_error",
+     "message": "You've hit your usage limit Premium gives you more Agent usage, plus Grok Bot, Grok, and X."
+    },
+    "line": {
+     "event": "Notification",
+     "session_id": "e0169ff4-9b53-4531-9468-c1702ed24337",
+     "notification_type": "agent_error",
+     "ts": "t"
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "stop_failure",
+     "sessionId": "e0169ff4-9b53-4531-9468-c1702ed24337",
+     "hook_event_name": "StopFailure",
+     "session_id": "e0169ff4-9b53-4531-9468-c1702ed24337",
+     "error": "rate_limit",
+     "errorDetails": "You've hit your usage limit Premium gives you more Agent usage, plus Grok Bot, Grok, and X."
+    },
+    "line": {
+     "event": "StopFailure",
+     "session_id": "e0169ff4-9b53-4531-9468-c1702ed24337",
+     "failure": "limit",
+     "ts": "t"
+    },
+    "state": {
+     "state": "done",
+     "detail": null,
+     "cause": "limit"
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "notification",
+     "sessionId": "e0169ff4-9b53-4531-9468-c1702ed24337",
+     "hook_event_name": "Notification",
+     "session_id": "e0169ff4-9b53-4531-9468-c1702ed24337",
+     "notificationType": "idle_prompt",
+     "notification_type": "idle_prompt",
+     "message": "Waiting for your next prompt"
+    },
+    "line": {
+     "event": "Notification",
+     "session_id": "e0169ff4-9b53-4531-9468-c1702ed24337",
+     "notification_type": "idle_prompt",
+     "ts": "t"
+    }
+   }
+  ]
+ },
+ {
+  "why": "not signed in",
+  "steps": [
+   {
+    "payload": {
+     "hookEventName": "session_start",
+     "sessionId": "311b13ed-43b6-4cb7-8547-b451add850b3",
+     "hook_event_name": "SessionStart",
+     "session_id": "311b13ed-43b6-4cb7-8547-b451add850b3",
+     "source": "new"
+    },
+    "line": {
+     "event": "SessionStart",
+     "session_id": "311b13ed-43b6-4cb7-8547-b451add850b3",
+     "source": "new",
+     "ts": "t"
+    },
+    "state": {
+     "state": "done",
+     "detail": null,
+     "cause": "session-boundary"
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "user_prompt_submit",
+     "sessionId": "311b13ed-43b6-4cb7-8547-b451add850b3",
+     "hook_event_name": "UserPromptSubmit",
+     "session_id": "311b13ed-43b6-4cb7-8547-b451add850b3"
+    },
+    "line": {
+     "event": "UserPromptSubmit",
+     "session_id": "311b13ed-43b6-4cb7-8547-b451add850b3",
+     "ts": "t"
+    },
+    "state": {
+     "state": "working",
+     "detail": null,
+     "cause": null
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "notification",
+     "sessionId": "311b13ed-43b6-4cb7-8547-b451add850b3",
+     "hook_event_name": "Notification",
+     "session_id": "311b13ed-43b6-4cb7-8547-b451add850b3",
+     "notificationType": "agent_error",
+     "notification_type": "agent_error",
+     "message": "[unauthenticated] Not authenticated"
+    },
+    "line": {
+     "event": "Notification",
+     "session_id": "311b13ed-43b6-4cb7-8547-b451add850b3",
+     "notification_type": "agent_error",
+     "ts": "t"
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "stop_failure",
+     "sessionId": "311b13ed-43b6-4cb7-8547-b451add850b3",
+     "hook_event_name": "StopFailure",
+     "session_id": "311b13ed-43b6-4cb7-8547-b451add850b3",
+     "error": "authentication_failed",
+     "errorDetails": "[unauthenticated] Not authenticated"
+    },
+    "line": {
+     "event": "StopFailure",
+     "session_id": "311b13ed-43b6-4cb7-8547-b451add850b3",
+     "failure": "error",
+     "ts": "t"
+    },
+    "state": {
+     "state": "done",
+     "detail": null,
+     "cause": "error"
+    }
+   }
+  ]
+ },
+ {
+  "why": "/quit sends a Stop that ends no turn",
+  "steps": [
+   {
+    "payload": {
+     "hookEventName": "notification",
+     "sessionId": "5e60f81e-b4d3-454c-92b2-751da22235e5",
+     "hook_event_name": "Notification",
+     "session_id": "5e60f81e-b4d3-454c-92b2-751da22235e5",
+     "notificationType": "idle_prompt",
+     "notification_type": "idle_prompt",
+     "message": "Waiting for your next prompt"
+    },
+    "line": {
+     "event": "Notification",
+     "session_id": "5e60f81e-b4d3-454c-92b2-751da22235e5",
+     "notification_type": "idle_prompt",
+     "ts": "t"
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "user_prompt_submit",
+     "sessionId": "5e60f81e-b4d3-454c-92b2-751da22235e5",
+     "hook_event_name": "UserPromptSubmit",
+     "session_id": "5e60f81e-b4d3-454c-92b2-751da22235e5"
+    },
+    "line": {
+     "event": "UserPromptSubmit",
+     "session_id": "5e60f81e-b4d3-454c-92b2-751da22235e5",
+     "ts": "t"
+    },
+    "state": {
+     "state": "working",
+     "detail": null,
+     "cause": null
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "stop_cancelled",
+     "sessionId": "5e60f81e-b4d3-454c-92b2-751da22235e5",
+     "hook_event_name": "StopCancelled",
+     "session_id": "5e60f81e-b4d3-454c-92b2-751da22235e5",
+     "reason": "user_interrupt"
+    },
+    "line": {
+     "event": "StopCancelled",
+     "session_id": "5e60f81e-b4d3-454c-92b2-751da22235e5",
+     "ts": "t"
+    },
+    "state": {
+     "state": "done",
+     "detail": null,
+     "cause": "interrupt"
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "session_end",
+     "sessionId": "5e60f81e-b4d3-454c-92b2-751da22235e5",
+     "hook_event_name": "SessionEnd",
+     "session_id": "5e60f81e-b4d3-454c-92b2-751da22235e5",
+     "reason": "shutdown"
+    },
+    "line": {
+     "event": "SessionEnd",
+     "session_id": "5e60f81e-b4d3-454c-92b2-751da22235e5",
+     "ts": "t"
+    }
+   },
+   {
+    "payload": {
+     "hookEventName": "stop",
+     "sessionId": "5e60f81e-b4d3-454c-92b2-751da22235e5",
+     "hook_event_name": "Stop",
+     "session_id": "5e60f81e-b4d3-454c-92b2-751da22235e5",
+     "reason": "shutdown"
+    },
+    "line": {
+     "event": "SessionEnd",
+     "session_id": "5e60f81e-b4d3-454c-92b2-751da22235e5",
+     "ts": "t"
+    }
+   }
+  ]
+ }
+]

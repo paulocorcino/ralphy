@@ -6,6 +6,7 @@ use ralphy_proc_util::hook_form::HookCommand;
 use ralphy_proc_util::opencode::OpenCodeMajor;
 
 use super::console_hooks::settings_document;
+use super::grok::OpenSessions;
 use super::{copilot, opencode, HookVendor};
 use crate::session::Agent;
 
@@ -39,23 +40,34 @@ impl StatusFiles {
         }
     }
 
+    /// The list of open conversations of the console whose process is `pid`;
+    /// `None` for a vendor that has none.
+    pub(crate) fn open_sessions(&self, pid: Option<u32>) -> Option<OpenSessions> {
+        if self.vendor != HookVendor::Grok {
+            return None;
+        }
+        let list = ralphy_proc_util::grok::operator_home()?.join("active_sessions.json");
+        Some(OpenSessions::new(list, pid?))
+    }
+
     /// The files of a console of `agent`, or `None` when its state does not
     /// come from hooks.
     pub fn for_agent(agent: Agent, sessions_dir: &Path, id: u64) -> Option<Self> {
         let claude = StatusFiles::for_session(sessions_dir, id);
         match HookVendor::of(agent)? {
             HookVendor::Claude => Some(claude),
-            // Codex takes its hooks as arguments; those of Antigravity and Kimi
-            // are in the folder Ralphy owns for each.
-            vendor @ (HookVendor::Codex | HookVendor::Antigravity | HookVendor::Kimi) => {
-                Some(StatusFiles {
-                    vendor,
-                    settings: None,
-                    status: claude.status,
-                    plugin: None,
-                    plugin_v2: None,
-                })
-            }
+            // Codex takes its hooks as arguments; those of Antigravity, Grok
+            // Build and Kimi are in the folder Ralphy owns for each.
+            vendor @ (HookVendor::Codex
+            | HookVendor::Antigravity
+            | HookVendor::Grok
+            | HookVendor::Kimi) => Some(StatusFiles {
+                vendor,
+                settings: None,
+                status: claude.status,
+                plugin: None,
+                plugin_v2: None,
+            }),
             HookVendor::OpenCode => Some(StatusFiles {
                 vendor: HookVendor::OpenCode,
                 settings: None,

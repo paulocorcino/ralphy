@@ -52,6 +52,7 @@ pub(crate) enum HookVendor {
     OpenCode,
     Antigravity,
     Copilot,
+    Grok,
     Kimi,
 }
 

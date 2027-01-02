@@ -14,6 +14,7 @@ mod antigravity;
 mod claude;
 mod claude_limits;
 mod console;
+mod grok;
 mod kimi;
 mod naming;
 use claude::add_claude_launch;
@@ -286,8 +287,7 @@ pub fn spec_with_status(
         Agent::Antigravity => antigravity::add_antigravity_launch(&mut spec, root, status),
         Agent::Copilot => add_copilot_launch(&mut spec, status),
         Agent::Kimi => kimi::add_kimi_launch(&mut spec, status),
-        // Without it, a shared service sends the state of one console to another.
-        Agent::Grok => spec.args.push(ralphy_proc_util::grok::NO_LEADER.into()),
+        Agent::Grok => grok::add_grok_launch(&mut spec, status),
     }
     spec
 }

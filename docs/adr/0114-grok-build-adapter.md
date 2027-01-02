@@ -164,6 +164,31 @@ conversation was not found. `--no-leader` is always passed: with a shared
 service, the end of one console stops the work of another, and the state lines
 go to the wrong console.
 
+What #1671 measured and decided, with 2.0.31 on Windows and WSL:
+
+- The plugin folder is `grok-console-plugin` in the daemon's store. Its hooks do
+  not fail closed. The daemon changes no file of the operator or of the repo.
+- **Folder trust.** Grok Build runs no hook of `--plugin-dir` in a folder that is
+  not trusted. It asks for the trust only when the operator has hooks of their
+  own; with none, it skips ours with no question and no message. `GROK_CONFIG`
+  cannot add a hook: the vendor drops that part. Ralphy does not pass `--trust`
+  and does not set `GROK_FOLDER_TRUST=0`, because both also let the hooks and the
+  MCP servers of the repo run. The silent console says how to trust the folder.
+- **A conversation that began outside Ralphy** sends no line after `/resume`. The
+  vendor's list `~/.grok/active_sessions.json` names each conversation a process
+  has open. When the newest one of the console's process sent no line for 5
+  seconds, the state is not reported, with the reason. Known limit: a return to
+  such a conversation when it is already open changes nothing in the list, so the
+  console shows the last state it knew.
+- **A change of conversation.** A prompt makes its conversation the lead: a
+  return to an open one sends no `SessionStart`. A `SessionStart` of the
+  conversation that already got a prompt is skipped; it came after the prompt 13
+  of 57 times.
+- **The limit.** The error class is the same for a busy server, so the text
+  decides. The event has no reset. The hook writes the limit at once, then reads
+  `grok usage --json` with the operator's sign-in (about 10 seconds) and writes
+  the reset in a second line.
+
 **D14.** Ralphy never turns on remote control or cloud agents. In a run, the
 guard refuses `grok login`, `grok logout` and `grok update`, which would change
 the operator's sign-in or program. The operator can use them in a console.
