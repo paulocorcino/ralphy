@@ -768,8 +768,21 @@ too large to build at once.
   the agents only delegated and did not talk. Second comparison, the same day, on a task where
   the agents needed each other's knowledge: they talked, the result was the same again, and
   the squad used more tokens, in part because the test answered its questions late. So the chat is not built because it gives better work
-  than sub-agents. What is left to show is what sub-agents cannot do: members of
-  different vendors, and an operator who reads and writes in the talk.
+  than sub-agents.
+- **The first version has one flow: a lead that gives out the work.** The operator chose
+  this on 2027-01-02. Only the lead talks to the operator and to the members; each
+  member has one duty, such as builder or reviewer, and answers the lead. A change goes out as
+  a new message that *expects a result*. Free talk between members waits.
+  Third comparison, the same day, two runs for each side: Claude as the lead, Codex as the builder
+  and `agy` as the reviewer gave the same result as one Claude with sub-agents, with half of
+  the Claude tokens and 59% more time. So the reason to build it is to use several vendors
+  and accounts in one flow that the operator can see, not better work.
+- **An alert is delivered when a turn starts, not when it is sent.** Codex was on a
+  screen that asks for trust in the folder, and the alert was lost with no error. When no turn starts,
+  the squad panel says so and names the member.
+- **Proposed, not decided:** every message with an idle member in `to` starts a turn, also
+  one that only informs, and a name that is only in the text as `@name` does not. By the rule of D5 a
+  decision of the lead sent as *inform* stopped one of the test squads.
 
 ## Consequences
 

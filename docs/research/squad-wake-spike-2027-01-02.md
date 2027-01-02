@@ -171,9 +171,59 @@ the questions of the lead.
 With three valid runs for each side, this shows no advantage of the squad on one task; it does not
 prove that there is none on another.
 
+## A tech lead with fixed duties, and three vendors
+
+The same small program, with the rules in `docs/rules.md` and a fixed flow: the lead asks the
+operator, gives a work order to the builder, gives the review to the reviewer, sends the
+defects back, checks and reports. Only the lead talks to the operator and to the members. The
+lead changes no file, and the reviewer changes no file of the repository.
+
+- **Mixed squad:** Claude Code (Sonnet) leads, Codex 0.179.0 (`gpt-6.3-astra`, medium)
+  builds, `agy` 1.6.7 (Gemini Helium, medium) reviews. Three consoles, by the CLI.
+- **Control:** one Claude (Sonnet) leads, with a builder and a reviewer as its own
+  sub-agents, with the same duties.
+
+| Run | Hidden checks | Seconds | Claude tokens, weighted |
+| --- | --- | --- | --- |
+| Mixed 5 | 20 of 20 | 325 | 151,000 |
+| Mixed 6 | 20 of 20 | 387 | 188,000 |
+| Control 5 | 20 of 20 | 204 | 298,000 |
+| Control 6 | 20 of 20 | 244 | 366,000 |
+
+Runs 1 to 4 tested the script and are not in the table. They ended early for these
+reasons: an error of the script, low memory on the machine, and a question on the screen of a
+member. Control 2 also gave 20 of 20, in 243 s, with a shorter text from the operator.
+
+- **The flow held.** In both mixed runs each member kept its duty, every question to
+  the operator came in the chat, and the operator had to push nothing. The change in the
+  middle went out as a new work order (*expects a result*), and it was not lost.
+- **The mixed squad used half of the Claude tokens and 59% more time.** The tokens of Codex
+  and `agy` were not counted, so this is work moved to other accounts, not a saving.
+- **The result was the same.** All 20 checks passed before the review in both mixed runs. In
+  mixed 6 the reviewer then found a real fault that no check had: a row with `currency` set
+  to `None` next to a USD row stops the report. The builder fixed it. Of the three
+  controls, one has the same fault and two refuse the value with a clear error.
+- **A reviewer of another vendor saw no more.** In a separate test each vendor reviewed the same
+  code with 8 planted defects, three times, alone and with no console. All nine reviews
+  found all 8. Codex also reported, each time, an amount above 2^53 cents.
+
+### How each vendor wakes and where it stops
+
+- **Codex:** `codex queue --thread <id> --message <text>` started a turn in an idle
+  console, with no app server running. The thread id is known only after the first turn, so the
+  first alert is typed. Enter is a separate write, 1.5 s after the text; after 0.4 s it was
+  not taken.
+- **`agy`:** the typed line woke it. In the `accept-edits` mode it asked before each
+  `squad` command, although `--settings` had an allow rule. In the `auto` mode it asked only for
+  some long messages.
+- **A screen that asks for trust in the folder swallows the alert.** In a new folder Codex showed
+  such a screen. The server sent the alert, nothing started, and no error came. An alert is
+  delivered only when a turn starts. `-c projects={'<path>'={trust_level="trusted"}}` gives
+  the trust for one session and leaves the user's config as it was.
+
 ## Not measured
 
-- What sub-agents cannot do: members of different vendors, consoles that live for days,
-  and an operator who reads the chat and writes to any member.
+- Consoles that live for days, and an operator who reads the chat and writes to any member.
+- A large task, where one context is not enough; the tokens of Codex and `agy`; Grok.
 - Linux and macOS; a compaction in the middle of a turn; a restart of the daemon while a
   hook waits; more than 15 minutes idle.
