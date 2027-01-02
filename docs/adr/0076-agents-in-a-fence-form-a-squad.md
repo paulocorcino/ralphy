@@ -767,7 +767,7 @@ too large to build at once.
   First comparison, 2027-01-02, three runs for each side: the same result, in less time, but
   the agents only delegated and did not talk. Second comparison, the same day, on a task where
   the agents needed each other's knowledge: they talked, the result was the same again, and
-  the squad used 38% more tokens. So the chat is not built because it gives better work
+  the squad used more tokens, in part because the test answered its questions late. So the chat is not built because it gives better work
   than sub-agents. What is left to show is what sub-agents cannot do: members of
   different vendors, and an operator who reads and writes in the talk.
 

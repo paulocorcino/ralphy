@@ -160,9 +160,13 @@ the questions of the lead.
   server followed D5. The lead sent its ruling to an idle owner as `inform`, twice. The
   owner was not woken, and nothing moved until the operator asked. In the words of the
   lead: "my last rulings reached nina without restarting their work".
-- **Three of the four squad leads asked the operator in their own terminal,** not in the
-  chat. The charter of the test said only "in plain text". In the product the squad panel
-  would not show such a question.
+- **All four squad leads asked the operator in their own terminal.** One also asked in
+  the chat, after the operator wrote that nothing moved. The charter of the test said only
+  "in plain text". In the product the squad panel would not show such a question.
+- **The time and the tokens are not a clean comparison.** The script read a question in
+  the terminal only when every agent was idle. In squad 4 the lead asked after 55 s
+  and got its answer after 144 s; control 1 and 4 got theirs in about a minute. A part of
+  the extra turns of the squad comes from this.
 
 With three valid runs for each side, this shows no advantage of the squad on one task; it does not
 prove that there is none on another.
