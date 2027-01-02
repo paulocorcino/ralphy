@@ -69,6 +69,10 @@ daemon beyond your own computer or run Ralphy on a public repository.
   that Ralphy starts blocks pushes and writes to pull requests through the
   vendor's own deny rules. Other
   agents run with their own vendor's controls, which differ by vendor.
+- In a run, git itself refuses a push of any agent to another computer, also
+  when a script starts it. It protects against a mistake: an agent that works
+  around it on purpose can still push. A repo can let the agents of its runs
+  push with `runs.agent_push_i_understand_the_risk`, which is off by default.
 - A task counts as done only when Ralphy has run its checks itself.
 
 **Ralphy's own secrets.** The daemon token, the two-factor seed, the peer

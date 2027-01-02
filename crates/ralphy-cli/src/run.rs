@@ -90,6 +90,11 @@ pub(crate) fn run_cmd(args: &RunArgs) -> Result<()> {
 
     let log_file = std::fs::File::create(run_dir.join("ralphy.log")).ok();
 
+    // Before the first thread, as the scrub below. A settings file that does not load is
+    // reported by `load_settings`, and here it allows nothing.
+    let may_push = ralphy_core::Settings::load(&ws).is_ok_and(|s| s.runs.agent_push());
+    crate::agent_push::settle(&repo_root, may_push)?;
+
     // The notifier and sink rings/Layers, the events-token env scrub (BEFORE any worker
     // thread) and the tracing subscriber. `obs` stays whole so `start_delivery` is the ONE
     // place a delivery worker is spawned; a `?` bail above it returns with the rings unstarted.
@@ -106,6 +111,9 @@ pub(crate) fn run_cmd(args: &RunArgs) -> Result<()> {
         .unwrap_or("repo");
 
     info!(repo = %repo_root.display(), %stamp, dry_run = args.dry_run, "ralphy run");
+    if may_push {
+        info!("the settings of this repo let the agent push");
+    }
 
     #[expect(
         clippy::unused_result_ok,

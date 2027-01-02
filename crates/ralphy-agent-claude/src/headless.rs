@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{bail, Context, Result};
 use ralphy_adapter_support::{
-    classify, failed_run_stop, CompletionSignals, HeadlessCall, RunFacts, RunStop, PROMPT_EXECUTE,
+    classify, execute_charter, failed_run_stop, CompletionSignals, HeadlessCall, RunFacts, RunStop,
 };
 use ralphy_core::{git, plan, Outcome, Plan, ResetAt, Workspace};
 use tracing::info;
@@ -45,7 +45,7 @@ pub(crate) fn headless_args(
 
 impl ClaudeAgent {
     /// Spawn a single `claude -p` call for headless execution, writing
-    /// `PROMPT_EXECUTE` as one stream-json user message on stdin once the
+    /// The execution charter as one stream-json user message on stdin once the
     /// session's `SessionStart` line proves its hooks run, and draining stdout/stderr
     /// via reader threads to avoid pipe-buffer deadlock. Polls `try_wait` until
     /// `timeout` fires; kills the child on expiry and returns `exited = false`.
@@ -89,7 +89,7 @@ impl ClaudeAgent {
         // runner's `exited_cleanly` (a *successful* exit); the D10 auth bail stays
         // inline here.
         let log_path = self.run_dir.join(format!("exec-{call_index}.out"));
-        let prompt = user_message(PROMPT_EXECUTE);
+        let prompt = user_message(&execute_charter());
         let r = HeadlessCall::new(cmd, &prompt, timeout, &log_path)
             .hold_prompt(gate)
             .idle_minutes(self.exec.idle_minutes_for(false))
@@ -116,8 +116,11 @@ impl ClaudeAgent {
         std::fs::create_dir_all(&self.run_dir).context("creating the run directory")?;
         std::fs::create_dir_all(ws.ralphy_dir()).context("creating the .ralphy directory")?;
 
-        std::fs::write(ws.ralphy_dir().join("exec.md"), PROMPT_EXECUTE)
-            .context("writing .ralphy/exec.md")?;
+        std::fs::write(
+            ws.ralphy_dir().join("exec.md"),
+            execute_charter().as_bytes(),
+        )
+        .context("writing .ralphy/exec.md")?;
 
         let settings = self.write_exec_settings()?;
         let plugin_dir = materialize_plugin(ws)?;

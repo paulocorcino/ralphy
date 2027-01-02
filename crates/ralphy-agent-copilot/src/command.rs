@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use ralphy_adapter_support::{resolve_program, DENIED_FORGE_WRITES};
+use ralphy_adapter_support::{denied_forge_writes, resolve_program};
 
 /// Mint the session id Ralphy hands the CLI with `--session-id`. A v4 UUID: the
 /// vendor's `sessions.id` primary key is a UUID, so the later usage slice (D10)
@@ -66,7 +66,7 @@ pub(crate) fn mint_session_id() -> String {
 /// checked as a preflight before any child is spawned.
 ///
 /// One `--deny-tool=shell(<command>:*)` per forge write Ralphy forbids
-/// (`DENIED_FORGE_WRITES`, ADR-0072 D6, ADR-0041 D7 amendment): a deny rule wins
+/// (`denied_forge_writes`, ADR-0072 D6, ADR-0041 D7 amendment): a deny rule wins
 /// over `--allow-all-tools`, and the refused call reaches the model as a tool
 /// error while the session goes on. Measured with CLI 1.0.90: the exact form
 /// `shell(gh pr create)` does NOT match `gh pr create --help`, the `:*` form
@@ -103,7 +103,7 @@ pub(crate) fn build_copilot_command(
     if !allow_builtin_mcps {
         cmd.arg("--disable-builtin-mcps");
     }
-    for words in DENIED_FORGE_WRITES {
+    for words in denied_forge_writes() {
         cmd.arg(format!("--deny-tool=shell({}:*)", words.join(" ")));
     }
     if let Some(m) = choice.model {

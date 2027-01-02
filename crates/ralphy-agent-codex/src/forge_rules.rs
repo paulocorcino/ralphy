@@ -15,7 +15,7 @@ use std::path::Path;
 
 use anyhow::{Context, Result};
 
-use ralphy_adapter_support::{ensure_gitignore_entries, DENIED_FORGE_WRITES};
+use ralphy_adapter_support::{denied_forge_writes, ensure_gitignore_entries};
 
 /// The rule file's name inside `.codex/rules/`.
 const RULES_FILE: &str = "ralphy-forge.rules";
@@ -27,7 +27,7 @@ const JUSTIFICATION: &str = "Ralphy: the operator pushes and writes pull request
 /// argv, so every argument after the listed words is covered.
 fn forge_rules() -> String {
     let mut rules = String::new();
-    for words in DENIED_FORGE_WRITES {
+    for words in denied_forge_writes() {
         let pattern = words
             .iter()
             .map(|w| format!("\"{w}\""))
@@ -58,6 +58,7 @@ pub(crate) fn install_forge_rules(dir: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ralphy_adapter_support::DENIED_FORGE_WRITES;
     use std::process::Command;
 
     #[test]

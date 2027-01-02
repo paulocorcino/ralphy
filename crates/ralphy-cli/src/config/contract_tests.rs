@@ -76,6 +76,7 @@ fn default_in_use(ws: &Workspace, key: &str) -> Option<Value> {
                 .find(|m| parse_branch_mode(m).unwrap() == mode);
             named.map(Value::from)
         }
+        "runs.agent_push_i_understand_the_risk" => Some(core.runs.agent_push().into()),
         "worktree.allow_outside" => Some(core.worktree.allow_outside().into()),
         "files.encoding" => Some(encoding_in_use(ws).into()),
         "verify.require_verify_gate" => {

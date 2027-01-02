@@ -10,13 +10,13 @@ fn agent_commands_outside_run_strip_the_secret_tokens() {
     };
     for name in ["triage", "init", "consolidate"] {
         assert!(
-            starts_an_agent_outside_run(&parse(&["ralphy", name])),
+            agent_repo_outside_run(&parse(&["ralphy", name])).is_some(),
             "{name}"
         );
     }
     for name in ["run", "models", "usage"] {
         assert!(
-            !starts_an_agent_outside_run(&parse(&["ralphy", name])),
+            agent_repo_outside_run(&parse(&["ralphy", name])).is_none(),
             "{name}"
         );
     }

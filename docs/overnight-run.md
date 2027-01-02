@@ -69,7 +69,7 @@ git merge afk/run-<stamp>    git branch -D afk/run-<stamp>
 ## Why it is safe to leave running
 
 - It does not start on a repo with uncommitted changes, so your own work is not at risk.
-- The run commits locally. It never pushes and never opens a pull request; you push, from
+- The run commits locally. Ralphy never pushes and never opens a pull request; you push, from
   the ADE or the shell.
 - Each issue has a time budget, so a stuck issue cannot run forever.
 - The run stops at the first failure and gives you the branch as it is, so one stuck issue
@@ -79,5 +79,7 @@ git merge afk/run-<stamp>    git branch -D afk/run-<stamp>
 - Claude Code sessions block `git push`, pull request writes, `reset --hard` and other
   destructive commands during a run. Codex, OpenCode, Copilot, Antigravity and Grok Build
   sessions block pushes and pull request writes. Kimi relies on its vendor's own controls.
+  For every agent, git itself refuses a push to another computer, also from a script, unless
+  the repo turns on `runs.agent_push_i_understand_the_risk`.
   [SECURITY.md](../SECURITY.md)
 - Issue comments from people who are not collaborators on the repo never reach the agent.

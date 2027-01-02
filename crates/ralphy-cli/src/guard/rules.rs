@@ -11,6 +11,8 @@ use super::GuardContext;
 // ADR-0093 D1: a new rule is a safety rule unless the ADR is amended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Group {
+    /// `git push`: the workflow rule a repo may also turn off for its runs.
+    Push,
     Workflow,
     Safety,
 }
@@ -21,16 +23,27 @@ pub(crate) enum WorkflowRules {
     Apply,
     /// A console whose operator lets the agent run them (ADR-0093 D3).
     Skip,
+    /// A run of a repo that lets the agent push (ADR-0093 D7).
+    SkipPush,
+}
+
+/// Whether the rules of `group` apply in a session with `rules`.
+fn applies(group: Group, rules: WorkflowRules) -> bool {
+    match rules {
+        WorkflowRules::Apply => true,
+        WorkflowRules::Skip => group == Group::Safety,
+        WorkflowRules::SkipPush => group != Group::Push,
+    }
 }
 
 /// The Bash deny-list: each `(group, regex, why)` blocks a command.
 /// Every rule is case-insensitive (`(?i)`), as PowerShell is. Recursive deletes
 /// are not here: [`super::delete::first_disallowed_target`] judges them by their paths.
 static BASH_DENY_RULES: LazyLock<Vec<(Group, Regex, &'static str)>> = LazyLock::new(|| {
-    use Group::{Safety, Workflow};
+    use Group::{Push, Safety, Workflow};
     [
         (
-            Workflow,
+            Push,
             r"(?i)\bgit\s+push\b",
             "pushing is the orchestrator's job, not the agent's",
         ),
@@ -107,7 +120,7 @@ static BASH_DENY_RULES: LazyLock<Vec<(Group, Regex, &'static str)>> = LazyLock::
 pub(super) fn denied_by_rules(text: &str, ctx: &GuardContext) -> Option<String> {
     BASH_DENY_RULES
         .iter()
-        .filter(|(group, ..)| *group == Group::Safety || ctx.workflow == WorkflowRules::Apply)
+        .filter(|(group, ..)| applies(*group, ctx.workflow))
         .find(|(_, re, _)| re.is_match(text) && !exempt(re, text, ctx))
         .map(|(.., why)| (*why).to_owned())
 }
@@ -139,9 +152,7 @@ mod tests {
     /// ADR-0093 D1 names four workflow rules; a fifth needs the ADR first.
     #[test]
     fn the_workflow_rules_are_the_four_the_adr_names() {
-        let workflow = BASH_DENY_RULES
-            .iter()
-            .filter(|(g, ..)| *g == Group::Workflow);
+        let workflow = BASH_DENY_RULES.iter().filter(|(g, ..)| *g != Group::Safety);
         let reasons: Vec<&str> = workflow.map(|(.., why)| *why).collect();
         assert_eq!(
             reasons,

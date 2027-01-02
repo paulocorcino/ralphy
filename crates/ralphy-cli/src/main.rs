@@ -20,6 +20,7 @@ use tracing::warn;
 #[macro_use]
 mod output;
 
+mod agent_push;
 mod antigravity;
 mod blob;
 mod changes;
@@ -99,15 +100,15 @@ fn install_tls_provider() {
 
 fn run_command(command: Command) -> Result<ExitCode> {
     if !reads_the_console_mark(&command) {
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "it runs before the first thread starts, so no other thread reads \
-                      the environment while it changes"
-        )]
-        std::env::remove_var(ralphy_proc_util::GUARD_CONSOLE_ENV);
+        agent_push::remove_before_threads(ralphy_proc_util::GUARD_CONSOLE_ENV);
+        agent_push::remove_before_threads(ralphy_proc_util::RUN_PUSH_ENV);
     }
-    if starts_an_agent_outside_run(&command) {
+    if matches!(command, Command::Daemon(_)) {
+        agent_push::lift();
+    }
+    if let Some(repo) = agent_repo_outside_run(&command) {
         run::strip_secret_tokens_from_env();
+        agent_push::settle(repo, false)?;
     }
     let outcome = match command {
         Command::Run(args) => run::run_cmd(&args),
@@ -220,16 +221,23 @@ fn reads_the_console_mark(command: &Command) -> bool {
     )
 }
 
-/// The commands other than `run` that start an agent session. None of them
+/// The repo of a command other than `run` that starts an agent session: that
+/// agent never pushes (ADR-0093 D7). No such command
 /// reads the event sink or Telegram token, so both leave the environment
 /// before the agent can inherit them. `run` strips them itself, after it has
 /// captured them.
 // ADR-0072 D7.
-fn starts_an_agent_outside_run(command: &Command) -> bool {
-    matches!(
-        command,
-        Command::Triage(_) | Command::Init(_) | Command::Consolidate(_)
-    )
+#[expect(
+    clippy::wildcard_enum_match_arm,
+    reason = "a new command starts no agent until it is named here"
+)]
+fn agent_repo_outside_run(command: &Command) -> Option<&Path> {
+    match command {
+        Command::Triage(args) => Some(&args.repo),
+        Command::Init(args) => Some(&args.repo),
+        Command::Consolidate(args) => Some(&args.repo),
+        _ => None,
+    }
 }
 
 /// The default consolidation model/effort per vendor when the operator names none.

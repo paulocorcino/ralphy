@@ -122,7 +122,7 @@ impl Agent for OpenCodeAgent {
             let r = self.run_watched(
                 &skills_dir,
                 ws.repo_root(),
-                ralphy_adapter_support::PROMPT_EXECUTE,
+                &ralphy_adapter_support::execute_charter(),
                 move |line| early_kill.as_ref().is_some_and(|re| re.is_match(line)),
             )?;
             stop_on_no_route(major, &r.stdout)?;

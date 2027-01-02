@@ -25,8 +25,8 @@ use std::time::Instant;
 
 use anyhow::{Context, Result};
 use ralphy_adapter_support::{
-    list_session_files, run_exec_session, run_plan_session, ExecCfg, IssueBudget, PlanCfg,
-    PROMPT_EXECUTE,
+    execute_charter, list_session_files, run_exec_session, run_plan_session, ExecCfg, IssueBudget,
+    PlanCfg,
 };
 use ralphy_core::{git, plan, Agent, Execution, Issue, Plan, PlanLimit, Workspace};
 use tracing::info;
@@ -327,7 +327,7 @@ impl Agent for CodexAgent {
             // Clock the budget at the spawn, not method entry, so the run_deadline
             // clamp isn't eroded by the preceding dir/snapshot setup.
             let timeout = self.budget.timeout(ralphy_core::UNBOUNDED_ISSUE_HORIZON);
-            let r = self.run_codex(cmd, PROMPT_EXECUTE, timeout);
+            let r = self.run_codex(cmd, &execute_charter(), timeout);
             status.stop();
             let r = r?;
             let after = snapshot();

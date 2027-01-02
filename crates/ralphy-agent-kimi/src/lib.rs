@@ -24,8 +24,8 @@ use std::time::Instant;
 
 use anyhow::{Context, Result};
 use ralphy_adapter_support::{
-    list_session_files, run_exec_session, run_plan_session, ExecCfg, IssueBudget, PlanCfg,
-    PROMPT_EXECUTE,
+    execute_charter, list_session_files, run_exec_session, run_plan_session, ExecCfg, IssueBudget,
+    PlanCfg,
 };
 use ralphy_core::{git, plan, Agent, Execution, Issue, Plan, PlanLimit, Usage, Workspace};
 use tracing::info;
@@ -70,7 +70,7 @@ const PROMPT_PLAN_KIMI: &str = include_str!("../../../assets/prompts/prompt.plan
 /// ever dropped the child is handed a pointer at a file nobody wrote.
 fn write_exec_charter(ws: &Workspace) -> Result<PathBuf> {
     let path = ws.ralphy_dir().join("exec.md");
-    fs::write(&path, PROMPT_EXECUTE).context("writing .ralphy/exec.md")?;
+    fs::write(&path, execute_charter().as_bytes()).context("writing .ralphy/exec.md")?;
     Ok(path)
 }
 
@@ -341,11 +341,11 @@ mod tests {
         // call in `execute` must red this test, not leave it tautologically green.
         let exec_md = write_exec_charter(&ws).unwrap();
         assert_eq!(exec_md, ws.ralphy_dir().join("exec.md"));
-        assert_eq!(fs::read_to_string(&exec_md).unwrap(), PROMPT_EXECUTE);
+        assert_eq!(fs::read_to_string(&exec_md).unwrap(), execute_charter());
         // The pointer stays a pointer (same rule sentinel.rs pins) and the file it
         // points at carries the real charter.
         assert!(ralphy_adapter_support::EXEC_CHARTER.len() < 512);
-        assert!(PROMPT_EXECUTE.len() > 512);
+        assert!(execute_charter().len() > 512);
 
         remove_scratch(&base);
     }

@@ -104,7 +104,7 @@ impl ClaudeAgent {
         // The live session reads the charter from disk.
         std::fs::write(
             ws.ralphy_dir().join("exec.md"),
-            ralphy_adapter_support::PROMPT_EXECUTE,
+            ralphy_adapter_support::execute_charter().as_bytes(),
         )
         .context("writing .ralphy/exec.md")?;
 

@@ -57,12 +57,28 @@ fn a_marked_console_still_meets_every_safety_rule() {
 fn only_the_value_one_skips_the_workflow_rules() {
     use std::ffi::OsStr;
     assert_eq!(
-        workflow_rules_for(Some(OsStr::new("1"))),
+        workflow_rules_for(Some(OsStr::new("1")), false),
         WorkflowRules::Skip
     );
     for other in ["0", "true", "", " 1"] {
-        let got = workflow_rules_for(Some(OsStr::new(other)));
+        let got = workflow_rules_for(Some(OsStr::new(other)), false);
         assert_eq!(got, WorkflowRules::Apply, "{other:?}");
     }
-    assert_eq!(workflow_rules_for(None), WorkflowRules::Apply);
+    assert_eq!(workflow_rules_for(None, false), WorkflowRules::Apply);
+}
+
+/// The choice for runs opens the push and nothing else.
+#[test]
+fn a_run_that_may_push_meets_every_other_rule() {
+    let rules = workflow_rules_for(None, true);
+    assert_eq!(judged("git push origin HEAD", rules), GuardDecision::Allow);
+    for cmd in [
+        "git switch main",
+        "git worktree add ../w",
+        "gh pr create --fill",
+        "git reset --hard",
+    ] {
+        let got = judged(cmd, rules);
+        assert!(matches!(got, GuardDecision::Deny(_)), "{cmd}: {got:?}");
+    }
 }
