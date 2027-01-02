@@ -6,7 +6,7 @@
 //! ([`peer`]), and never a local value (D1).
 
 use std::borrow::Cow;
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError};
 
 use axum::extract::Query;
 use axum::response::IntoResponse;
@@ -15,6 +15,7 @@ use axum::{Json, Router};
 use jiff::Timestamp;
 
 use super::RouterShared;
+use crate::attention::tick::Runs;
 use crate::dispatch::agent_flag;
 use crate::fleet::{self, Route};
 use crate::quota::{self, QuotaState, Runner, Shown};
@@ -59,6 +60,8 @@ pub(crate) struct QuotaShared {
     pub(crate) runner: Option<Arc<Runner>>,
     pub(crate) sessions: Arc<SessionManager>,
     pub(crate) daemon_id: Option<String>,
+    /// The runs of the last attention tick.
+    pub(crate) runs: Runs,
 }
 
 /// Whether `query` asks for this daemon's own agents: `?local=1`, no
@@ -93,7 +96,20 @@ pub(crate) fn answer(q: &QuotaShared, query: &QuotaQuery, now: Timestamp) -> Quo
         let live = quota::live_agents(sessions.iter().map(|s| s.agent.as_str()));
         drop(q.state.tick_due(now, runner, &live));
     }
-    reply(&q.state, now)
+    quota::refusal::look(&q.state, &q.sessions);
+    let mut reply = reply(&q.state, now);
+    mark_waiting_runs(&mut reply, &q.runs);
+    reply
+}
+
+/// An agent whose run waits for the end of a limit is refused too.
+fn mark_waiting_runs(reply: &mut QuotaReply, runs: &Runs) {
+    let runs = runs.lock().unwrap_or_else(PoisonError::into_inner);
+    for row in &mut reply.agents {
+        if let Some(shown) = &mut row.reading {
+            shown.refused |= quota::refusal::a_run_waits(&row.agent, &runs.live);
+        }
+    }
 }
 
 /// What `state` shows of each agent with a quota at `now`.
@@ -123,6 +139,7 @@ pub(crate) fn quota_routes(s: &RouterShared, tick: bool) -> Router {
         runner: quota::runner_beside(&s.registry_path),
         sessions: Arc::clone(&s.sessions),
         daemon_id: s.daemon_id.clone(),
+        runs: Arc::clone(&s.runs),
     };
     if let Some(runner) = &q.runner {
         q.state.attach(&runner.store);

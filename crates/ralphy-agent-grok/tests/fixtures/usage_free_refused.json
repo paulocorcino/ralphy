@@ -1,0 +1,11 @@
+{
+  "status": "ok",
+  "plan": "Free",
+  "period": null,
+  "usedPercent": 51.5,
+  "resetsAt": "2027-01-22T06:15:20Z",
+  "payAsYouGo": {
+    "mode": "disabled"
+  },
+  "partialFailure": null
+}

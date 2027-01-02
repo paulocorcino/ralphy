@@ -577,6 +577,10 @@
   color: var(--text-muted);
   white-space: nowrap;
 }
+.quota-refused {
+  grid-column: 1 / -1;
+  color: var(--danger);
+}
 .quota-age {
   grid-column: 1 / -1;
   margin-top: var(--space-2);

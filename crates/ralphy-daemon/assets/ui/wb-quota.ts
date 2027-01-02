@@ -24,6 +24,8 @@ export type QuotaReading = {
   taken_at: string;
   ring: { percent: number; five_hour_full: boolean; group: string | null };
   limits: QuotaLimit[];
+  /** The vendor refuses calls now, whatever the percent says. */
+  refused: boolean;
 };
 export type QuotaAgent = { agent: string; reading_now: boolean; reading: QuotaReading | null };
 /** The reply of `GET /api/quota` (`routes/api_quota.rs`). */
@@ -50,6 +52,7 @@ export type QuotaView = {
   cls: string;
   arc: string;
   clock: boolean;
+  refused: boolean;
   details: QuotaDetail[];
   age: string;
 };
@@ -67,6 +70,7 @@ const NO_QUOTA: QuotaView = {
   cls: "",
   arc: "",
   clock: false,
+  refused: false,
   details: [],
   age: "",
 };
@@ -159,8 +163,13 @@ export function readingAge(takenAt: string, now: number): string {
   return age === "Now" ? "Read just now" : `Read ${age} ago`;
 }
 
+// The agent cannot work now, with room left in the window on the ring.
+function isBlocked(reading: QuotaReading): boolean {
+  return reading.ring.five_hour_full || reading.refused;
+}
+
 function ringCls(reading: QuotaReading, percent: number): string {
-  const full = reading.ring.five_hour_full ? "is-full" : "";
+  const full = isBlocked(reading) ? "is-full" : "";
   return [levelCls(percent), full].filter((c) => c !== "").join(" ");
 }
 
@@ -185,7 +194,8 @@ export function quotaView(
     text: String(percent),
     cls: ringCls(reading, percent),
     arc: `${percent} 100`,
-    clock: reading.ring.five_hour_full,
+    clock: isBlocked(reading),
+    refused: reading.refused,
     details: quotaDetails(reading, now),
     age: readingAge(reading.taken_at, now),
   };

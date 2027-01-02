@@ -458,3 +458,32 @@ These facts do not change D1 to D22.
 - A lock already on disk with the reason `unreadable` or `timed_out` no
   longer holds: the daemon removes it at the next tick. The locked line of
   the CLI keeps the four reason words, so an older CLI still parses.
+
+## Amendment (2027-01-02): Grok Build, and a refused call wins over the percent
+
+- D22 now includes Grok Build. Its read-out is `grok usage --json`, run with
+  the operator's own setup, the account of their consoles. It calls no model.
+  Measured on Grok Build 2.0.31.
+- The reply has one percentage. `period` is `weekly` on the Premium plan, so
+  the ring shows it by D15. On the Free plan `period` is `null`: the limit has
+  the window `other`, no length, and the group `Plan`.
+- Signed out, the command ends with exit code 1. This is the failure
+  `no_answer`, and D8 and D5 apply.
+- Two Free accounts were refused at 51.5 % and 53 % of the plan, and the
+  read-out still said `status: ok`. This may be a defect of the vendor, so
+  Ralphy has no rule about a number near 50 %. Instead, **a refused call wins
+  over the percentage**: the ring is red with the clock of D16, the number
+  stays the one the vendor gives, and the details say `Usage limit reached`.
+- A refusal is seen in two places: a Grok Build console whose last turn
+  stopped at a usage limit, and a run that waits for the end of a limit and
+  uses only Grok Build. The refusal of a console ends when a later turn of a
+  Grok Build console works, or when a new reading has another reset time (a
+  new period, or another account). The refusal of a run ends with its wait.
+- The refusal of a console is stored with the reading (`refused_at`), so a
+  restart of the daemon keeps it. The reply of `GET /api/quota` has the new
+  field `refused` in `reading`; a peer of an older version sends none, and it
+  counts as false.
+- Only Grok Build has this rule. For the other agents a percentage below 100
+  was never seen together with a refusal.
+- Checked by the tests of `crates/ralphy-daemon/src/quota/refusal/tests.rs`
+  and `a_refusal_survives_a_restart`.

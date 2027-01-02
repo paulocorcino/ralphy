@@ -34,7 +34,7 @@ mod usage;
 pub use auth::{list_models, probe_grok_login, GrokLogin, GROK_AUTH_ERROR_MSG};
 pub use model::price_key;
 pub use outcome::is_usage_limit;
-pub use plan_usage::console_reset;
+pub use plan_usage::{console_reset, read_quota};
 pub use settings::GrokSettings;
 pub use tasks::{consolidate_knowledge, diagnose_repo, draft_issues, triage_issues};
 

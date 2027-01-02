@@ -252,7 +252,7 @@ pub(crate) fn attention_routes(s: &RouterShared) -> Router {
     let peers = Arc::clone(&s.peer_join);
     let presence = Arc::clone(&s.presence);
     let telegram_config = s.stores.telegram_config.clone();
-    let runs = Runs::default();
+    let runs = Arc::clone(&s.runs);
     let dismissed: Dismissed = Arc::new(Mutex::new(Dismissals::in_store_of(&s.registry_path)));
     let look = idle_look(
         Arc::clone(&sessions),

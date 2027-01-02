@@ -283,6 +283,19 @@ const settle = () =>
     setImmediate(resolve);
   });
 
+test("a refused agent has the clock and the words, and keeps the vendor's percent", () => {
+  const { row } = rowsWith(
+    replyWith((agent) => {
+      agent.reading.refused = true;
+    }),
+  );
+  const { quota } = row("codex");
+  assert.deepEqual([quota.text, quota.cls, quota.clock], ["40", "is-full", true]);
+  const words = attrOf(menuMarkup(), "quota-refused", "x-show");
+  assert.equal(valueIn({ it: row("codex") }, words), true);
+  assert.equal(valueIn({ it: rowsWith(fixture("api-quota")).row("codex") }, words), false);
+});
+
 test("the quota poll runs only while visible with a project open", async () => {
   const page = fakePage();
   let repo = "o/r";

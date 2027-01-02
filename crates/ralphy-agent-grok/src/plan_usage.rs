@@ -10,15 +10,20 @@ use serde::Deserialize;
 
 use crate::command::Install;
 
+mod quota;
+pub use quota::read_quota;
+
 /// How long the read-out may take.
 const READ_LIMIT: Duration = Duration::from_secs(30);
 
 /// The part of the reply that is read.
-#[derive(Deserialize)]
+#[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Reply {
     used_percent: f64,
     resets_at: Option<String>,
+    /// `weekly` on Premium; the Free plan gives `null`.
+    period: Option<String>,
 }
 
 /// A plan with nothing left, and when it starts again.
@@ -36,12 +41,17 @@ pub(crate) fn used_up(install: &Install, cwd: &Path) -> Option<UsedUp> {
 /// When the plan of a console that reached its limit starts again, read with
 /// the operator's own setup. `None` when the vendor does not say it.
 pub fn console_reset() -> Option<ResetAt> {
-    let mut cmd = Command::new(ralphy_proc_util::grok::locate_grok()?);
+    read(operator(&ralphy_proc_util::grok::locate_grok()?))?.reset
+}
+
+/// `grok` with the operator's own setup, the account of their consoles.
+fn operator(program: &Path) -> Command {
+    let mut cmd = Command::new(program);
     cmd.env("GROK_DISABLE_AUTOUPDATER", "1")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    read(cmd)?.reset
+    cmd
 }
 
 fn read(mut cmd: Command) -> Option<UsedUp> {
@@ -89,6 +99,8 @@ mod tests {
         let reset = end.reset.expect("a reset");
         assert_eq!(reset.text, "2027-01-08T16:27:39Z");
         assert!(reset.at.is_some(), "the run clock needs the instant");
+        let free = include_str!("../tests/fixtures/usage_free_refused.json");
+        assert_eq!(judge(free).expect("a plan with no period"), None);
         assert!(judge("Error: Not signed in").is_err());
     }
 }

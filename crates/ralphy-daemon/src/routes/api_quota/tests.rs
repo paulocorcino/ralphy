@@ -8,6 +8,7 @@ use std::sync::Arc;
 use jiff::Timestamp;
 
 use super::{answer, reply, QuotaQuery, QuotaShared};
+use crate::attention::tick::Runs;
 use crate::quota::{parse, Line, Outcome, QuotaState};
 use crate::session::{Agent, SessionManager};
 
@@ -37,6 +38,7 @@ fn shared(state: Arc<QuotaState>) -> QuotaShared {
         runner: None,
         sessions: Arc::new(SessionManager::new()),
         daemon_id: Some(THIS_DAEMON.to_owned()),
+        runs: Runs::default(),
     }
 }
 
@@ -74,4 +76,31 @@ fn the_quota_reply_is_the_shared_reply() {
     let reply = reply(&state, at("2026-12-11T12:01:00Z"));
     let value = serde_json::to_value(reply).expect("the reply is JSON");
     golden::check("api-quota", value, &[]);
+}
+
+#[test]
+fn a_run_that_waits_for_a_limit_marks_its_agent() {
+    let state = Arc::new(QuotaState::default());
+    let text = include_str!("../../../ui-tests/fixtures/quota.read.json");
+    let line = text.replace("\"codex\"", "\"grok\"");
+    let Some(Line::Ok(limits)) = parse(line.replace('\n', "").as_bytes(), "grok") else {
+        panic!("the shared reply is a reading");
+    };
+    let now = at("2026-12-11T12:00:00Z");
+    state.record(Agent::Grok, Outcome::Reading(limits), now);
+    let q = shared(state);
+    let snapshot = serde_json::json!({
+        "v": 1, "plan_agent": "grok", "exec_agent": "grok",
+        "phase": { "sleep": { "target_epoch": 1 } },
+    });
+    let run = crate::attention::RunSource {
+        repo: "o/r".to_owned(),
+        snapshot: serde_json::from_value(snapshot).expect("a snapshot"),
+    };
+    q.runs.lock().expect("the runs").live.push(run);
+
+    let rows = agents_for(&q, &format!("{THIS_DAEMON}/o/r"), now);
+    let rows = rows.as_array().expect("rows");
+    let grok = rows.iter().find(|r| r["agent"] == "grok");
+    assert_eq!(grok.expect("a row of grok")["reading"]["refused"], true);
 }

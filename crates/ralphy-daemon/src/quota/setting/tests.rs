@@ -100,6 +100,7 @@ fn with_plan_quota_off_the_reply_shows_no_ring() {
     let state = Arc::new(QuotaState::default());
     state.attach(dir.path());
     let q = QuotaShared {
+        runs: crate::attention::tick::Runs::default(),
         state,
         runner: None,
         sessions: Arc::new(SessionManager::new()),
