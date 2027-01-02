@@ -12,8 +12,8 @@ use std::time::Instant;
 
 use anyhow::{Context, Result};
 use ralphy_adapter_support::{
-    run_exec_session, run_plan_session, ExecCfg, HeadlessCall, HeadlessRun, IssueBudget, PlanCfg,
-    PROMPT_EXECUTE,
+    execute_charter, run_exec_session, run_plan_session, ExecCfg, HeadlessCall, HeadlessRun,
+    IssueBudget, PlanCfg,
 };
 use ralphy_core::{git, plan, Agent, Execution, Issue, Outcome, Plan, PlanLimit, Workspace};
 use tracing::info;
@@ -307,7 +307,7 @@ impl Agent for GrokAgent {
                 auth_msg: GROK_AUTH_ERROR_MSG,
             },
             || {
-                self.call(Phase::Execute, ws, PROMPT_EXECUTE, |model, effort| {
+                self.call(Phase::Execute, ws, &execute_charter(), |model, effort| {
                     ralphy_core::emit::executing("grok", 0, model, effort, "");
                 })
             },

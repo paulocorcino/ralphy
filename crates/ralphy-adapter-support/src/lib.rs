@@ -47,7 +47,7 @@ mod detect;
 pub use detect::{auth_error, detect_limit, scan_json_lines};
 
 mod forge_deny;
-pub use forge_deny::DENIED_FORGE_WRITES;
+pub use forge_deny::{denied_forge_writes, DENIED_FORGE_WRITES};
 
 mod json_session;
 pub use json_session::{
@@ -76,7 +76,8 @@ pub use session_files::{list_session_files, session_files_appeared};
 
 mod sentinel;
 pub use sentinel::{
-    blocked_reason, done_sentinel, DONE_SENTINEL, EXEC_CHARTER, PLAN_CHARTER, PROMPT_EXECUTE,
+    blocked_reason, done_sentinel, execute_charter, DONE_SENTINEL, EXEC_CHARTER, PLAN_CHARTER,
+    PROMPT_EXECUTE,
 };
 
 mod assets;

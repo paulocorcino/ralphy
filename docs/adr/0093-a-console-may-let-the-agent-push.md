@@ -131,3 +131,33 @@ guard with only its `git worktree` rule; the other rules stay out of them.)
   (`a_console_with_the_setting_on_carries_the_notice`) and
   `crates/ralphy-daemon/src/session/manager/tests/start_notice.rs`
   (`the_notice_is_the_first_thing_an_attach_replays`).
+
+## Amendment 2027-01-02 — D7: a repo may let the agent of its runs push
+
+Changes D2, D4 and D6: a run still never reads the setting of a console, but
+it has a setting of its own. Issue #1683.
+
+**D7. `runs.agent_push_i_understand_the_risk` lets the agent of a run push.** It
+is per repo, off by default, and editable in the ADE, as D2 decides for the
+console. The operator decided this on 2027-01-02.
+
+- `ralphy run` reads it once, when it starts. When it is on, the run does not
+  set the push block of ADR-0072 D6, and sets `RALPHY_RUN_AGENT_PUSH=1`. The
+  guard then skips its `git push` rule, the adapters leave `git push` out of
+  the vendor's deny policy, and the charter says that the agent pushes only
+  when the issue asks for it, only the current branch, and never with force.
+- It opens the push and nothing else. A branch switch, `git worktree`, a write
+  to a pull request and every safety rule stay denied in a run.
+- Every `ralphy` command except `hook guard` removes the variable when it
+  starts, as D4 says for the console mark. So a run that an agent starts reads
+  the setting of its own repo.
+- `triage`, `init` and `consolidate` never let their agent push.
+
+**Consequence.** With the setting on, work can leave the machine before the
+verify gate has checked it. An agent can write `.ralphy/settings.json`, so it
+can turn the setting on for the next run, not for its own.
+
+Compliance: checked by `crates/ralphy-cli/src/guard/tests/workflow.rs`
+(`a_run_that_may_push_meets_every_other_rule`),
+`crates/ralphy-adapter-support/src/forge_deny.rs` and
+`crates/ralphy-adapter-support/src/sentinel.rs`.

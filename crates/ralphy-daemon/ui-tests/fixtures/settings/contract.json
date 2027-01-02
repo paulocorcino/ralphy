@@ -32,6 +32,13 @@
       "current"
     ]
   },
+  "runs.agent_push_i_understand_the_risk": {
+    "default": false,
+    "sends": [
+      "true",
+      "false"
+    ]
+  },
   "worktree.allow_outside": {
     "default": false,
     "sends": [

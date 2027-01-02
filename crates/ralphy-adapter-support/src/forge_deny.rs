@@ -17,3 +17,27 @@ pub const DENIED_FORGE_WRITES: [&[&str]; 9] = [
     &["gh", "pr", "merge"],
     &["gh", "pr", "close"],
 ];
+
+/// The commands of [`DENIED_FORGE_WRITES`] that this process denies its agent:
+/// all but `git push` in a run whose repo lets the agent push (ADR-0093 D7).
+pub fn denied_forge_writes() -> impl Iterator<Item = &'static [&'static str]> {
+    denied_writes(ralphy_proc_util::run_agent_may_push())
+}
+
+fn denied_writes(may_push: bool) -> impl Iterator<Item = &'static [&'static str]> {
+    DENIED_FORGE_WRITES
+        .into_iter()
+        .filter(move |words| !(may_push && *words == ["git", "push"]))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_run_that_may_push_still_may_not_write_a_pull_request() {
+        let denied: Vec<_> = denied_writes(true).collect();
+        assert_eq!(denied, DENIED_FORGE_WRITES[1..]);
+        assert_eq!(denied_writes(false).count(), DENIED_FORGE_WRITES.len());
+    }
+}

@@ -76,17 +76,24 @@ fn claude_answer(reason: Option<String>) -> ExitCode {
     }
 }
 
-/// The workflow rules are skipped only in a console the daemon marked.
+/// The workflow rules are skipped only in a console the daemon marked, and the
+/// push rule also in a run whose repo lets the agent push.
 // ADR-0093 D3: the hook inherits the vendor CLI's environment, which a tool
 // call cannot change.
 fn workflow_rules_of_this_session() -> WorkflowRules {
-    workflow_rules_for(std::env::var_os(ralphy_proc_util::GUARD_CONSOLE_ENV).as_deref())
+    let console = std::env::var_os(ralphy_proc_util::GUARD_CONSOLE_ENV);
+    workflow_rules_for(console.as_deref(), ralphy_proc_util::run_agent_may_push())
 }
 
-/// [`workflow_rules_of_this_session`] over the variable's value.
-pub(super) fn workflow_rules_for(value: Option<&std::ffi::OsStr>) -> WorkflowRules {
-    match value {
+/// [`workflow_rules_of_this_session`] over the console mark and
+/// the push choice of the run.
+pub(super) fn workflow_rules_for(
+    console: Option<&std::ffi::OsStr>,
+    run_may_push: bool,
+) -> WorkflowRules {
+    match console {
         Some(v) if v == "1" => WorkflowRules::Skip,
+        _ if run_may_push => WorkflowRules::SkipPush,
         _ => WorkflowRules::Apply,
     }
 }

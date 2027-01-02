@@ -7,6 +7,8 @@ must still settle, and none of that automation is implemented.
 
 Amended by ADR-0093 (proposed: §1 holds for a run; in a console the operator may let the agent push).
 
+Amended by ADR-0093, 2027-01-02: §1, a repo may let the agent of its runs push; off by default.
+
 Ralphy's loop ends with commits on a run branch and stops there. The operator
 finds them by opening the repo — which works when a human ran `ralphy run` and
 is sitting in front of it, and works badly for the mode Ralphy is being pointed

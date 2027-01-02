@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 use ralphy_adapter_support::{
-    run_exec_session, run_plan_session, ExecCfg, IssueBudget, PlanCfg, PROMPT_EXECUTE,
+    execute_charter, run_exec_session, run_plan_session, ExecCfg, IssueBudget, PlanCfg,
 };
 use ralphy_core::{git, plan, Agent, Execution, Issue, Outcome, Plan, PlanLimit, Workspace};
 use tracing::info;
@@ -410,7 +410,7 @@ impl Agent for CopilotAgent {
                 "",
             );
             let timeout = self.budget.timeout(ralphy_core::UNBOUNDED_ISSUE_HORIZON);
-            let r = self.run_copilot(cmd, PROMPT_EXECUTE, timeout)?;
+            let r = self.run_copilot(cmd, &execute_charter(), timeout)?;
             Ok((r, ()))
         };
 

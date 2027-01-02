@@ -88,6 +88,12 @@ fn set_core_key(s: &mut Settings, key: &str, value: &str) -> Result<()> {
             })?;
             s.runs.keep = Some(n);
         }
+        "runs.agent_push_i_understand_the_risk" => {
+            let b = value
+                .parse::<bool>()
+                .with_context(|| format!("{key} must be 'true' or 'false', got '{value}'"))?;
+            s.runs.agent_push_i_understand_the_risk = Some(b);
+        }
         "worktree.allow_outside" => {
             let b = value.parse::<bool>().with_context(|| {
                 format!("worktree.allow_outside must be 'true' or 'false', got '{value}'")
@@ -173,6 +179,9 @@ fn unset_key(s: &mut Settings, key: &str) -> Result<()> {
         "files.encoding" => s.files.encoding = None,
         "files.upload_max_mb" => s.files.upload_max_mb = None,
         "runs.keep" => s.runs.keep = None,
+        "runs.agent_push_i_understand_the_risk" => {
+            s.runs.agent_push_i_understand_the_risk = None;
+        }
         "worktree.allow_outside" => s.worktree.allow_outside = None,
         "queue.assignee" => s.queue.assignee = None,
         "queue.trust_all_comments" => s.queue.trust_all_comments = None,

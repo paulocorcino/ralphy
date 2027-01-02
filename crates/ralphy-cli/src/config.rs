@@ -104,6 +104,7 @@ const SUPPORTED_KEYS: &[&str] = &[
     "files.encoding",
     "files.upload_max_mb",
     "runs.keep",
+    "runs.agent_push_i_understand_the_risk",
     "worktree.allow_outside",
     "worktree.copy",
     "worktree.share",
@@ -155,6 +156,8 @@ it (default 20, or 45 for Claude in a terminal session; 0 turns this off). \
 queue.trust_all_comments=true lets a run read every issue comment; by default \
 it reads only comments from owners, members and collaborators. \
 runs.keep is how many run folders a repo keeps (default 50; 0 keeps every folder). \
+runs.agent_push_i_understand_the_risk=true lets the agent of a run \
+push with git; by default Ralphy blocks it. \
 worktree.allow_outside=true lets a worktree outside the repo folder be made and removed. \
 worktree.copy lists the files and folders that Ralphy copies into each new worktree, \
 and worktree.share the folders that it links there, such as node_modules. Git must \

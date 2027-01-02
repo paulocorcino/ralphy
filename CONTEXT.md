@@ -990,7 +990,7 @@ published failure code never takes a new meaning.
 _Avoid_: reason, error code, status.
 
 **Workflow rule**:
-A rule of the guard that exists because a run's orchestrator owns the branch, the push and the pull request: `git push`, a **branch switch**, `git worktree`, and a `gh pr` verb that writes. In a console, the operator may turn these rules off (ADR-0093).
+A rule of the guard that exists because a run's orchestrator owns the branch, the push and the pull request: `git push`, a **branch switch**, `git worktree`, and a `gh pr` verb that writes. In a console, the operator may turn these rules off, and in a run only the one for `git push` (ADR-0093).
 _Avoid_: soft rule, git rule.
 
 **Safety rule**:
