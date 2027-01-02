@@ -23,6 +23,8 @@ use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 mod containers;
 mod evict;
 mod manager;
+#[cfg(target_os = "linux")]
+mod orphans;
 mod screen;
 mod spec;
 
