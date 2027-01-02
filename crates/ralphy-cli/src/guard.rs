@@ -24,8 +24,8 @@
 //!
 //! `git worktree` is judged by its subcommand: `list` runs, and `add` runs
 //! when its target is inside the primary ([`worktree`]). An interactive
-//! Claude or Codex console runs the guard with `--scope worktree`: only that
-//! rule and the native worktree tool are judged there.
+//! Claude, Codex or Grok Build console runs the guard with `--scope worktree`:
+//! only that rule and the native worktree tool are judged there.
 //!
 //! Protocol: exit 2 (reason to stderr) to block; exit 0 to allow. Antigravity
 //! reads its payload and answers its protocol in [`antigravity`]; Codex reads

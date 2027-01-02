@@ -42,9 +42,9 @@ use command::Install;
 use outcome::GrokFold;
 use start::{Setup, Started};
 
-/// `false`: a headless call has no way to attach an image (ADR-0114, the row
-/// of ADR-0042 D15).
-pub const ACCEPTS_IMAGES: bool = false;
+/// Grok Build reads an image by its path in the prompt, in a folder outside the
+/// project too (measured with 2.0.31 and `grok-4.7`).
+pub const ACCEPTS_IMAGES: bool = true;
 
 /// Why a write to a `String` is not handled.
 const WRITE_TO_STRING: &str = "a write to a String does not fail";

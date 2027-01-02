@@ -162,7 +162,7 @@ pub fn draft_issues(
 /// [`draft_issues`] but drives the triage charter over each `triage-agent` issue's
 /// body + full comment thread, writing a [`TriageDraft`] JSON to `out_path` for the
 /// cli to apply after the operator confirms. Never publishes to GitHub.
-/// `req.image_paths` is unused: see [`crate::ACCEPTS_IMAGES`].
+/// The attachment list names each image, which Grok Build reads by its path.
 #[expect(
     clippy::too_many_arguments,
     reason = "public entry point called by the composition root with one value per setting"
