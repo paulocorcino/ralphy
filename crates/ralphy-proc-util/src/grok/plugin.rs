@@ -21,6 +21,13 @@ const CONSOLE_PLUGIN_DIR: &str = "grok-console-plugin";
 /// The arguments of `ralphy` that the hooks of a console run.
 const STATUS_ARGS: [&str; 3] = ["hook", "status", "grok"];
 
+/// The guard of a console: it judges only the `git worktree` rule.
+// ADR-0100 D15.
+const GUARD_ARGS: [&str; 6] = ["hook", "guard", "--vendor", "grok", "--scope", "worktree"];
+
+/// The shell tool, in Claude's name, which Grok Build maps to its own.
+const GUARDED_TOOL: &str = "Bash";
+
 /// The seconds Grok Build waits for the status hook. Past it the turn goes on.
 const STATUS_TIMEOUT_SECS: u64 = 10;
 
@@ -82,8 +89,9 @@ pub fn console_plugin_dir() -> Result<PathBuf> {
     )
 }
 
-/// Make the plugin folder `dir` ready for a console: its status hooks run
-/// `exe`. They do not fail closed, so a broken hook never stops the agent.
+/// Make the plugin folder `dir` ready for a console: its status hooks and the
+/// worktree guard run `exe`. They do not fail closed, so a broken hook never
+/// stops the agent.
 pub fn prepare_console_plugin(dir: &Path, exe: &Path) -> Result<()> {
     let exe = crate::exe::plain_path(exe.to_path_buf());
     let mut hooks = Map::new();
@@ -96,6 +104,12 @@ pub fn prepare_console_plugin(dir: &Path, exe: &Path) -> Result<()> {
         let entry = hook_entry(&exe, &STATUS_ARGS, timeout)?;
         hooks.insert(event.into(), json!([{ "hooks": [entry] }]));
     }
+    let status = hook_entry(&exe, &STATUS_ARGS, STATUS_TIMEOUT_SECS)?;
+    let guard = hook_entry(&exe, &GUARD_ARGS, STATUS_TIMEOUT_SECS)?;
+    hooks.insert(
+        "PreToolUse".into(),
+        json!([{ "hooks": [status] }, { "matcher": GUARDED_TOOL, "hooks": [guard] }]),
+    );
     write_plugin(dir, "ralphy-agent-state", &Value::Object(hooks))
 }
 
@@ -109,7 +123,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_console_plugin_runs_the_status_hook_and_cannot_stop_the_agent() {
+    fn the_console_plugin_runs_the_status_hook_and_the_worktree_guard() {
         let dir = tempfile::tempdir().expect("a temp dir");
         let plugin = dir.path().join("plugin");
         prepare_console_plugin(&plugin, Path::new("/it's here/ralphy")).expect("the plugin");
@@ -118,12 +132,12 @@ mod tests {
         let file: Value = serde_json::from_str(&text).expect("JSON");
         let hooks = file["hooks"].as_object().expect("events");
         assert_eq!(hooks.len(), STATUS_EVENTS.len());
-        let tool = json!([{ "hooks": [{
-            "type": "command",
-            "command": "/it's here/ralphy",
-            "args": ["hook", "status", "grok"],
-            "timeout": 10,
-        }] }]);
+        let entry = |args: &[&str]| json!({ "type": "command", "command": "/it's here/ralphy", "args": args, "timeout": 10 });
+        let guard = ["hook", "guard", "--vendor", "grok", "--scope", "worktree"];
+        let tool = json!([
+            { "hooks": [entry(&["hook", "status", "grok"])] },
+            { "matcher": "Bash", "hooks": [entry(&guard)] },
+        ]);
         assert_eq!(hooks["PreToolUse"], tool);
         assert_eq!(hooks["StopFailure"][0]["hooks"][0]["timeout"], 40);
     }
