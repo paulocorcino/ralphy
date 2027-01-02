@@ -119,8 +119,8 @@ The two dialogs of the Containers tab are `min(440px, 96vw)` wide and at most
 
 **Removal** (`containers-removal-modal`, `wb-containers-removal.part.html`,
 `containers/13-remove-container.png`, `containers/14-remove-project.png`), for
-a container, a compose project or an image. It opens from the `⋯` menu of a
-container pane or of a project row, and from Remove on an image pane. It is an
+a container, a compose project or an image. It opens from the trash icon of a
+container pane, of a project row or of an image pane. It is an
 `alertdialog`. Its head is the title and the host and engine; one line says
 what happens first, and a second one says when the containers of a project come from
 different folders. Then:

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fixture, runIn, valueIn } from "./harness.mjs";
 import { LIST, OBJECT_PANE, binding, objectsPage, openPage, withLocals } from "./wb-containers-page.mjs";
-import { HEX, IMAGE, NET, PARENT, PART, anchor, containerPlan, dialogOn, openOnContainer, planned } from "./wb-containers-removal-page.mjs";
+import { HEX, IMAGE, NET, PARENT, PART, buttonOf, containerPlan, dialogOn, openOnContainer, planned } from "./wb-containers-removal-page.mjs";
 import { flush } from "./wb-daemon-fixture.mjs";
 
 test("the removal dialog names what goes", async (t) => {
@@ -15,7 +15,7 @@ test("the removal dialog names what goes", async (t) => {
   await d.more();
   assert.equal(valueIn(d.removal, "removalOpen"), true);
   assert.equal(d.confirmOff(), true, "no Remove before the plan is there");
-  assert.deepEqual(d.focused, ["menu", "cancel"], "Enter on the focused button removes nothing");
+  assert.deepEqual(d.focused, ["cancel"], "Enter on the focused button removes nothing");
   d.arrive(containerPlan(d.id));
   await flush();
   assert.equal(d.confirmOff(), false);
@@ -140,9 +140,10 @@ test("a project is removed from its row", async (t) => {
       engine.groups.filter((one) => one.compose).map((one) => ({ h: host, e: engine, g: one })),
     ),
   );
-  runIn(withLocals(page.tab, { h, e, g, $el: anchor }), binding(LIST, "container-group-more", "@click.stop"));
-  assert.equal(valueIn(d.removal, "menu.label"), "Remove project…");
-  await d.click("containers-menu-remove");
+  const button = buttonOf();
+  runIn(withLocals(page.tab, { h, e, g, $el: button }), binding(LIST, "container-group-remove", "@click"));
+  await flush();
+  assert.equal(button.focused, 1, "the dialog gives the focus back to what has it when it opens");
   assert.equal(valueIn(d.removal, "title()"), `Remove project ${g.name}`);
   assert.equal(valueIn(d.removal, binding(PART, "containers-removal-folders", "x-show")), true);
   assert.match(page.planned.at(-1), new RegExp(`id=${g.name}&target=project$`, "u"));
@@ -167,14 +168,15 @@ test("an image in use offers no removal", async (t) => {
   const busy = await imagePane(t, used);
   assert.equal(busy.on("containers-remove-image", ":disabled"), true);
   assert.equal(busy.on("containers-remove-image", ":title"), "Used by shop-api-1");
-  runIn(busy.page.paned, binding(OBJECT_PANE, "containers-remove-image", "@click"));
+  runIn(withLocals(busy.page.paned, { $el: buttonOf() }), binding(OBJECT_PANE, "containers-remove-image", "@click"));
   await flush();
   assert.equal(valueIn(busy.removal, "removalOpen"), false);
 
   // The control: an image that nothing uses opens the dialog of its plan.
   const free = await imagePane(t, { ...used, image: { ...used.image, containers: [] } });
   assert.equal(free.on("containers-remove-image", ":disabled"), false);
-  runIn(free.page.paned, binding(OBJECT_PANE, "containers-remove-image", "@click"));
+  assert.equal(free.on("containers-remove-image", ":title"), "Remove…");
+  runIn(withLocals(free.page.paned, { $el: buttonOf() }), binding(OBJECT_PANE, "containers-remove-image", "@click"));
   await flush();
   assert.equal(valueIn(free.removal, "removalOpen"), true);
   assert.match(free.page.planned.at(-1), /target=image$/u);

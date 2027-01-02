@@ -79,9 +79,9 @@ From `wb-containers-detail.part.html`:
   that opens the shell is missing, the button is disabled and its title names
   the program. `Open :8080` is a link for the first published port that a
   browser on this page can open: the rule of the Ports sub-tab of Resources.
-  A `⋯` icon button (`.containers-more`) opens a [menu](./dropdown.md) with
-  `Remove…`. An image pane has `Pull again`, and a `.btn.danger` `Remove` that
-  is disabled while a container uses the image, with the names in its title.
+  The last one is the trash icon, `Remove…`. An image pane has two icons,
+  `Pull again` and the trash, which is disabled while a container uses the
+  image, with the names in its title.
 - **Tabs:** a segmented control with `role="tablist"`. Show only the tabs
   that exist.
 - **Key and value list:** `.containers-kv`, the key in `--text-muted`, the
@@ -142,10 +142,12 @@ From `wb-containers-detail.part.html`:
 
 ## Icon buttons
 
-A `.head-act` with a Lucide icon, for an action whose icon is well known. Its
-`title` and `aria-label` hold the words. A button keeps its text when the text
-gives a fact (`Open :8080`), when it removes something, or when it is the main
-action of its place (`Shell`, `Pull image`).
+In the header of a pane every action is a `.head-act` with a Lucide icon. Its
+`title` and `aria-label` hold the words. The one that removes something is the
+last one, always `trash-2`, with `.danger`: `--danger` under the pointer. A
+button keeps its text only when the text gives a fact (`Open :8080`), or when it
+is the main action of its place (`Shell`, `Pull image`). The buttons of a dialog
+always have text.
 
 ## States
 

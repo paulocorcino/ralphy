@@ -1,8 +1,8 @@
 /* ---------------------------------------------------------------------------
    The removal of a container, a compose project or an image (ADR-0105 D10, D16;
-   ADR-0073 D2): the "⋯" menu and its dialog.
+   ADR-0073 D2): its dialog.
 
-   `wbContainersRemoval` hears `workbench:containers-menu` and `-remove`. The dialog
+   `wbContainersRemoval` hears `workbench:containers-remove`. The dialog
    shows the plan that the daemon gave when it opened and sends back what is ticked
    there; only "Read again", after a failure, reads a new one. A removal that runs goes
    on when the dialog closes: its end is then a toast, and the dialog shows it once more
@@ -56,23 +56,6 @@ const TITLES: Record<TargetKind, { one: string; verb: string; lead: string }> = 
 const UNREAD = "Could not read what would be removed.";
 const FAILED = "Could not remove it.";
 const NO_ANSWER = "No answer came, so it may be gone.";
-
-/** The height of the menu with one row, and its distance from its button. */
-const MENU_ROOM_PX = 48;
-
-type MenuAsk = { target: RemovalTarget; anchor: HTMLElement };
-type Place = { top: string; bottom: string; left: string };
-const noPlace = (): Place => ({ top: "0px", bottom: "auto", left: "0px" });
-
-/** Under `anchor`, or over it when it is at the end of the page. */
-function placeUnder(anchor: HTMLElement): Place {
-  const at = anchor.getBoundingClientRect();
-  const left = `${Math.max(at.right - 190, 8)}px`;
-  if (at.bottom + MENU_ROOM_PX <= window.innerHeight) {
-    return { top: `${at.bottom + 4}px`, bottom: "auto", left };
-  }
-  return { top: "auto", bottom: `${window.innerHeight - at.top + 4}px`, left };
-}
 
 const noTarget = (): RemovalTarget | null => null;
 const noItems = (): RemovalItem[] | null => null;
@@ -145,8 +128,6 @@ function answerOf(items: RemovalItem[], reply: RemovalReply | null): Answer {
 export function wbContainersRemoval() {
   // Only the plan that was asked last is shown, and none under a dialog that opened later.
   let asked = 0;
-  // The button of the menu.
-  let opener: HTMLElement | null = null;
   // The removals that run, by target: what each dialog showed.
   const runs = new Map<string, Sent>();
   // The removals that ended with their dialog closed and that left something, by target.
@@ -165,30 +146,8 @@ export function wbContainersRemoval() {
     /** Why the verb was not done. */
     failure: "",
     engineText: "",
-    menu: { open: false, label: "", place: noPlace(), target: noTarget() },
     more: drawMoreDetail,
 
-    openMenu(this: AlpineMagics & Menued, { target, anchor }: MenuAsk) {
-      sendWindow(window, "workbench:menus-close");
-      // Not every browser gives a button the focus at a click, and it gets the focus back.
-      anchor.focus();
-      opener = anchor;
-      const label = target.kind === "project" ? "Remove project…" : "Remove…";
-      this.menu = { open: true, label, place: placeUnder(anchor), target };
-      void this.$nextTick(() => this.$refs["removalMenuItem"]?.focus());
-    },
-    closeMenu() {
-      this.menu.open = false;
-    },
-    menuPlace() {
-      return this.menu.place;
-    },
-    chooseRemove() {
-      this.closeMenu();
-      // The dialog gives the focus back to what had it.
-      opener?.focus();
-      if (this.menu.target !== null) this.openDialog(this.menu.target);
-    },
     openDialog(this: AlpineMagics & Dialog & Opening, target: RemovalTarget) {
       asked += 1;
       const key = keyOfTarget(target);
@@ -360,9 +319,6 @@ export function wbContainersRemoval() {
   });
 }
 
-type Menued = {
-  menu: { open: boolean; label: string; place: Place; target: RemovalTarget | null };
-};
 type Opening = {
   notice: string;
   severalFolders: boolean;

@@ -28,8 +28,8 @@
                       :title="shell().reason" @click="openShell()"><svg x-icon="'square-terminal'" aria-hidden="true"></svg> Shell</button>
               <a class="btn containers-open" x-show="openHref()" :href="openHref()" target="_blank" rel="noopener noreferrer">
                 <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i> <span x-text="openLabel()"></span></a>
-              <button type="button" class="head-act containers-more" title="More actions" aria-label="More actions"
-                      aria-haspopup="menu" @click.stop="openMenu($el)"><svg x-icon="'ellipsis'"></svg></button>
+              <button type="button" class="head-act danger containers-remove" title="Remove…" aria-label="Remove…"
+                      @click="askRemove($el)"><svg x-icon="'trash-2'" aria-hidden="true"></svg></button>
             </div>
           </header>
           <div class="more-line" x-show="failure">

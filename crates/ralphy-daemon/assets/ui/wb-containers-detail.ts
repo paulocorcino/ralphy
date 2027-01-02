@@ -242,12 +242,14 @@ export function wbContainersDetail() {
     canRemove() {
       return this.detail !== null;
     },
-    openMenu(anchor: HTMLElement) {
+    askRemove(button: HTMLElement) {
       if (this.target === null) return;
+      // Not every browser gives a button the focus at a click, and the dialog gives it back.
+      button.focus();
       const { daemon, engine, id, host, engineName } = this.target;
       const place = [host, engineName].filter(Boolean).join(" · ");
       const target = { kind: "container" as const, daemon, engine, id, name: this.name(), place };
-      sendWindow(window, "workbench:containers-menu", { target, anchor });
+      sendWindow(window, "workbench:containers-remove", { target });
     },
     openShell() {
       if (this.target === null || this.shellOff()) return;

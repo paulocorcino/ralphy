@@ -95,9 +95,9 @@
                               <span class="chip" x-show="g.compose">compose</span>
                               <span class="container-group-count" x-text="g.count"></span>
                             </button>
-                            <button type="button" class="head-act container-group-more" x-show="g.compose"
-                                    title="More actions" aria-label="More actions" aria-haspopup="menu"
-                                    @click.stop="openMenu(h, e, g)"><svg x-icon="'ellipsis'"></svg></button>
+                            <button type="button" class="head-act danger container-group-remove" x-show="g.compose"
+                                    title="Remove project…" aria-label="Remove project…"
+                                    @click="askRemove(h, e, g)"><svg x-icon="'trash-2'" aria-hidden="true"></svg></button>
                           </div>
                           <div x-show="opened(g.key)">
                             <template x-for="c in g.rows" :key="c.key">

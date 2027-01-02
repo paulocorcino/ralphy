@@ -1,13 +1,5 @@
     <div class="containers-removal" x-data="wbContainersRemoval"
-         @workbench:containers-menu.window="openMenu($event.detail)"
-         @workbench:containers-remove.window="openDialog($event.detail.target)"
-         @workbench:menus-close.window="closeMenu()">
-    <div class="dropdown containers-menu" role="menu" x-show="menu.open" :style="menuPlace()" @click.outside="closeMenu()" x-cloak>
-      <button class="menu-item danger containers-menu-remove" type="button" role="menuitem" x-ref="removalMenuItem" @click="chooseRemove()">
-        <svg x-icon="'trash-2'"></svg>
-        <span x-text="menu.label"></span>
-      </button>
-    </div>
+         @workbench:containers-remove.window="openDialog($event.detail.target)">
     <div class="modal-scrim" x-cloak x-bind="$store.modals.scrim('removalOpen', () => close())">
       <div class="modal containers-removal-modal" role="alertdialog" aria-modal="true" :aria-label="title()">
         <div class="modal-head">

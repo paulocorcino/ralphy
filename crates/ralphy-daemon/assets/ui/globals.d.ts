@@ -389,11 +389,6 @@ interface WindowEventMap {
   }>;
   /** The detail pane ended an operation on a container. */
   "workbench:containers-operated": CustomEvent<null>;
-  /** A "⋯" of the Containers tab asks for its menu under `anchor`. */
-  "workbench:containers-menu": CustomEvent<{
-    target: import("./wb-containers-removal-view.ts").RemovalTarget;
-    anchor: HTMLElement;
-  }>;
   /** Open the removal dialog. */
   "workbench:containers-remove": CustomEvent<{
     target: import("./wb-containers-removal-view.ts").RemovalTarget;

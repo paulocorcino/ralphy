@@ -126,8 +126,7 @@ def step_remove(case):
     case.within(case.want["seconds"], "its row comes by itself", 1, lambda: cycle.row(page, name).count())
     before = case.objects.lists()
     tabs.pick(page, name)
-    page.locator(".containers-more").click()
-    page.locator(".containers-menu-remove").click()
+    page.locator(".containers-remove").click()
     wanted = {
         (True, f"Container {name}"), (True, volume_label(anon)), (False, volume_label(kept)),
         (False, f"Network {net}"), (False, f"Image {tag}"),
@@ -171,8 +170,7 @@ def step_project(case):
     open_list(page, "containers")
     case.within(case.want["seconds"], "its rows come by themselves", 2, lambda: sum(cycle.row(page, n).count() for n in names))
     before = case.objects.lists()
-    page.locator(".container-group-line", has_text=project).locator(".container-group-more").click()
-    page.locator(".containers-menu-remove").click()
+    page.locator(".container-group-line", has_text=project).locator(".container-group-remove").click()
     wanted = {
         *((True, f"Container {name}") for name in names), (True, f"Network {net}"),
         (False, volume_label(data)), (False, f"Image {case.engine.facts_of_image(image)['RepoTags'][0]}"),

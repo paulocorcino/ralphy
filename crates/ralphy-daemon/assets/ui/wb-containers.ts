@@ -349,8 +349,8 @@ export function wbContainers(history = loadHistory()) {
       };
       tellSelected(this.selected);
     },
-    /** The "⋯" of the row of a compose project: the whole project is its target. */
-    openMenu(this: AlpineMagics & { $el: HTMLElement }, h: HostView, e: EngineView, g: GroupView) {
+    /** Remove on the row of a compose project: the whole project is its target. */
+    askRemove(this: AlpineMagics & { $el: HTMLElement }, h: HostView, e: EngineView, g: GroupView) {
       if (e.id === null) return;
       const { group, daemonName } = h;
       const host = group === null ? "" : hostName(this.$store.projects, group, daemonName);
@@ -362,7 +362,9 @@ export function wbContainers(history = loadHistory()) {
         name: g.name,
         place: [host, `${e.name} ${e.system}`].filter(Boolean).join(" · "),
       };
-      sendWindow(window, "workbench:containers-menu", { target, anchor: this.$el });
+      // Not every browser gives a button the focus at a click, and the dialog gives it back.
+      this.$el.focus();
+      sendWindow(window, "workbench:containers-remove", { target });
     },
     deselect() {
       this.selected = null;
